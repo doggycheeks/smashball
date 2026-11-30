@@ -1,0 +1,249 @@
+// Headless physics / rules tests. No browser needed.
+// macOS:  /System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc tools/sim-test.js
+// (run from the project folder). Node also works:  node tools/sim-test.js
+(function () {
+  const isNode = typeof require === 'function' && typeof process !== 'undefined';
+  const out = isNode ? console.log : print;
+  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'ai', 'sim'].map(f => 'src/core/' + f + '.js');
+  if (isNode) { const fs = require('fs'), vm = require('vm'); for (const f of files) vm.runInThisContext(fs.readFileSync(f, 'utf8'), {filename:f}); }
+  else for (const f of files) load(f);
+  globalThis.__out = out;
+})();
+
+let failed = 0, passed = 0;
+function check(name, ok, extra) { if (ok) passed++; else failed++; __out((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); }
+const LOOK = {paddleShape:'round'};
+
+// ---------- 1. Net tunnelling at extreme speeds
+for (const sp of [10, 30, 60, 120]) {
+  const b = makeBall(); b.p = V3(0.5, 0.5, 3); b.v = V3(0, 0, -sp);
+  let hitNet = false, crossed = false;
+  for (let i = 0; i < 4000 && !hitNet; i++) { const ev = []; ballSubstep(b, SUB_DT, ev); if (ev.some(e => e.type === 'net')) hitNet = true; if (b.p.z < -BALL_R) crossed = true; }
+  check('net stops a ' + sp + ' m/s ball below the tape', hitNet && !crossed);
+}
+{ // over the tape clears; just grazing clips
+  const b = makeBall(); b.p = V3(0, netTopAt(0) + BALL_R + 0.01, 3); b.v = V3(0, 0, -25);
+  let net = false; for (let i = 0; i < 400; i++) { const ev = []; ballSubstep(b, SUB_DT, ev); if (ev.some(e => e.type === 'net')) net = true; b.v.y = 0; }
+  check('ball 1 cm above the tape passes', !net && b.p.z < 0);
+  const c = makeBall(); c.p = V3(0, netTopAt(0) + BALL_R * 0.5, 3); c.v = V3(0, 0, -15);
+  let tape = false; for (let i = 0; i < 400; i++) { const ev = []; c.v.y = Math.max(c.v.y, 0); ballSubstep(c, SUB_DT, ev); if (ev.some(e => e.type === 'tape')) tape = true; }
+  check('ball grazing the tape registers a net cord', tape);
+}
+// ---------- 2. Ground never tunnels; bounce point is exact
+for (const sp of [5, 40, 120]) {
+  const b = makeBall(); b.p = V3(0, 2, 3); b.v = V3(0, -sp, -2);
+  let bounce = null; for (let i = 0; i < 2000 && !bounce; i++) { const ev = []; ballSubstep(b, SUB_DT, ev); bounce = ev.find(e => e.type === 'bounce'); }
+  check('ground catches a ' + sp + ' m/s drop', bounce && b.p.y >= BALL_R - 1e-6);
+}
+// ---------- 3. Line calls (touching the line is in)
+check('ball touching the sideline is IN', courtCall(HW + CONTACT_R - 0.001, 3, 0).in);
+check('ball just past the sideline is OUT', !courtCall(HW + CONTACT_R + 0.002, 3, 0).in);
+check('ball touching the baseline is IN', courtCall(0, -(HL + CONTACT_R - 0.001), 1).in);
+Match.serverX = 1.5; // near-side server on the right -> serves into the far side's +x... (diagonal = -sign)
+check('serve on the kitchen line is a FAULT', !serveCall(-1.0, -(KITCHEN + CONTACT_R - 0.002), 1).in);
+check('serve just past the kitchen line is IN', serveCall(-1.0, -(KITCHEN + CONTACT_R + 0.003), 1).in);
+check('serve touching the centre line is IN', serveCall(LINE_W / 2, -4, 1).in);
+check('serve into the wrong court is a FAULT', !serveCall(0.8, -4, 1).in);
+
+// ---------- 4. Paddle contact at extreme ball speeds (swept test)
+function paddleTrial(speed, typeOffset) {
+  Sim.players = [makeAthlete(0, LOOK), makeAthlete(1, LOOK)];
+  const a = Sim.players[0]; a.pos = {x:0, z:5}; a.prev = {x:0, z:5};
+  Sim.t = 0; Clock.tickStart = 0;
+  // ball comes from the far side straight at the forehand contact zone
+  const C = V3(0.72, 0.9, 5 - 0.15);
+  const travel = Math.max(6, speed * 0.45), tArrive = travel / speed;
+  const b = makeBall(); b.p = V3(C.x, C.y, C.z - travel); b.v = V3(0, 0, speed);
+  // start the swing so the ideal contact time coincides with arrival (+ offset)
+  const tStart = Math.max(0, tArrive - STROKES.ground.tc + typeOffset);
+  let hit = null, t = 0;
+  for (let k = 0; k < 2000 && !hit && b.p.z < 8; k++) {
+    Clock.tickStart = t;
+    if (!a.swing && t >= tStart) { a.swing = makeSwing(a, t, 'ground', 1, C, V3(0, 0, 5), {x:0, z:-5}, false); }
+    for (let i = 0; i < SUBSTEPS && !hit; i++) {
+      const ta = t + i * SUB_DT, before = vcopy(b.p);
+      b.p = vmad(b.p, b.v, SUB_DT); // straight line, no gravity: worst case for tunnelling
+      if (a.swing) hit = sweepPaddle(a, a.swing, ta, ta + SUB_DT, before, b.p);
+    }
+    t += TICK;
+  }
+  return hit;
+}
+for (const sp of [8, 20, 40, 80]) {
+  const h = paddleTrial(sp, 0);
+  check('paddle registers a ' + sp + ' m/s ball (on time)', !!h, h ? 'face(' + h.lx.toFixed(3) + ',' + h.ly.toFixed(3) + ') rim=' + h.rim.toFixed(2) : '');
+}
+{ // timing window: how early/late can you be and still connect at 12 m/s?
+  let lo = 0, hi = 0;
+  for (let o = 0; o <= 0.4; o += 0.005) { if (paddleTrial(12, o)) hi = o; else if (o > hi + 0.02) break; }
+  for (let o = 0; o >= -0.4; o -= 0.005) { if (paddleTrial(12, o)) lo = o; else if (o < lo - 0.02) break; }
+  check('usable timing window at 12 m/s', hi - lo > 0.08, 'swing ' + Math.round(-hi * 1000) + '..+' + Math.round(-lo * 1000) + ' ms around ideal');
+}
+{ // a ball passing 30 cm above the paddle path must NOT register
+  const sp = 15; Sim.players = [makeAthlete(0, LOOK), makeAthlete(1, LOOK)]; const a = Sim.players[0]; a.pos = {x:0, z:5}; a.prev = {x:0, z:5};
+  const C = V3(0.72, 0.9, 4.85); a.swing = makeSwing(a, 0, 'ground', 1, C, V3(0, 0, 5), {x:0, z:-5}, false);
+  let hit = null; const b = V3(C.x, C.y + 0.45, C.z - sp * STROKES.ground.tc);
+  for (let i = 0; i < 600 && !hit; i++) { const ta = i * SUB_DT, bb = vcopy(b); b.z += sp * SUB_DT; Clock.tickStart = Math.floor(ta / TICK) * TICK; hit = sweepPaddle(a, a.swing, ta, ta + SUB_DT, bb, vcopy(b)); }
+  check('ball clearly above the paddle face is not hit', !hit);
+}
+
+// ---------- 5. Shot solver accuracy
+{
+  let worst = 0;
+  for (let i = 0; i < 60; i++) {
+    const from = V3(rand(-2, 2), rand(0.3, 1.4), rand(5, 7.5)), tgt = {x:rand(-2.5, 2.5), z:rand(-6.3, -0.8)};
+    const sol = solveShot(from, tgt, rand(0.8, 1.4), V3(rand(-60, 60), 0, 0), 0.12);
+    const b = makeBall(); b.p = vcopy(from); b.v = vcopy(sol.v); b.w = vcopy(sol.w);
+    let land = null, net = false;
+    for (let k = 0; k < 4000 && !land; k++) { const ev = []; ballSubstep(b, SUB_DT, ev); for (const e of ev) { if (e.type === 'bounce') land = e; if (e.type === 'net') net = true; } }
+    const err = land ? Math.hypot(land.x - tgt.x, land.z - tgt.z) : 99;
+    if (net) worst = 99; else worst = Math.max(worst, err);
+  }
+  check('shot solver lands within 5 cm and clears the net', worst < 0.05, 'worst error ' + (worst * 100).toFixed(1) + ' cm');
+}
+
+// ---------- 5b. Shot shapes (v0.8): flat rally shots, power drives, curve shots
+function shotFrom(mods, qPress, type, tz) {
+  tz = tz || -4.5;
+  Sim.players = [makeAthlete(0, LOOK), makeAthlete(1, LOOK)];
+  const a = Sim.players[0]; a.pos = {x:0, z:5.5}; a.prev = {x:0, z:5.5};
+  const C = V3(0.7, 0.95, 5.3);
+  const sw = makeSwing(a, 0, type || 'ground', 1, C, V3(0, 0, 5.5), {x:0, z:tz}, false);
+  sw.mods = mods; sw.pressErr = qPress || 0;
+  const hit = {t:sw.tc, lx:0, ly:SWEET_Y * a.dims.b, faceSide:1, edge:false};
+  return contactShot(a, sw, hit, C, {x:0, z:tz}, {scatter:0.0001, power:1});
+}
+function fly(shot, from) {
+  const b = makeBall(); b.p = vcopy(from); b.v = vcopy(shot.v); b.w = vcopy(shot.w);
+  let t = 0, apex = 0, maxDev = 0, land = null;
+  const d0 = vnorm(V3(shot.target.x - from.x, 0, shot.target.z - from.z)), tr = V3(-d0.z, 0, d0.x);
+  for (let k = 0; k < 4000 && !land; k++) {
+    const ev = []; ballSubstep(b, SUB_DT, ev); t += SUB_DT; apex = Math.max(apex, b.p.y);
+    const q = V3(b.p.x - from.x, 0, b.p.z - from.z); const dev = vdot(q, tr); if (Math.abs(dev) > Math.abs(maxDev)) maxDev = dev;
+    for (const e of ev) if (e.type === 'bounce') land = {x:e.x, z:e.z, t};
+  }
+  return {t:land ? land.t : 99, apex, maxDev, land, speed:vlen(shot.v)};
+}
+{
+  const C = V3(0.7, 0.95, 5.3);
+  const n = fly(shotFrom(NO_MODS, 0, 'ground', -5.9), C), p = fly(shotFrom({power:true, curve:0}, 0, 'ground', -5.9), C);
+  const mis = fly(shotFrom(NO_MODS, 0.12), C);
+  __out('  normal: ' + n.speed.toFixed(1) + ' m/s, apex ' + n.apex.toFixed(2) + ' m, ' + n.t.toFixed(2) + ' s · mistimed: apex ' + mis.apex.toFixed(2) + ' m, ' + mis.t.toFixed(2) + ' s · drive: ' + p.speed.toFixed(1) + ' m/s, apex ' + p.apex.toFixed(2) + ' m, ' + p.t.toFixed(2) + ' s');
+  check('rally shots stay low (apex under 2.1 m, even mistimed)', n.apex < 2.1 && mis.apex < 2.1);
+  check('power drive is much faster and flatter than a normal shot', p.speed > n.speed * 1.3 && p.apex < n.apex && p.t < n.t * 0.78);
+  const cl = shotFrom({power:false, curve:-1}), cr = shotFrom({power:false, curve:1});
+  const fl = fly(cl, C), fr = fly(cr, C);
+  __out('  curve left: mid-flight offset ' + (fl.maxDev * 100).toFixed(0) + ' cm, lands ' + (Math.hypot(fl.land.x - cl.target.x, fl.land.z - cl.target.z) * 100).toFixed(1) + ' cm from target');
+  check('curve shots bow out and still land on the target', fl.maxDev > 0.25 && fr.maxDev < -0.25 &&
+    Math.hypot(fl.land.x - cl.target.x, fl.land.z - cl.target.z) < 0.08 && Math.hypot(fr.land.x - cr.target.x, fr.land.z - cr.target.z) < 0.08);
+}
+
+// ---------- 6. Full matches: bot (human side) vs AI, all real physics
+function botTick(bot) {
+  const st = bot.st || (bot.st = {plan:null, shotId:-1, serveT:0.6});
+  const a = Sim.players[0], t = Sim.t;
+  Sim.input.mx = 0; Sim.input.mz = 0;
+  Sim.input.aim = {x:rand(-2.2, 2.2), z:rand(-6.0, -3.0)};
+  if (Match.state === 'serve' && Match.server === 0) {
+    Sim.input.aim = {x:-Math.sign(Match.serverX) * 1.4, z:-4.5};
+    if ((st.serveT -= TICK) <= 0) { Sim.input.swing = true; st.serveT = 0.6; }
+    return;
+  }
+  let goal = {x:0, z:HL - 0.3};
+  if (Match.state === 'rally' && Match.lastHitter === 1) {
+    if (st.shotId !== Match.shots || !st.plan || t > st.replan) {
+      st.shotId = Match.shots; st.replan = t + 0.1;
+      const pred = predictPath(Sim.ball, 2.6, 1 / 240, 3); st.plan = null;
+      for (let i = 0; i < pred.pts.length; i += 3) {
+        const pt = pred.pts[i], nb = Match.bounces + pt.nb;
+        if (pt.z < 0.3 || pt.t < 0.12) continue; if (nb >= 2) break;
+        if ((Match.shots <= 2 || bot.groundOnly) && nb === 0) continue;
+        if (pt.y < 0.25 || pt.y > 1.6) continue;
+        const stand = {x:pt.x - 0.72, z:pt.z + 0.3};
+        if (nb === 0 && stand.z - FOOT_R <= KITCHEN + 0.15) continue;
+        if (Math.hypot(stand.x - a.pos.x, stand.z - a.pos.z) / P_SPEED <= pt.t - 0.15) {
+          st.plan = {stand, swingAt:t + pt.t - STROKES[nb === 0 ? 'volley' : 'ground'].tc + gauss() * bot.timing}; break;
+        }
+      }
+    }
+    if (st.plan) {
+      goal = st.plan.stand;
+      if (t >= st.plan.swingAt) { Sim.input.swing = true; st.plan.swingAt = Infinity; }
+    }
+  }
+  const dx = goal.x - a.pos.x, dz = goal.z - a.pos.z, dl = Math.hypot(dx, dz);
+  if (dl > 0.05) { Sim.input.mx = dx / dl; Sim.input.mz = dz / dl; }
+}
+
+function playMatch(diff, timing) {
+  simInit({diff, target:11}, LOOK, {paddleShape:'elongated'});
+  const bot = {timing, groundOnly:true};
+  const reasons = {}; let rallies = 0, shots = 0, ticks = 0, botHits = 0, aiHits = 0, tunnel = 0;
+  while (Match.state !== 'over' && ticks < 120 * 60 * 25) {
+    botTick(bot);
+    const preState = Match.state;
+    simTick(); ticks++;
+    for (const e of Sim.events) {
+      if (e.type === 'rallyEnd') { rallies++; reasons[e.reason] = (reasons[e.reason] || 0) + 1; shots += Match.shots; }
+      if (e.type === 'hit') { if (e.side === 0) botHits++; else aiHits++; }
+    }
+    Sim.events.length = 0;
+    // tunnelling watchdog: ball must never be inside the net plane below the tape
+    const b = Sim.ball; if (Math.abs(b.p.z) < BALL_R * 0.5 && b.p.y < netTopAt(b.p.x) - 0.02 && Math.abs(b.p.x) < HW) tunnel++;
+  }
+  return {score:Match.score.slice(), rallies, avgShots:(shots / Math.max(1, rallies)).toFixed(2), reasons, botHits, aiHits, minutes:(ticks / 120 / 60).toFixed(1), tunnel, over:Match.state === 'over'};
+}
+// ---------- 7. Magnet auto-move: a player who gets roughly there (0.9 m off) still connects
+function sloppyTick(st, assist) {
+  const a = Sim.players[0], inp = Sim.input;
+  inp.mx = 0; inp.mz = 0; inp.assist = assist; inp.aim = {x:rand(-2.2, 2.2), z:rand(-6.0, -3.0)};
+  if (Match.state === 'serve' && Match.server === 0) { inp.aim = {x:-Math.sign(Match.serverX) * 1.4, z:-4.5}; if ((st.serveT = (st.serveT || 0.6) - TICK) <= 0) { inp.swing = true; st.serveT = 0.6; } return; }
+  if (!(Match.state === 'rally' && Match.lastHitter === 1)) { st.plan = null; return; }
+  if (!st.plan || Sim.t - st.at > 0.1) { const p = assistPlan(a); if (p) { st.plan = p; st.at = Sim.t; if (st.shot !== Match.shots) { st.shot = Match.shots; st.err = (Math.random() < 0.5 ? -1 : 1) * 0.9; } } }
+  const p = st.plan; if (!p) return;
+  const r = rightOf(a), tx = p.x + r.x * st.err, tz = p.z + r.z * st.err, dx = tx - a.pos.x, dz = tz - a.pos.z, dl = Math.hypot(dx, dz);
+  if (dl > 0.12) { inp.mx = dx / dl; inp.mz = dz / dl; }
+  if (!(a.swing && !swingOver(a.swing, Sim.t)) && a.swingCd <= 0 && Sim.t >= p.tHit - STROKES[p.type].tc) inp.swing = true;
+}
+function sloppyMatch(assist) {
+  simInit({diff:'medium', target:7}, LOOK, {paddleShape:'elongated'});
+  const st = {}; let ticks = 0, hits = 0, rallies = 0, shots = 0;
+  while (Match.state !== 'over' && ticks < 120 * 60 * 25) {
+    sloppyTick(st, assist); simTick(); ticks++;
+    for (const e of Sim.events) { if (e.type === 'hit' && e.side === 0) hits++; if (e.type === 'rallyEnd') { rallies++; shots += Match.shots; } }
+    Sim.events.length = 0;
+  }
+  return {hits, rallies, avg:shots / Math.max(1, rallies), perRally:hits / Math.max(1, rallies)};
+}
+{
+  const on = sloppyMatch(true), off = sloppyMatch(false);
+  __out('  roughly-positioned player: with magnet ' + on.perRally.toFixed(2) + ' hits/rally (avg ' + on.avg.toFixed(1) + ' shots), without ' + off.perRally.toFixed(2));
+  check('magnet auto-move rescues roughly-right positioning', on.perRally > off.perRally * 1.3 && on.avg > 2.5);
+}
+// ---------- 8. Arcade style (short chibi athletes, big paddle, jump shots): the game still plays
+{
+  // three short matches pooled: a single match to 7 is too few rallies for a stable average (it failed ~1 run in 13)
+  setBodyStyle('arcade');
+  let rallies = 0, shots = 0, hits = 0, allOver = true; const bot = {timing:0.03, groundOnly:true};
+  for (let m = 0; m < 3; m++) {
+    simInit({diff:'medium', target:7}, LOOK, {paddleShape:'elongated'});
+    let ticks = 0;
+    while (Match.state !== 'over' && ticks < 120 * 60 * 25) {
+      botTick(bot); simTick(); ticks++;
+      for (const e of Sim.events) { if (e.type === 'hit') hits++; if (e.type === 'rallyEnd') { rallies++; shots += Match.shots; } }
+      Sim.events.length = 0;
+    }
+    allOver = allOver && Match.state === 'over';
+  }
+  setBodyStyle('realistic');
+  __out('  arcade matches (3): ' + rallies + ' rallies, ' + hits + ' hits, avg ' + (shots / Math.max(1, rallies)).toFixed(2) + ' shots/rally');
+  check('arcade-style match completes with real rallies', allOver && shots / Math.max(1, rallies) > 2.5);
+}
+
+for (const diff of ['easy', 'medium', 'hard']) {
+  const r = playMatch(diff, 0.03);
+  __out('  match vs ' + diff + ': ' + JSON.stringify(r));
+  check('match vs ' + diff + ' completes with real rallies', r.over && r.tunnel === 0 && r.avgShots > 2.5, 'avg shots/rally ' + r.avgShots);
+}
+
+__out('\n' + passed + ' passed, ' + failed + ' failed');

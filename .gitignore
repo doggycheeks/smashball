@@ -1,0 +1,16 @@
+# built / generated (tools/build.py makes them)
+dist/
+assets/js/
+src/audio_manifest.js.bak
+
+# large source art kept out of the repo (back these up separately if needed)
+*.blend
+*.blend1
+blender/mixamo/*.fbx
+blender/previews/
+
+# local machine / tooling
+__pycache__/
+.DS_Store
+.claude/settings.local.json
+.mcp.json

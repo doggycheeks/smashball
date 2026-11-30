@@ -1,0 +1,335 @@
+// ======================= SIMULATION (fixed timestep) =======================
+// simTick() advances exactly TICK seconds (120 Hz) and runs SUBSTEPS ball substeps.
+// Rendering is decoupled: it interpolates between the previous and current tick.
+// swingMods: {power, curve} captured at the moment the swing was pressed (Shift/right-click = power, Q/E = curve)
+// assist: auto-move (the athlete runs to the ball by itself; any movement key takes over)
+const newInput = side => ({mx:0, mz:0, aim:{x:0, z:(side === 0 ? -1 : 1) * HL / 2}, swing:false, swingT:null, swingMods:null, pos:null, vel:null, assist:false});
+const Sim = {
+  t:0, ball:makeBall(), prevBall:null, players:[], events:[], cfg:{diff:'medium', target:11},
+  // who controls each side: 'human' (this machine), 'ai', or 'remote' (online guest; it owns its position)
+  ctrl:['human', 'ai'],
+  inputs:[newInput(0), newInput(1)],
+  get input() { return this.inputs[0]; },
+  lastContact:null, stats:{hits:0, tunnelChecks:0}, gen:0   // gen: bumps whenever players are repositioned for a serve
+};
+
+function simInit(cfg, look0, look1, ctrl) {
+  Sim.cfg = cfg; Sim.t = 0; Clock.tickStart = 0; Sim.events = []; Sim.lastContact = null;
+  Sim.ctrl = ctrl || ['human', 'ai'];
+  Sim.inputs = [newInput(0), newInput(1)];
+  Sim.players = [makeAthlete(0, look0), makeAthlete(1, look1)];
+  Sim.ball = makeBall();
+  aiReset(); matchReset(cfg.target); setupServe();
+  Sim.prevBall = cloneBall(Sim.ball);
+}
+
+// t0: when the swing really started (online: the guest's press, already in the past by the network delay)
+function swingRequest(a, t0) {
+  const inp = Sim.inputs[a.side], mods = inp.swingMods || NO_MODS;
+  inp.swingMods = null;
+  if (Match.state === 'serve') { if (Match.server === a.side) startServe(a, inp.aim, mods); return; }
+  if (a.swingCd > 0 || a.frozen) return;
+  t0 = t0 == null ? Sim.t : clamp(t0, Sim.t - 0.16, Sim.t);
+  a.swing = planSwing(a, t0, Sim.ball, inp.aim, Match.bounces, mods);
+  a.swingCd = 0.42;
+  emit('swing', {side:a.side, type:a.swing.type, mods});
+}
+
+// Accelerate toward a desired velocity; AI passes a goal point, the human a direction.
+function moveAthlete(a, desX, desZ, dt, accelK) {
+  if (a.frozen) { a.vel.x = a.vel.z = 0; return; }
+  const ax = desX - a.vel.x, az = desZ - a.vel.z, al = Math.hypot(ax, az), maxDv = P_ACCEL * (accelK || 1) * dt;
+  if (al > maxDv) { a.vel.x += ax / al * maxDv; a.vel.z += az / al * maxDv; } else { a.vel.x = desX; a.vel.z = desZ; }
+  a.pos.x += a.vel.x * dt; a.pos.z += a.vel.z * dt;
+}
+
+// Court limits for a side (also used by the online guest to predict its own movement).
+function clampAthlete(a) {
+  const s = a.side === 0 ? 1 : -1;
+  a.pos.x = clamp(a.pos.x, -HW - 1.5, HW + 1.5);
+  a.pos.z = s * clamp(a.pos.z * s, 0.35, HL + 4);
+  if (Match.state === 'serve' && Match.server === a.side) { // behind the baseline, on the correct half
+    a.pos.z = s * Math.max(a.pos.z * s, HL + 0.15);
+    const h = Math.sign(Match.serverX);
+    a.pos.x = h * clamp(a.pos.x * h, 0.1, HW - 0.1);
+  }
+}
+// Between points both athletes walk (jog if far) back to where they'll stand for the next serve, instead of
+// being teleported there. Works the same for the online guest (it only needs Match.score / server).
+const Walkback = [{t:0}, {t:0}];
+function walkbackVel(a, dt) {
+  const W = Walkback[a.side];
+  if (Match.state !== 'point') { W.t = 0; return null; }
+  W.t += dt;
+  if (W.t < 0.85) return {vx:0, vz:0};                    // celebrate / react first
+  const g = servePositions()[a.side], dx = g.x - a.pos.x, dz = g.z - a.pos.z, dl = Math.hypot(dx, dz);
+  const sp = Math.min(dl > 3 ? 3.0 : 1.7, dl * 2.2);
+  return dl > 0.03 ? {vx:dx / dl * sp, vz:dz / dl * sp} : {vx:0, vz:0};
+}
+function driveHuman(a, inp, dt) {
+  const wb = walkbackVel(a, dt), A = Assist[a.side];
+  if (wb) { A.disp = null; moveAthlete(a, wb.vx, wb.vz, dt); return; }
+  // v1.5.1: inp.boost (> 1 while focus slow-motion runs, set by the renderer) lets a human cover more court in game
+  // time, so the slow-down doesn't also slow your feet to a crawl (not quite real-time speed: ~80%)
+  const boost = inp.boost || 1, slow = (a.swing && swingActive(a.swing, Sim.t) ? 0.25 : 1) * boost;
+  const l = Math.hypot(inp.mx, inp.mz) || 1;
+  let vx = inp.mx / l * P_SPEED * slow, vz = inp.mz / l * P_SPEED * slow;
+  const vxIn = vx, vzIn = vz, keys = Math.hypot(inp.mx, inp.mz) > 0.1;
+  if (inp.assist) {   // magnet: once you're close to the right spot, you're pulled onto it
+    const g = assistGoal(a);
+    if (g) {
+      const dx = g.x - a.pos.x, dz = g.z - a.pos.z, dl = Math.hypot(dx, dz);
+      const w = smooth01((MAGNET_R - dl) / (MAGNET_R - 0.45)) * g.urgency;   // 0 beyond MAGNET_R .. 1 within 45 cm
+      if (w > 0 && dl > 0.02) {
+        const sp = Math.min(P_SPEED * slow, dl * 7);
+        vx = lerp(vx, dx / dl * sp, w); vz = lerp(vz, dz / dl * sp, w);
+      }
+    }
+    // v1.5.5: remember how far the magnet (not your keys) slid you, and walk that back after the shot
+    if (keys) A.disp = null;
+    else if (vx !== vxIn || vz !== vzIn) {
+      const d = A.disp || (A.disp = {x:0, z:0});
+      d.x += (vx - vxIn) * dt; d.z += (vz - vzIn) * dt;
+      const dl = Math.hypot(d.x, d.z); if (dl > 3) { d.x *= 3 / dl; d.z *= 3 / dl; }
+    } else if (A.disp && !ballComing(a.side) && !(a.swing && Sim.t < a.swing.tEnd) && Match.state === 'rally') {
+      const d = A.disp, dl = Math.hypot(d.x, d.z);
+      if (dl < 0.03) A.disp = null;
+      else {   // ease back to where you were before the slide
+        const sp = Math.min(P_SPEED * 0.8 * boost, dl * 7);
+        vx = -d.x / dl * sp; vz = -d.z / dl * sp;
+        d.x += vx * dt; d.z += vz * dt;
+      }
+    }
+  }
+  moveAthlete(a, vx, vz, dt, boost);
+  clampAthlete(a);
+}
+const MAGNET_R = 1.9;   // metres: how close you must get before the magnet helps
+
+// ---------------- auto-move (like the arcade tennis games: you time and aim, your player runs)
+// The plan is the same kind the AI makes: predict the ball, pick a contact point at a comfortable height that
+// the athlete can reach in time (forehand preferred), and stand an arm's length beside it. It respects the
+// rules: the serve and return must bounce first, and no volleys with a foot in the kitchen.
+const Assist = [{plan:null, at:-1, key:''}, {plan:null, at:-1, key:''}];
+function ballComing(side) {
+  const b = Sim.ball, s = side === 0 ? 1 : -1;
+  if (Match.state !== 'rally' || !b.active || b.rolling) return false;
+  return b.v.z * s > 0.3 || (b.p.z * s > 0 && Match.bounces < 2 && Match.lastHitter !== side);
+}
+function assistGoal(a) {
+  const A = Assist[a.side];
+  if (!ballComing(a.side)) { A.plan = null; return null; }
+  if (a.swing && !swingOver(a.swing, Sim.t)) return A.plan ? {x:A.plan.x, z:A.plan.z, urgency:1} : null;   // swinging: hold the spot
+  if (Sim.t - A.at > 0.08 || !A.plan) { A.plan = assistPlan(a); A.at = Sim.t; }
+  if (!A.plan) return null;
+  // the pull builds up as the ball arrives (full in the last 0.9 s), so early on you're still the one moving
+  return {x:A.plan.x, z:A.plan.z, urgency:clamp((1.5 - (A.plan.tHit - Sim.t)) / 0.6, 0, 1)};
+}
+function assistPlan(a) {
+  const ball = Sim.ball, s = a.side === 0 ? 1 : -1, f = fwdOf(a), r = rightOf(a);
+  const pred = predictPath(ball, 2.6, 1 / 240, 3);
+  if (pred.net && !pred.pts.some(p => p.z * s > 0.3)) return null;     // going into the net
+  const mustBounce = Match.shots <= 2;
+  let best = null, bc = 1e9;
+  for (let i = 0; i < pred.pts.length; i += 3) {
+    const pt = pred.pts[i];
+    if (pt.z * s < 0.3 || pt.t < 0.06) continue;
+    const nb = Match.bounces + pt.nb;
+    if (nb >= 2) break;
+    if (mustBounce && nb === 0) continue;
+    if (pt.y < 0.22 || pt.y > MAX_Y * 0.95) continue;
+    for (const side of [1, -1]) {
+      const st = {x:pt.x - r.x * side * 0.72 * BODY_W - f.x * 0.25, z:pt.z - r.z * side * 0.72 * BODY_W - f.z * 0.25};
+      st.x = clamp(st.x, -HW - 1.5, HW + 1.5); st.z = s * clamp(st.z * s, 0.35, HL + 4);
+      if (nb === 0 && Math.abs(st.z) - FOOT_R <= KITCHEN + 0.12) continue;   // never volley from the kitchen
+      const need = Math.hypot(st.x - a.pos.x, st.z - a.pos.z) / P_SPEED + 0.12, late = Math.max(0, need - pt.t);
+      const move = Math.hypot(st.x - a.pos.x, st.z - a.pos.z);
+      const cost = move * 0.9 + pt.t * 0.15 + Math.abs(pt.y - 0.85 * BODY_S) * 0.9 + (side < 0 ? 0.05 : 0) + late * 6 + (late > 0 ? 2 : 0);
+      if (cost < bc) { bc = cost; best = Object.assign(st, {tHit:Sim.t + pt.t, type:pt.y > OVERHEAD_Y ? 'overhead' : nb === 0 ? 'volley' : 'ground'}); }
+    }
+  }
+  return best;
+}
+
+function simTick() {
+  const b = Sim.ball;
+  Clock.tickStart = Sim.t;
+  Sim.prevBall = cloneBall(b);
+  for (const a of Sim.players) { a.prev = {x:a.pos.x, z:a.pos.z}; a.swingCd -= TICK; }
+
+  for (const a of Sim.players) {
+    const c = Sim.ctrl[a.side], inp = Sim.inputs[a.side];
+    if (c === 'machine') { a.vel.x = a.vel.z = 0; continue; }   // tutorial: a ball machine, nobody on that side
+    if (c === 'ai' && Match.state === 'point') { const wb = walkbackVel(a, TICK); moveAthlete(a, wb.vx, wb.vz, TICK); continue; }
+    if (c === 'ai') {
+      const goal = aiUpdate(a, Sim.players[1 - a.side], TICK), d = DIFF[Sim.cfg.diff];
+      const dx = goal.x - a.pos.x, dz = goal.z - a.pos.z, dl = Math.hypot(dx, dz);
+      const sp = Math.min(d.speed * (a.swing && swingActive(a.swing, Sim.t) ? 0.25 : 1), dl * 6);
+      moveAthlete(a, dl > 1e-3 ? dx / dl * sp : 0, dl > 1e-3 ? dz / dl * sp : 0, TICK);
+      clampAthlete(a);
+      if (a.volleyT > 0) a.pos.z = Math.min(a.pos.z, -(KITCHEN + FOOT_R + 0.03));
+      continue;
+    }
+    if (inp.swing) { inp.swing = false; swingRequest(a, inp.swingT); inp.swingT = null; }
+    if (c === 'remote' && inp.pos && !a.frozen) {   // the guest owns its own position (no input lag for them)
+      a.pos.x = inp.pos.x; a.pos.z = inp.pos.z; a.vel.x = inp.vel.x; a.vel.z = inp.vel.z; clampAthlete(a);
+    } else driveHuman(a, inp, TICK);
+  }
+  for (const a of Sim.players) if (a.swing && swingOver(a.swing, Sim.t)) a.swing = null;
+
+  // --- ball
+  if (Match.state === 'serve') {
+    const s = Sim.players[Match.server];
+    b.p = handHoldPos(s, V3(s.pos.x, 0, s.pos.z)); b.v = V3(); b.w = V3();
+  } else {
+    for (let i = 0; i < SUBSTEPS; i++) {
+      const ta = Sim.t + i * SUB_DT, tb = ta + SUB_DT;
+      const before = cloneBall(b), ev = [];
+      ballSubstep(b, SUB_DT, ev);
+      let hit = null, who = null;
+      const live = Match.state === 'rally' || Match.state === 'serving';
+      if (live && before.hitCd <= 0) {
+        for (const a of Sim.players) {
+          if (!a.swing || Match.lastHitter === a.side) continue;
+          if (Match.state === 'serving' && a.side !== Match.server) continue;
+          Sim.stats.tunnelChecks++;
+          const h = sweepPaddle(a, a.swing, ta, tb, before.p, b.p);
+          if (h && (!hit || h.t < hit.t)) { hit = h; who = a; }
+        }
+      }
+      if (hit && (ev.length === 0 || hit.f <= ev[0].f + 1e-9)) {
+        const pAfter = vcopy(b.p);
+        copyBallInto(b, before);
+        b.p = vlerp(before.p, pAfter, hit.f);   // rewind to the exact contact point
+        applyHit(who, hit);
+        continue;                              // later events in this substep never happened
+      }
+      for (const e of ev) { emit('ball', {e}); rulesOnBall(e); }
+      bodyCollide(b);
+    }
+  }
+  Sim.t += TICK;
+  rulesTick(TICK);
+}
+
+// ---------- v1.8 the ball can't pass through a player
+// Each athlete is a capsule from the feet to the top of the head. A ball in play that hits a player (anything but
+// their paddle) loses the rally for that player (the pickleball rule), and the ball bounces off them. The hitter is
+// ignored for a moment after their own contact (the ball starts out right beside them).
+const BODY_CAP = {realistic:{r:0.17, top:1.72}, arcade:{r:0.16, top:2.0}};
+function bodyCollide(b) {
+  if (!b.active || b.rolling) return;
+  const live = Match.state === 'rally', dead = Match.state === 'point' || Match.state === 'over';
+  if (!live && !dead) return;
+  const cap = BODY_CAP[BODY_STYLE] || BODY_CAP.realistic;
+  for (const a of Sim.players) {
+    if (Sim.ctrl[a.side] === 'machine') continue;
+    if (live && a.side === Match.lastHitter && Match.sinceHit < 0.35) continue;
+    const top = cap.top * BODY_S * ((a.look && a.look.height) || 1), cy = clamp(b.p.y, 0.12, top - cap.r);
+    const dx = b.p.x - a.pos.x, dy = b.p.y - cy, dz = b.p.z - a.pos.z, d = Math.hypot(dx, dy, dz), R = cap.r + BALL_R;
+    if (d >= R || d < 1e-6) continue;
+    // mid-swing (contact due within 0.1 s) and the ball reaches the body first: it's blocked - a hit off the
+    // paddle held in front of you, graded by your timing as usual (not a body hit). A deliberate AI whiff isn't.
+    const sw = a.swing;
+    if (live && sw && !sw.hitDone && Match.lastHitter !== a.side && Math.abs(sw.tc - Sim.t) < 0.1 &&
+        !(Sim.ctrl[a.side] === 'ai' && AIState.whiff)) {
+      applyHit(a, {t:Sim.t, lx:0, ly:SWEET_Y * a.dims.b, edge:false, faceSide:1, f:1, block:true});
+      return;
+    }
+    const n = V3(dx / d, dy / d, dz / d), vn = vdot(b.v, n);
+    b.p = vadd(V3(a.pos.x, cy, a.pos.z), vscale(n, R + 1e-4));
+    if (vn < 0) {   // soft bounce off the body: most of the speed is soaked up, the spin dies
+      b.v = vscale(vsub(b.v, vscale(n, vn * 1.3)), 0.55); b.w = vscale(b.w, 0.2);
+    }
+    b.hitCd = Math.max(b.hitCd || 0, 0.1);
+    emit('bodyhit', {side:a.side, live});
+    if (live) fault(a.side, 'BODY HIT', 'The ball hit ' + (Sim.ctrl[a.side] === 'ai' ? 'the AI' : 'the player'));
+    return;
+  }
+}
+
+// ---------- v1.5 kitchen battles (quick-time volleys) ----------
+// Any volley hit near the kitchen line starts / continues a battle: the ball goes fast and flat at the other
+// player's body, and every PERFECT return makes the next one faster. The receiver's timing grade decides the
+// counter (humans: the shrinking ring = the press timing; the AI: a difficulty-based crack point). A badly
+// timed return pops up. Any bounce, net, wall or rally end ends the battle.
+const BATTLE = {zone:KITCHEN + 1.5, arrive0:0.55, decay:0.925, arriveMin:0.38, maxLevel:6, perfect:0.045, good:0.10};
+const Battle = {active:false, level:0, by:-1, aiReturns:0, aiLimit:0, last:null};
+function battleReset() { Object.assign(Battle, {active:false, level:0, by:-1, aiReturns:0}); }
+// seconds from the hit until the ball reaches the other player (level 0: 0.55 s .. level 6: 0.38 s)
+function battleArrive(level) { return Math.max(BATTLE.arriveMin, BATTLE.arrive0 * Math.pow(BATTLE.decay, level)); }
+// A fast ball has to clear the net, so from a low contact it can only be quick if it lands deep: try a few landing
+// depths (with dipping topspin) and keep the one whose arrival time at the opponent is closest to the level's
+// target, passing at a playable height.
+function battleAim(from, opp, s, x, level) {
+  const want = battleArrive(level), zOpp = Math.abs(opp.pos.z), b = makeBall();
+  let best = null;
+  for (const extra of [0.8, 1.6, 2.5, 3.4, 4.4]) {
+    const tz = Math.min(zOpp + extra, HL - 0.35), tgt = {x, z:s * tz};
+    const fdir = vnorm(V3(tgt.x - from.x, 0, tgt.z - from.z));
+    const dOpp = Math.max(0.5, Math.abs(from.z - s * zOpp)), dAll = Math.abs(from.z - tgt.z);
+    const sol = solveShot(from, tgt, want * dAll / dOpp, vscale(V3(fdir.z, 0, -fdir.x), 90), 0.03);
+    b.p = vcopy(from); b.v = vcopy(sol.v); b.w = vcopy(sol.w); b.active = true; let t = 0, arr = null, y = 0;
+    while (t < 1.6) { integrateFlight(b, SUB_DT); t += SUB_DT; if (s * b.p.z >= zOpp) { arr = t; y = b.p.y; break; } }
+    if (arr == null) continue;
+    const cost = Math.abs(arr - want) + 0.6 * Math.max(0, Math.abs(y - 0.95 * BODY_S) - 0.35) + (sol.err > 0.3 ? 1 : 0);
+    if (!best || cost < best.cost) best = {cost, sol, tgt, arr};
+    if (tz >= HL - 0.35) break;
+  }
+  return best;
+}
+function battleGrade(sw, hit) {
+  if (sw.battleGrade) return sw.battleGrade;           // AI: decided when it swung
+  if (hit.edge) return 'bad';
+  const e = Math.abs(sw.pressErr || 0);               // seconds from the ideal press moment
+  return e <= BATTLE.perfect ? 'perfect' : e <= BATTLE.good ? 'good' : 'bad';
+}
+function battleShot(a, sw, hit, from, shot, target) {
+  const g = battleGrade(sw, hit), opp = Sim.players[1 - a.side], s = a.side === 0 ? -1 : 1;   // s: the receiver's half
+  const cont = Battle.active && Battle.by === 1 - a.side;
+  if (g === 'bad') {   // popped up: soft and high, there to be put away
+    const tgt = {x:clamp(opp.pos.x + rand(-0.8, 0.8), -HW + 0.4, HW - 0.4), z:s * rand(KITCHEN + 0.6, KITCHEN + 2.0)};
+    const sol = solveShot(from, tgt, 1.15, V3(), 0.3);
+    battleReset(); Battle.last = {side:a.side, grade:'bad', level:0, t:Sim.t};
+    return Object.assign(shot, {v:sol.v, w:sol.w, power:0.2, target:tgt, battle:'bad'});
+  }
+  if (!cont) { emit('battle', {side:a.side}); Battle.level = g === 'perfect' ? 1 : 0; Battle.aiReturns = 0; const d = DIFF[Sim.cfg.diff] || DIFF.medium; Battle.aiLimit = d.battle[0] + Math.floor(Math.random() * (d.battle[1] - d.battle[0] + 1)); }
+  else Battle.level = Math.min(BATTLE.maxLevel, Battle.level + (g === 'perfect' ? 1 : 0));
+  Battle.active = true; Battle.by = a.side;
+  if (Sim.ctrl[a.side] === 'ai') Battle.aiReturns++;
+  // v1.7.4: a human hits where they aim (PERFECT: right on the spot; GOOD: pulled 40% back toward the opponent), so a
+  // well-placed ball to the edges can win the battle. The AI mostly goes at your hip, and sometimes wide (by difficulty).
+  const side = target && Math.abs(target.x - opp.pos.x) > 0.15 ? Math.sign(target.x - opp.pos.x) : (Math.random() < 0.5 ? -1 : 1);
+  let bx;
+  if (Sim.ctrl[a.side] !== 'ai' && target) bx = lerp(clamp(target.x, -HW + 0.2, HW - 0.2), opp.pos.x + side * 0.32 * BODY_W, g === 'perfect' ? 0 : 0.4);
+  else if (Math.random() < ((DIFF[Sim.cfg.diff] || DIFF.medium).battleWide || 0)) bx = opp.pos.x + side * rand(0.9, 1.5) * BODY_W;
+  else bx = opp.pos.x + side * 0.32 * BODY_W;
+  const aim = battleAim(from, opp, s, clamp(bx + gauss() * 0.08, -HW + 0.2, HW - 0.2), Battle.level);
+  if (!aim) { battleReset(); return shot; }
+  const sol = aim.sol, tgt = aim.tgt;
+  Battle.last = {side:a.side, grade:g, level:Battle.level, t:Sim.t};
+  return Object.assign(shot, {v:sol.v, w:sol.w, power:clamp(0.75 + 0.05 * Battle.level, 0, 1), target:tgt, battle:g, level:Battle.level, drive:true});
+}
+
+function applyHit(a, hit) {
+  const sw = a.swing, b = Sim.ball;
+  sw.hitDone = true;
+  const from = vcopy(b.p);
+  const isAI = Sim.ctrl[a.side] === 'ai';
+  const target = !isAI ? Sim.inputs[a.side].aim : sw.aimTarget || sw.aiTarget || {x:0, z:HL / 2};
+  const skill = !isAI ? {scatter:1, power:1, human:true} : {scatter:DIFF[Sim.cfg.diff].scatter, power:DIFF[Sim.cfg.diff].power};
+  let shot = contactShot(a, sw, hit, from, target, skill);
+  // v1.5.6: any shot (dink, groundstroke or volley; not an overhead) with BOTH players up at the kitchen starts or
+  // continues a battle. Volleys only was too rare: at the line you mostly let dinks bounce, so it never started.
+  const recv = Sim.players[1 - a.side];
+  const kitchenVolley = Match.state === 'rally' && !Sim.cfg.tutorial && sw.type !== 'overhead' && sw.type !== 'serve' &&
+    Math.abs(a.pos.z) <= BATTLE.zone && Math.abs(recv.pos.z) <= BATTLE.zone;
+  if (kitchenVolley) shot = battleShot(a, sw, hit, from, shot, target);
+  else if (Battle.active) battleReset();
+  b.v = shot.v; b.w = shot.w; b.rolling = false; b.hitCd = BALL_HIT_CD; b.netCd = 0;
+  sw.contact = {t:hit.t, p:from, lx:hit.lx, ly:hit.ly};
+  Sim.lastContact = Object.assign({side:a.side, p:from, t:hit.t, faceSide:hit.faceSide}, shot);
+  Sim.stats.hits++;
+  const legal = rulesOnHit(a, shot);
+  emit('hit', {side:a.side, legal, info:Sim.lastContact});
+}

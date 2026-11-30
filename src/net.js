@@ -1,0 +1,237 @@
+// ======================= ONLINE MULTIPLAYER (WebRTC) =======================
+// v1.5.8: the host gets a 6-character code; the friend types it and that's it. The free public PeerJS
+// broker (0.peerjs.com, spoken to directly over a WebSocket - no library) only relays the two connection
+// descriptions; the game itself then runs peer-to-peer and the broker connection is closed. Fallback: the
+// original serverless way, swapping two text codes (host code -> guest, reply code -> host) through any
+// chat app. A public STUN server is used to find each other's addresses. Some strict networks (school/office
+// Wi-Fi, some mobile carriers) block direct connections; then it won't connect.
+//
+// Model: the HOST runs the authoritative simulation (physics, rules, both paddles' hit tests).
+// The GUEST sends its inputs + its own position (so its movement has zero lag) and swing presses,
+// stamped with the host time it was looking at; the host back-dates the swing to that moment, so
+// timing feels the same as offline. The host streams snapshots at 60 Hz (unreliable channel) and
+// game events on a reliable channel; the guest renders ~70 ms behind, interpolating snapshots.
+const NET_STUN = [{urls:'stun:stun.l.google.com:19302'}, {urls:'stun:stun1.l.google.com:19302'}];
+const NET_INTERP = 0.07;
+const Net = {
+  role:null, pc:null, ch:{}, open:false, rtt:0.1, peerLook:null, handlers:{},
+  hostT:0, hostRecv:0, snaps:[], pingTimer:null, gen:0
+};
+
+function b64enc(buf) { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+function b64dec(str) { const s = atob(str); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+async function packCode(obj) {
+  const json = JSON.stringify(obj);
+  if (window.CompressionStream) {
+    const st = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return 'PB1:' + b64enc(await new Response(st).arrayBuffer());
+  }
+  return 'PB0:' + btoa(unescape(encodeURIComponent(json)));
+}
+async function unpackCode(code) {
+  code = code.trim().replace(/\s+/g, '');
+  if (code.startsWith('PB1:')) {
+    const st = new Blob([b64dec(code.slice(4))]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return JSON.parse(await new Response(st).text());
+  }
+  if (code.startsWith('PB0:')) return JSON.parse(decodeURIComponent(escape(atob(code.slice(4)))));
+  throw new Error('That doesn\'t look like a Pickleball 3D code');
+}
+function waitIce(pc) {
+  return new Promise(res => {
+    if (pc.iceGatheringState === 'complete') return res();
+    const t = setTimeout(res, 4000);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+  });
+}
+
+// ---------------- short codes (Supabase Realtime, or the public PeerJS broker as a fallback) ----------------
+const NET_RELAY = 'wss://0.peerjs.com:443/peerjs?key=peerjs&version=1.5.4';
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no O/0 or I/1 mix-ups
+function netNewCode() { let c = ''; for (let i = 0; i < 6; i++) c += CODE_ABC[Math.floor(Math.random() * CODE_ABC.length)]; return c; }
+function netCleanCode(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function netRelay(id, onMsg) {   // -> Promise(ws) once the broker says OPEN
+  return new Promise((res, rej) => {
+    const ws = new WebSocket(NET_RELAY + '&id=' + encodeURIComponent(id) + '&token=' + Math.random().toString(36).slice(2));
+    let opened = false;
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+      if (m.type === 'OPEN') { opened = true; ws.hb = setInterval(() => { try { ws.send('{"type":"HEARTBEAT"}'); } catch (err) {} }, 5000); res(ws); }
+      else if (m.type === 'ID-TAKEN') rej(new Error('ID-TAKEN'));
+      else if (m.type === 'ERROR') rej(new Error((m.payload && m.payload.msg) || 'matchmaking error'));
+      else onMsg(m);
+    };
+    ws.onerror = () => { if (!opened) rej(new Error('Can\'t reach the matchmaking server (are you online?)')); };
+    ws.onclose = () => clearInterval(ws.hb);
+  });
+}
+// Net.relay is whichever matchmaking link is open: {close()} (a Supabase channel or a PeerJS socket)
+function netRelayClose() { const r = Net.relay; Net.relay = null; if (r) { try { r.close(); } catch (e) {} } }
+function netPeerJsLink(ws) { return {ws, close() { clearInterval(ws.hb); try { ws.close(); } catch (e) {} }}; }
+// host side: a guest's offer arrived (through whichever broker) -> answer it
+async function netAnswerOffer(p, reply) {
+  if (!p || !p.sdp || Net.pc) return;   // one guest per code
+  if (p.name) Net.peerName = p.name;
+  if (p.v && p.v !== GAME_VERSION && Net.handlers.status) Net.handlers.status('Note: your friend has version ' + p.v + ' (you have ' + GAME_VERSION + ')');
+  const pc = Net.pc = new RTCPeerConnection({iceServers:NET_STUN});
+  pc.ondatachannel = e => netWire(e.channel);
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') netClose('Connection failed'); };
+  await pc.setRemoteDescription(p.sdp);
+  await pc.setLocalDescription(await pc.createAnswer());
+  await waitIce(pc);
+  reply({sdp:pc.localDescription, to:p.from, v:GAME_VERSION, name:(typeof cloudName === 'function' && cloudName()) || null});
+  Net.handlers.status && Net.handlers.status('Your friend is connecting…');
+}
+async function netHostShort() {   // -> the 6-character code to show
+  netClose(); Net.role = 'host';
+  // v1.6: your own Supabase project's Realtime first; the public PeerJS broker if Supabase can't be reached
+  if (typeof Cloud !== 'undefined' && Cloud.sb) {
+    try { const h = await cloudHostCode(netAnswerOffer); Net.relay = h; return h.code; }
+    catch (err) { console.warn('Supabase matchmaking unavailable, using PeerJS:', err.message); }
+  }
+  for (let tries = 0; tries < 4; tries++) {
+    const code = netNewCode();
+    try {
+      const ws = await netRelay('pb3d-' + code, m => {
+        if (m.type === 'OFFER' && m.payload) netAnswerOffer(m.payload, a => ws.send(JSON.stringify({type:'ANSWER', dst:m.src, payload:Object.assign({type:'data', connectionId:m.payload.connectionId}, a)})));
+      });
+      Net.relay = netPeerJsLink(ws);
+      return code;
+    } catch (err) { if (err.message !== 'ID-TAKEN') throw err; }
+  }
+  throw new Error('Could not get a free code, try again');
+}
+async function netJoinShort(code) {
+  code = netCleanCode(code);
+  if (code.length !== 6) throw new Error('Codes are 6 letters / numbers');
+  netClose(); Net.role = 'guest';
+  const pc = Net.pc = new RTCPeerConnection({iceServers:NET_STUN});
+  netWire(pc.createDataChannel('ctrl', {ordered:true}));
+  netWire(pc.createDataChannel('state', {ordered:false, maxRetransmits:0}));
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') netClose('Connection failed'); };
+  const me = crypto.randomUUID ? crypto.randomUUID() : 'g' + Math.random().toString(36).slice(2);
+  let answered = false;
+  const onAnswer = async a => {
+    if (!a || !a.sdp || answered || (a.to && a.to !== me)) return;
+    answered = true; if (a.name) Net.peerName = a.name;
+    await pc.setRemoteDescription(a.sdp);
+  };
+  await pc.setLocalDescription(await pc.createOffer());   // ICE gathering runs while we look for the host
+  const offer = () => ({from:me, sdp:pc.localDescription, v:GAME_VERSION, name:(typeof cloudName === 'function' && cloudName()) || null});
+  let link = null;
+  if (typeof Cloud !== 'undefined' && Cloud.sb) {
+    try { link = await cloudJoinCode(code, onAnswer); } catch (err) { console.warn('Supabase matchmaking unavailable:', err.message); }
+  }
+  if (link) { Net.relay = link; await waitIce(pc); if (Net.pc === pc) link.send(offer()); }
+  else {   // not on Supabase (or it's unreachable): try the PeerJS broker (older builds / fallback hosts)
+    const ws = await netRelay(me, m => {
+      if (m.type === 'ANSWER') onAnswer(m.payload);
+      else if (m.type === 'EXPIRE') { netClose(); Net.handlers.status && Net.handlers.status('No game found with code ' + code); }
+    });
+    Net.relay = netPeerJsLink(ws);
+    await waitIce(pc);
+    ws.send(JSON.stringify({type:'OFFER', dst:'pb3d-' + code, payload:Object.assign({type:'data', connectionId:'dc_pb3d', label:'dc_pb3d', reliable:true, serialization:'json', browser:'chrome'}, offer())}));
+  }
+  setTimeout(() => { if (!answered && Net.role === 'guest' && !Net.open) { netClose(); Net.handlers.status && Net.handlers.status('No game found with code ' + code + ' (check it, or ask your friend to host again)'); } }, 15000);
+}
+
+function netClose(reason) {
+  netRelayClose();
+  clearInterval(Net.pingTimer);
+  try { for (const c of Object.values(Net.ch)) c.close(); } catch (e) {}
+  try { Net.pc && Net.pc.close(); } catch (e) {}
+  const wasOpen = Net.open;
+  Object.assign(Net, {role:null, pc:null, ch:{}, open:false, snaps:[], peerName:Net.open ? Net.peerName : null});
+  if (wasOpen && Net.handlers.close) Net.handlers.close(reason || 'Connection closed');
+}
+
+function netWire(ch) {
+  Net.ch[ch.label] = ch;
+  ch.onopen = () => {
+    if (Net.ch.ctrl && Net.ch.state && Net.ch.ctrl.readyState === 'open' && Net.ch.state.readyState === 'open' && !Net.open) {
+      Net.open = true; netRelayClose();   // connected peer-to-peer: the broker isn't needed any more
+      Net.pingTimer = setInterval(() => netSend('ctrl', {k:'ping', c:performance.now()}), 1000);
+      Net.handlers.open && Net.handlers.open();
+    }
+  };
+  ch.onclose = () => netClose('Your friend disconnected');
+  ch.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+    if (m.k === 'ping') return netSend('ctrl', {k:'pong', c:m.c, t:Sim.t});
+    if (m.k === 'pong') { Net.rtt = Net.rtt * 0.7 + (performance.now() - m.c) / 1000 * 0.3; return; }
+    Net.handlers.msg && Net.handlers.msg(m);
+  };
+}
+function netSend(label, obj) { const c = Net.ch[label]; if (c && c.readyState === 'open') c.send(JSON.stringify(obj)); }
+
+async function netHost() {
+  netClose();
+  Net.role = 'host';
+  const pc = Net.pc = new RTCPeerConnection({iceServers:NET_STUN});
+  netWire(pc.createDataChannel('ctrl', {ordered:true}));
+  netWire(pc.createDataChannel('state', {ordered:false, maxRetransmits:0}));
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') netClose('Connection failed'); };
+  await pc.setLocalDescription(await pc.createOffer());
+  await waitIce(pc);
+  return packCode({v:GAME_VERSION, sdp:pc.localDescription.sdp});
+}
+async function netHostAccept(code) {
+  const o = await unpackCode(code);
+  await Net.pc.setRemoteDescription({type:'answer', sdp:o.sdp});
+}
+async function netJoin(code) {
+  netClose();
+  const o = await unpackCode(code);
+  Net.role = 'guest';
+  const pc = Net.pc = new RTCPeerConnection({iceServers:NET_STUN});
+  pc.ondatachannel = e => netWire(e.channel);
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') netClose('Connection failed'); };
+  await pc.setRemoteDescription({type:'offer', sdp:o.sdp});
+  await pc.setLocalDescription(await pc.createAnswer());
+  await waitIce(pc);
+  return packCode({v:GAME_VERSION, sdp:pc.localDescription.sdp});
+}
+
+// ---------------- host side ----------------
+const r3 = v => Math.round(v * 1000) / 1000;
+function swingToNet(sw) {
+  if (!sw) return null;
+  return {ty:sw.type, sd:sw.side, C:[r3(sw.C.x), r3(sw.C.y), r3(sw.C.z)], A:[r3(sw.aimH.x), r3(sw.aimH.z)], R:[sw.right.x, sw.right.z],
+    B:[r3(sw.body0.x), r3(sw.body0.z)], t:[r3(sw.t0), r3(sw.tw), r3(sw.tc), r3(sw.tEnd)], h:sw.hitDone ? 1 : 0};
+}
+function swingFromNet(o) {
+  if (!o) return null;
+  return {type:o.ty, side:o.sd, C:V3(o.C[0], o.C[1], o.C[2]), aimH:V3(o.A[0], 0, o.A[1]), right:V3(o.R[0], 0, o.R[1]),
+    body0:V3(o.B[0], 0, o.B[1]), t0:o.t[0], tw:o.t[1], tc:o.t[2], tEnd:o.t[3], hitDone:!!o.h, volley:false, contact:null};
+}
+function netHostSnapshot() {
+  const b = Sim.ball;
+  netSend('state', {k:'st', t:r3(Sim.t), g:Sim.gen, ts:FX.slowmo,
+    b:[b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z].map(r3),
+    P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing)})),
+    m:[Match.state, Match.score[0], Match.score[1], Match.server, Match.serverX, Match.shots, Match.bounces, Match.target, Match.lastHitter],
+    // v1.5.1: kitchen battle state, so the guest gets the quick-time ring and the grade pop-ups too
+    bt:[Battle.active ? 1 : 0, Battle.level, Battle.by, Battle.last ? Battle.last.side : -1, Battle.last ? Battle.last.grade : '', Battle.last ? r3(Battle.last.t) : -1]});
+}
+function netHostEvents(events) {
+  const out = events.filter(e => e.type === 'serveSetup' || e.type === 'rallyEnd' || e.type === 'gameOver' || e.type === 'netcord' || e.type === 'battle' || e.type === 'hit' || (e.type === 'ball' && (e.e.type === 'bounce' || e.e.type === 'net' || e.e.type === 'tape' || e.e.type === 'wall')))
+    .map(e => e.type === 'hit' ? {type:'hit', side:e.side, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level}} : e);
+  if (out.length) netSend('ctrl', {k:'ev', ev:out});
+}
+function netHostInput(m) {   // guest -> host
+  const inp = Sim.inputs[1];
+  if (m.k === 'in') {
+    inp.mx = m.mx; inp.mz = m.mz; inp.aim = m.aim;
+    if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; }
+  } else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1)} : NO_MODS; }
+}
+
+// ---------------- guest side ----------------
+function netGuestSnapshot(m) {
+  Net.hostT = m.t; Net.hostRecv = performance.now(); Net.ts = m.ts || 1;
+  Net.snaps.push(m);
+  if (Net.snaps.length > 40) Net.snaps.shift();
+}
+function netHostNow() {   // never run more than 0.25 s ahead of the last snapshot (host hiccup / tab in background)
+  return Net.hostT + Math.min(0.25, ((performance.now() - Net.hostRecv) / 1000 + Net.rtt / 2) * (Net.ts || 1));
+}

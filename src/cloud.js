@@ -1,0 +1,393 @@
+// ======================= CLOUD (Supabase): accounts, saved profile, stats, leaderboard, matchmaking =======================
+// Everything here is optional: if the library or the project can't be reached, offline play is unaffected and online
+// matchmaking falls back to the public PeerJS broker. The database side is supabase/schema.sql (see supabase/README.md).
+// The publishable key is meant to be public; row-level security in the schema decides what each player may read/write.
+const CLOUD_URL = 'https://bzpugqbtftdnrxbgesjk.supabase.co';
+const CLOUD_KEY = 'sb_publishable_MMw24RXd49hNcGnxROXF6Q_Pz53m0Ks';
+const Cloud = {sb:null, user:null, profile:null, applying:false, saveT:null, tab:'account', signup:false, msg:'', busy:false,
+  statsCache:null, boardCache:null};
+// settings that follow you between computers (graphics quality stays per computer)
+const CLOUD_LOCAL_ONLY = new Set(['quality', 'p2', 'mapRandomV155', 'map']);
+
+function cloudInit() {
+  if (!window.supabase || !supabase.createClient) { console.warn('cloud: supabase library missing'); return; }
+  try {
+    Cloud.sb = supabase.createClient(CLOUD_URL, CLOUD_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:'pb3d-auth'}});
+  } catch (e) { console.warn('cloud: disabled', e); Cloud.sb = null; return; }
+  // (no awaiting inside this callback: supabase-js can deadlock if the handler awaits another auth call)
+  Cloud.sb.auth.onAuthStateChange((ev, session) => setTimeout(() => cloudOnUser(session ? session.user : null), 0));
+}
+
+// ---------------- auth ----------------
+// v1.8.6: the password rules set in Supabase (Authentication -> Sign In / Providers -> Email). Supabase enforces them
+// itself; this copy only lets the form say them up front and explain a rejected password in plain words.
+// Keep it in step with the dashboard if those settings change.
+const PASS_RULE = {min:10, lower:true, upper:true, digit:true, symbol:true};
+const PASS_SYMBOLS = /[!@#$%^&*()_+\-=\[\]{};':"|<>?,.\/`~]/;
+const PASS_HINT = PASS_RULE.min + '+ characters: a-z, A-Z, 0-9 and a symbol';
+function passProblems(pw) {
+  const need = [];
+  if (pw.length < PASS_RULE.min) need.push('at least ' + PASS_RULE.min + ' characters');
+  if (PASS_RULE.lower && !/[a-z]/.test(pw)) need.push('a lowercase letter');
+  if (PASS_RULE.upper && !/[A-Z]/.test(pw)) need.push('an uppercase letter');
+  if (PASS_RULE.digit && !/[0-9]/.test(pw)) need.push('a number');
+  if (PASS_RULE.symbol && !PASS_SYMBOLS.test(pw)) need.push('a symbol like ! @ # $');
+  if (!need.length) return '';
+  return 'Password needs ' + (need.length === 1 ? need[0] : need.slice(0, -1).join(', ') + ' and ' + need[need.length - 1]);
+}
+async function cloudSignUp(username, email, password) {
+  username = String(username || '').trim();
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) throw new Error('Username: 3-20 letters, numbers or _');
+  const weak = passProblems(String(password || ''));
+  if (weak) throw new Error(weak);
+  const {data:free, error:e1} = await Cloud.sb.rpc('username_available', {name:username});
+  if (e1) throw new Error(cloudErr(e1));
+  if (!free) throw new Error('That username is taken');
+  const {data, error} = await Cloud.sb.auth.signUp({email:email.trim(), password, options:{data:{username}}});
+  if (error) throw new Error(cloudErr(error));
+  if (!data.session) return 'Account created. Check your email to confirm it, then sign in. (Tip: turn off "Confirm email" in Supabase so sign-up is instant: see supabase/README.md.)';
+  return 'Welcome, ' + username + '!';
+}
+async function cloudSignIn(email, password) {
+  const {error} = await Cloud.sb.auth.signInWithPassword({email:email.trim(), password});
+  if (error) throw new Error(cloudErr(error));
+}
+async function cloudSignOut() { await Cloud.sb.auth.signOut(); }
+function cloudErr(e) {
+  const m = (e && (e.message || e.error_description)) || String(e);
+  if (/Invalid login credentials/i.test(m)) return 'Wrong email or password';
+  if (/Email not confirmed/i.test(m)) return 'Confirm your email first (or turn off "Confirm email" in Supabase)';
+  // a password Supabase rejected (its own wording lists the whole alphabet)
+  const len = m.match(/at least (\d+) characters/i);
+  if (len) return 'Password needs at least ' + len[1] + ' characters';
+  if (/should contain at least one character of each/i.test(m)) return 'Password needs a lowercase letter, an uppercase letter, a number and a symbol';
+  if (/known to be weak|pwned|leaked|compromised/i.test(m)) return 'That password has shown up in a data leak somewhere: please pick a different one';
+  if (/relation .* does not exist|function .* does not exist|Could not find the (table|function)/i.test(m)) return 'The database isn\'t set up yet: paste supabase/schema.sql into the Supabase SQL editor';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Can\'t reach the server (are you online?)';
+  return m;
+}
+
+// ---------------- profile: look + settings follow you ----------------
+async function cloudOnUser(user) {
+  const was = Cloud.user && Cloud.user.id;
+  Cloud.user = user; Cloud.statsCache = null; Cloud.boardCache = null;
+  if (!user) { Cloud.profile = null; cloudRefreshUI(); return; }
+  if (was === user.id && Cloud.profile) { cloudRefreshUI(); return; }   // token refresh etc.
+  const {data, error} = await Cloud.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  if (error) { Cloud.msg = cloudErr(error); cloudRefreshUI(); return; }
+  Cloud.profile = data;
+  if (data && data.look && Object.keys(data.look).length) cloudApplyProfile(data);   // the cloud copy wins on sign-in
+  else if (data) cloudSaveNow();                                                       // first sign-in: upload this computer's look
+  cloudRefreshUI();
+}
+function cloudApplyProfile(p) {
+  Cloud.applying = true;
+  try {
+    for (const k of Object.keys(LOOK_DEF)) if (p.look[k] !== undefined) S[k] = p.look[k];
+    if (p.look.p2) S.p2 = Object.assign({}, P2_DEF, p.look.p2);
+    for (const [k, v] of Object.entries(p.settings || {})) if (k in DEF && !CLOUD_LOCAL_ONLY.has(k) && !(k === 'style' && !(p.settings || {}).styleV18)) S[k] = v;   // (a style saved before v1.8 doesn't undo the new default)
+    save();
+    if (typeof refreshPreview === 'function') refreshPreview();
+    if (typeof audioVolumes === 'function') audioVolumes();
+  } finally { Cloud.applying = false; }
+}
+function cloudPayload() {
+  const look = {}; for (const k of Object.keys(LOOK_DEF)) look[k] = S[k];
+  look.p2 = S.p2;
+  const settings = {}; for (const k of Object.keys(DEF)) if (!(k in LOOK_DEF) && !CLOUD_LOCAL_ONLY.has(k)) settings[k] = S[k];
+  return {look, settings};
+}
+function cloudQueueSave() {   // called by save(): uploads a moment after you stop changing things
+  if (!Cloud.sb || !Cloud.user || Cloud.applying) return;
+  clearTimeout(Cloud.saveT); Cloud.saveT = setTimeout(cloudSaveNow, 1500);
+}
+async function cloudSaveNow() {
+  if (!Cloud.sb || !Cloud.user) return;
+  const {error} = await Cloud.sb.from('profiles').update(cloudPayload()).eq('id', Cloud.user.id);
+  if (error) console.warn('cloud: save failed', cloudErr(error));
+}
+async function cloudRename(name) {
+  name = String(name || '').trim();
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) throw new Error('Username: 3-20 letters, numbers or _');
+  const {error} = await Cloud.sb.from('profiles').update({username:name}).eq('id', Cloud.user.id);
+  if (error) throw new Error(/duplicate|unique/i.test(error.message) ? 'That username is taken' : cloudErr(error));
+  Cloud.profile.username = name;
+}
+function cloudName() { return Cloud.profile ? Cloud.profile.username : null; }
+const cloudMapName = id => ((OPTS.map.find(o => o[0] === id) || [id, id])[1] || '');
+
+// ---------------- matches ----------------
+// Called once when a match ends (not the tutorial). Local 2-player matches are saved from Player 1's side.
+async function cloudRecordMatch(winner) {
+  if (!Cloud.sb || !Cloud.user || Game.mode === 'tutorial') return;
+  const me = Game.mode === 'local' ? 0 : Game.localSide;
+  const mode = Game.mode === 'single' ? 'ai' : Game.mode === 'local' ? 'local' : 'online';
+  const st = Game.stats || {};
+  const row = {
+    mode, won:winner === me, my_score:Match.score[me] | 0, opp_score:Match.score[1 - me] | 0,
+    opponent:String(mode === 'ai' ? 'AI (' + (Sim.cfg.diff || 'medium') + ')' : Game.names[1 - me] || '').slice(0, 40),
+    difficulty:mode === 'ai' ? Sim.cfg.diff || null : null, map:(Sim.cfg.map || MapFX.id || '').slice(0, 20) || null,
+    style:S.style === 'realistic' ? 'realistic' : 'arcade', rallies:Math.min(999, st.rallies | 0), longest_rally:Math.min(999, st.longest | 0),
+    duration_s:Math.max(0, Math.min(86400, Math.round((performance.now() - (Game.startedAt || performance.now())) / 1000)))
+  };
+  const {error} = await Cloud.sb.from('matches').insert(row);
+  if (error) console.warn('cloud: match not saved', cloudErr(error)); else { Cloud.statsCache = null; Cloud.boardCache = null; }
+}
+async function cloudStats() {
+  if (Cloud.statsCache) return Cloud.statsCache;
+  const {data, error} = await Cloud.sb.from('matches').select('*').order('played_at', {ascending:false}).limit(500);
+  if (error) throw new Error(cloudErr(error));
+  return (Cloud.statsCache = data);
+}
+async function cloudLeaderboard() {
+  if (Cloud.boardCache) return Cloud.boardCache;
+  const {data, error} = await Cloud.sb.rpc('get_leaderboard', {max_rows:25});
+  if (error) throw new Error(cloudErr(error));
+  return (Cloud.boardCache = data);
+}
+
+// ---------------- online matchmaking over Supabase Realtime ----------------
+// The code is the channel name. The host tracks presence on it; the guest checks a host is there, sends a WebRTC
+// offer by broadcast, and the host answers. Then the game runs peer-to-peer and the channel is left.
+function cloudChannel(code) { return Cloud.sb.channel('pb3d-' + code, {config:{broadcast:{self:false, ack:false}, presence:{key:Math.random().toString(36).slice(2)}}}); }
+function cloudSubscribe(ch, ms) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('Matchmaking timed out')), ms || 8000);
+    ch.subscribe(s => { if (s === 'SUBSCRIBED') { clearTimeout(t); res(); } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') { clearTimeout(t); rej(new Error('Can\'t reach matchmaking')); } });
+  });
+}
+function cloudHostsOn(ch) { return Object.values(ch.presenceState()).flat().filter(p => p.role === 'host').length; }
+function cloudWaitPresence(ch, ms) {   // resolves after the first presence sync (or ms)
+  return new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } }; ch.on('presence', {event:'sync'}, fin); setTimeout(fin, ms); });
+}
+async function cloudHostCode(onOffer) {
+  for (let tries = 0; tries < 4; tries++) {
+    const code = netNewCode(), ch = cloudChannel(code);
+    const synced = cloudWaitPresence(ch, 1200);
+    ch.on('broadcast', {event:'offer'}, m => onOffer(m.payload, payload => ch.send({type:'broadcast', event:'answer', payload})));
+    await cloudSubscribe(ch);
+    await synced;
+    if (cloudHostsOn(ch)) { Cloud.sb.removeChannel(ch); continue; }   // someone is already hosting this code
+    await ch.track({role:'host', v:GAME_VERSION});
+    return {code, close:() => Cloud.sb.removeChannel(ch)};
+  }
+  throw new Error('Could not get a free code, try again');
+}
+async function cloudJoinCode(code, onAnswer) {   // -> {send(payload), close()} or null when nobody hosts that code
+  const ch = cloudChannel(code);
+  const synced = cloudWaitPresence(ch, 3500);
+  ch.on('broadcast', {event:'answer'}, m => onAnswer(m.payload));
+  await cloudSubscribe(ch);
+  await synced;
+  if (!cloudHostsOn(ch)) { await new Promise(r => setTimeout(r, 1200)); }   // presence can arrive a beat late
+  if (!cloudHostsOn(ch)) { Cloud.sb.removeChannel(ch); return null; }
+  return {send:payload => ch.send({type:'broadcast', event:'offer', payload}), close:() => Cloud.sb.removeChannel(ch)};
+}
+
+// ---------------- quick match: random 1v1 matchmaking lobby (v1.7) ----------------
+// Everyone searching joins the Realtime channel 'pb3d-lobby' and tracks {id, t (search start), v (game version)}.
+// Every client sorts the free searchers the same way (by t, then id) and pairs them 1-2, 3-4, ...; in each pair
+// the earlier searcher hosts and the later one sends the WebRTC offer. Both mark themselves busy while they connect;
+// an attempt that hasn't connected within MM_ATTEMPT goes back to searching (and skips that partner for a while).
+const MM_WAIT = 30, MM_ATTEMPT = 12;
+const MM = {ch:null, me:null, t0:0, state:'idle', partner:null, skip:new Map(), attemptT:null, cb:null, count:0, addIce:null, earlyIce:[]};
+function mmList() {
+  if (!MM.ch) return [];
+  const now = Date.now();
+  return Object.values(MM.ch.presenceState()).flat()
+    .filter(p => p.v === GAME_VERSION && !p.busy && !(MM.skip.get(p.id) > now))
+    .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+}
+async function mmTrack(busy) { if (MM.ch) try { await MM.ch.track({id:MM.me, t:MM.t0, v:GAME_VERSION, busy:!!busy, name:cloudName()}); } catch (e) {} }
+async function mmStart(cb) {   // cb: {status(text, searchers), found()}
+  mmStop();
+  if (!Cloud.sb) throw new Error('offline');
+  MM.me = crypto.randomUUID ? crypto.randomUUID() : 'p' + Math.random().toString(36).slice(2);
+  MM.t0 = Date.now(); MM.state = 'searching'; MM.cb = cb; MM.skip.clear();
+  const ch = MM.ch = Cloud.sb.channel('pb3d-lobby', {config:{broadcast:{self:false}, presence:{key:MM.me}}});
+  ch.on('presence', {event:'sync'}, mmPair);
+  ch.on('broadcast', {event:'offer'}, m => { const p = m.payload || {}; if (p.to === MM.me) mmOnOffer(p); });
+  ch.on('broadcast', {event:'answer'}, m => { const p = m.payload || {}; if (p.to === MM.me && MM.onAnswer) MM.onAnswer(p); });
+  ch.on('broadcast', {event:'busy'}, m => { const p = m.payload || {}; if (p.to === MM.me && MM.state === 'offering') mmRetry(p.from); });
+  ch.on('broadcast', {event:'ice'}, m => {   // trickled network candidates from the partner
+    const p = m.payload || {}; if (p.to !== MM.me || !p.c) return;
+    if (MM.addIce && p.from === MM.partner) MM.addIce(p.c); else MM.earlyIce.push(p);
+  });
+  await cloudSubscribe(ch);
+  if (MM.ch !== ch) return;   // cancelled meanwhile
+  await mmTrack(false);
+}
+function mmStop() {
+  clearTimeout(MM.attemptT);
+  const ch = MM.ch; MM.ch = null; MM.state = 'idle'; MM.onAnswer = null; MM.addIce = null; MM.earlyIce = [];
+  if (ch) { try { ch.untrack(); } catch (e) {} Cloud.sb.removeChannel(ch); }
+}
+function mmPair() {
+  if (!MM.ch) return;
+  const list = mmList(), i = list.findIndex(p => p.id === MM.me);
+  MM.count = list.length;
+  MM.cb && MM.cb.status && MM.cb.status(null, Math.max(1, list.length));
+  if (MM.state !== 'searching' || i < 0) return;
+  const partner = list[i % 2 === 0 ? i + 1 : i - 1];
+  if (!partner) return;
+  MM.partner = partner.id;
+  if (i % 2 === 0) mmHost(partner); else mmOffer(partner);
+}
+function mmAttemptTimer() {
+  clearTimeout(MM.attemptT);
+  MM.attemptT = setTimeout(() => { if (!Net.open && (MM.state === 'hosting' || MM.state === 'offering')) mmRetry(MM.partner); }, MM_ATTEMPT * 1000);
+}
+function mmRetry(partnerId) {   // this pairing didn't work out: back to the lobby
+  if (partnerId) MM.skip.set(partnerId, Date.now() + 20000);
+  if (Net.pc && !Net.open) { try { Net.pc.close(); } catch (e) {} Net.pc = null; Net.ch = {}; }
+  Net.relay = null; Net.role = null; MM.onAnswer = null; MM.addIce = null; MM.earlyIce = []; MM.state = 'searching';
+  mmTrack(false).then(mmPair);
+}
+function mmConnected() {   // the peer link is open: leave the lobby (netWire calls netRelayClose -> this)
+  if (!Net.open) {   // (netClose after a failed attempt also lands here: that's a retry, not a match)
+    if (MM.state === 'hosting' || MM.state === 'offering') setTimeout(() => mmRetry(MM.partner), 0);
+    return;
+  }
+  clearTimeout(MM.attemptT); MM.state = 'connected';
+  MM.cb && MM.cb.found && MM.cb.found();
+  const ch = MM.ch; MM.ch = null; if (ch) { try { ch.untrack(); } catch (e) {} Cloud.sb.removeChannel(ch); }
+}
+function mmHost(partner) {   // wait for the partner's offer
+  MM.state = 'hosting'; Net.role = 'host'; Net.relay = {close:mmConnected};
+  mmTrack(true); mmAttemptTimer();
+  MM.cb && MM.cb.status && MM.cb.status('Found ' + (partner.name || 'a player') + ' · connecting…');
+}
+// v1.7.3: trickle ICE. The offer / answer go out at once and each network candidate follows over the lobby as
+// it's found. (Waiting for ICE gathering to finish took up to ~4 s per side on real networks, so the 8 s attempt timer
+// gave up just before the link would have opened: "found <name>", then back to searching.)
+function mmPeer(remoteId) {
+  const pc = Net.pc = new RTCPeerConnection({iceServers:NET_STUN}), pending = [];
+  pc.onicecandidate = e => { if (e.candidate && MM.ch) MM.ch.send({type:'broadcast', event:'ice', payload:{to:remoteId, from:MM.me, c:e.candidate.toJSON()}}); };
+  pc.onconnectionstatechange = () => {
+    if (Net.pc !== pc) return;
+    if (pc.connectionState === 'connecting') mmAttemptTimer();   // progress: a full window to finish
+    if (pc.connectionState === 'failed' && (MM.state === 'hosting' || MM.state === 'offering')) mmRetry(remoteId);
+  };
+  const add = c => pc.addIceCandidate(c).catch(e => console.warn('ice', e.message));
+  MM.addIce = c => { if (Net.pc !== pc) return; if (pc.remoteDescription) add(c); else pending.push(c); };
+  MM.flushIce = () => { for (const c of pending.splice(0)) add(c); };
+  for (const p of MM.earlyIce.splice(0)) if (p.from === remoteId) MM.addIce(p.c);   // candidates that beat the offer here
+  return pc;
+}
+function mmOnOffer(p) {
+  // the offerer's view of the lobby can be a beat ahead of ours: if we're still searching, its offer is our pairing
+  if (MM.state === 'searching' && !Net.pc && p.v === GAME_VERSION) { MM.partner = p.from; mmHost({id:p.from, name:p.name}); }
+  if (MM.state !== 'hosting' || p.from !== MM.partner || Net.pc) {   // not expecting this one: tell them to look again
+    if (MM.ch) MM.ch.send({type:'broadcast', event:'busy', payload:{to:p.from, from:MM.me}});
+    return;
+  }
+  mmAnswer(p).catch(e => { console.warn('quick match answer', e); mmRetry(p.from); });
+}
+async function mmAnswer(p) {   // host: answer straight away, candidates trickle
+  if (p.name) Net.peerName = p.name;
+  mmAttemptTimer();
+  const pc = mmPeer(p.from);
+  pc.ondatachannel = e => netWire(e.channel);
+  await pc.setRemoteDescription(p.sdp); MM.flushIce();
+  await pc.setLocalDescription(await pc.createAnswer());
+  if (MM.ch && Net.pc === pc) MM.ch.send({type:'broadcast', event:'answer', payload:{to:p.from, from:MM.me, sdp:pc.localDescription, v:GAME_VERSION, name:cloudName()}});
+}
+async function mmOffer(partner) {   // later searcher: create the connection + offer
+  MM.state = 'offering'; Net.role = 'guest'; Net.relay = {close:mmConnected};
+  mmTrack(true); mmAttemptTimer();
+  MM.cb && MM.cb.status && MM.cb.status('Found ' + (partner.name || 'a player') + ' · connecting…');
+  const pc = mmPeer(partner.id);
+  netWire(pc.createDataChannel('ctrl', {ordered:true}));
+  netWire(pc.createDataChannel('state', {ordered:false, maxRetransmits:0}));
+  let answered = false;
+  MM.onAnswer = async a => {
+    if (answered || !a.sdp || Net.pc !== pc) return; answered = true; if (a.name) Net.peerName = a.name;
+    await pc.setRemoteDescription(a.sdp); MM.flushIce();
+  };
+  await pc.setLocalDescription(await pc.createOffer());
+  if (MM.state === 'offering' && Net.pc === pc && MM.ch)
+    MM.ch.send({type:'broadcast', event:'offer', payload:{to:partner.id, from:MM.me, sdp:pc.localDescription, v:GAME_VERSION, name:cloudName()}});
+}
+
+// ---------------- account screen ----------------
+function cloudRefreshUI() {
+  const sub = $('accSub');
+  if (sub) sub.textContent = !Cloud.sb ? 'Offline' : Cloud.user ? 'Signed in as ' + (cloudName() || '…') : 'Sign in to save stats + your look';
+  if (UI.screen === 'sAccount') renderAccount();
+}
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+function renderAccount() {
+  const tabs = $('accTabs'), panel = $('accPanel');
+  tabs.innerHTML = ''; const d = document.createElement('div'); d.className = 'chips'; tabs.appendChild(d);
+  chips(d, [['account', 'Account'], ['stats', 'Stats'], ['board', 'Leaderboard']], () => Cloud.tab, v => { Cloud.tab = v; Cloud.msg = ''; renderAccount(); });
+  if (!Cloud.sb) { panel.innerHTML = '<p>Cloud features are unavailable (the Supabase library could not start). Offline play works as usual.</p>'; return; }
+  if (Cloud.tab === 'account') return renderAccountTab(panel);
+  if (!Cloud.user) { panel.innerHTML = '<p class="dim">Sign in on the Account tab to see ' + (Cloud.tab === 'stats' ? 'your stats' : 'the leaderboard') + '.</p>'; return; }
+  panel.innerHTML = '<p class="dim">Loading…</p>';
+  (Cloud.tab === 'stats' ? cloudStats().then(renderStats) : cloudLeaderboard().then(renderBoard))
+    .catch(e => { panel.innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; });
+}
+function renderAccountTab(panel) {
+  const msg = Cloud.msg ? '<p class="accmsg">' + esc(Cloud.msg) + '</p>' : '';
+  if (Cloud.user) {
+    panel.innerHTML = `<p>Signed in as <b>${esc(cloudName() || '…')}</b> <span class="dim">(${esc(Cloud.user.email || '')})</span></p>
+      <p class="dim">Your character, paddle and settings are saved to your account and load on any computer you sign in on.
+      Finished matches go to your Stats and the Leaderboard.</p>
+      <div class="accform"><label>Change username<input id="accName" maxlength="20" value="${esc(cloudName() || '')}" autocomplete="off"></label>
+      <div class="row"><button class="btn small" id="accRename">Save name</button><button class="btn small ghost" id="accOut">Sign out</button></div></div>${msg}`;
+    $('accRename').onclick = () => { const n = $('accName').value; cloudAct(() => cloudRename(n).then(() => 'Username saved')); };
+    $('accOut').onclick = () => cloudAct(() => cloudSignOut().then(() => 'Signed out'));
+    return;
+  }
+  const up = Cloud.signup;
+  panel.innerHTML = `<p class="dim">Optional: an account saves your look, settings, match history and puts you on the leaderboard.
+      Everything else works without one.</p>
+    <div class="accform">
+      ${up ? '<label>Username<input id="accUser" maxlength="20" autocomplete="off" placeholder="3-20 letters, numbers or _"></label>' : ''}
+      <label>Email<input id="accEmail" type="email" autocomplete="email"></label>
+      <label>Password<input id="accPass" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="${up ? PASS_HINT : ''}"></label>
+      <div class="row"><button class="btn primary small" id="accGo">${up ? 'Create account' : 'Sign in'}</button>
+      <button class="btn small ghost" id="accSwap">${up ? 'I have an account' : 'Create an account'}</button></div></div>${msg}`;
+  if (Cloud.draft) { if (up && Cloud.draft.u) $('accUser').value = Cloud.draft.u; if (Cloud.draft.em) $('accEmail').value = Cloud.draft.em; }
+  $('accSwap').onclick = () => { Cloud.signup = !up; Cloud.msg = ''; renderAccount(); };
+  const go = () => {   // read the fields BEFORE cloudAct re-renders the form (that cleared them)
+    const u = up ? $('accUser').value : '', em = $('accEmail').value, pw = $('accPass').value;
+    Cloud.draft = {u, em};
+    cloudAct(() => up ? cloudSignUp(u, em, pw) : cloudSignIn(em, pw).then(() => ''));
+  };
+  $('accGo').onclick = go;
+  for (const el of panel.querySelectorAll('input')) el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+}
+async function cloudAct(fn) {
+  if (Cloud.busy) return; Cloud.busy = true; Cloud.msg = 'Working…'; renderAccount();
+  try { Cloud.msg = (await fn()) || ''; } catch (e) { Cloud.msg = e.message; }
+  Cloud.busy = false; renderAccount();
+}
+function renderStats(rows) {
+  const panel = $('accPanel');
+  if (!rows.length) { panel.innerHTML = '<p class="dim">No matches yet. Finish a match while signed in and it shows up here.</p>'; return; }
+  const won = r => r.won, pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '-';
+  const by = f => { const o = {}; for (const r of rows) { const k = f(r); if (!k) continue; (o[k] = o[k] || {p:0, w:0}).p++; if (r.won) o[k].w++; } return o; };
+  const total = rows.length, wins = rows.filter(won).length, longest = Math.max(0, ...rows.map(r => r.longest_rally || 0));
+  const ai = by(r => r.mode === 'ai' ? 'vs AI ' + r.difficulty : r.mode === 'online' ? 'Online' : 'Local 2 players');
+  const maps = by(r => r.map), fav = Object.entries(maps).sort((a, b) => b[1].p - a[1].p)[0];
+  let streak = 0; for (const r of rows) { if (r.won) streak++; else break; }
+  const line = (k, v) => `<span>${esc(k)}</span><b>${v}</b>`;
+  panel.innerHTML = `<div class="stats accstats">${line('Matches', total)}${line('Wins · losses', wins + ' · ' + (total - wins))}${line('Win rate', pct(wins, total))}
+      ${line('Current win streak', streak)}${line('Longest rally', longest + ' shots')}${fav ? line('Favourite map', esc(cloudMapName(fav[0]))) : ''}
+      ${Object.entries(ai).map(([k, v]) => line(k, v.w + ' – ' + (v.p - v.w) + ' (' + pct(v.w, v.p) + ')')).join('')}</div>
+    <h3 style="margin:16px 0 6px">Recent matches</h3>
+    <table class="acctable"><tr><th></th><th>Score</th><th>Opponent</th><th>Map</th><th>Longest rally</th><th>When</th></tr>
+    ${rows.slice(0, 12).map(r => `<tr><td class="${r.won ? 'good' : 'bad'}">${r.won ? 'W' : 'L'}</td><td>${r.my_score}–${r.opp_score}</td><td>${esc(r.opponent)}</td>
+      <td>${esc(cloudMapName(r.map))}</td><td>${r.longest_rally || 0}</td><td>${new Date(r.played_at).toLocaleDateString()}</td></tr>`).join('')}</table>`;
+}
+function renderBoard(rows) {
+  const panel = $('accPanel'), me = cloudName();
+  if (!rows.length) { panel.innerHTML = '<p class="dim">Nobody on the board yet: win a match vs the AI or online!</p>'; return; }
+  panel.innerHTML = `<p class="dim">Score: online win 3 · hard AI win 2 · medium 1 · easy ½ (2-player-on-one-computer matches don't count).</p>
+    <table class="acctable"><tr><th>#</th><th>Player</th><th>Score</th><th>W – L</th><th>Win %</th><th>Online wins</th><th>Longest rally</th></tr>
+    ${rows.map((r, i) => `<tr class="${r.username === me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.username)}</td><td><b>${+r.score}</b></td><td>${r.wins} – ${r.losses}</td>
+      <td>${r.win_rate}%</td><td>${r.online_wins}</td><td>${r.longest_rally}</td></tr>`).join('')}</table>`;
+}
+
+cloudInit();

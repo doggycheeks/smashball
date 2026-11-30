@@ -1,0 +1,362 @@
+// ======================= MAP ENVIRONMENTS + POST-PROCESSING =======================
+// Each map = assets/models/map_<id>.glb (built in Blender, blender/build_maps.py) + an HDR sky
+// (assets/hdri/sky_<id>.hdr, Blender physical sky + clouds/stars). This file loads them, sets the
+// lighting/fog/grading for the map, and runs the live parts: stadium crowd (cheers on points),
+// jumbotron score, scrolling LED ads, gym banners, ocean waves, birds.
+const MAPS = {
+  stadium:{name:'Tournament Stadium', sun:[0.25, 1, 0.35], sunColor:0xfff1de, sunI:2.4, hemi:[0x8fa2c8, 0x1a1f2a, 0.35], fog:[0x0b1222, 80, 260],
+    exposure:1.0, env:0.3, bgI:0.9, bloom:[0.55, 0.45, 0.9], grade:{sat:1.08, con:1.08, tint:[0.98, 1.0, 1.06], vig:0.35}, bg:'hdr', shadowBox:28},
+  rooftop:{name:'City Rooftop', sun:[-0.85, 0.32, 0.45], sunColor:0xffb27a, sunI:2.0, hemi:[0xffc8a0, 0x2a2440, 0.45], fog:[0x40364a, 110, 460],
+    exposure:0.82, env:0.25, bgI:0.34, bloom:[0.42, 0.4, 0.92], grade:{sat:1.1, con:1.08, tint:[1.04, 0.98, 0.96], vig:0.4}, bg:'hdr', shadowBox:24},
+  park:{name:'Park Court', sun:[0.6, 1.1, 0.5], sunColor:0xfff4e2, sunI:2.8, hemi:[0xcfe6ff, 0x4e6b3a, 0.55], fog:[0xc4d6e4, 140, 480],
+    exposure:0.82, env:0.32, bgI:0.5, bloom:[0.12, 0.3, 0.97], grade:{sat:1.12, con:1.06, tint:[1.0, 1.0, 1.0], vig:0.25}, bg:'hdr', shadowBox:30},
+  beach:{name:'Beach Court', sun:[1, 0.34, -0.15], sunColor:0xffc392, sunI:2.4, hemi:[0xffd6b8, 0x8a7458, 0.5], fog:[0xcfb6a4, 140, 520],
+    exposure:0.82, env:0.3, bgI:0.3, bloom:[0.28, 0.4, 0.95], grade:{sat:1.12, con:1.06, tint:[1.04, 0.98, 0.94], vig:0.3}, bg:'hdr', shadowBox:30},
+  gym:{name:'Indoor Gym', sun:[0.1, 1, 0.15], sunColor:0xfff6ea, sunI:2.0, hemi:[0xfff2e0, 0x5a4632, 0.6], fog:null,
+    exposure:0.9, env:0.5, bgI:1, bloom:[0.2, 0.4, 0.97], grade:{sat:1.04, con:1.06, tint:[1.04, 1.0, 0.95], vig:0.3}, bg:0x2a241e, shadowBox:20}
+};
+// Photoreal skies (v0.8, Poly Haven CC0 HDRIs, converted by blender/import_skies.py): the sharp background is
+// sky_<id>_bg.webp, stored at 1/scale of the sky's radiance; horizon = its mean colour just above the horizon,
+// used for the distance fog so far-away scenery melts into the sky.
+const SKY_BG = {park:{scale:12.1016, horizon:'#575a64'}, beach:{scale:5.4241, horizon:'#aaa290'},
+  rooftop:{scale:4.1904, horizon:'#72757a'}, stadium:{scale:0.1243, horizon:'#848f9d'}};
+const MapFX = {id:null, group:null, crowd:null, crowdMat:null, excite:0, jumbo:[], jumboCtx:null, jumboTex:null, lastScore:'',
+  ads:[], adTex:null, ocean:null, oceanTex:null, birds:null, birdState:[], t:0, sky:{}};
+
+async function loadMapAssets(id) {
+  if (!MapFX.sky[id] && AssetLib.buffer('hdri/sky_' + id + '.hdr')) {
+    const tex = new THREE.HDRLoader().parse(AssetLib.buffer('hdri/sky_' + id + '.hdr'));
+    const t = new THREE.DataTexture(tex.data, tex.width, tex.height, THREE.RGBAFormat, tex.type);
+    t.colorSpace = THREE.LinearSRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.flipY = true; t.needsUpdate = true;
+    let bg = t, scale = 1;
+    const bgName = 'hdri/sky_' + id + '_bg.webp';
+    if (AssetLib.buffer(bgName) && SKY_BG[id]) {   // ImageBitmaps ignore flipY: flip while decoding instead
+      const bmp = await createImageBitmap(new Blob([AssetLib.buffer(bgName)], {type:'image/webp'}), {imageOrientation:'flipY'});
+      bg = new THREE.Texture(bmp); bg.colorSpace = THREE.SRGBColorSpace; bg.mapping = THREE.EquirectangularReflectionMapping;
+      bg.flipY = false; bg.anisotropy = 4; bg.needsUpdate = true; scale = SKY_BG[id].scale;
+    }
+    MapFX.sky[id] = {bg, env:pmrem.fromEquirectangular(t).texture, scale};
+  }
+  if (!Models['map_' + id]) Models['map_' + id] = await AssetLib.gltf('models/map_' + id + '.glb');
+}
+
+// A flat screen / banner: make it face the court and lay its UVs out as a viewer standing on the court
+// sees them (u left-to-right, v bottom-to-top), whatever orientation it was exported with.
+function faceCourt(o) {
+  const g = o.geometry, pos = g.attributes.position; if (!pos) return;
+  o.updateWorldMatrix(true, false);
+  const P = [], c = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); P.push(v); c.add(v); }
+  c.divideScalar(pos.count);
+  const inward = new THREE.Vector3(-c.x, 0, -c.z).normalize();
+  const e1 = P[1].clone().sub(P[0]), e2 = P[2].clone().sub(P[0]);
+  if (g.index) { const ix = g.index; e1.copy(P[ix.getX(1)]).sub(P[ix.getX(0)]); e2.copy(P[ix.getX(2)]).sub(P[ix.getX(0)]); }
+  const n = e1.cross(e2);
+  if (n.dot(inward) < 0) {   // facing the wall: reverse the winding and the normals
+    if (g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; } g.index.needsUpdate = true; }
+    const nr = g.attributes.normal; if (nr) { for (let i = 0; i < nr.count; i++) nr.setXYZ(i, -nr.getX(i), -nr.getY(i), -nr.getZ(i)); nr.needsUpdate = true; }
+  }
+  const right = new THREE.Vector3().crossVectors(inward.clone().negate(), new THREE.Vector3(0, 1, 0));
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  const U = P.map(p => { const u = p.clone().sub(c).dot(right); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, p.y); v1 = Math.max(v1, p.y); return u; });
+  const uv = g.attributes.uv || g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2)).attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (U[i] - u0) / ((u1 - u0) || 1), (P[i].y - v0) / ((v1 - v0) || 1));
+  uv.needsUpdate = true;
+}
+function canvasTex(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return {c, g:c.getContext('2d'), t}; }
+
+// ---------- live pieces ----------
+const AD_BRANDS = [['DINKWELL', '#ffd23f', '#1b1b3a'], ['SPINLAB', '#ffffff', '#e63946'], ['KITCHEN+', '#0b132b', '#5bc0eb'], ['THIRD SHOT', '#fdfffc', '#2a9d8f'],
+  ['PADDLEFORGE', '#f4f1de', '#3d405b'], ['VOLLEY & CO', '#1d3557', '#f1faee'], ['EROS ENERGY', '#111', '#a3e635'], ['NETCORD', '#fff', '#7c3aed']];
+function makeAdTexture() {
+  const {c, g, t} = canvasTex(4096, 128);
+  const w = 4096 / AD_BRANDS.length;
+  AD_BRANDS.forEach(([name, fg, bg], i) => {
+    g.fillStyle = bg; g.fillRect(i * w, 0, w, 128);
+    g.fillStyle = fg; g.font = '900 72px system-ui, -apple-system, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(name, i * w + w / 2, 66);
+  });
+  t.wrapS = THREE.RepeatWrapping; t.repeat.set(1.5, 1);
+  return t;
+}
+function makeBannerTexture(i) {
+  const {g, t} = canvasTex(256, 360);
+  const sets = [['#1d4ed8', '#fff', 'PICKLE', 'CLUB'], ['#e11d48', '#fff', 'CHAMPS', '2026'], ['#f4c542', '#111', 'DINK', 'MASTERS'], ['#0f766e', '#fff', 'NO', 'KITCHEN!']];
+  const [bg, fg, a, b] = sets[i % sets.length];
+  g.fillStyle = bg; g.fillRect(0, 0, 256, 360); g.fillStyle = fg;
+  g.beginPath(); g.moveTo(0, 300); g.lineTo(128, 360); g.lineTo(256, 300); g.lineTo(256, 360); g.lineTo(0, 360); g.fillStyle = '#00000044'; g.fill();
+  g.fillStyle = fg; g.textAlign = 'center'; g.font = '900 54px system-ui, sans-serif'; g.fillText(a, 128, 130); g.font = '800 44px system-ui, sans-serif'; g.fillText(b, 128, 200);
+  return t;
+}
+function drawJumbo() {
+  const J = MapFX.jumboCtx; if (!J) return;
+  const s = Game.names[0] + ' ' + Match.score[0] + ' – ' + Match.score[1] + ' ' + Game.names[1] + '|' + Match.server + '|' + (MapFX.jumboMsg || '');
+  if (s === MapFX.lastScore) return; MapFX.lastScore = s;
+  const g = J.g; g.fillStyle = '#05070c'; g.fillRect(0, 0, 1024, 512);
+  g.fillStyle = '#f4c542'; g.fillRect(0, 0, 1024, 70); g.fillStyle = '#111'; g.font = '900 46px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('PICKLEBALL 3D OPEN', 512, 52);
+  g.font = '800 64px system-ui, sans-serif'; g.fillStyle = '#fff';
+  for (const i of [0, 1]) {
+    const y = 175 + i * 150;
+    g.textAlign = 'left'; g.fillText((Match.server === i ? '● ' : '  ') + Game.names[i].toUpperCase(), 60, y);
+    g.textAlign = 'right'; g.font = '900 110px system-ui, sans-serif'; g.fillText(String(Match.score[i]), 960, y + 14); g.font = '800 64px system-ui, sans-serif';
+  }
+  if (MapFX.jumboMsg) { g.fillStyle = '#e63946'; g.fillRect(0, 440, 1024, 72); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '900 52px system-ui, sans-serif'; g.fillText(MapFX.jumboMsg, 512, 494); }
+  J.t.needsUpdate = true;
+}
+
+// stadium crowd: thousands of simple fans on the seat positions, animated on the GPU
+function buildCrowd(seats) {
+  const body = new THREE.CapsuleGeometry(0.17, 0.42, 3, 6); body.translate(0, 0.38, 0);
+  const head = new THREE.SphereGeometry(0.12, 8, 6); head.translate(0, 0.86, 0);
+  const geo = THREE.BufferGeometryUtils ? THREE.BufferGeometryUtils.mergeGeometries([body, head]) : mergeSimple(body, head);
+  const n = seats.length, phase = new Float32Array(n), mat = new THREE.MeshLambertMaterial({color:0xffffff});
+  const U = {uTime:{value:0}, uExcite:{value:0}};
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'attribute float aPhase; uniform float uTime; uniform float uExcite;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>
+       float bob = sin(uTime * (1.5 + aPhase * 0.7) + aPhase * 6.28) * 0.03;
+       float jump = max(0.0, sin(uTime * 9.0 + aPhase * 12.0)) * 0.35 * uExcite * step(0.3, fract(aPhase * 7.3));
+       transformed.y += bob + jump;
+       if (transformed.y > 0.9) transformed.x += sin(uTime * 7.0 + aPhase * 20.0) * 0.12 * uExcite;`);
+  };
+  mat.customProgramCacheKey = () => 'crowd';
+  const im = new THREE.InstancedMesh(geo, mat, n);
+  const m4 = new THREE.Matrix4(), col = new THREE.Color();
+  const palette = [0xe63946, 0xf4c542, 0x2a9d8f, 0x1d4ed8, 0xffffff, 0x111827, 0xf97316, 0x7c3aed, 0x22c55e, 0xec4899];
+  seats.forEach(([x, y, z], i) => {
+    const sx = x, sy = z - 0.03, sz = -y;                     // Blender (x, y, z) -> three (x, z, -y)
+    m4.makeRotationY(Math.atan2(-sx, -sz)); m4.setPosition(sx, sy, sz);
+    m4.scale(new THREE.Vector3(1, 0.85 + ((i * 7919) % 100) / 400, 1));
+    im.setMatrixAt(i, m4); im.setColorAt(i, col.setHex(palette[(i * 2654435761 >>> 0) % palette.length]).offsetHSL(0, 0, ((i % 13) - 6) / 60));
+    phase[i] = ((i * 0.6180339) % 1);
+  });
+  geo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1));
+  im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.receiveShadow = false;
+  MapFX.crowdU = U;
+  return im;
+}
+function mergeSimple(a, b) {   // tiny fallback merge (positions + normals)
+  const g = new THREE.BufferGeometry(), ia = a.index.array, ib = b.index.array, na = a.attributes.position.count;
+  const cat = (k) => { const x = a.attributes[k].array, y = b.attributes[k].array, o = new Float32Array(x.length + y.length); o.set(x); o.set(y, x.length); return o; };
+  g.setAttribute('position', new THREE.BufferAttribute(cat('position'), 3)); g.setAttribute('normal', new THREE.BufferAttribute(cat('normal'), 3));
+  const idx = new Uint32Array(ia.length + ib.length); idx.set(ia); for (let i = 0; i < ib.length; i++) idx[ia.length + i] = ib[i] + na; g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+function buildBirds(area) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.12, -0.35, 0.05, -0.05, 0, 0, -0.1, 0, 0, 0.12, 0.35, 0.05, -0.05, 0, 0, -0.1], 3));
+  geo.computeVertexNormals();
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({color:0x1d1d22, side:THREE.DoubleSide}), 14);
+  MapFX.birdState = Array.from({length:14}, (_, i) => ({a:Math.random() * 6.28, r:area[3] * (0.4 + Math.random() * 0.6), h:area[2] + Math.random() * 10, sp:0.08 + Math.random() * 0.08, cx:area[0], cz:-area[1], f:Math.random() * 6}));
+  return im;
+}
+function oceanNormalTexture() {
+  const {c, g, t} = canvasTex(256, 256);
+  const img = g.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const h = (u, v) => Math.sin(u * 0.098 + Math.sin(v * 0.05) * 2) * 0.5 + Math.sin((u + v) * 0.074) * 0.3 + Math.sin(v * 0.123 - u * 0.03) * 0.2;
+    const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1), i = (y * 256 + x) * 4;
+    img.data[i] = 128 - dx * 90; img.data[i + 1] = 128 - dy * 90; img.data[i + 2] = 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 20);
+  return t;
+}
+
+// Meshes that share one geometry (linked duplicates in Blender, e.g. the photoreal park trees) become a single
+// InstancedMesh: one draw call per tree species instead of one per tree. On Low quality every other tree is
+// skipped.
+function instanceShared(root, re) {
+  const groups = new Map();
+  root.updateMatrixWorld(true);
+  root.traverse(o => { if (o.isMesh && re.test(o.name)) { const k = o.geometry.uuid + '|' + o.material.uuid; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); } });
+  const keep = S.quality === 'low' ? 2 : 1;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const thin = /PHTree|PHProp_?Plant/.test(list[0].name) ? keep : 1;   // Low drops half the trees / plants, never benches or chairs
+    const use = list.filter((_, i) => i % thin === 0);
+    const im = new THREE.InstancedMesh(list[0].geometry, list[0].material, use.length);
+    use.forEach((o, i) => im.setMatrixAt(i, o.matrixWorld));
+    im.castShadow = /PHProp/.test(list[0].name); im.receiveShadow = true; im.name = list[0].name + '_inst';
+    im.computeBoundingSphere();
+    for (const o of list) o.parent.remove(o);
+    root.add(im);   // matrices are world-space and the map root sits at the origin
+  }
+}
+
+// ---------- v1.3 ball colliders: one box per connected piece of each solid map mesh ----------
+// The maps are built from boxes / cylinders that get joined into a few big meshes (all stand steps = one
+// object), so the whole-mesh bounds would be a giant invisible block. Splitting each mesh into its
+// connected pieces gives one tight box per step, wall, board, post, canopy, chair...
+const COLLIDE_SKIP = /Floor|Ground|Grass|Sand|Ocean|Foam|Sky|Hills|Skyline|Cloud|Crowd|PHTree|Leaf|Frond|Bird|Water|FloodLamp|Bulb|Glow|Wire/i;
+function mapColliders(root) {
+  const out = [], v = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || !o.visible) return;
+    const mn = (o.material && o.material.name) || '';
+    if (COLLIDE_SKIP.test(o.name + ' ' + mn)) return;
+    if (o.material && (o.material.transparent || o.material.alphaTest > 0) && !/ChainLink|Glass/.test(mn)) return;
+    const pos = o.geometry.attributes.position; if (!pos) return;
+    const n = pos.count, idx = o.geometry.index;
+    // weld by position (box faces have split normals / UVs), then union the vertices of every triangle
+    const id = new Int32Array(n), key = new Map();
+    for (let i = 0; i < n; i++) {
+      const k = Math.round(pos.getX(i) * 1e3) + ',' + Math.round(pos.getY(i) * 1e3) + ',' + Math.round(pos.getZ(i) * 1e3);
+      let j = key.get(k); if (j === undefined) { j = key.size; key.set(k, j); } id[i] = j;
+    }
+    const par = new Int32Array(key.size).map((_, i) => i);
+    const find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    const tri = idx ? idx.count : n;
+    for (let t = 0; t < tri; t += 3) {
+      const a = find(id[idx ? idx.getX(t) : t]), b = find(id[idx ? idx.getX(t + 1) : t + 1]), c = find(id[idx ? idx.getX(t + 2) : t + 2]);
+      par[b] = a; par[find(c)] = a;
+    }
+    const boxes = new Map();
+    for (let i = 0; i < n; i++) {
+      const r = find(id[i]); v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      let bx = boxes.get(r); if (!bx) boxes.set(r, bx = new THREE.Box3());
+      bx.expandByPoint(v);
+    }
+    for (const bx of boxes.values()) {
+      const s = bx.getSize(v);
+      if (bx.max.y < 0.15 || bx.min.y > 14) continue;                                   // ground decals / sky-high roofs
+      if (Math.max(s.x, s.z) > 60 || Math.hypot(bx.min.x + bx.max.x, bx.min.z + bx.max.z) / 2 > 45) continue;   // far scenery
+      if (bx.min.x < HW + 0.4 && bx.max.x > -HW - 0.4 && bx.min.z < HL + 0.4 && bx.max.z > -HL - 0.4 && bx.min.y < 3) continue; // on the court
+      if (s.x + s.y + s.z < 0.12) continue;                                              // crumbs
+      out.push({min:{x:bx.min.x, y:bx.min.y, z:bx.min.z}, max:{x:bx.max.x, y:bx.max.y, z:bx.max.z}});
+    }
+  });
+  return out;
+}
+
+// ---------- build the map into the scene ----------
+function buildMapWorld(id, courtTheme) {
+  const P = MAPS[id] || MAPS.stadium; MapFX.id = id;
+  const grp = new THREE.Group();
+  const src = Models['map_' + id];
+  if (src) {
+    const m = src.scene.clone(true); grp.add(m);
+    m.traverse(o => {
+      if (o.userData && o.userData.crowd) { try { grp.add(buildCrowd(JSON.parse(o.userData.crowd))); } catch (e) { console.warn(e); } }
+      if (o.userData && o.userData.birds) { try { MapFX.birds = buildBirds(JSON.parse(o.userData.birds)); grp.add(MapFX.birds); } catch (e) {} }
+      if (!o.isMesh) return;
+      const nm = o.name, mn = o.material.name || '';
+      o.receiveShadow = true;
+      o.castShadow = !/Floor|Ground|Deck|Sand|Ocean|Hills|Skyline|Ceiling|Grass/.test(nm + mn);
+      if (/ChainLink/.test(mn)) { o.material = o.material.clone(); o.material.alphaTest = 0.4; o.material.transparent = false; o.material.side = THREE.DoubleSide; o.castShadow = true; }
+      if (/PalmFrond|Umbrella/.test(mn)) { o.material.side = THREE.DoubleSide; }
+      if (mn === 'Bulb' || /^FloodLight|GymLight/.test(mn)) { o.material = o.material.clone(); o.material.emissiveIntensity *= mn === 'Bulb' ? 0.22 : 0.5; o.castShadow = false; }
+      if (mn === 'GymFloor') { o.material.roughness = 0.45; o.material.envMapIntensity = 0.6; }   // no blown-out glare under the bloom
+      if (/^Facade/.test(mn)) { o.material = o.material.clone(); o.material.emissiveIntensity *= 0.45; }
+      if (/^Jumbotron/.test(nm) || /^Jumbotron/.test(mn)) {
+        faceCourt(o);
+        if (!MapFX.jumboCtx) { MapFX.jumboCtx = canvasTex(1024, 512); }
+        o.material = new THREE.MeshBasicMaterial({map:MapFX.jumboCtx.t, toneMapped:false}); MapFX.lastScore = '';
+      }
+      if (/^AdBoard/.test(nm) || mn === 'AdBoard') {
+        MapFX.adTex = MapFX.adTex || makeAdTexture();
+        o.material = new THREE.MeshBasicMaterial({map:MapFX.adTex, toneMapped:false}); MapFX.ads.push(o);
+      }
+      if (/^Banner/.test(nm)) { faceCourt(o); o.material = new THREE.MeshStandardMaterial({map:makeBannerTexture(MapFX.ads.length + parseInt(nm.slice(-1) || '0')), roughness:0.8, side:THREE.DoubleSide}); }
+      if (/^Foam/.test(nm)) { o.material = new THREE.MeshStandardMaterial({color:0xf4f8fa, roughness:0.7, transparent:true, opacity:0.85}); o.receiveShadow = false; MapFX.foam = o; }
+      if (/^Ocean/.test(nm) || mn === 'Ocean') {
+        MapFX.oceanTex = oceanNormalTexture();
+        o.material = new THREE.MeshStandardMaterial({color:0x1f6f86, roughness:0.08, metalness:0.15, normalMap:MapFX.oceanTex, normalScale:new THREE.Vector2(0.6, 0.6), envMapIntensity:1.2});
+        o.receiveShadow = false; MapFX.ocean = o;
+      }
+      if (/^PHTree/.test(nm)) { o.castShadow = false; o.material.side = THREE.DoubleSide; }
+    });
+    try { setArenaColliders(mapColliders(m)); } catch (e) { console.warn('colliders', e); setArenaColliders([]); }
+    instanceShared(m, /^PH(Tree|Prop)/);
+  } else setArenaColliders([]);
+  // court on top (gym: painted straight onto the wooden floor; beach: sand-coloured surround)
+  const court = makeCourtModel((THEMES[courtTheme] || THEMES.bluegreen)[0], (THEMES[courtTheme] || THEMES.bluegreen)[1]);
+  court.traverse(o => {
+    if (!o.isMesh || o.material.name !== 'Apron') return;
+    if (id === 'gym') o.visible = false;
+    if (id === 'beach') { o.material.color.set('#d9c29a'); }
+  });
+  grp.add(court);
+  // lighting for this map
+  const sky = MapFX.sky[id];
+  scene.background = sky ? sky.bg : new THREE.Color(P.bg);
+  scene.environment = sky ? sky.env : pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = P.env;
+  scene.backgroundIntensity = P.bgI * (sky ? sky.scale : 1);
+  scene.fog = P.fog ? new THREE.Fog(P.fog[0], P.fog[1], P.fog[2]) : null;
+  if (scene.fog && sky && sky.scale !== 1 && SKY_BG[id]) {   // fog = the sky's horizon as it is displayed
+    scene.fog.color.set(SKY_BG[id].horizon).multiplyScalar(P.bgI * sky.scale);
+  }
+  const d = new THREE.Vector3(...P.sun).normalize();
+  sun.position.copy(d.multiplyScalar(30)); sun.target.position.set(0, 0, 0);
+  sun.color.setHex(P.sunColor); sun.intensity = P.sunI * Math.PI / 2.5;
+  Object.assign(sun.shadow.camera, {left:-P.shadowBox / 2, right:P.shadowBox / 2, top:P.shadowBox / 2 + 4, bottom:-P.shadowBox / 2 - 4, near:1, far:80});
+  sun.shadow.camera.updateProjectionMatrix();
+  hemi.color.setHex(P.hemi[0]); hemi.groundColor.setHex(P.hemi[1]); hemi.intensity = P.hemi[2] * Math.PI;
+  renderer.toneMappingExposure = P.exposure;
+  Post.configure(P);
+  return grp;
+}
+
+function mapUpdate(dt) {
+  MapFX.t += dt;
+  if (MapFX.crowdU) { MapFX.crowdU.uTime.value = MapFX.t; MapFX.excite = Math.max(0, MapFX.excite - dt * 0.35); MapFX.crowdU.uExcite.value = MapFX.excite; }
+  if (MapFX.adTex) MapFX.adTex.offset.x = (MapFX.adTex.offset.x + dt * 0.04) % 1;
+  if (MapFX.oceanTex) { MapFX.oceanTex.offset.x = (MapFX.t * 0.012) % 1; MapFX.oceanTex.offset.y = (MapFX.t * 0.007) % 1; }
+  if (MapFX.foam) { MapFX.foam.position.z = Math.sin(MapFX.t * 0.6) * 1.2; MapFX.foam.material.opacity = 0.65 + 0.25 * Math.sin(MapFX.t * 0.6 + 1); }
+  if (MapFX.birds) {
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1);
+    MapFX.birdState.forEach((b, i) => {
+      b.a += b.sp * dt; b.f += dt * 9;
+      const x = b.cx + Math.cos(b.a) * b.r, z = b.cz + Math.sin(b.a) * b.r, y = b.h + Math.sin(b.a * 3) * 1.5;
+      q.setFromEuler(new THREE.Euler(0, -b.a, Math.sin(b.f) * 0.5));
+      s.set(1, 1 + Math.sin(b.f) * 0.6, 1);
+      m4.compose(new THREE.Vector3(x, y, z), q, s); MapFX.birds.setMatrixAt(i, m4);
+    });
+    MapFX.birds.instanceMatrix.needsUpdate = true;
+  }
+  drawJumbo();
+}
+function mapOnPoint(final) { MapFX.excite = final ? 1.6 : 1.0; MapFX.jumboMsg = final ? 'GAME!' : 'POINT!'; setTimeout(() => { MapFX.jumboMsg = ''; }, 1800); }
+function mapReset() { Object.assign(MapFX, {foam:null, crowdU:null, ads:[], adTex:null, ocean:null, oceanTex:null, birds:null, birdState:[], jumboCtx:null, lastScore:'', excite:0}); }
+
+// ---------- post-processing: bloom + colour grading (+ ambient occlusion on Ultra) ----------
+const GradeShader = {
+  uniforms:{tDiffuse:{value:null}, sat:{value:1}, con:{value:1}, tint:{value:new THREE.Vector3(1, 1, 1)}, vig:{value:0.3}},
+  vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader:`uniform sampler2D tDiffuse; uniform float sat; uniform float con; uniform vec3 tint; uniform float vig; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb * tint;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = mix(vec3(l), col, sat); col = (col - 0.5) * con + 0.5;
+      float d = distance(vUv, vec2(0.5)); col *= 1.0 - vig * smoothstep(0.35, 0.85, d);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a); }`
+};
+const Post = {composer:null, bloom:null, grade:null, ao:null, on:false,
+  init() {
+    const c = this.composer = new THREE.EffectComposer(renderer);
+    this.render = new THREE.RenderPass(scene, camera); c.addPass(this.render);
+    this.ao = new THREE.GTAOPass(scene, camera, innerWidth, innerHeight); this.ao.enabled = false; c.addPass(this.ao);
+    this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 0.85); c.addPass(this.bloom);
+    this.out = new THREE.OutputPass(); c.addPass(this.out);
+    this.grade = new THREE.ShaderPass(GradeShader); c.addPass(this.grade);
+  },
+  configure(P) {
+    if (!this.composer) this.init();
+    this.bloom.strength = P.bloom[0]; this.bloom.radius = P.bloom[1]; this.bloom.threshold = P.bloom[2];
+    const g = this.grade.uniforms; g.sat.value = P.grade.sat; g.con.value = P.grade.con; g.tint.value.set(...P.grade.tint); g.vig.value = P.grade.vig;
+    this.apply();
+  },
+  apply() {
+    const q = S.quality;
+    this.on = q !== 'low';
+    if (this.ao) this.ao.enabled = q === 'ultra';
+    if (this.grade) this.grade.enabled = q === 'high' || q === 'ultra';
+    if (this.composer) { this.composer.setPixelRatio(renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); }
+  },
+  draw(cam) {
+    if (!this.on || !this.composer) { renderer.render(scene, cam); return; }
+    this.render.camera = cam; if (this.ao.enabled) this.ao.camera = cam;
+    this.composer.render();
+  }
+};
+addEventListener('resize', () => Post.apply());

@@ -1,0 +1,82 @@
+// ======================= CONSTANTS =======================
+// Units: meters, seconds, radians. Net plane at z = 0. The human plays the +z half,
+// the AI plays the -z half. Core files (src/core) use no THREE and no DOM so they can be
+// tested headlessly (tools/sim-test.js).
+
+// Regulation court: 20 ft x 44 ft measured to the OUTSIDE edges of the lines.
+const HW = 3.048;           // half width  (10 ft)
+const HL = 6.706;           // half length (22 ft)
+const KITCHEN = 2.134;      // non-volley zone depth (7 ft), the line belongs to the zone
+const LINE_W = 0.0508;      // 2 in lines
+const NET_POST_X = 3.353;   // posts 22 ft apart
+const POST_R = 0.04;
+const NET_H_CENTER = 0.864; // 34 in at the centre
+const NET_H_POST = 0.914;   // 36 in at the posts
+const FOOT_R = 0.12;        // how far a foot reaches from the body centre (kitchen checks)
+
+// Ball. Regulation radius is 0.037 m; it is drawn and simulated ~30% larger so it reads
+// on screen. Physics and visuals use the same radius, so what you see is what collides.
+const BALL_R = 0.048;
+const GRAV = 9.81;
+const AIR_K = 0.026;        // quadratic drag, a = -k |v| v (perforated balls are draggy)
+const MAGNUS_K = 0.0012;    // a = k (w x v)
+const SPIN_DECAY = 0.35;    // fraction of spin lost per second in flight
+const BOUNCE_E = 0.64;      // vertical restitution (regulation drop test ~0.62-0.66)
+const BOUNCE_MU = 0.45;     // court friction
+const ROLL_DECEL = 0.9;
+const CONTACT_R = 0.012;    // radius of the ball's contact patch for line calls
+
+// Fixed-timestep simulation: 120 Hz ticks, 4 ball substeps each (480 Hz collision checks).
+const TICK_HZ = 120;
+const TICK = 1 / TICK_HZ;
+const SUBSTEPS = 4;
+const SUB_DT = TICK / SUBSTEPS;
+
+// Athletes
+// Body scale (v0.8): athletes are drawn and simulated at 92% of the 178 cm model (164 cm at height 1.0),
+// so they read smaller next to the regulation court. Every body-relative height and reach below uses it.
+// Two character styles (Settings -> Character style), applied with setBodyStyle() before a match:
+//   realistic: 164 cm athletes;  arcade: ~1.15 m chibi athletes (big head, short stubby limbs, big paddle) who
+//   jump for high balls. BODY_S scales the body's heights, BODY_W its sideways reach (arm + paddle).
+let BODY_S = 0.92, BODY_W = 0.92, BODY_STYLE = 'realistic';
+let OVERHEAD_Y = 1.7 * 0.92;   // contact above this is a smash
+let MAX_Y = 2.4 * 0.92;        // highest contact the athlete can reach (arcade: with a jump)
+let COMFY_Y = 1.5 * 0.92;      // above this a contact starts to be awkward
+const BODY_STYLES = {
+  realistic:{s:0.92, w:0.92, paddle:1.25, over:1.7 * 0.92, maxY:2.4 * 0.92, comfy:1.5 * 0.92, rig:0.92, readyY:1.14},
+  arcade:   {s:0.565, w:0.76, paddle:1.0, over:1.4, maxY:1.95, comfy:1.05, rig:0.66, readyY:1.4}   // paddle in proportion to the small body
+};
+const P_SPEED = 4.0;        // run speed m/s (v0.9.2: was 5.0, players felt too fast)
+const P_ACCEL = 20;         // m/s^2 (heavier starts and stops)
+let REACH = 1.1 * BODY_W;   // body axis -> paddle face centre at full stretch (arm + lean)
+function setBodyStyle(name) {
+  const st = BODY_STYLES[name] || BODY_STYLES.realistic;
+  BODY_STYLE = BODY_STYLES[name] ? name : 'realistic';
+  BODY_S = st.s; BODY_W = st.w; REACH = 1.1 * BODY_W; OVERHEAD_Y = st.over; MAX_Y = st.maxY; COMFY_Y = st.comfy;
+  PADDLE_SCALE = st.paddle;
+}
+const HIT_GRACE = 0.05;     // hitbox stays live this long after the swing's active window
+const BALL_HIT_CD = 0.15;   // after any contact the ball can't be struck again for this long
+
+const DIFF = {              // AI tuning
+  // spread: how wide (m from the centre line) it aims rallies · attack: chance to drive a high ball hard · curve: chance to add sidespin
+  // react: seconds before it responds to your shot (human-like; v1.5.7 it really waits, +-30 ms per shot)
+  // lunge: how far past normal reach it will stretch / dive for a ball (x REACH)
+  // battle: [min, max] kitchen-battle returns before it cracks · battlePerfect: chance an AI battle return is PERFECT (speeds it up)
+  // battleWide: chance an AI battle shot goes wide of your body (toward the sideline) instead of at your hip
+  easy:   {spread:1.3, speed:2.75, react:0.32, timing:0.050, miss:0.06, scatter:1.25, power:0.70, judge:0.9,  dink:0.25, netRush:0.35, attack:0.15, curve:0.04, lunge:1.12, battle:[2, 3], battlePerfect:0.3, battleWide:0.1},
+  medium: {spread:1.85, speed:3.8, react:0.26, timing:0.030, miss:0.02, scatter:0.85, power:0.85, judge:0.35, dink:0.45, netRush:0.75, attack:0.45, curve:0.10, lunge:1.3, battle:[4, 5], battlePerfect:0.45, battleWide:0.25},
+  hard:   {spread:2.35, speed:4.3, react:0.21, timing:0.016, miss:0.006, scatter:0.55, power:1.0,  judge:0.08, dink:0.6,  netRush:1.0, attack:0.75, curve:0.16, lunge:1.4, battle:[6, 8], battlePerfect:0.6, battleWide:0.3}
+};
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth01 = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const rand = (a, b) => a + Math.random() * (b - a);
+const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.4142; // ~N(0,1), bounded
+
+// Net top sags from 36 in at the posts to 34 in at the centre (parabolic approximation).
+function netTopAt(x) {
+  const u = Math.min(1, Math.abs(x) / NET_POST_X);
+  return NET_H_CENTER + (NET_H_POST - NET_H_CENTER) * u * u;
+}

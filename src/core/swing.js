@@ -1,0 +1,313 @@
+// ======================= ATHLETES, PADDLES, SWINGS =======================
+// The paddle face is the hitbox. Each swing is an analytic path (position + face
+// orientation as a function of time), so the paddle pose is known exactly at any instant
+// inside a substep. Paddle-vs-ball contact is a swept test in the paddle's local frame,
+// which handles a fast-moving paddle and a fast-moving ball at the same time.
+// Part 3 will drive the rig from these same paths (IK on the paddle bone), so the
+// animation stays in sync with the hit window.
+
+let PADDLE_SCALE = 1.25;   // drawn and collided 25% over regulation so it reads on screen (arcade: 50%)
+const PADDLE_SHAPES = {   // face width / height incl. edge guard, handle length, superellipse exponent
+  round:     {w:0.190, h:0.272, handle:0.135, n:3.0},
+  elongated: {w:0.172, h:0.318, handle:0.140, n:4.5},
+  wide:      {w:0.208, h:0.256, handle:0.125, n:3.6}
+};
+function paddleDims(shape, k) {   // k: the athlete's height slider, so taller players carry a slightly bigger paddle
+  const s = PADDLE_SHAPES[shape] || PADDLE_SHAPES.round, m = PADDLE_SCALE * (k || 1);
+  return {a:s.w / 2 * m, b:s.h / 2 * m, handle:s.handle * m, n:s.n, ht:0.008 * m};
+}
+// Superellipse "radius": 1 exactly on the rim of an a x b face.
+function superR(x, y, a, b, n) { return Math.pow(Math.pow(Math.abs(x / a), n) + Math.pow(Math.abs(y / b), n), 1 / n); }
+const SWEET_Y = 0.12; // sweet spot sits slightly toward the tip (fraction of half height)
+
+// Stroke paths. tau = t - tc (time relative to ideal contact):
+//   forward(tau) = V*tau -/+ k*V*tau^2   (decelerates at both ends)
+//   lateral(tau) = -side*W*tau           (comes from the outside, follows through across)
+//   vertical(tau)= lift*tau              (low-to-high; negative = smash)
+const STROKES = {
+  // T: ball flight time [weak, full power] (shorter = flatter + faster). v0.8: flatter than before so
+  // ordinary shots no longer float; dinks peak ~25-40 cm over the tape instead of lobbing.
+  ground:   {wind:0.08, tc:0.20, end:0.40, V:7.5, W:2.2, lift:1.1,  k:2.6, T:[1.12, 0.80], spin:[45, 70],  margin:0.12},
+  volley:   {wind:0.05, tc:0.13, end:0.28, V:4.2, W:0.8, lift:0.25, k:3.4, T:[0.95, 0.66], spin:[-15, 0], margin:0.09},
+  dink:     {wind:0.06, tc:0.18, end:0.36, V:2.8, W:0.5, lift:0.9,  k:2.5, T:[0.98, 0.84], spin:[-25, 0],  margin:0.06},
+  overhead: {wind:0.09, tc:0.21, end:0.40, V:5.0, W:0.6, lift:-4.0, k:2.6, T:[0.70, 0.42], spin:[30, 20], margin:0.04},
+  serve:    {wind:0.05, tc:0.24, end:0.44, V:4.5, W:0.7, lift:2.3,  k:2.0, T:[1.30, 0.98], spin:[25, 15],  margin:0.25}
+};
+// POWER drive (Shift / right-click): much faster and flatter, heavier topspin, a tighter timing window and
+// more scatter. A low contact can't be driven flat: the shot solver lifts it just enough to clear the net.
+const POWER_SHOTS = {
+  ground:   {T:[0.74, 0.46], spin:[60, 90], margin:0.05},
+  volley:   {T:[0.64, 0.42], spin:[20, 40], margin:0.04},
+  dink:     {T:[0.74, 0.50], spin:[40, 50], margin:0.05},   // a "speed-up" from the kitchen
+  overhead: {T:[0.50, 0.32], spin:[40, 30], margin:0.02},   // smash
+  serve:    {T:[0.98, 0.74], spin:[40, 30], margin:0.12}
+};
+// v1.8.3: the fastest a shot can leave the paddle (m/s), the same for players and the AI
+const SPEED_CAP = {
+  normal:{ground:16.5, volley:13, dink:7.5, overhead:20, serve:15.5},
+  power: {ground:22, volley:16, dink:13, overhead:23, serve:18}
+};
+const CURVE_SPIN = 270;      // rad/s of sidespin for a curve shot (+60 at full power); bows ~0.35-0.5 m mid-flight
+const CURVE_KICK = 55;       // rad/s of corkscrew spin: the ball also kicks toward the curve when it bounces
+const NO_MODS = {power:false, curve:0};
+const RECOVER = 0.2;
+
+// Shared clock so poses can be evaluated at any time inside the current tick.
+const Clock = {tickStart:0, span:0};   // span 0 = one sim tick (online guest uses snapshot spacing)
+
+function makeAthlete(side, look) {
+  const a = {side, facing:side === 0 ? -1 : 1, pos:{x:0, z:0}, prev:{x:0, z:0}, vel:{x:0, z:0},
+    swing:null, swingCd:0, volleyT:0, frozen:false, look:null, dims:null};
+  setAthleteLook(a, look);
+  return a;
+}
+function setAthleteLook(a, look) { a.look = look; a.dims = paddleDims(look.paddleShape, look.height); }
+const fwdOf = a => V3(0, 0, a.facing);
+const rightOf = a => V3(-a.facing, 0, 0);
+function bodyAt(a, t) {
+  const k = clamp((t - Clock.tickStart) / (Clock.span || TICK), 0, 1);
+  return V3(lerp(a.prev.x, a.pos.x, k), 0, lerp(a.prev.z, a.pos.z, k));
+}
+function shoulderOf(a, body) { return vadd(body, vadd(vscale(rightOf(a), 0.22 * BODY_W), V3(0, 1.42 * BODY_S, 0))); }
+function handHoldPos(a, body) { // where the server holds / drops the ball
+  // in front of the body, just right of centre: the free (left) hand holds it there before the drop
+  return vadd(body, vadd(vadd(vscale(fwdOf(a), 0.34 * BODY_W), vscale(rightOf(a), 0.08 * BODY_W)), V3(0, Math.max(0.95 * BODY_S, 0.72), 0)));
+}
+
+// Build an orthonormal paddle frame from a face normal and a desired tip direction.
+function makeFrame(P, n, tipWish) {
+  n = vnorm(n);
+  let tip = vsub(tipWish, vscale(n, vdot(tipWish, n)));
+  if (vlen(tip) < 1e-4) tip = vsub(UP, vscale(n, vdot(UP, n)));
+  tip = vnorm(tip);
+  return {P, n, tip, xa:vcross(tip, n)};
+}
+function readyPose(a, t) {
+  const body = bodyAt(a, t), f = fwdOf(a), r = rightOf(a);
+  // v1.2: a little higher and closer, inside the arm's comfortable reach (the old spot forced a ~40 deg hunch)
+  const P = vadd(body, vadd(vadd(vscale(f, 0.36 * BODY_W), vscale(r, 0.28 * BODY_W)), V3(0, (BODY_STYLES[BODY_STYLE] || BODY_STYLES.realistic).readyY * BODY_S, 0)));
+  return makeFrame(P, vadd(f, V3(0, 0.1, 0)), vadd(V3(0, 0.85, 0), vscale(r, 0.3)));
+}
+function pathPose(a, sw, t) {
+  const st = STROKES[sw.type], tau = t - sw.tc, body = bodyAt(a, t);
+  const kv = st.k * st.V;
+  const fd = tau < 0 ? st.V * tau + kv * tau * tau : st.V * tau - kv * tau * tau;
+  const fv = st.V - 2 * kv * Math.abs(tau);
+  const lat = -sw.side * st.W * tau;
+  // The stroke is committed to the contact point chosen at swing start (world-anchored);
+  // the athlete plants during the active window, so this matches what you see.
+  let P = vcopy(sw.C);
+  // the wind-up drops toward the court only so far (soft floor, ~20 cm): low balls and serves no longer
+  // drag the paddle along the ground. tanh keeps the slope at contact, so the hit itself is unchanged.
+  let rise = st.lift * (sw.liftK || 1) * tau;
+  if (tau < 0 && rise < 0) { const m = Math.max(0.03, sw.C.y - 0.24); rise = -m * Math.tanh(-rise / m); }
+  P = vmad(P, sw.aimH, fd); P = vmad(P, sw.right, lat); P.y += rise;
+  P.y = Math.max(P.y, 0.06);
+  const vel = vadd(vadd(vscale(sw.aimH, Math.max(fv, 0.6)), vscale(sw.right, -sw.side * st.W)), V3(0, st.lift * (sw.liftK || 1), 0));
+  const tipWish = vsub(P, shoulderOf(a, body));
+  // During the wind-up the face already turns toward its contact orientation (an open face aimed at the
+  // target) instead of facing its direction of travel, which laid the paddle flat on serves. It equals the
+  // pure path direction from contact on, so the hit is unchanged.
+  let nFace = vel;
+  if (tau < 0) {
+    const v0 = vadd(vadd(vscale(sw.aimH, st.V), vscale(sw.right, -sw.side * st.W)), V3(0, st.lift * (sw.liftK || 1), 0));
+    nFace = vlerp(vnorm(vel), vnorm(v0), 0.65 * smooth01(-tau / 0.1));
+  }
+  const fr = makeFrame(P, nFace, tipWish);
+  fr.vel = vel;
+  return fr;
+}
+// Paddle frame <-> quaternion (columns xa, tip, n), so blends rotate instead of mixing vectors.
+function frameQuat(F) {
+  const m00 = F.xa.x, m01 = F.tip.x, m02 = F.n.x, m10 = F.xa.y, m11 = F.tip.y, m12 = F.n.y, m20 = F.xa.z, m21 = F.tip.z, m22 = F.n.z;
+  const tr = m00 + m11 + m22;
+  if (tr > 0) { const s = 0.5 / Math.sqrt(tr + 1); return [(m21 - m12) * s, (m02 - m20) * s, (m10 - m01) * s, 0.25 / s]; }
+  if (m00 > m11 && m00 > m22) { const s = 2 * Math.sqrt(1 + m00 - m11 - m22); return [0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s]; }
+  if (m11 > m22) { const s = 2 * Math.sqrt(1 + m11 - m00 - m22); return [(m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s]; }
+  const s = 2 * Math.sqrt(1 + m22 - m00 - m11); return [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s];
+}
+function qRot(q, v) {   // rotate vector v by quaternion [x,y,z,w]
+  const [x, y, z, w] = q, ix = w * v.x + y * v.z - z * v.y, iy = w * v.y + z * v.x - x * v.z, iz = w * v.z + x * v.y - y * v.x, iw = -x * v.x - y * v.y - z * v.z;
+  return V3(ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x);
+}
+function qSlerp(a, b, k) {
+  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  if (d < 0) { b = b.map(v => -v); d = -d; }
+  let ka = 1 - k, kb = k;
+  if (d < 0.9995) { const th = Math.acos(d), s = Math.sin(th); ka = Math.sin((1 - k) * th) / s; kb = Math.sin(k * th) / s; }
+  const q = a.map((v, i) => v * ka + b[i] * kb), l = Math.hypot(...q);
+  return q.map(v => v / l);
+}
+// Visual blend between two paddle poses (wind-up from / recovery to the ready pose). v1.2: the face turns
+// by slerp (lerping n/tip could pass through zero and flip the paddle + hand on backhands), and with a body
+// frame the paddle travels AROUND the athlete (polar lerp through the front) instead of through the torso.
+// Visual only: hits always use pathPose().
+function blendPose(A, B, k, body, f, r) {
+  let P = vlerp(A.P, B.P, k);
+  if (body) {
+    const pa = vsub(A.P, body), pb = vsub(B.P, body);
+    const ra = Math.hypot(vdot(pa, f), vdot(pa, r)), rb = Math.hypot(vdot(pb, f), vdot(pb, r));
+    if (ra > 0.05 && rb > 0.05) {
+      const aa = Math.atan2(vdot(pa, r), vdot(pa, f)), ab = Math.atan2(vdot(pb, r), vdot(pb, f));
+      const ang = aa + (ab - aa) * k, rad = ra + (rb - ra) * k;
+      P = vadd(body, vadd(vadd(vscale(f, Math.cos(ang) * rad), vscale(r, Math.sin(ang) * rad)), V3(0, pa.y + (pb.y - pa.y) * k, 0)));
+    }
+  }
+  const q = qSlerp(frameQuat(A), frameQuat(B), k);
+  return makeFrame(P, qRot(q, V3(0, 0, 1)), qRot(q, V3(0, 1, 0)));
+}
+// Visual + physical pose at any time (windup and recovery blend with the ready pose).
+function paddlePose(a, t) {
+  const sw = a.swing;
+  if (!sw) return readyPose(a, t);
+  const body = bodyAt(a, t), f = fwdOf(a), r = rightOf(a);
+  if (t < sw.tw) return blendPose(readyPose(a, t), pathPose(a, sw, sw.tw), smooth01((t - sw.t0) / (sw.tw - sw.t0)), body, f, r);
+  const tOut = sw.tEnd + HIT_GRACE;
+  if (t <= tOut) return pathPose(a, sw, t);
+  return blendPose(pathPose(a, sw, tOut), readyPose(a, t), smooth01((t - tOut) / RECOVER), body, f, r);
+}
+const swingActive = (sw, t) => sw && !sw.hitDone && t >= sw.tw && t <= sw.tEnd + HIT_GRACE;
+const swingOver = (sw, t) => !sw || t > sw.tEnd + HIT_GRACE + RECOVER;
+
+// Pick the most comfortable contact point on the ball's predicted path.
+function chooseContact(a, t0, ball, bouncesSoFar) {
+  const body = bodyAt(a, t0), f = fwdOf(a), r = rightOf(a);
+  const pred = predictPath(ball, 0.8, 1 / 240, 3);
+  let best = null, bc = 1e9;
+  for (let i = 0; i < pred.pts.length; i += 2) {
+    const pt = pred.pts[i];
+    if (pt.t < 0.05) continue;
+    const dx = pt.x - body.x, dz = pt.z - body.z;
+    const lat = dx * r.x + dz * r.z, fw = dx * f.x + dz * f.z, hd = Math.hypot(lat, fw);
+    let c = Math.abs(hd - 0.72 * BODY_W) + Math.max(0, 0.05 - fw) * 2.5 + Math.abs(pt.t - 0.2) * 0.12;
+    if (pt.y < 0.12) c += 4; else if (pt.y < 0.3) c += (0.3 - pt.y) * 2;
+    if (pt.y > MAX_Y) c += 4; else if (pt.y > COMFY_Y) c += (pt.y - COMFY_Y) * 0.5;
+    if (hd > REACH) c += 3 + (hd - REACH) * 2;
+    if (bouncesSoFar + pt.nb >= 2) c += 6;
+    if (c < bc) { bc = c; best = pt; }
+  }
+  let C, nb = 0, tHit = null;
+  if (best) { C = V3(best.x, best.y, best.z); nb = best.nb; if (bc < 2.5) tHit = best.t; }
+  else C = vadd(body, vadd(vadd(vscale(f, 0.5 * BODY_W), vscale(r, 0.6 * BODY_W)), V3(0, 0.9 * BODY_S, 0)));
+  // Can't reach further than the arm + paddle allow: the swing goes to full stretch.
+  const dx = C.x - body.x, dz = C.z - body.z, hd = Math.hypot(dx, dz);
+  if (hd > REACH) { C.x = body.x + dx / hd * REACH; C.z = body.z + dz / hd * REACH; }
+  C.y = clamp(C.y, 0.22, MAX_Y);   // lower than this the athlete physically can't get the paddle there
+  const lat = (C.x - body.x) * r.x + (C.z - body.z) * r.z;
+  return {C, nb, side:lat >= -0.08 ? 1 : -1, body, tHit};
+}
+
+// aim: {x,z} target on the opponent's court at swing start (re-read at contact for the human).
+function planSwing(a, t0, ball, aim, bouncesSoFar, mods) {
+  const ch = chooseContact(a, t0, ball, bouncesSoFar);
+  let type = 'ground';
+  const volley = bouncesSoFar + ch.nb === 0 && !ball.rolling;
+  if (ch.C.y > OVERHEAD_Y) type = 'overhead';
+  else if (volley) type = 'volley';
+  else if (!(mods && mods.power) && Math.abs(ch.body.z) < KITCHEN + 1.0 && Math.abs(aim.z) < KITCHEN + 0.5 && ch.C.y < 1.1 * BODY_S) type = 'dink';
+  // Adaptive timing: the swing is fitted to when the ball actually arrives at the contact point, so a
+  // press anywhere from ~0.5 s early to just before arrival still meets the ball. How far the press was
+  // from the ideal moment (STROKES[type].tc before arrival) sets power and accuracy instead.
+  const st = STROKES[type];
+  const tcRel = ch.tHit != null ? clamp(ch.tHit, 0.05, 0.6) : st.tc;
+  const pressErr = ch.tHit != null ? ch.tHit - st.tc : 0;          // >0 pressed early, <0 pressed late
+  const sw = makeSwing(a, t0, type, ch.side, ch.C, ch.body, aim, volley, tcRel, pressErr);
+  sw.mods = mods || NO_MODS;
+  return sw;
+}
+function planServe(a, t0, aim, mods) {
+  const body = bodyAt(a, t0), H = handHoldPos(a, body), tc = STROKES.serve.tc;
+  const C = V3(H.x, H.y - 0.5 * GRAV * tc * tc, H.z); // the dropped ball's position at contact
+  const sw = makeSwing(a, t0, 'serve', 1, C, body, aim, false);
+  sw.mods = mods || NO_MODS;
+  return sw;
+}
+function makeSwing(a, t0, type, side, C, body0, aim, volley, tcRel, pressErr) {
+  const st = STROKES[type];
+  let aimH = V3(aim.x - C.x, 0, aim.z - C.z);
+  aimH = vlen(aimH) > 0.1 ? vnorm(aimH) : fwdOf(a);
+  const tc = t0 + (tcRel == null ? st.tc : tcRel);
+  // low balls are scooped up, chest-high balls are driven flat, high balls are hit slightly down
+  const liftK = type === 'ground' || type === 'volley' ? (C.y < 0.6 * BODY_S ? 1.5 : C.y > 1.25 * BODY_S ? 0.35 : 1.0) : 1;
+  return {type, side, C, body0, aimH, right:rightOf(a), volley, t0, liftK, pressErr:pressErr || 0, mods:NO_MODS,
+    tw:Math.max(t0 + 0.02, tc - (st.tc - st.wind)), tc, tEnd:tc + (st.end - st.tc), hitDone:false, contact:null};
+}
+
+// Swept paddle-face test over [ta, tb]; ball moves linearly b0 -> b1 within the substep.
+function sweepPaddle(a, sw, ta, tb, b0, b1) {
+  const t0 = Math.max(ta, sw.tw), t1 = Math.min(tb, sw.tEnd + HIT_GRACE);
+  if (sw.hitDone || t1 <= t0) return null;
+  const fa = (t0 - ta) / (tb - ta), fb = (t1 - ta) / (tb - ta);
+  const pa = vlerp(b0, b1, fa), pb = vlerp(b0, b1, fb);
+  const A = pathPose(a, sw, t0), B = pathPose(a, sw, t1);
+  const la = toLocal(A, pa), lb = toLocal(B, pb);
+  const d = a.dims, slab = BALL_R + d.ht, ea = d.a + BALL_R * 0.75, eb = d.b + BALL_R * 0.75;
+  let f = -1, faceSide = 1, rimEntry = false;
+  if (la.z >= slab && lb.z < slab) { f = (la.z - slab) / (la.z - lb.z); faceSide = 1; }
+  else if (la.z <= -slab && lb.z > -slab) { f = (-slab - la.z) / (lb.z - la.z); faceSide = -1; }
+  else if (Math.abs(la.z) < slab && Math.abs(lb.z) < slab &&
+           superR(la.x, la.y, ea, eb, d.n) > 1 && superR(lb.x, lb.y, ea, eb, d.n) <= 1) {
+    f = 1; rimEntry = true; faceSide = la.z >= 0 ? 1 : -1;  // paddle moving edge-first into the ball
+  }
+  if (f < 0) return null;
+  const lx = la.x + (lb.x - la.x) * f, ly = la.y + (lb.y - la.y) * f;
+  if (superR(lx, ly, ea, eb, d.n) > 1) return null;
+  const rim = superR(lx, ly, d.a, d.b, d.n); // > ~1: ball centre past the face, caught by the guard
+  return {t:t0 + (t1 - t0) * f, f:fa + (fb - fa) * f, lx, ly, faceSide, rim, edge:rimEntry || rim > 0.97};
+}
+function toLocal(fr, p) { const q = vsub(p, fr.P); return {x:vdot(q, fr.xa), y:vdot(q, fr.tip), z:vdot(q, fr.n)}; }
+
+// Outgoing ball from a contact: direction/power depend on timing and where it met the face.
+// skill: {scatter, power} (human uses 1/1).
+function contactShot(a, sw, hit, from, target, skill) {
+  const st = STROKES[sw.type], d = a.dims, r = rightOf(a), mods = sw.mods || NO_MODS, pw = !!mods.power, cv = mods.curve || 0;
+  // effective timing: how far the press was from ideal (early press = negative) + contact offset
+  const dtc = clamp(-(sw.pressErr || 0), -0.35, 0.35) * 0.6 + (hit.t - sw.tc);
+  const qT = clamp(1 - Math.abs(dtc) / (pw ? 0.11 : 0.15), 0, 1);     // a power drive has a tighter window
+  const sweet = clamp(1 - Math.hypot(hit.lx / d.a, (hit.ly - SWEET_Y * d.b) / d.b), 0, 1);
+  const pose = pathPose(a, sw, hit.t);
+  const info = {type:sw.type, dtc, qT, sweet, edge:hit.edge, lx:hit.lx, ly:hit.ly, drive:pw, curve:cv};
+  const human = !!skill.human;
+  if (hit.edge && !human) { // edge guard / frame: weak, unpredictable pop-up
+    const out = vnorm(vadd(vscale(pose.n, hit.faceSide), V3(rand(-0.4, 0.4), rand(0.6, 1.2), rand(-0.3, 0.3))));
+    return Object.assign(info, {v:vscale(out, rand(3, 6)), w:V3(rand(-40, 40), rand(-40, 40), rand(-40, 40)), power:0.1, target:null});
+  }
+  // A mistimed shot is softer, but it no longer collapses into a floating lob (floor raised in v0.8).
+  let power = clamp((0.42 + 0.58 * qT * (0.6 + 0.4 * sweet)) * skill.power, 0.15, 1);
+  if (sw.type === 'serve') power = clamp(0.55 + 0.45 * qT * sweet, 0.3, 1) * skill.power;
+  // early pulls across the body, late pushes it wide; off-centre contact twists the face
+  // v1.8: for a human the error is small - a mistimed shot still goes roughly where you aimed (it used to swing off
+  // by up to ~30 deg and scatter metres), it's just softer / shorter. (The AI keeps its difficulty-based errors.)
+  let yaw = sw.side * dtc * 2.6 + 0.3 * (hit.lx / d.a) * vdot(pose.xa, r);
+  if (human) yaw = clamp(yaw * 0.35, -0.09, 0.09);
+  let dir = V3(target.x - from.x, 0, target.z - from.z);
+  let dist = vlen(dir); dir = dist > 0.05 ? vscale(dir, 1 / dist) : fwdOf(a);
+  dir = vnorm(vadd(vscale(dir, Math.cos(yaw)), vscale(r, Math.sin(yaw))));
+  if (sw.type === 'ground' || sw.type === 'volley') dist *= lerp(0.85, 1.0, power);
+  else if (sw.type === 'dink' && !pw) dist *= lerp(0.85, 1.05, sweet);
+  else if (sw.type === 'serve') dist *= lerp(0.9, 1.0, power);
+  if (pw) dist *= 1 + (1 - qT) * 0.08;                                 // a mistimed drive sails long
+  const sig = human ? (0.1 + (1 - qT) * 0.3 + (1 - sweet) * 0.15 + (hit.edge ? 0.35 : 0)) * (pw ? 1.25 : 1)
+    : skill.scatter * (0.2 + (1 - qT) * 0.9 + (1 - sweet) * 0.5) * (pw ? 1.45 : 1) * (cv ? 1.15 : 1);
+  if (human && hit.edge) { power *= 0.6; dist *= 0.85; }   // off the frame: a weak ball, but still your direction
+  const tgt = {x:from.x + dir.x * dist + gauss() * sig * 0.6, z:from.z + dir.z * dist + gauss() * sig};
+  const ps = pw ? POWER_SHOTS[sw.type] : null;
+  const T = lerp((ps || st).T[0], (ps || st).T[1], sw.type === 'dink' && !pw ? sweet : power);
+  const spinMag = ps ? ps.spin[0] + ps.spin[1] * power : st.spin[0] + st.spin[1] * power;
+  const fdir = vnorm(V3(tgt.x - from.x, 0, tgt.z - from.z));
+  const tr = V3(-fdir.z, 0, fdir.x);                                    // right of the ball's travel
+  let spin = vscale(V3(fdir.z, 0, -fdir.x), spinMag);                   // + = topspin about (up x dir)
+  if (cv) {   // sidespin bends the flight toward `cv` (Magnus a = k w x v); corkscrew spin kicks it on the bounce
+    spin = vadd(spin, V3(0, -cv * (CURVE_SPIN + 60 * power), 0));
+    spin = vadd(spin, vscale(fdir, cv * CURVE_KICK));
+    info.curveDir = tr;
+  }
+  let sol = solveShot(from, tgt, T, spin, ps ? ps.margin : st.margin);
+  // v1.8.3: one speed cap per shot type for everybody. The hard AI's perfectly timed, sweet-spot, deep shots kept
+  // reaching the top speeds a player only gets now and then: a ball over the cap is re-solved with a longer flight.
+  const cap = SPEED_CAP[pw ? 'power' : 'normal'][sw.type];
+  let Tc = T;
+  for (let i = 0; i < 4 && cap && vlen(sol.v) > cap; i++) { Tc *= vlen(sol.v) / cap; sol = solveShot(from, tgt, Tc, spin, ps ? ps.margin : st.margin); }
+  if (cap && vlen(sol.v) > cap) sol = Object.assign({}, sol, {v:vscale(sol.v, cap / vlen(sol.v))});   // (a hard limit if the solver couldn't)
+  return Object.assign(info, {v:sol.v, w:sol.w, power, target:tgt});
+}

@@ -1,0 +1,483 @@
+// ======================= GAME LOOP, MODES, INPUT, CAMERAS, HUD =======================
+// Modes: single (you vs AI) | local (2 players, one keyboard, split screen) |
+//        host / guest (online, see src/net.js)
+let app = 'boot';            // boot | menu | loading | game
+let acc = 0, msgTimer = 0, fpsAvg = 60, tickCount = 0, guestAcc = 0;
+const Game = {mode:'single', localSide:0, names:['You', 'AI']};
+const P2_LOOK = Object.assign({}, AI_LOOK, {shirt:'#e11d48', shorts:'#1f2937', paddleColor:'#f59e0b', hair:'ponytail', body:'athletic', skin:'#e0ac69', headwear:'visor', top:'tank', bottom:'skort'});
+
+// ---------- input ----------
+const keys = {};
+const mouse = new THREE.Vector2(0, 0.3);
+const KEYMAP = {   // local 2-player (power = hold while pressing swing, curve = hold left / right curve key)
+  0:{up:'KeyW', down:'KeyS', left:'KeyA', right:'KeyD', swing:['Space', 'KeyF'], power:['ShiftLeft'], curveL:'KeyQ', curveR:'KeyE'},
+  1:{up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight', swing:['Enter', 'NumpadEnter', 'Slash'], power:['ShiftRight'], curveL:'Comma', curveR:'Period'}
+};
+const SOLO_KEYS = {power:['ShiftLeft', 'ShiftRight'], curveL:'KeyQ', curveR:'KeyE'};
+let mouseRight = false;
+// Shot modifiers held right now: {power, curve:-1 left / 0 / +1 right}
+function heldMods(side, forcePower) {
+  const km = Game.mode === 'local' ? KEYMAP[side] : SOLO_KEYS;
+  return {power:!!forcePower || km.power.some(k => keys[k]) || (Game.mode !== 'local' && mouseRight), curve:(keys[km.curveR] ? 1 : 0) - (keys[km.curveL] ? 1 : 0)};
+}
+function swingPressed(side, forcePower) {
+  const mods = heldMods(side, forcePower);
+  if (typeof tutorialOnSwing === 'function') tutorialOnSwing(side, mods);
+  if (Game.mode === 'guest') return guestSwing(mods);
+  Sim.inputs[side].swing = true; Sim.inputs[side].swingMods = mods;
+}
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (app !== 'game') return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Slash', 'Comma', 'Period'].includes(e.code)) e.preventDefault();
+  if (!e.repeat) {
+    if (Game.mode === 'local') { for (const s of [0, 1]) if (KEYMAP[s].swing.includes(e.code)) swingPressed(s); }
+    else if (e.code === 'Space') swingPressed(Game.localSide);
+    if (e.code === 'KeyH') toggleDebug();
+  }
+  if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) togglePause();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('mousemove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = -(e.clientY / innerHeight) * 2 + 1; });
+renderer.domElement.addEventListener('mousedown', e => {
+  if (e.button === 2) mouseRight = true;
+  if ((e.button === 0 || e.button === 2) && app === 'game' && Game.mode !== 'local') swingPressed(Game.localSide, e.button === 2);   // right-click = power swing
+});
+addEventListener('mouseup', e => { if (e.button === 2) mouseRight = false; });
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+
+const cams = [camera, new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 300)];
+const raycaster = new THREE.Raycaster(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitPt = new THREE.Vector3();
+function mouseAim(side) {
+  raycaster.setFromCamera(mouse, cams[side]);
+  const s = side === 0 ? -1 : 1;
+  if (!raycaster.ray.intersectPlane(groundPlane, hitPt)) return {x:0, z:s * HL / 2};
+  return {x:clamp(hitPt.x, -HW - 1, HW + 1), z:s * clamp(hitPt.z * s, 0.3, HL + 1)};
+}
+// Screen-relative directions -> world. Side 0 looks toward -z (right = +x), side 1 looks toward +z (right = -x).
+function dirKeys(km) {
+  const r = (keys[km.right] ? 1 : 0) - (keys[km.left] ? 1 : 0), f = (keys[km.up] ? 1 : 0) - (keys[km.down] ? 1 : 0);
+  return {r, f};
+}
+function toWorld(side, r, f) { return side === 0 ? {mx:r, mz:-f} : {mx:-r, mz:f}; }
+// Keyboard aiming (local 2P): left/right steer the shot, up = deep, down = short.
+function keyAim(side, r, f) {
+  const s = side === 0 ? -1 : 1, depth = 4.6 + 1.4 * f;
+  let x = (side === 0 ? 1 : -1) * 2.1 * r;
+  if (Match.state === 'serve' || Match.state === 'serving') {   // into the diagonal service court
+    const h = -Math.sign(Match.serverX);
+    x = h * clamp(x * h > 0 ? Math.abs(x) : 1.5, 0.6, HW - 0.5);
+    return {x, z:s * clamp(depth, KITCHEN + 0.9, HL - 0.6)};
+  }
+  return {x, z:s * depth};
+}
+function readInputs() {
+  if (Game.mode === 'local') {
+    for (const side of [0, 1]) {
+      const {r, f} = dirKeys(KEYMAP[side]), w = toWorld(side, r, f), inp = Sim.inputs[side];
+      inp.mx = w.mx; inp.mz = w.mz; inp.aim = keyAim(side, r, f); inp.assist = S.autoMove !== 'off';
+    }
+    return;
+  }
+  const side = Game.localSide;
+  const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  const w = toWorld(side, r, f), inp = Sim.inputs[side];
+  inp.mx = w.mx; inp.mz = w.mz; inp.aim = S.aimMode === 'keys' ? keyAim(side, r, f) : mouseAim(side);
+  inp.assist = S.autoMove !== 'off';
+}
+
+// ---------- sim events -> UI (worded for whoever is watching) ----------
+function showMsg(text, sub, kind) { callout(text, sub, kind); }
+const N = i => Game.names[i];
+const verb = (i, a, b) => (Game.names[i] === 'You' ? a : b);
+function handleEvents() {
+  if (Game.mode === 'host') netHostEvents(Sim.events);
+  for (const e of Sim.events) {
+    audioOnEvent(e);
+    if (e.type === 'hit') vfxOnHit(e.info);
+    else if (e.type === 'ball' && e.e.type === 'bounce') vfxOnBounce(e.e.x, e.e.z, e.e.impact);
+    else if (e.type === 'rallyEnd' && !e.tutorial && Sim.players[e.winner]) vfxConfetti(Sim.players[e.winner].pos.x, Sim.players[e.winner].pos.z);
+    if (Game.mode === 'tutorial') {   // practice: effects + the tutorial's own feedback, no match messages
+      if (e.type === 'hit') { if (S.shake !== 'off') fxHit(e.info); hudHitResult(e.side, e.info); }
+      else if (e.type === 'ball' && e.e.type === 'bounce') fxBounce(e.e.x, e.e.z, e.e.impact);
+      tutorialEvent(e);
+      continue;
+    }
+    if (e.type === 'hit') {
+      debugOnHit(e.side); if (S.shake !== 'off') fxHit(e.info); hudHitResult(e.side, e.info);
+      if (Visual.rigs[1 - e.side]) Visual.rigs[1 - e.side].splitStep();
+      const st = Game.stats, i = e.side, inf = e.info || {};
+      st.hits[i]++; if (!inf.edge && Math.abs(inf.dtc || 1) <= 0.025) st.perfect[i]++; st.best[i] = Math.max(st.best[i], inf.power || 0);
+    }
+    else if (e.type === 'ball') { if (e.e.type === 'bounce') fxBounce(e.e.x, e.e.z, e.e.impact); }
+    else if (e.type === 'netcord') showMsg('NET CORD', 'still in play', 'info');
+    else if (e.type === 'battle') showMsg('KITCHEN BATTLE!', 'swing when the ring closes on the ball', 'info');
+    else if (e.type === 'gameOver') { FX.slowmo = 1; gameOver(e.winner); }
+    else if (e.type === 'serveSetup') {
+      const sv = e.server, mine = Game.mode !== 'local' && sv === Game.localSide;
+      const hint = Game.mode === 'local' ? (sv === 0 ? 'P1: aim with W A S D · Space to serve' : 'P2: aim with the arrows · Enter to serve')
+        : mine ? 'Aim at the highlighted box · click to serve' : '';
+      const t = Match.target, mp = Match.score[sv] >= t - 1 && Match.score[sv] - Match.score[1 - sv] >= 1;
+      FX.matchPoint = mp; FX.serveCam = mp ? 2.0 : 1.3; FX.finale = null; FX.slowmo = 1;
+      showMsg(mp ? 'MATCH POINT' : mine ? 'YOUR SERVE' : N(sv).toUpperCase() + ' TO SERVE', mp ? (mine ? 'Your serve' : N(sv) + ' serving') : hint, 'serve');
+    } else if (e.type === 'rallyEnd') {
+      const w = e.winner;
+      Game.stats.rallies++; Game.stats.longest = Math.max(Game.stats.longest, Match.shots);
+      if (e.reason !== 'POINT') Game.stats.faults[1 - w]++; else Game.stats.winners[w]++;
+      const res = e.sideOut ? 'Side out · ' + N(w) + ' ' + verb(w, 'serve', 'serves') : 'Point to ' + N(w);
+      const kind = Game.mode === 'local' ? 'info' : (w === Game.localSide ? 'good' : 'bad');
+      showMsg(e.reason, (e.sub ? e.sub + ' · ' : '') + res, kind);
+      if (Visual.rigs[w]) { Visual.rigs[w].react('celebrate'); Visual.rigs[1 - w].react('disappoint'); }
+      mapOnPoint(e.final);
+      if (e.final) { FX.finale = {winner:w, t:0, a0:Sim.players[w].facing > 0 ? Math.PI * 0.8 : -Math.PI * 0.2}; FX.slowmo = 0.45; showMsg('GAME!', N(w) + ' ' + verb(w, 'win', 'wins') + ' the match', kind); }
+    }
+  }
+  Sim.events.length = 0;
+}
+
+const BATTLE_SLOW = 0.5;   // time scale while a kitchen-battle ball is coming at a local player
+// ---------- cameras + drawing ----------
+const _bp = new THREE.Vector3(), _spinAxis = new THREE.Vector3();
+
+function views() {
+  if (Game.mode === 'local') return [{cam:cams[0], side:0, x:0, w:0.5}, {cam:cams[1], side:1, x:0.5, w:0.5}];
+  return [{cam:cams[Game.localSide], side:Game.localSide, x:0, w:1}];
+}
+// tr: render time (sim clock), ballPos: interpolated ball
+function drawFrame(tr, ballPos, dt) {
+  ballRoot.position.copy(ballPos);
+  const w = Sim.ball.w, wl = vlen(w);
+  if (wl > 0.01) { _spinAxis.set(w.x / wl, w.y / wl, w.z / wl); ballMesh.rotateOnWorldAxis(_spinAxis, wl * dt); }
+  shadow.position.set(ballPos.x, 0.012, ballPos.z); shadow.scale.setScalar(1 + ballPos.y * 0.3);
+  for (let i = 0; i < 2; i++) poseAthlete(i, Sim.players[i], tr, ballPos, dt);
+  fxUpdate(dt, ballPos, vlen(Sim.ball.v));
+  mapUpdate(dt);
+  audioFrame(dt);
+
+  for (let i = 0; i < 2; i++) {   // aim rings for players controlled on this machine
+    const local = Game.mode === 'local' || i === Game.localSide;
+    const show = local && (Match.state === 'rally' || (Match.state === 'serve' && Match.server === i));
+    markers[i].visible = show;
+    if (show) { const aim = Game.mode === 'guest' ? Sim.inputs[1].aim : Sim.inputs[i].aim; markers[i].position.set(aim.x, 0.02, aim.z); }
+  }
+  serveBox.visible = Match.state === 'serve';
+  if (serveBox.visible) serveBox.position.set(-Math.sign(Match.serverX) * HW / 2, 0.015, (Match.server === 0 ? -1 : 1) * (HL + KITCHEN) / 2);
+
+  const sv = Match.server, call = Match.score[sv] + '-' + Match.score[1 - sv];
+  const courtSide = Match.score[sv] % 2 === 0 ? 'right' : 'left';
+  const net = Game.mode === 'host' || Game.mode === 'guest' ? ` &nbsp;|&nbsp; ping ${Math.round(Net.rtt * 1000)} ms` : '';
+  if (0) $('hud').innerHTML = `<b>${N(0)} ${Match.score[0]}</b> &nbsp;–&nbsp; <b>${Match.score[1]} ${N(1)}</b> &nbsp;|&nbsp; Serving: ${N(sv)} (${courtSide}) &nbsp;|&nbsp; Call: ${call} &nbsp;|&nbsp; To ${Match.target}, win by 2${net}`;
+  hudUpdate(dt);
+
+  updateDebug(tr, dt, ballPos, fpsAvg);
+  const W = innerWidth, H = innerHeight, vs = views();
+  renderer.setScissorTest(vs.length > 1);
+  for (const v of vs) {
+    v.cam.aspect = (W * v.w) / H; v.cam.updateProjectionMatrix();
+    directCamera(v.cam, v.side, dt, vs.length > 1);
+    renderer.setViewport(W * v.x, 0, W * v.w, H); renderer.setScissor(W * v.x, 0, W * v.w, H);
+    if (vs.length > 1) renderer.render(scene, v.cam); else Post.draw(v.cam);
+  }
+  renderer.setScissorTest(false);
+}
+// Offline + host: interpolate between the last two fixed ticks.
+function render(alpha, dt) {
+  const tr = Sim.t - TICK + alpha * TICK;
+  const b0 = Sim.prevBall || Sim.ball, b1 = Sim.ball;
+  _bp.set(lerp(b0.p.x, b1.p.x, alpha), lerp(b0.p.y, b1.p.y, alpha), lerp(b0.p.z, b1.p.z, alpha));
+  Clock.tickStart = Sim.t - TICK; Clock.span = 0;
+  drawFrame(tr, _bp, dt);
+  Clock.tickStart = Sim.t;
+}
+
+// ---------- online guest: render host snapshots, predict own movement ----------
+function guestSwing(mods) {
+  // stamp the press with the host time the guest was looking at (the host back-dates the swing to it)
+  netSend('ctrl', {k:'sw', t:netHostNow() - NET_INTERP, aim:Sim.inputs[1].aim, mods:mods || NO_MODS});
+}
+function guestFrame(dt) {
+  const snaps = Net.snaps; if (snaps.length < 2) return;
+  const rt = netHostNow() - NET_INTERP;
+  let i = snaps.length - 2; while (i > 0 && snaps[i].t > rt) i--;
+  const s0 = snaps[i], s1 = snaps[i + 1], latest = snaps[snaps.length - 1];
+  const k = clamp((rt - s0.t) / Math.max(1e-3, s1.t - s0.t), 0, 1.5);
+  // match state + swings from the newest snapshot
+  const m = latest.m;
+  Object.assign(Match, {state:m[0], server:m[3], serverX:m[4], shots:m[5], bounces:m[6], target:m[7]}); Match.score = [m[1], m[2]];
+  if (m[8] != null) Match.lastHitter = m[8];
+  if (latest.bt) {   // kitchen battle (ring + grade pop-ups on the guest's screen)
+    const q = latest.bt; Object.assign(Battle, {active:!!q[0], level:q[1], by:q[2]});
+    Battle.last = q[3] >= 0 ? {side:q[3], grade:q[4], level:q[1], t:q[5]} : null;
+  }
+  const b = (j) => lerp(s0.b[j], s1.b[j], k);
+  Sim.ball.p = V3(b(0), b(1), b(2)); Sim.ball.v = V3(b(3), b(4), b(5)); Sim.ball.w = V3(s1.b[6], s1.b[7], s1.b[8]);
+  // opponent (host, side 0): interpolated
+  const o = Sim.players[0];
+  o.prev = {x:s0.P[0].x, z:s0.P[0].z}; o.pos = {x:s1.P[0].x, z:s1.P[0].z}; o.vel = {x:s1.P[0].vx, z:s1.P[0].vz};
+  o.swing = swingFromNet(latest.P[0].s);
+  // own athlete (side 1): local prediction at 120 Hz, adopt host position when it repositions us for a serve
+  const me = Sim.players[1];
+  me.swing = swingFromNet(latest.P[1].s); me.frozen = !!latest.P[1].f;
+  if (latest.g !== Net.gen) { Net.gen = latest.g; me.pos = {x:latest.P[1].x, z:latest.P[1].z}; me.vel = {x:0, z:0}; }
+  Sim.t = rt; guestAcc += dt;
+  while (guestAcc >= TICK) {
+    guestAcc -= TICK; tickCount++;
+    driveHuman(me, Sim.inputs[1], TICK);
+    if (tickCount % 2 === 0) netSend('state', {k:'in', mx:Sim.inputs[1].mx, mz:Sim.inputs[1].mz, aim:Sim.inputs[1].aim,
+      x:me.pos.x, z:me.pos.z, vx:me.vel.x, vz:me.vel.z, g:Net.gen});
+  }
+  me.prev = {x:me.pos.x, z:me.pos.z};
+  Clock.tickStart = s0.t; Clock.span = Math.max(1e-3, s1.t - s0.t);
+  _bp.set(Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z);
+  drawFrame(rt, _bp, dt);
+}
+
+// ---------- flow ----------
+const CONTROLS = {
+  single:'Move: WASD / Arrow keys (get close and you\'re pulled onto the ball)<br>Aim: mouse (ring on the court)<br>Swing / Serve: Click or Space<br>Power drive: Right-click, or hold Shift<br>Curve: hold Q (left) or E (right) as you swing<br>Time it: press when the meter marker hits green',
+  local:'<b>P1 (left)</b>: W A S D move · Space swing · L-Shift power · Q / E curve<br><b>P2 (right)</b>: Arrows move · Enter swing · R-Shift power · , / . curve<br>Hold a direction when you hit to aim:<br>left/right = angle · up = deep · down = short',
+  host:'Move: WASD / Arrow keys<br>Aim: mouse · Swing: Click or Space<br>Power: Right-click / Shift · Curve: Q / E',
+  guest:'Move: WASD / Arrow keys<br>Aim: mouse · Swing: Click or Space<br>Power: Right-click / Shift · Curve: Q / E'
+};
+async function startMatch(mode, opts) {
+  mode = mode || 'single'; opts = opts || {};
+  if ($('searching').classList.contains('on')) qmClose();   // a quick match found its opponent (or fell back to the AI)
+  save();
+  Game.mode = mode;
+  Game.localSide = mode === 'guest' ? 1 : 0;
+  tutorialStop();
+  const peer = Net.peerName || 'Friend';   // v1.6: online opponents show their account name
+  Game.names = {single:['You', 'AI'], local:['P1', 'P2'], host:['You', peer], guest:[peer, 'You'], tutorial:['You', 'Machine']}[mode];
+  app = 'loading'; showLoading(true, 'Loading court…');
+  // v1.7.1: always a random map, never the same one twice in a row (the online guest gets the host's pick in cfg).
+  // The Play screen's map chooser is gone: picking one used to pin it (and the pin was saved / synced).
+  let mapId = (opts.cfg && opts.cfg.map) || 'random';
+  if (!(mapId in MAPS)) { const ids = Object.keys(MAPS).filter(id => id !== Game.lastMap); mapId = ids[Math.floor(Math.random() * ids.length)] || 'stadium'; }
+  Game.lastMap = mapId;
+  try { await AssetLib.loadMap(mapId in MAPS ? mapId : 'stadium', setLoading); await loadCourtModel(); await loadMapAssets(mapId); }
+  catch (err) { setLoading(1, 'Asset error: ' + err.message); console.error(err); return; }
+  const cfg = opts.cfg || {diff:S.diff, target:11,   // v1.7.2: always to 11
+    court:S.court, map:mapId, tutorial:mode === 'tutorial', style:S.style};
+  setBodyStyle(cfg.style || S.style);   // before the athletes are built: body proportions, reach and paddle size
+  buildWorld(cfg.court, cfg.map);
+  audioAmbience(cfg.map);
+  const looks = mode === 'single' || mode === 'tutorial' ? [S, AI_LOOK] : mode === 'local' ? [S, S.p2] : mode === 'host' ? [S, Net.peerLook || P2_LOOK] : [opts.hostLook || P2_LOOK, S];
+  rebuildPlayers(looks);
+  setBallColor(mode === 'guest' ? (opts.ballColor || S.ballColor) : S.ballColor);
+  const ctrl = {single:['human', 'ai'], local:['human', 'human'], host:['human', 'remote'], guest:['remote', 'human'], tutorial:['human', 'machine']}[mode];
+  simInit(cfg, looks[0], looks[1], ctrl);
+  if (mode === 'guest') { Net.gen = Sim.gen; Net.snaps = []; }
+  acc = 0; guestAcc = 0; tickCount = 0; Debug.trail.length = 0;
+  Game.startedAt = performance.now(); Game.recorded = false;
+  Game.stats = {rallies:0, longest:0, hits:[0, 0], perfect:[0, 0], best:[0, 0], faults:[0, 0], winners:[0, 0]};
+  Object.assign(FX, {finale:null, slowmo:1, shake:0, serveCam:0, trail:[]}); for (const c of cams) c.userData.base = null;
+  showLoading(false);
+  hideScreens(); ['results', 'online', 'pause', 'callout'].forEach(id => $(id).classList.remove('on')); HUD.coT = 0;
+  Game.paused = false; applyGraphics(); hudShow(true);
+  if (mode === 'tutorial') { Sim.events.length = 0; tutorialStart(); }
+  else hudHint('<b>Controls</b><br>' + CONTROLS[mode] + '<br>Esc / P: pause · H: debug view', 10);
+  app = 'game';
+  if (mode === 'host') netSend('ctrl', {k:'start', cfg, look:S, ball:S.ballColor});
+  handleEvents();
+}
+function quitToMenu() {
+  if (Net.role) netClose();
+  tutorialStop(); audioAmbience(null);
+  setBodyStyle(S.style);
+  app = 'menu'; Match.state = 'menu'; Game.paused = false;
+  ['results', 'online', 'pause'].forEach(id => $(id).classList.remove('on'));
+  hudShow(false);
+  if (Debug.on) toggleDebug();
+  showScreen('sHome');
+}
+function gameOver(w) {
+  const who = Game.names[w];
+  $('resTitle').textContent = who + (who === 'You' ? ' win!' : ' wins!');
+  $('resScore').textContent = Game.names[0] + ' ' + Match.score[0] + ' – ' + Match.score[1] + ' ' + Game.names[1];
+  const st = Game.stats, N0 = Game.names[0], N1 = Game.names[1];
+  const rows = [['Hits', st.hits[0], st.hits[1]], ['Perfect timing', st.perfect[0], st.perfect[1]],
+    ['Best shot power', Math.round(st.best[0] * 100) + '%', Math.round(st.best[1] * 100) + '%'],
+    ['Rallies won by forcing an error', st.winners[0], st.winners[1]], ['Faults / errors', st.faults[0], st.faults[1]]];
+  $('resStats').innerHTML = `<span class="h"></span><span class="h">${N0}</span><span class="h">${N1}</span>` +
+    rows.map(r => `<span>${r[0]}</span><b>${r[1]}</b><b>${r[2]}</b>`).join('') +
+    `<span>Rallies · longest</span><b>${st.rallies}</b><b>${st.longest} shots</b>`;
+  $('resSub').textContent = w === Game.localSide || (Game.mode === 'local') ? 'Match over · great game!' : 'Match over';
+  $('results').classList.add('on');
+  if (!Game.recorded && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // v1.6: stats + leaderboard (once per match)
+  Match.state = 'over';
+}
+function togglePause() {
+  if (app !== 'game') return;
+  const on = !$('pause').classList.contains('on');
+  $('pause').classList.toggle('on', on);
+  Game.paused = on && (Game.mode === 'single' || Game.mode === 'local' || Game.mode === 'tutorial');
+  $('pauseSub').textContent = Game.paused ? '' : 'Online matches keep running while this menu is open.';
+}
+$('resumeBtn').addEventListener('click', togglePause);
+$('restartBtn').addEventListener('click', () => { $('pause').classList.remove('on'); if (Game.mode !== 'guest') startMatch(Game.mode); });
+$('pauseSettings').addEventListener('click', () => { $('pause').classList.remove('on'); UI.fromPause = true; showScreen('sSettings'); });
+$('quitBtn').addEventListener('click', quitToMenu);
+$('rematchBtn').addEventListener('click', () => { if (Game.mode === 'guest') netSend('ctrl', {k:'rematch'}); else startMatch(Game.mode); });
+$('resMenuBtn').addEventListener('click', quitToMenu);
+{
+}
+// v1.7 quick match: search the online lobby for MM_WAIT seconds, then fall back to the AI
+const QM = {timer:null, end:0, done:false};
+function qmClose() { clearInterval(QM.timer); QM.timer = null; $('searching').classList.remove('on'); }
+function qmToAI(why) {
+  if (QM.done) return; QM.done = true;
+  mmStop(); netClose(); $('srchTitle').textContent = 'Playing the AI'; $('srchStatus').textContent = why || '';
+  setTimeout(() => { qmClose(); startMatch('single'); }, why ? 900 : 0);
+}
+async function quickMatch() {
+  if (typeof mmStart !== 'function' || !Cloud.sb) return startMatch('single');
+  QM.done = false; QM.end = performance.now() + MM_WAIT * 1000;
+  $('srchTitle').textContent = 'Finding an opponent…'; $('srchStatus').textContent = 'Looking for another player online';
+  $('searching').classList.add('on');
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((QM.end - performance.now()) / 1000));
+    $('srchTime').textContent = '0:' + String(left).padStart(2, '0');
+    if (left <= 0 && !QM.done) {   // out of time: unless a connection is already being made, play the AI
+      if (MM.state === 'hosting' || MM.state === 'offering') { QM.end = performance.now() + 4000; return; }
+      qmToAI('Nobody else is searching right now');
+    }
+  };
+  clearInterval(QM.timer); QM.timer = setInterval(tick, 250); tick();
+  try {
+    await mmStart({
+      status:(text, n) => {
+        if (QM.done) return;
+        if (text) $('srchStatus').textContent = text;
+        else if (MM.state === 'searching') $('srchStatus').textContent = n > 1 ? n + ' players searching · pairing…' : 'Looking for another player online';
+      },
+      found:() => { if (QM.done) return; QM.done = true; $('srchTitle').textContent = 'Opponent found!'; $('srchStatus').textContent = 'Starting the match…'; clearInterval(QM.timer); }
+    });
+  } catch (err) { qmToAI('Online matchmaking is unavailable'); }
+}
+$('startBtn').addEventListener('click', quickMatch);
+$('srchAI').addEventListener('click', () => qmToAI());
+$('srchCancel').addEventListener('click', () => { QM.done = true; mmStop(); if (!Net.open) netClose(); qmClose(); });
+for (const id of ['tutBtn', 'howTutBtn']) $(id).addEventListener('click', () => startMatch('tutorial'));
+$('localBtn').addEventListener('click', () => startMatch('local'));
+
+
+// ---------- online lobby ----------
+function onlineStatus(t) { $('onStatus').textContent = t; }
+function showOnline(which) {
+  $('online').classList.add('on'); $('onHost').style.display = which === 'host' ? 'block' : 'none'; $('onJoin').style.display = which === 'join' ? 'block' : 'none';
+  $('hostCode').value = ''; $('hostReply').value = ''; $('joinCode').value = ''; $('joinReply').value = ''; onlineStatus('');
+  $('shortCode').textContent = '······'; $('shortIn').value = ''; $('hostManual').open = false; $('joinManual').open = false;
+}
+Net.handlers.status = t => onlineStatus(t);
+Net.handlers.open = () => { onlineStatus('Connected!'); netSend('ctrl', {k:'hello', look:S, v:GAME_VERSION, name:(typeof cloudName === 'function' && cloudName()) || null}); };
+Net.handlers.close = reason => { if (app === 'game') { quitToMenu(); } showOnline('none'); onlineStatus(reason); };
+Net.handlers.msg = m => {
+  if (m.k === 'hello') {
+    Net.peerLook = m.look; if (m.name) Net.peerName = String(m.name).slice(0, 20);
+    if (Net.role === 'host') { onlineStatus('Connected · starting match'); startMatch('host'); }
+    else onlineStatus('Connected · waiting for the host to start');
+  } else if (m.k === 'start' && Net.role === 'guest') startMatch('guest', {cfg:m.cfg, hostLook:m.look, ballColor:m.ball});
+  else if (m.k === 'st' && Net.role === 'guest') netGuestSnapshot(m);
+  else if (m.k === 'ev' && Net.role === 'guest') { for (const e of m.ev) Sim.events.push(e); }
+  else if ((m.k === 'in' || m.k === 'sw') && Net.role === 'host') netHostInput(m);
+  else if (m.k === 'rematch' && Net.role === 'host') startMatch('host');
+};
+// v1.5.8: short code first; the manual two-code way is behind "Can't connect?"
+$('hostBtn').addEventListener('click', async () => {
+  showOnline('host'); onlineStatus('Getting a code…');
+  try { $('shortCode').textContent = await netHostShort(); onlineStatus('Send your friend this code. The match starts when they join.'); }
+  catch (err) { onlineStatus(err.message + ' · you can still use the manual codes below'); $('hostManual').open = true; }
+});
+$('hostManual').addEventListener('toggle', async () => {
+  if (!$('hostManual').open || $('hostCode').value) return;
+  $('shortCode').textContent = '······'; onlineStatus('Creating your code…');
+  try { $('hostCode').value = await netHost(); onlineStatus('Send this code to your friend, then paste their reply below.'); }
+  catch (err) { onlineStatus('Could not start: ' + err.message); }
+});
+$('shortCopy').addEventListener('click', () => {
+  const c = $('shortCode').textContent; if (!/^[A-Z0-9]{6}$/.test(c)) return;
+  (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => onlineStatus('Copied!')).catch(() => onlineStatus('Code: ' + c));
+});
+async function joinShort() {
+  try { onlineStatus('Connecting…'); await netJoinShort($('shortIn').value); onlineStatus('Looking for the game…'); }
+  catch (err) { onlineStatus(err.message); }
+}
+$('shortJoin').addEventListener('click', joinShort);
+$('shortIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') joinShort(); });
+$('hostConnect').addEventListener('click', async () => {
+  try { onlineStatus('Connecting…'); await netHostAccept($('hostReply').value); } catch (err) { onlineStatus('Bad reply code: ' + err.message); }
+});
+$('joinBtn').addEventListener('click', () => showOnline('join'));
+$('joinGo').addEventListener('click', async () => {
+  try { onlineStatus('Creating your reply…'); $('joinReply').value = await netJoin($('joinCode').value); onlineStatus('Send this reply code back to the host. The game starts when they paste it.'); }
+  catch (err) { onlineStatus('Bad host code: ' + err.message); }
+});
+for (const id of ['hostCopy', 'joinCopy']) $(id).addEventListener('click', () => {
+  const ta = $(id === 'hostCopy' ? 'hostCode' : 'joinReply'); ta.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(ta.value) : Promise.reject()).catch(() => document.execCommand('copy'));
+  onlineStatus('Copied!');
+});
+$('onlineClose').addEventListener('click', () => { netClose(); $('online').classList.remove('on'); });
+
+addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
+
+// Fixed-timestep loop: physics always advances in 1/120 s ticks, independent of frame rate.
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (dt > 0) fpsAvg += (1 / dt - fpsAvg) * 0.05;
+  if (app !== 'game') { renderPreview(dt, now); audioFrame(0); return; }
+  readInputs();
+  if (Game.mode === 'guest') { handleEvents(); guestFrame(dt); return; }
+  // focus slow-mo: time eases down while a local player's ball is arriving (offline modes only)
+  // v1.5.3: a kitchen-battle ball coming at you runs at half speed for its whole flight (the quick-time windows stay
+  // the same in game time, so they are twice as long in real time); eased in/out so nothing jumps
+  let want = 1, rate = 8;
+  if ((Game.mode === 'single' || Game.mode === 'local' || Game.mode === 'tutorial') && Match.state === 'rally') {
+    for (const i of localSides()) {
+      const m = HUD.meter[i], tp = m.pred != null ? meterTime(m) : null;
+      if (Battle.active && Battle.by === 1 - i) {   // until just after your swing moment (or the first instant before a prediction exists)
+        if (tp != null ? tp > -0.15 : (Battle.last && Sim.t - Battle.last.t < 0.12)) { want = Math.min(want, BATTLE_SLOW); rate = 10; }
+      }
+      else if (S.focus !== 'off' && Match.lastHitter === 1 - i && tp != null && tp < 0.45 && tp > -0.2) want = Math.min(want, 0.55);
+    }
+  }
+  FX.focus = (FX.focus || 1) + (want - (FX.focus || 1)) * Math.min(1, dt * rate);
+  // v1.5.1: move faster in game time while time is slowed (0.55x slow-mo -> your player runs at ~0.8x real speed)
+  const boost = Math.pow(FX.focus, -0.6);
+  for (const i of localSides()) if (Sim.inputs[i]) Sim.inputs[i].boost = boost;
+  const sdt = Game.paused ? 0 : dt * FX.slowmo * FX.focus;
+  if (Match.state !== 'over') {
+    acc += sdt;
+    let n = 0;
+    while (acc >= TICK && n < 15) {
+      simTick(); acc -= TICK; n++; tickCount++;
+      if (Game.mode === 'host' && tickCount % 2 === 0) netHostSnapshot();
+    }
+    if (n === 15) acc = 0; // way behind (tab was hidden): drop time rather than spiral
+  }
+  handleEvents();
+  if (Game.mode === 'tutorial') tutorialUpdate(sdt);
+  render(Match.state === 'over' ? 1 : acc / TICK, sdt);
+}
+requestAnimationFrame(loop);
+
+// Boot: decode the shared models (athlete, paddles, ball) behind the loading screen.
+(async function boot() {
+  showLoading(true, 'Loading players…');
+  // single-file build: the inline asset blocks come after the scripts, wait until they are parsed
+  if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r));
+  try {
+    await AssetLib.loadList(AssetLib.manifest.core || [], setLoading);
+    await loadCoreModels();
+    setLoading(1, 'Sound'); await audioLoad();
+  } catch (err) { setLoading(1, 'Asset error: ' + err.message); console.error(err); return; }
+  setBodyStyle(S.style); applyGraphics(); initPreview();
+  showLoading(false);
+  app = 'menu'; showScreen('sHome');
+})();
+
+// Test hooks (used by automated checks; harmless otherwise)
+window.PB = {Sim, Match, Game, Net, startMatch, toggleDebug, simTick, render, get app() { return app; }};

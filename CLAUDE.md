@@ -1,0 +1,259 @@
+# Notes for Claude Code
+
+See README.md for the layout, the build and the tests. This file covers what README doesn't: the owner's rules and the
+work in progress.
+
+## Owner's delivery rules
+- The deliverable is ONE file, `dist/pickleball.html`. Its name never changes. It must work by double-click (no server),
+  with everything inline. There is no size cap: going over 50 MB is fine (owner, Nov 2026).
+- Bump `src/version.js` on every delivered update. The version shows in the menu.
+- Every delivered update must say whether `supabase/schema.sql` changed: either "no schema change, nothing to do in
+  Supabase", or "re-run supabase/schema.sql in the SQL editor" (plus any other dashboard step). The owner asked to always be told.
+- After each update, run `python3 tools/build.py` and report the size of `pickleball.html` and `pickleball-project.zip`.
+- Plain `<script>` tags only, no ES modules. The game must not break gameplay or customization.
+- Aim for 60 FPS. Graphics quality has four levels: Low, Medium, High and Ultra.
+- If a requirement is unclear, ask in a list of questions instead of guessing.
+- The project was built in six parts: (1) hits and physics, (2) Blender models, (3) animations and effects, (4) UI,
+  (5) five maps, (6) audio. All six are done (v0.8.0), plus the tutorial, power/curve shots, smaller athletes
+  (`BODY_S`), animation fixes and photoreal Poly Haven skies, trees and ground textures.
+
+## Characters (v1.0)
+- Stylized-sporty body in `blender/build_character.py` (same skeleton): V-taper torso, shaped limbs, real fingers
+  (right hand wraps the handle, left relaxed), face with eyelids, iris + pupil + catch-light, brows, lips (`Lips`
+  material, tinted from the skin at runtime). Hair styles have volume/fringe/clumps (`hair_style`).
+- Clothing trims use `TrimTop` / `TrimBottom` (runtime: `trimColor()` contrasts with the shirt / shorts colour) and
+  `Shirt_stripe` (= shirt colour). New items: `Polo`, `Dress`, `Shoes_runner` (sneakers are lofted, `sneaker()`),
+  `Sleeve`, `KneeSleeves`. Full rebuild: `Blender --background --factory-startup --python blender/build_character.py -- --no-preview` (~3 s).
+
+- v1.1: every garment is one connected piece (hem tubes and collars/hoods are welded on: `tube_hem`, `collar_from_neck`;
+  the build prints `N piece(s)` per object - only left/right pairs like socks should show 2). Keep the top torso rows
+  narrow: wider ones made the Skin modifier drop the shoulder junction, splitting the arms (and every sleeve) off.
+- Grip: shake-hands grip, the `grip.R` bone runs 40 deg from forward toward the forearm; the fist sits at
+  `GRIP_AT` (0.7) of the handle from the face. The game reads the handle axis from the bone (`gripCorr`).
+- Paddles (`build_equipment.py`): carbon-twill face, accent decals (`PaddleAccent`, tinted at runtime), throat loft,
+  ridged overgrip. Net (`build_court.py`): one alpha-textured surface (`NetCord`, blended, no shadow), side bands.
+
+- v1.3 garments: `clean_hems` mode 't' only snaps vertices already within 0.16 of the hem (it used to drag the shorts'
+  waistband down at the hips). Shorts hem at 52% of the thigh. Necklines are cut higher (neck z < 1.54) and relaxed
+  by `smooth_neckline`; tee / long sleeve / sweater get a rib collar via `collar_from_neck(..., mat=)`. Tank / jersey
+  armholes start at |x| 0.165 so the straps are several faces wide (1-face straps collapsed under `smooth_boundary`).
+  Rendering athlete.blend in Blender: zero the shape keys first (all body morphs are saved at 1.0).
+
+## Animation (v1.2)
+- Clips are baked per frame in `pb_anims.py` (monotone cubic between the authored poses, exact hemisphere-continuous
+  quaternions, LINEAR keys) with an FK anti-clipping pass (`clear_torso`: arms pushed out of the chest, eased).
+- Runtime arm IK (`AthleteRig.armIK`): bone roll from the elbow bend plane, elbow chosen on its circle (torso
+  avoidance, pole, continuity via parallel transport, low wrist twist), arm direction rate-limited (~1150 deg/s),
+  forearm takes half the wrist twist (rate-limited). Lunge toward an out-of-reach paddle is a critically damped
+  spring; reach lean is a smoothed rotation vector; the drawn paddle turns at most ~1700 deg/s. `blendPose` slerps
+  and arcs around the body (visual only - hits use `pathPose`). Ready paddle height per style: `BODY_STYLES.*.readyY`.
+
+## Arena colliders (v1.3)
+- `mapColliders()` (maps.js) splits each solid map mesh into connected pieces -> one AABB each, handed to
+  `setArenaColliders()` (physics.js). `arenaSweep` is swept per substep (grid broadphase), WALL_E 0.42. A `wall`
+  event = out on the fly (no bounce yet) or a won point (after a good bounce). Skip list: `COLLIDE_SKIP`.
+
+## v1.4
+- AI (`ai.js`): the plan is committed once the swing is < 0.15 s away (re-planning kept sliding the swing time and
+  the AI never swung); `aiSwing()` swings at the AI's own planned point (the human helper re-picked an out-of-reach
+  point); reach time includes acceleration; the per-shot whiff roll resets every rally (shot numbers restart);
+  `DIFF.*.lunge` = how far past REACH it stretches; it plays each rally either at the kitchen line or the baseline.
+  Diagnose with a bot-vs-AI harness on the core files (classify AI-lost points), not just `tools/sim-test.js`.
+- Music: `music_main` (Sunny Serve) + `music_drive` (Rally Drive, `make_audio.music_drive`, own RNG, level-matched
+  to -17.5 dB RMS). New audio files must also be listed in `assets/maps.json` "core" or they are never loaded.
+  Setting `musicTrack` auto|1|2 (auto: menu = 1, match = 2, crossfade in `audioMusicTrack`).
+- Stadium props: Poly Haven models processed by `blender/import_props.py` into `blender/polyhaven/props.blend`
+  (source downloads are not kept: re-fetch the 1k glTFs and set `PB_PROP_SRC`), placed by
+  `build_maps.stadium_props()`; the game instances `^PH(Tree|Prop)` meshes. The bench model's seat faces +Y.
+
+## Kitchen battles (v1.5)
+- Quick-time volleys (`sim.js`: `BATTLE`, `Battle`, `battleShot`, `battleAim`). Any volley hit within `BATTLE.zone` of
+  the kitchen line (not overheads, not in the tutorial) starts / continues a battle: the shot is re-aimed at the other
+  player's hip and its arrival time follows `battleArrive(level)` (0.55 s -> 0.38 s). `battleAim` tries several
+  landing depths because a fast ball from below net height can only clear the net if it lands deep.
+- Grade = the press timing (`sw.pressErr`): PERFECT <= 45 ms -> level + 1, GOOD <= 100 ms -> same, else a pop-up that
+  ends the battle. The AI's grade is set in `aiUpdate` (`DIFF.*.battle` crack point, `battlePerfect`).
+- HUD: `hudBattle()` draws the shrinking ring from the timing-meter prediction; the target ring is the ball's own
+  projected size (+10 px), so the closing ring lands on the ball at the moment to swing (smoothed like the meter).
+  A battle ball coming at a local player runs at `BATTLE_SLOW` (0.5, main.js) until just after the swing moment, in
+  offline modes, whatever the focus setting (windows: Perfect ~±90 ms, Good ~±200 ms real time). The host sends `Battle` (+ `Match.lastHitter`) in each snapshot (`bt`), so the guest gets the ring.
+- Focus slow-mo movement boost (v1.5.1): `Sim.inputs[i].boost = focus^-0.6` (set in main.js), applied to human speed +
+  acceleration in `driveHuman` -> ~0.8x real-time speed at the 0.55x slow-down.
+
+## v1.5.5
+- Kitchen battles need BOTH players within `BATTLE.zone` (kitchen + 1.0 m). v1.5.6: any shot starts one (dinks after the
+  bounce too, not only volleys); the AI's grade is set for the opening shot as well (it used to pop up); a `battle` event
+  shows the KITCHEN BATTLE! banner (forwarded to the online guest).
+- Magnet auto-move records how far it slid you (`Assist[side].disp`, only the magnet's share) and walks it back after
+  the follow-through (cancelled by movement keys / the next incoming ball).
+- Backhands: no grip spin. `AthleteRig.update` turns the hitbox TARGET frame half a turn about the handle
+  (`flipAboutTip`; the paddle is symmetric) and `gripRot` stays 0, so hand and paddle roll over together. The drawn
+  paddle turn limit is 24 rad/s (keeps it within ~3 deg of the hitbox at contact; 20 drifted 11-18 deg). A wrist-rate
+  cap was tried and rejected (paddle 60 deg off at contact). Note: the hand bone's local Y is NOT along the hand.
+- Maps: `S.map` 'random' (default; one-time migration `mapRandomV155`) picks a different map each match in startMatch.
+- Audio: ambience noise beds muted / low-passed (no static); music bus louder (0.9, x0.7 in a match).
+
+## v1.5.7
+- AI reaction delay: on each new incoming shot the AI keeps its previous goal for `DIFF.*.react` (+-30 ms; easy 0.32,
+  medium 0.26, hard 0.21 s) before reading the ball and planning (`AIState.reactAt`, `AIState.lastGoal`). The reach
+  check in `aiPlan` only keeps a 0.05 s settle margin since the delay has already passed.
+
+## v1.5.8
+- Online: short 6-character codes through the free public PeerJS broker (`0.peerjs.com`, raw WebSocket protocol in
+  net.js: `netHostShort` / `netJoinShort`; host id `pb3d-<CODE>`, the GUEST creates the data channels + offer). The
+  broker rejects fake SDP: always send a real offer. The broker socket closes once the peer link opens. The old
+  serverless two-code flow is still there under "Can't connect?" (`netHost` / `netJoin`). Test with two tabs
+  (headless: only one tab gets animation frames, so the host loop / snapshots don't run in the background tab).
+- Court lines: paint 0xd9d9d3 x (0.86 + 0.1 r) and matte (roughness >= 0.9 on line pixels) - no bloom halos.
+
+## Supabase (v1.6)
+- `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
+  `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
+  (the game runs from file://, so no OAuth / magic links). Look + settings sync (`profiles.look/settings`; `quality`
+  and `p2` stay local), `cloudRecordMatch()` once per match from `gameOver()` (`Game.recorded`), Stats / Leaderboard
+  in the Account screen (`sAccount`).
+- Online codes: Supabase Realtime broadcast + presence channel `pb3d-<CODE>` (`cloudHostCode` / `cloudJoinCode`); the
+  PeerJS broker is the fallback. Online names travel in the offer / answer and the `hello` message (`Net.peerName`).
+- `supabase/schema.sql` is the source of truth for the DB (idempotent; RLS on everything). It was validated on a
+  local PostgreSQL (pgserver) with stub `auth.users` / `auth.uid()`; the user runs it in the SQL editor
+  (`supabase/README.md`). Don't create test accounts on the user's project without asking.
+
+- Supabase MCP (plugin `supabase`) is connected in Claude Code for project `bzpugqbtftdnrxbgesjk`. Nov 30 2026:
+  migration `tighten_privileges` (revoke default TRUNCATE/TRIGGER/REFERENCES on the tables, no API EXECUTE on the
+  trigger functions), mirrored in schema.sql. Remaining advisor warnings are intended (`username_available`,
+  `get_leaderboard` are SECURITY DEFINER RPCs) plus leaked-password protection (a dashboard Auth setting). Dry-run
+  changes inside an uncommitted `begin; ...` first, and ask before applying to the live project.
+
+- Password rules live in the Supabase dashboard (10+ chars, lower/upper/digit/symbol since Nov 30 2026); `PASS_RULE`
+  in cloud.js mirrors them for the form's hint + plain-English messages (`passProblems`, and `cloudErr` rewrites
+  Supabase's weak-password errors). Keep the two in step.
+
+## Quick match (v1.7)
+- Play → Find match: `quickMatch()` (main.js) + lobby `mmStart` / `mmPair` (cloud.js). Searchers track presence
+  `{id, t, v, busy}` on 'pb3d-lobby'; every client sorts the free same-version searchers by (t, id) and pairs
+  1-2, 3-4...; the earlier one hosts (`mmHost`, answers via `netAnswerOffer`), the later one offers (`mmOffer`).
+  A failed attempt -> `mmRetry` (skips that partner for 20 s). `MM_WAIT` (30 s) -> AI at `S.diff`. `Net.relay` is
+  `{close:mmConnected}` while pairing, so `netWire`'s relay close on open = leave the lobby. Tested with 2, 3 and 4
+  tabs (pairs form in 5-9 s; an odd one out gets the AI at 30 s).
+
+## v1.7.3 / v1.7.4
+- Quick match uses trickle ICE over the lobby (`mmPeer`: offer / answer sent at once, `ice` broadcasts). Waiting for
+  full ICE gathering (up to 4 s per side on real networks) outran the attempt timer -> "found X" then back to
+  searching. A searcher that receives an offer before its own pairing runs accepts it (`mmOnOffer`). Test slow
+  networks with a dead STUN server pushed into `NET_STUN` (`SLOW_ICE=1` in the two-tab harness).
+- AI: holds its receiving spot until the serve is struck (`aiBase` returns its position outside 'rally'; the
+  serve-time `lastGoal` reset). It used to follow ball.x * 0.45 (the server's hand) toward the middle.
+- Kitchen battles: a human's battle shot goes where they aim (PERFECT exact, GOOD 40% toward the opponent); the AI
+  goes wide with `DIFF.*.battleWide` (0.1 / 0.25 / 0.3).
+
+## v1.8
+- v1.8.1 body: the VISIBLE body is the user's Mixamo mannequin `blender/mixamo/Ch36_nonPBR.fbx`, fitted by
+  `blender/mixamo_body.py` onto the SAME skeleton (clips / IK unchanged): bones mapped onto our joints (T -> A pose,
+  limbs stretched along their axis), joint seams ("cracks": tight rings of < 4 mm edges at neck, shoulders, wrists,
+  waist, ankles) rebuilt by a per-seam cylinder refit, right fist solved per finger around the handle (Mixamo's 4th
+  finger bone is a virtual end bone), `FIST` from the fit, Mixamo's own skin weights (`body_weights`, jaw firmed to
+  the head bone). It keeps its own head: jaw lifted a little, front of the face subdivided and sculpted
+  (`face_features`, `FDZ` = features sit lower than on the old head), and `head_point()` raycasts the mannequin head
+  from HC, so eyes / brows / lips / ears / every hair style and hat sit on it. Muscle definition (`define_muscles`,
+  geometric unsharp mask) only where skin shows (forearms, lower upper arms, knees, calves).
+- CLOTHES are still cut from the old skin-modifier body (the "reference body": P, ME0, regions, shells - all v1.7.4
+  code). The mannequin is then pulled radially toward its nearest bone wherever it sticks out of the reference surface
+  by more than the thinnest garment worn there allows (`tol`, armpit crease -1 cm), the covered faces are deleted by
+  the reference body's `cover` mask (nearest vertex), and it replaces the reference body as 'Body'. Things tried and
+  rejected: cutting clothes from the mannequin itself (its big chest / narrow waist made every top a lumpy bodice;
+  drape / hanging tubes pleated), conforming to garment surfaces (pushed vertices the wrong way).
+  `PB_BODY=skin` builds the old body only. Realistic is the default style since v1.8.1 (`styleV18` one-time switch).
+- Ball vs players (`bodyCollide`, sim.js): capsule per athlete (`BODY_CAP`). A live ball hitting a player = that
+  player's fault ('BODY HIT') and it bounces off; if the player is mid-swing (contact due within 0.1 s) it's a block
+  volley instead (`applyHit(..., {block:true})`), except a deliberate AI whiff.
+- Human mishits stay near the aim (`skill.human` in `contactShot`: yaw x0.35 capped at 0.09 rad, small scatter, edge
+  hits weak but aimed). The AI keeps its difficulty errors.
+- Battles: zone KITCHEN + 1.5, AI comes up to the kitchen when you do (`aiBase`), netRush easy 0.35 / medium 0.75.
+
+## v1.8.2 (hand grips)
+- Fist: everything past the wrist is rigid to `hand.*` (`body_weights`): partial forearm weight opened the fist when
+  the wrist turned onto the paddle. Fingers are closed toward the middle finger before curling (`PRE` in
+  mixamo_body.fit) and the left hand rests loosely cupped. `GRIP_AT` 0.52 (at 0.7 the ~11 cm fist hung off the butt).
+- Below the neck the mannequin uses the SAME weights as the clothes (nearest reference-body vertex), so posed skin
+  doesn't push through garments; head / hands keep the mannequin's weights.
+- Support (left) hand on the paddle (models.js, leftIK branch): wrist at the lower face behind it (`nb` = face normal on
+  the body's side, with hysteresis - the normal flips on backhands); the hand gets the SMALLEST turn that lays its
+  palm or back flat on the face (< 90 deg from the clip, eased), blended in WORLD space after `blendIK`. Full
+  'palm toward paddle' targets were ~180 deg from the clip and flipped mid-blend (audit pop_hand.L 166 deg).
+  Check with the pose audit (scratchpad runaudit2 / audit2.js): pop_hand.L is back to ~40-66 (the 60s are the audit's
+  own pose restarts at swing start).
+
+## v1.8.3
+- `SPEED_CAP` (swing.js): one launch-speed cap per shot type, normal / power, the SAME for players and the AI
+  (normal ground 16.5, power ground 22, serves 15.5 / 18 m/s...). `contactShot` re-solves an over-cap ball with a
+  longer flight time, then hard-clamps. The hard AI's perfectly timed deep shots reached 22.5 m/s (players ~19-20).
+  Kitchen-battle shots keep their own level-based speeds (same table for both sides).
+
+## v1.8.4 (power grip)
+- Right fist is solved "fist first" (mixamo_body.fit): each finger lies on a circle of radius handle + finger
+  thickness (chord angles from the phalanx lengths, a little extra knuckle bend per finger), the handle axis is the
+  line through those circles' centres, the hand turns (~40 deg, smallest rotation) so that axis = GRIP_DIR, the
+  thumb lies along the open side of the fist pointing up the handle, and palm vertices inside the handle are pushed
+  onto its surface. `handle_r` 0.0225 = the in-game grip (overgrip ridges ~2.05 cm) at the character's 0.92 scale
+  (the paddle isn't scaled with the body). Check with a cylinder on grip.R (scratchpad rblend.py HANDLE=1) and in game
+  with a camera following grip.R (scratchpad handcam.js).
+- Left support hand: its final world rotation is eased (k 22) - clips can switch abruptly when a swing ends.
+
+## v1.8.5 (support hand)
+- Left hand rests nearly flat, thumb tucked beside the index finger (it stuck out of the palm plane and poked
+  through the paddle). In the ready stance it lies on the BACK of the face (body side), over the lower-middle of the
+  face (at the narrow throat its fingertips poked out as loose dots): palm or back flat on the face (smallest turn
+  from the clip), wrist placed from the hand's measured rest frame (`lhFingerRest` / `lhPalmRest`, measured from the
+  mesh - the hand bone doesn't run along the fingers), 3.8 cm behind the face. The target is eased (k 10)
+  body-relative: a jump at swing end flipped the arcade elbow (audit pop_upperarm.L 167 deg).
+
+## GitHub
+- Private repo https://github.com/doggycheeks/smashball (branch `main`), pushed with the GitHub CLI at `~/.local/bin/gh`
+  (not on PATH; logged in through the browser). Not tracked (.gitignore): `dist/`, `assets/js/`, `*.blend(1)`, the
+  Mixamo FBX, `blender/previews/`, `.mcp.json`. A fresh clone can build the game (`assets/models` is tracked) but not
+  rebuild the character without `blender/mixamo/Ch36_nonPBR.fbx`. Commit / push only when the owner asks. The GitHub
+  plugin's MCP server needs `GITHUB_PERSONAL_ACCESS_TOKEN` and isn't set up; `gh` covers it.
+
+## Next up
+- Nothing scheduled. Ideas: photoreal props for the other maps, doubles.
+- **Blender MCP:** registered for this project in `.mcp.json` (`uvx mcp-for-blender`, same as the Claude Desktop app;
+  the add-on `blender_mcp.py` is installed in Blender 5.2). It needs Blender open with the add-on's server started
+  (N-panel → BlenderMCP → Connect). Headless Blender (`Blender --background ...`) still works for batch builds.
+
+## Character style
+- Arcade (chibi) style was the default from v0.9.0 to v1.8.0 (Realistic since v1.8.1) and is meant to be easy to back out: switch Settings → Character
+  style to Realistic, or set `style:'realistic'` in `DEF` (`src/settings.js`). Removing it entirely = `BODY_STYLES.arcade`,
+  `CHIBI`, the jump in `AthleteRig.update`, and the `vfx*` functions in fx.js.
+
+## Known limitations
+- Split-screen has no post-processing (bloom and grade only run with a single view).
+- The online guest doesn't get the focus slow motion.
+- The tutorial is single-player (mouse + keyboard controls only).
+
+## Gotchas
+- **Paddle drawing:** the hitbox paddle follows the swing path; the DRAWN paddle is `AthleteRig.update()`'s return value,
+  taken from the hand after IK (the body lunges/hops/crouches toward an out-of-reach paddle first). Never draw the
+  hitbox pose directly or the paddle floats out of the hand. Paddle size = `PADDLE_SCALE` (per style) x height slider.
+- **Timing meter** runs on game time (`Sim.t`), not `performance.now()`, so slow motion doesn't make it jitter.
+- **Hidden screens/overlays** are only faded out. `.btn` sets `pointer-events:auto`, so index.html has a rule that
+  turns clicks off for everything inside `.screen:not(.on)` / `.overlay:not(.on)`. Keep it, or invisible buttons
+  (pause → Restart / Quit) catch clicks during play.
+- **Rebuilding a map:** run Blender headless.
+  ```
+  /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-expr "import sys; sys.path.insert(0,'blender'); import build_maps as B; c=B.build_gym(); B.export_map('gym', c)"
+  ```
+  This exports `assets/models/map_gym.glb`. Then run `python3 tools/build.py`. Use `B.bake_sky(...)` for skies; the
+  settings are in `SKIES`. `build()` skips the bake for maps that have a photoreal sky (`sky_<id>_bg.webp`); after
+  re-running `blender/import_skies.py`, copy its printed `bgScale`/`horizon` values into `SKY_BG` in `maps.js`.
+- **Athlete clips:** edit `blender/pb_anims.py`, then re-author on the saved rig (no geometry rebuild): open
+  `blender/athlete.blend` headless, delete the actions + NLA tracks, run `pb_anims.build_all(rig)` and
+  `pb_lib.export_glb('athlete.glb', <mesh + armature objects>, animations=True)`. Constant tracks export as 2 keys.
+- If you build in the user's live Blender, use a temporary scene and delete it afterwards. Don't wrap the glTF export in
+  `temp_override`, because it crashed Blender.
+- **Coordinates:** Blender is Z-up and the game is Y-up. Blender (x, y, z) becomes three (x, z, −y).
+- **Screens and banners:** these are planes the game draws on (`Jumbotron*`, `Banner*`). `faceCourt()` in
+  `src/render/maps.js` turns them toward the court and sets their UVs, so their export orientation doesn't matter.
+- **Simulation:** it runs on a fixed 1/120 s tick. The `src/core/` files have no THREE or DOM dependency and are tested
+  headlessly by `tools/sim-test.js`, which should report 31 passing tests.
+- **Generated files:** `assets/js/` is generated by the build, and `src/audio_manifest.js` by `tools/make_audio.py`.
+  Never edit them by hand.

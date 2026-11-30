@@ -1,0 +1,256 @@
+// ======================= MENUS: screens, play setup, customization, settings =======================
+$('version').textContent = 'v' + GAME_VERSION + ' · ' + GAME_BUILD;
+
+// ---------------- screen manager (fade/slide transitions in CSS) ----------------
+const UI = {screen:null, prev:'sHome', editP2:false, cat:'Body', fromPause:false};
+function showScreen(id) {
+  if (UI.screen && UI.screen !== id) UI.prev = UI.screen;
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  UI.screen = id;
+  if (id === 'sHome') { UI.editP2 = false; mountPreview('homeStage', 'full'); refreshPreview(); }
+  if (id === 'sCustom') { mountPreview('customStage', CAT_VIEW[UI.cat] || 'full'); renderCustom(); refreshPreview(); }
+  if (typeof courtPreview === 'function') courtPreview(id === 'sCustom' && UI.cat === 'Court');
+  if (id === 'sSettings') renderSettings();
+  if (id === 'sAccount' && typeof renderAccount === 'function') renderAccount();
+}
+function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; }
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showScreen(b.dataset.go)));
+document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => {
+  if (UI.fromPause) { UI.fromPause = false; hideScreens(); $('pause').classList.add('on'); } else showScreen(UI.prev || 'sHome');
+}));
+
+// ---------------- small builders ----------------
+function chips(container, opts, get, set) {
+  container.innerHTML = '';
+  for (const [v, label] of opts) {
+    const c = document.createElement('button'); c.className = 'chip' + (String(get()) === v ? ' on' : ''); c.textContent = label;
+    c.onclick = () => { set(v); [...container.children].forEach(x => x.classList.remove('on')); c.classList.add('on'); };
+    container.appendChild(c);
+  }
+}
+function tiles(container, opts, get, set) {
+  const box = document.createElement('div'); box.className = 'tiles';
+  for (const [v, label] of opts) {
+    const t = document.createElement('button'); t.className = 'tile' + (get() === v ? ' on' : ''); t.textContent = label;
+    t.onclick = () => { set(v); [...box.children].forEach(x => x.classList.remove('on')); t.classList.add('on'); };
+    box.appendChild(t);
+  }
+  container.appendChild(box);
+}
+function swatches(container, colors, get, set) {
+  const box = document.createElement('div'); box.className = 'swatches';
+  const mark = () => [...box.children].forEach(x => x.classList.toggle('on', x.dataset.c === String(get()).toLowerCase()));
+  for (const c of colors) {
+    const s = document.createElement('div'); s.className = 'sw'; s.style.background = c; s.dataset.c = c.toLowerCase();
+    s.onclick = () => { set(c); mark(); }; box.appendChild(s);
+  }
+  const cu = document.createElement('label'); cu.className = 'sw custom'; cu.title = 'Custom color';
+  const inp = document.createElement('input'); inp.type = 'color'; inp.value = get();
+  inp.oninput = () => { set(inp.value); mark(); }; cu.appendChild(inp); box.appendChild(cu);
+  mark(); container.appendChild(box);
+}
+function slider(container, min, max, step, get, set, fmt) {
+  const row = document.createElement('div'); row.className = 'slider';
+  const inp = document.createElement('input'); inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step; inp.value = get();
+  const out = document.createElement('span'); out.style.cssText = 'min-width:64px;text-align:right;font-weight:700;font-size:13px';
+  const upd = () => { out.textContent = fmt ? fmt(+inp.value) : inp.value; };
+  inp.oninput = () => { set(+inp.value); upd(); }; upd();
+  row.appendChild(inp); row.appendChild(out); container.appendChild(row);
+}
+function heading(container, text) { const h = document.createElement('h3'); h.textContent = text; container.appendChild(h); }
+
+// ---------------- Play screen ----------------
+document.querySelectorAll('#sPlay [data-set]').forEach(el => chips(el, OPTS[el.dataset.set], () => S[el.dataset.set], v => { S[el.dataset.set] = v; save(); }));
+
+// ---------------- Customize screen ----------------
+const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court'};
+const CATS = {
+  Body:L => {
+    heading(L.el, 'Body type'); tiles(L.el, OPTS.body, () => L.look.body, v => L.set('body', v));
+    heading(L.el, 'Skin tone'); slider(L.el, 0, 1, 0.01, () => L.look.skinT ?? 0.5, v => { L.look.skinT = v; L.set('skin', skinFromT(v)); }, () => '');
+    heading(L.el, 'Height'); slider(L.el, 0.94, 1.06, 0.005, () => L.look.height || 1, v => L.set('height', v), v => Math.round(178 * BODY_STYLES[BODY_STYLE].rig * (BODY_STYLE === 'arcade' ? 0.98 : 1) * v) + ' cm');
+  },
+  Hair:L => {
+    heading(L.el, 'Style'); tiles(L.el, OPTS.hair, () => L.look.hair, v => L.set('hair', v));
+    heading(L.el, 'Color'); swatches(L.el, PALETTE.hair, () => L.look.hairColor, v => L.set('hairColor', v));
+  },
+  Outfit:L => {
+    heading(L.el, 'Top'); tiles(L.el, OPTS.top, () => L.look.top, v => L.set('top', v));
+    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth, () => L.look.shirt, v => L.set('shirt', v));
+    heading(L.el, 'Bottom'); tiles(L.el, OPTS.bottom, () => L.look.bottom, v => L.set('bottom', v));
+    heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth, () => L.look.shorts, v => L.set('shorts', v));
+    heading(L.el, 'Shoes'); tiles(L.el, OPTS.shoes, () => L.look.shoes || 'court', v => L.set('shoes', v));
+    heading(L.el, 'Shoe color'); swatches(L.el, PALETTE.cloth, () => L.look.shoeColor, v => L.set('shoeColor', v));
+  },
+  Headwear:L => {
+    heading(L.el, 'Headwear'); tiles(L.el, OPTS.headwear, () => L.look.headwear, v => L.set('headwear', v));
+    heading(L.el, 'Color (also wristbands and sleeves)'); swatches(L.el, PALETTE.cloth, () => L.look.headColor, v => L.set('headColor', v));
+  },
+  Extras:L => {
+    heading(L.el, 'Sunglasses'); tiles(L.el, OPTS.onoff, () => L.look.glasses, v => L.set('glasses', v));
+    heading(L.el, 'Wristbands'); tiles(L.el, OPTS.onoff, () => L.look.wristbands, v => L.set('wristbands', v));
+    heading(L.el, 'Chain'); tiles(L.el, OPTS.onoff, () => L.look.chain, v => L.set('chain', v));
+    heading(L.el, 'Compression sleeve'); tiles(L.el, OPTS.onoff, () => L.look.sleeve || 'off', v => L.set('sleeve', v));
+    heading(L.el, 'Knee sleeves'); tiles(L.el, OPTS.onoff, () => L.look.knees || 'off', v => L.set('knees', v));
+  },
+  Paddle:L => {
+    heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
+    heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle, () => L.look.paddleColor, v => L.set('paddleColor', v));
+    heading(L.el, 'Grip color'); swatches(L.el, PALETTE.cloth, () => L.look.gripColor, v => L.set('gripColor', v));
+  },
+  Ball:L => {
+    heading(L.el, 'Ball color (used in every match)'); swatches(L.el, PALETTE.ball, () => S.ballColor, v => { S.ballColor = v; save(); refreshPreview(); });
+  },
+  Court:L => {   // v1.7.2: moved here from the Play screen, with a live preview of the court
+    heading(L.el, 'Court surface (used in every match you host or play vs the AI)');
+    tiles(L.el, OPTS.court, () => S.court, v => { S.court = v; save(); courtPreview(true); });
+  }
+};
+function editLook() { return UI.editP2 ? S.p2 : S; }
+function renderCustom() {
+  chips($('playerTabs'), [['1', 'Player 1'], ['2', 'Player 2 (local)']], () => UI.editP2 ? '2' : '1', v => { UI.editP2 = v === '2'; refreshPreview(); renderCustom(); });
+  const cl = $('catList'); cl.innerHTML = '';
+  for (const c of Object.keys(CATS)) {
+    const b = document.createElement('button'); b.className = 'chip' + (UI.cat === c ? ' on' : ''); b.textContent = c;
+    b.onclick = () => { UI.cat = c; preview.view = CAT_VIEW[c]; renderCustom(); courtPreview(c === 'Court'); };
+    cl.appendChild(b);
+  }
+  const panel = $('optPanel'); panel.innerHTML = '';
+  const h = document.createElement('h2'); h.textContent = UI.cat; panel.appendChild(h);
+  CATS[UI.cat]({el:panel, look:editLook(), set:(k, v) => { editLook()[k] = v; save(); refreshPreview(); }});
+}
+
+// ---------------- Settings screen ----------------
+function renderSettings() {
+  const p = $('setPanel'); p.innerHTML = '';
+  const row = (label, build, note) => {
+    const r = document.createElement('div'); r.className = 'setRow';
+    const l = document.createElement('label'); l.innerHTML = label + (note ? `<div class="sub" style="font-weight:500">${note}</div>` : '');
+    const c = document.createElement('div'); c.style.cssText = 'flex:1;display:flex;justify-content:flex-end;min-width:220px';
+    r.appendChild(l); r.appendChild(c); p.appendChild(r); build(c);
+  };
+  const setChips = (key, opts, after) => c => { const d = document.createElement('div'); d.className = 'chips'; c.appendChild(d); chips(d, opts, () => S[key], v => { S[key] = v; save(); after && after(v); }); };
+  const vol = key => c => { const d = document.createElement('div'); d.style.width = '100%'; c.appendChild(d); slider(d, 0, 1, 0.01, () => S[key], v => { S[key] = v; save(); }, v => Math.round(v * 100) + '%'); };
+  heading(p, 'Graphics');
+  row('Character style', setChips('style', OPTS.style, v => { if (app !== 'game') { setBodyStyle(v); refreshPreview(); } }), 'Arcade: short, stubby players with big paddles, jump shots and extra hit effects · Realistic: life-size players (changes apply from the next match)');
+  row('Quality', setChips('quality', OPTS.quality, () => applyGraphics()), 'Low: no shadows, 1x resolution · Ultra: sharpest shadows, full resolution');
+  row('Cloth &amp; hair physics', setChips('physics', OPTS.onoff, v => { Cloth.enabled = v === 'on'; refreshAllRigs(); }));
+  row('Ball trail', setChips('trail', OPTS.onoff));
+  row('Camera shake', setChips('shake', OPTS.onoff));
+  row('Cinematic camera', setChips('cine', OPTS.onoff), 'Serve close-ups and the match-winning replay');
+  heading(p, 'Gameplay');
+  row('Auto-move to the ball', setChips('autoMove', OPTS.onoff), 'Get close to the ball and your player is pulled onto the right spot (forehand or backhand), so near misses still connect');
+  row('Timing meter', setChips('meter', OPTS.onoff), 'Shows when to swing and how well you hit it');
+  row('Slow motion when hitting', setChips('focus', OPTS.onoff), 'Time slows as the ball reaches you (vs AI and 2 players)');
+  row('Aim (vs AI / online)', setChips('aimMode', OPTS.aimMode), 'Keyboard: hold a direction while hitting (up = deep, down = short)');
+  heading(p, 'Sound');
+  row('Master volume', vol('volMaster'));
+  row('Music', vol('volMusic'), 'Original soundtrack in the menus, quieter during play · 0% turns it off');
+  row('Music track', setChips('musicTrack', OPTS.musicTrack), 'Auto: Sunny Serve in the menus, Rally Drive during matches');
+  row('Effects', vol('volSfx'), 'Paddle hits, bounces, the net, footsteps and the crowd');
+  row('Ambience', vol('volAmb'), 'Each map\'s background sound (birds, waves, city, crowd murmur)');
+  heading(p, 'Controls');
+  const k = document.createElement('div'); k.className = 'keys'; k.style.marginTop = '6px';
+  k.innerHTML = '<span><kbd>W A S D</kbd> / <kbd>Arrows</kbd></span><span>Move</span><span>Mouse</span><span>Aim</span><span><kbd>Click</kbd> / <kbd>Space</kbd></span><span>Swing / serve</span><span><kbd>Right-click</kbd> / <kbd>Shift</kbd></span><span>Power drive</span><span><kbd>Q</kbd> / <kbd>E</kbd></span><span>Curve left / right</span><span><kbd>Esc</kbd> / <kbd>P</kbd></span><span>Pause</span><span><kbd>H</kbd></span><span>Debug view</span>';
+  p.appendChild(k);
+}
+
+// ---------------- graphics quality ----------------
+function applyGraphics() {
+  const q = S.quality, dpr = window.devicePixelRatio || 1;
+  const cfg = {low:{pr:1, sh:0, env:0.35}, medium:{pr:1, sh:1024, env:0.45}, high:{pr:Math.min(dpr, 1.5), sh:2048, env:0.5}, ultra:{pr:Math.min(dpr, 2), sh:4096, env:0.55}}[q] || {pr:1, sh:2048, env:0.5};
+  renderer.setPixelRatio(cfg.pr); renderer.setSize(innerWidth, innerHeight);
+  const on = cfg.sh > 0;
+  if (renderer.shadowMap.enabled !== on) { renderer.shadowMap.enabled = on; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
+  renderer.shadowMap.type = q === 'medium' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  if (on && sun.shadow.mapSize.x !== cfg.sh) { sun.shadow.mapSize.set(cfg.sh, cfg.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  if (typeof Post !== 'undefined') Post.apply();
+}
+function refreshAllRigs() { refreshPreview(); for (const r of Visual.rigs) if (r) r.setLook(r.look); }
+
+// ---------------- live 3D preview (one renderer, moved between Home and Customize) ----------------
+const pr = new THREE.WebGLRenderer({canvas:$('preview'), antialias:true, alpha:true});
+pr.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+pr.toneMapping = THREE.ACESFilmicToneMapping;
+pr.shadowMap.enabled = true;
+const pScene = new THREE.Scene();
+pScene.environment = new THREE.PMREMGenerator(pr).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+pScene.environmentIntensity = 0.6;
+const pHemi = new THREE.HemisphereLight(0xffffff, 0x445566, 0.55 * Math.PI); pScene.add(pHemi);
+const pSun = new THREE.DirectionalLight(0xfff2e0, 1.0 * Math.PI); pSun.position.set(2.5, 5, 3.5); pSun.castShadow = true;
+pSun.shadow.mapSize.set(1024, 1024); Object.assign(pSun.shadow.camera, {left:-1.5, right:1.5, top:2.5, bottom:-0.5}); pScene.add(pSun);
+const pRim = new THREE.DirectionalLight(0x88bbff, 0.6 * Math.PI); pRim.position.set(-3, 3, -3); pScene.add(pRim);
+const pFloor = new THREE.Mesh(new THREE.CircleGeometry(1.4, 48), new THREE.ShadowMaterial({opacity:0.35})); pFloor.rotation.x = -Math.PI / 2; pFloor.receiveShadow = true; pScene.add(pFloor);
+const pCam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+const pTurn = new THREE.Group(); pScene.add(pTurn);
+const preview = {rig:null, paddle:null, ball:null, ath:null, yaw:Math.PI + 0.45, dragging:false, auto:true, zoom:1, view:'full', cam:null};
+const VIEWS = {full:{y:0.92, d:4.4}, upper:{y:1.25, d:2.4}, head:{y:1.62, d:1.25}, paddle:{y:1.0, d:1.6}, court:{y:0.6, d:10, e:0.42, fixed:true}};
+// Court preview: the real court model in the chosen colours, the player standing on the near baseline
+async function courtPreview(on) {
+  if (!on) { if (preview.court) preview.court.visible = false; pFloor.visible = true; pHemi.intensity = 0.55 * Math.PI; pSun.intensity = Math.PI; pScene.environmentIntensity = 0.6; return; }
+  const want = S.court;
+  try { await AssetLib.loadList(['models/court.glb'], () => {}); await loadCourtModel(); } catch (e) { console.warn('court preview', e); return; }
+  if (UI.screen !== 'sCustom' || UI.cat !== 'Court' || S.court !== want) return;   // the user moved on meanwhile
+  if (preview.court) pScene.remove(preview.court);
+  const th = THEMES[S.court] || THEMES.bluegreen;
+  preview.court = makeCourtModel(th[0], th[1]); preview.court.position.z = HL - 0.9; pScene.add(preview.court);
+  // the preview's studio lighting is far brighter than a map's: tone the court down so its colours read like in a match
+  preview.court.traverse(o => { if (o.isMesh) o.material.envMapIntensity = 0.5; });
+  pFloor.visible = false;
+  pHemi.intensity = 0.12 * Math.PI; pSun.intensity = 0.75 * Math.PI; pScene.environmentIntensity = 0.3;   // a horizontal court: much less flat sky light
+}
+function mountPreview(stageId, view) {
+  const st = $(stageId); if (!st) return;
+  st.appendChild($('preview')); preview.view = view || 'full';
+  requestAnimationFrame(resizePreview); resizePreview();
+}
+function resizePreview() {
+  const c = $('preview'), r = c.parentElement ? c.parentElement.getBoundingClientRect() : {width:400, height:500};
+  const w = Math.max(200, r.width), h = Math.max(260, r.height);
+  pr.setSize(w, h, false); c.style.width = w + 'px'; c.style.height = h + 'px';
+  pCam.aspect = w / h; pCam.updateProjectionMatrix();
+}
+addEventListener('resize', resizePreview);
+{ // drag to rotate, wheel to zoom
+  const c = $('preview'); let lx = 0;
+  c.addEventListener('pointerdown', e => { preview.dragging = true; preview.auto = false; lx = e.clientX; try { c.setPointerCapture(e.pointerId); } catch (err) {} c.style.cursor = 'grabbing'; });
+  c.addEventListener('pointermove', e => { if (preview.dragging) { preview.yaw -= (e.clientX - lx) * 0.01; lx = e.clientX; } });
+  c.addEventListener('pointerup', () => { preview.dragging = false; c.style.cursor = 'grab'; });
+  c.addEventListener('wheel', e => { e.preventDefault(); preview.zoom = clamp(preview.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.45, 1.6); }, {passive:false});
+}
+function initPreview() { Cloth.enabled = S.physics !== 'off'; refreshPreview(); }
+function refreshPreview() {
+  if (!Models.core) return;
+  const look = UI.screen === 'sCustom' && UI.editP2 ? S.p2 : S;
+  if (preview.rig) pTurn.remove(preview.rig.root);
+  if (preview.paddle) pTurn.remove(preview.paddle);
+  if (preview.ball) pTurn.remove(preview.ball);
+  preview.rig = new AthleteRig(look); pTurn.add(preview.rig.root);
+  preview.paddle = makePaddleModel(look); pTurn.add(preview.paddle);
+  preview.ball = makeBallModel(S.ballColor); preview.ball.scale.setScalar(1.4); pTurn.add(preview.ball);
+  preview.ath = makeAthlete(0, look);
+}
+function renderPreview(dt, now) {
+  if (!UI.screen || !['sHome', 'sCustom'].includes(UI.screen)) return;
+  if (preview.rig) {
+    preview.swayT = (preview.swayT || 0) + dt;
+    if (preview.auto) preview.yaw = Math.PI + 0.42 * Math.sin(preview.swayT * 0.35);   // gentle sway, never spins round
+    const arc = BODY_STYLE === 'arcade', hgt = (preview.rig.look.height || 1) * (arc ? 0.62 : BODY_S), v = VIEWS[preview.view] || VIEWS.full, d = v.d * preview.zoom * (arc ? 0.66 : 1);
+    const tgt = new THREE.Vector3(0, v.y * hgt, 0);
+    const yaw = v.fixed ? Math.PI + 0.35 * Math.sin(preview.swayT * 0.25) : preview.yaw;   // court view: a slow drift, ignores drag
+    const want = new THREE.Vector3(Math.sin(yaw) * d, tgt.y + 0.12 + d * (v.e ?? 0.05), Math.cos(yaw) * d);
+    preview.cam = preview.cam || want.clone(); preview.cam.lerp(want, Math.min(1, dt * 6));
+    pCam.position.copy(preview.cam); pCam.lookAt(tgt);
+    Clock.tickStart = 0; Clock.span = 0;
+    const pose = readyPose(preview.ath, 0); pose.t = 0;
+    preview.ball.position.set(0.55, 0.45 + Math.abs(Math.sin(now / 400)) * 0.45, -0.35);
+    const lookAt = new THREE.Vector3(0, 1.55, -4);   // the head looks straight ahead, not at the bouncing ball
+    const vis = preview.rig.update(preview.ath, pose, lookAt, dt, false, {state:'rally'});
+    applyPose(preview.paddle, vis);
+  }
+  pr.render(pScene, pCam);
+}
+
+// ---------------- loading screen ----------------
+function showLoading(on, title) { $('loading').style.display = on ? 'flex' : 'none'; if (title) $('loadTitle').textContent = title; }
+function setLoading(f, text) { $('loadBar').style.width = Math.round(f * 100) + '%'; $('loadText').textContent = text + ' · ' + Math.round(f * 100) + '%'; }
