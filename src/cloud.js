@@ -160,11 +160,12 @@ function cloudHostsOn(ch) { return Object.values(ch.presenceState()).flat().filt
 function cloudWaitPresence(ch, ms) {   // resolves after the first presence sync (or ms)
   return new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } }; ch.on('presence', {event:'sync'}, fin); setTimeout(fin, ms); });
 }
-async function cloudHostCode(onOffer) {
+async function cloudHostCode(onOffer, onRelay) {
   for (let tries = 0; tries < 4; tries++) {
     const code = netNewCode(), ch = cloudChannel(code);
     const synced = cloudWaitPresence(ch, 1200);
     ch.on('broadcast', {event:'offer'}, m => onOffer(m.payload, payload => ch.send({type:'broadcast', event:'answer', payload})));
+    ch.on('broadcast', {event:'relay'}, m => onRelay && onRelay(m.payload));   // v1.8.7: the guest moved to the Supabase route
     await cloudSubscribe(ch);
     await synced;
     if (cloudHostsOn(ch)) { Cloud.sb.removeChannel(ch); continue; }   // someone is already hosting this code
@@ -181,7 +182,8 @@ async function cloudJoinCode(code, onAnswer) {   // -> {send(payload), close()} 
   await synced;
   if (!cloudHostsOn(ch)) { await new Promise(r => setTimeout(r, 1200)); }   // presence can arrive a beat late
   if (!cloudHostsOn(ch)) { Cloud.sb.removeChannel(ch); return null; }
-  return {send:payload => ch.send({type:'broadcast', event:'offer', payload}), close:() => Cloud.sb.removeChannel(ch)};
+  return {send:payload => ch.send({type:'broadcast', event:'offer', payload}), relay:payload => ch.send({type:'broadcast', event:'relay', payload}),
+    close:() => Cloud.sb.removeChannel(ch)};
 }
 
 // ---------------- quick match: random 1v1 matchmaking lobby (v1.7) ----------------
@@ -189,7 +191,7 @@ async function cloudJoinCode(code, onAnswer) {   // -> {send(payload), close()} 
 // Every client sorts the free searchers the same way (by t, then id) and pairs them 1-2, 3-4, ...; in each pair
 // the earlier searcher hosts and the later one sends the WebRTC offer. Both mark themselves busy while they connect;
 // an attempt that hasn't connected within MM_ATTEMPT goes back to searching (and skips that partner for a while).
-const MM_WAIT = 30, MM_ATTEMPT = 12;
+const MM_WAIT = 30, MM_ATTEMPT = 18;   // (v1.8.7: 7 s direct + the Supabase route)
 const MM = {ch:null, me:null, t0:0, state:'idle', partner:null, skip:new Map(), attemptT:null, cb:null, count:0, addIce:null, earlyIce:[]};
 function mmList() {
   if (!MM.ch) return [];
@@ -209,6 +211,7 @@ async function mmStart(cb) {   // cb: {status(text, searchers), found()}
   ch.on('broadcast', {event:'offer'}, m => { const p = m.payload || {}; if (p.to === MM.me) mmOnOffer(p); });
   ch.on('broadcast', {event:'answer'}, m => { const p = m.payload || {}; if (p.to === MM.me && MM.onAnswer) MM.onAnswer(p); });
   ch.on('broadcast', {event:'busy'}, m => { const p = m.payload || {}; if (p.to === MM.me && MM.state === 'offering') mmRetry(p.from); });
+  ch.on('broadcast', {event:'relay'}, m => { const p = m.payload || {}; if (p.to === MM.me && p.from === MM.partner) mmRelay(); });
   ch.on('broadcast', {event:'ice'}, m => {   // trickled network candidates from the partner
     const p = m.payload || {}; if (p.to !== MM.me || !p.c) return;
     if (MM.addIce && p.from === MM.partner) MM.addIce(p.c); else MM.earlyIce.push(p);
@@ -218,7 +221,7 @@ async function mmStart(cb) {   // cb: {status(text, searchers), found()}
   await mmTrack(false);
 }
 function mmStop() {
-  clearTimeout(MM.attemptT);
+  clearTimeout(MM.attemptT); clearTimeout(MM.p2pT);
   const ch = MM.ch; MM.ch = null; MM.state = 'idle'; MM.onAnswer = null; MM.addIce = null; MM.earlyIce = [];
   if (ch) { try { ch.untrack(); } catch (e) {} Cloud.sb.removeChannel(ch); }
 }
@@ -239,16 +242,27 @@ function mmAttemptTimer() {
 }
 function mmRetry(partnerId) {   // this pairing didn't work out: back to the lobby
   if (partnerId) MM.skip.set(partnerId, Date.now() + 20000);
-  if (Net.pc && !Net.open) { try { Net.pc.close(); } catch (e) {} Net.pc = null; Net.ch = {}; }
+  clearTimeout(MM.p2pT);
+  if (!Net.open) netRelayStop();
+  if (Net.pc && !Net.open) { const pc = Net.pc; Net.pc = null; Net.ch = {}; try { pc.close(); } catch (e) {} }
   Net.relay = null; Net.role = null; MM.onAnswer = null; MM.addIce = null; MM.earlyIce = []; MM.state = 'searching';
   mmTrack(false).then(mmPair);
 }
+// v1.8.7: the direct link didn't come up in time (or failed): both move to a private Supabase channel for this pair
+function mmRelay() {
+  clearTimeout(MM.p2pT);
+  if (Net.open || Net.link || !(MM.state === 'hosting' || MM.state === 'offering') || !MM.partner) return;
+  if (MM.ch) MM.ch.send({type:'broadcast', event:'relay', payload:{to:MM.partner, from:MM.me}});
+  const key = [MM.me, MM.partner].sort().join('_');
+  if (netRelayStart(key, MM.me)) { mmAttemptTimer(); MM.cb && MM.cb.status && MM.cb.status('Connecting through the game server…'); }
+}
+function mmP2PTimer() { clearTimeout(MM.p2pT); MM.p2pT = setTimeout(mmRelay, (Net.forceRelay ? 0.3 : NET_P2P_WAIT) * 1000); }
 function mmConnected() {   // the peer link is open: leave the lobby (netWire calls netRelayClose -> this)
   if (!Net.open) {   // (netClose after a failed attempt also lands here: that's a retry, not a match)
     if (MM.state === 'hosting' || MM.state === 'offering') setTimeout(() => mmRetry(MM.partner), 0);
     return;
   }
-  clearTimeout(MM.attemptT); MM.state = 'connected';
+  clearTimeout(MM.attemptT); clearTimeout(MM.p2pT); MM.state = 'connected';
   MM.cb && MM.cb.found && MM.cb.found();
   const ch = MM.ch; MM.ch = null; if (ch) { try { ch.untrack(); } catch (e) {} Cloud.sb.removeChannel(ch); }
 }
@@ -266,7 +280,7 @@ function mmPeer(remoteId) {
   pc.onconnectionstatechange = () => {
     if (Net.pc !== pc) return;
     if (pc.connectionState === 'connecting') mmAttemptTimer();   // progress: a full window to finish
-    if (pc.connectionState === 'failed' && (MM.state === 'hosting' || MM.state === 'offering')) mmRetry(remoteId);
+    if (pc.connectionState === 'failed' && (MM.state === 'hosting' || MM.state === 'offering')) mmRelay();   // v1.8.7: was a retry
   };
   const add = c => pc.addIceCandidate(c).catch(e => console.warn('ice', e.message));
   MM.addIce = c => { if (Net.pc !== pc) return; if (pc.remoteDescription) add(c); else pending.push(c); };
@@ -281,11 +295,12 @@ function mmOnOffer(p) {
     if (MM.ch) MM.ch.send({type:'broadcast', event:'busy', payload:{to:p.from, from:MM.me}});
     return;
   }
-  mmAnswer(p).catch(e => { console.warn('quick match answer', e); mmRetry(p.from); });
+  // (an answer cut short because the pair already moved to the Supabase route is not a failure)
+  mmAnswer(p).catch(e => { if (Net.link || Net.open) return; console.warn('quick match answer', e); mmRetry(p.from); });
 }
 async function mmAnswer(p) {   // host: answer straight away, candidates trickle
   if (p.name) Net.peerName = p.name;
-  mmAttemptTimer();
+  mmAttemptTimer(); mmP2PTimer();
   const pc = mmPeer(p.from);
   pc.ondatachannel = e => netWire(e.channel);
   await pc.setRemoteDescription(p.sdp); MM.flushIce();
@@ -294,7 +309,7 @@ async function mmAnswer(p) {   // host: answer straight away, candidates trickle
 }
 async function mmOffer(partner) {   // later searcher: create the connection + offer
   MM.state = 'offering'; Net.role = 'guest'; Net.relay = {close:mmConnected};
-  mmTrack(true); mmAttemptTimer();
+  mmTrack(true); mmAttemptTimer(); mmP2PTimer();
   MM.cb && MM.cb.status && MM.cb.status('Found ' + (partner.name || 'a player') + ' · connecting…');
   const pc = mmPeer(partner.id);
   netWire(pc.createDataChannel('ctrl', {ordered:true}));

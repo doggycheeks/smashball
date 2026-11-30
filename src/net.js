@@ -11,12 +11,24 @@
 // stamped with the host time it was looking at; the host back-dates the swing to that moment, so
 // timing feels the same as offline. The host streams snapshots at 60 Hz (unreliable channel) and
 // game events on a reliable channel; the guest renders ~70 ms behind, interpolating snapshots.
+//
+// v1.8.7: when the direct link can't be made within NET_P2P_WAIT (strict home routers, phone hotspots, carrier
+// NAT: the players saw "found <name>", a few seconds of "connecting", then nothing), both players move to a
+// private Supabase Realtime channel and the match is carried through Supabase's servers instead (netRelayStart).
+// That route sends ~12 updates a second each way (the free plan allows 100 Realtime messages a second for the
+// whole project) and the guest renders a little further behind to smooth it.
 const NET_STUN = [{urls:'stun:stun.l.google.com:19302'}, {urls:'stun:stun1.l.google.com:19302'}];
-const NET_INTERP = 0.07;
+const NET_INTERP = 0.07;          // s the guest renders behind the host: direct link
+const NET_INTERP_RELAY = 0.2;     // ... through Supabase
+const NET_P2P_WAIT = 7;           // s to wait for the direct link before switching to Supabase
 const Net = {
   role:null, pc:null, ch:{}, open:false, rtt:0.1, peerLook:null, handlers:{},
-  hostT:0, hostRecv:0, snaps:[], pingTimer:null, gen:0
+  hostT:0, hostRecv:0, snaps:[], pingTimer:null, gen:0, via:null, link:null, lastMsg:0,
+  // testing: localStorage pb3dForceRelay = '1' skips the direct link (two tabs on one computer always connect directly)
+  forceRelay:(() => { try { return localStorage.getItem('pb3dForceRelay') === '1'; } catch (e) { return false; } })()
 };
+function netInterp() { return Net.via === 'relay' ? NET_INTERP_RELAY : NET_INTERP; }
+function netEvery() { return Net.via === 'relay' ? 10 : 2; }   // 120 Hz ticks between state messages: 12 Hz / 60 Hz
 
 function b64enc(buf) { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
 function b64dec(str) { const s = atob(str); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
@@ -86,7 +98,15 @@ async function netHostShort() {   // -> the 6-character code to show
   netClose(); Net.role = 'host';
   // v1.6: your own Supabase project's Realtime first; the public PeerJS broker if Supabase can't be reached
   if (typeof Cloud !== 'undefined' && Cloud.sb) {
-    try { const h = await cloudHostCode(netAnswerOffer); Net.relay = h; return h.code; }
+    try {
+      const hostId = 'h' + Math.random().toString(36).slice(2);
+      const h = await cloudHostCode((p, reply) => {
+        netAnswerOffer(p, reply).catch(e => { if (!Net.link) console.warn('answer', e.message); });
+        // v1.8.7: no direct link in time -> the Supabase route (the guest will be there too)
+        setTimeout(() => { if (Net.role === 'host' && !Net.open && Net.pc && Net.hostCode === h.code) netRelayStart('c' + h.code, hostId); }, (NET_P2P_WAIT + 2) * 1000);
+      }, () => { if (Net.role === 'host' && !Net.open && Net.hostCode === h.code) netRelayStart('c' + h.code, hostId); });
+      Net.relay = h; Net.hostCode = h.code; return h.code;
+    }
     catch (err) { console.warn('Supabase matchmaking unavailable, using PeerJS:', err.message); }
   }
   for (let tries = 0; tries < 4; tries++) {
@@ -122,7 +142,15 @@ async function netJoinShort(code) {
   if (typeof Cloud !== 'undefined' && Cloud.sb) {
     try { link = await cloudJoinCode(code, onAnswer); } catch (err) { console.warn('Supabase matchmaking unavailable:', err.message); }
   }
-  if (link) { Net.relay = link; await waitIce(pc); if (Net.pc === pc) link.send(offer()); }
+  if (link) {
+    Net.relay = link; await waitIce(pc); if (Net.pc === pc) link.send(offer());
+    // v1.8.7: no direct link in time -> ask the host to move to the Supabase route, and go there
+    setTimeout(() => {
+      if (Net.role !== 'guest' || Net.open || Net.pc !== pc || !answered) return;
+      link.relay({from:me}); netRelayStart('c' + code, me);
+      setTimeout(() => { if (Net.role === 'guest' && !Net.open) { netClose(); Net.handlers.status && Net.handlers.status('Could not connect to your friend (try again)'); } }, 12000);
+    }, (Net.forceRelay ? 0.3 : NET_P2P_WAIT) * 1000);
+  }
   else {   // not on Supabase (or it's unreachable): try the PeerJS broker (older builds / fallback hosts)
     const ws = await netRelay(me, m => {
       if (m.type === 'ANSWER') onAnswer(m.payload);
@@ -132,35 +160,95 @@ async function netJoinShort(code) {
     await waitIce(pc);
     ws.send(JSON.stringify({type:'OFFER', dst:'pb3d-' + code, payload:Object.assign({type:'data', connectionId:'dc_pb3d', label:'dc_pb3d', reliable:true, serialization:'json', browser:'chrome'}, offer())}));
   }
-  setTimeout(() => { if (!answered && Net.role === 'guest' && !Net.open) { netClose(); Net.handlers.status && Net.handlers.status('No game found with code ' + code + ' (check it, or ask your friend to host again)'); } }, 15000);
+  setTimeout(() => { if (!answered && Net.role === 'guest' && !Net.open && !Net.link) { netClose(); Net.handlers.status && Net.handlers.status('No game found with code ' + code + ' (check it, or ask your friend to host again)'); } }, 15000);
 }
 
 function netClose(reason) {
   netRelayClose();
+  netRelayStop();
   clearInterval(Net.pingTimer);
   try { for (const c of Object.values(Net.ch)) c.close(); } catch (e) {}
   try { Net.pc && Net.pc.close(); } catch (e) {}
   const wasOpen = Net.open;
-  Object.assign(Net, {role:null, pc:null, ch:{}, open:false, snaps:[], peerName:Net.open ? Net.peerName : null});
+  Object.assign(Net, {role:null, pc:null, ch:{}, open:false, snaps:[], via:null, peerName:Net.open ? Net.peerName : null});
   if (wasOpen && Net.handlers.close) Net.handlers.close(reason || 'Connection closed');
 }
 
 function netWire(ch) {
   Net.ch[ch.label] = ch;
   ch.onopen = () => {
-    if (Net.ch.ctrl && Net.ch.state && Net.ch.ctrl.readyState === 'open' && Net.ch.state.readyState === 'open' && !Net.open) {
-      Net.open = true; netRelayClose();   // connected peer-to-peer: the broker isn't needed any more
-      Net.pingTimer = setInterval(() => netSend('ctrl', {k:'ping', c:performance.now()}), 1000);
-      Net.handlers.open && Net.handlers.open();
+    if (Net.ch.ctrl && Net.ch.state && Net.ch.ctrl.readyState === 'open' && Net.ch.state.readyState === 'open' && !Net.open && !Net.forceRelay) {
+      Net.via = 'p2p'; netOpened();
     }
   };
-  ch.onclose = () => netClose('Your friend disconnected');
-  ch.onmessage = e => {
-    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-    if (m.k === 'ping') return netSend('ctrl', {k:'pong', c:m.c, t:Sim.t});
-    if (m.k === 'pong') { Net.rtt = Net.rtt * 0.7 + (performance.now() - m.c) / 1000 * 0.3; return; }
-    Net.handlers.msg && Net.handlers.msg(m);
-  };
+  // (only the link in use, and only once the match link is up: while connecting, the other player abandoning the
+  // direct attempt for the Supabase route closes these channels too - that isn't a disconnect)
+  ch.onclose = () => { if (Net.ch[ch.label] === ch && Net.open) netClose('Your friend disconnected'); };
+  ch.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } netOnMsg(m); };
+}
+function netOpened() {   // the match link is up (direct or through Supabase)
+  Net.open = true; netRelayClose();   // the matchmaking link isn't needed any more
+  clearInterval(Net.pingTimer);
+  Net.pingTimer = setInterval(() => netSend('ctrl', {k:'ping', c:performance.now()}), Net.via === 'relay' ? 2000 : 1000);
+  Net.handlers.open && Net.handlers.open();
+}
+function netOnMsg(m) {
+  if (m.k === 'ping') return netSend('ctrl', {k:'pong', c:m.c, t:Sim.t});
+  if (m.k === 'pong') { Net.rtt = Net.rtt * 0.7 + (performance.now() - m.c) / 1000 * 0.3; return; }
+  Net.handlers.msg && Net.handlers.msg(m);
+}
+
+// ---------------- v1.8.7: the match through Supabase Realtime ----------------
+// Both players join 'pb3d-m-<key>' (key: the pair / the friend code) and track their presence; when both are there
+// the link is open. Messages are broadcasts; a player leaving the channel (or 10 s of silence) ends the match.
+function netRelayStart(key, myId) {
+  if (Net.open || Net.link || typeof Cloud === 'undefined' || !Cloud.sb) return false;
+  // drop the failed direct attempt (forget its channels first, so their late close events are ignored)
+  const pc = Net.pc; Net.ch = {}; Net.pc = null; if (pc) { try { pc.close(); } catch (e) {} }
+  Net.partnerGone = false;
+  const ch = Net.link = Cloud.sb.channel('pb3d-m-' + key, {config:{broadcast:{self:false, ack:false}, presence:{key:myId}}});
+  const fake = label => ({label, readyState:'open', send:s => ch.send({type:'broadcast', event:'m', payload:{s}})});
+  let seenPartner = false;
+  ch.on('broadcast', {event:'m'}, e => {
+    if (Net.link !== ch) return;
+    Net.lastMsg = performance.now();
+    let m; try { m = JSON.parse(e.payload.s); } catch (err) { return; }
+    netOnMsg(m);
+  });
+  ch.on('presence', {event:'sync'}, () => {
+    if (Net.link !== ch) return;
+    const n = Object.keys(ch.presenceState()).length;
+    if (n >= 2 && !Net.open) {
+      seenPartner = true; Net.via = 'relay'; Net.ch = {ctrl:fake('ctrl'), state:fake('state')}; Net.lastMsg = performance.now();
+      clearInterval(Net.relayDog);
+      // silence watchdog. Time this page itself was frozen (loading the match blocks it for seconds) doesn't count:
+      // the messages that arrived meanwhile are still queued behind this timer
+      let dogT = performance.now();
+      Net.relayDog = setInterval(() => {
+        const now = performance.now();
+        if (now - dogT > 2500) Net.lastMsg = Math.max(Net.lastMsg, now);
+        dogT = now;
+        const quiet = now - Net.lastMsg;
+        // (Supabase's presence list can drop a player who is still connected - it did after ~30 s in tests - so
+        //  'left the channel' only counts together with silence; messages normally arrive ~12x a second)
+        if (Net.open && Net.via === 'relay' && (quiet > 8000 || (Net.partnerGone && quiet > 3000))) netClose('Your friend disconnected');
+      }, 500);
+      netOpened();
+    } else if (n < 2 && seenPartner) Net.partnerGone = true;
+    else if (n >= 2) Net.partnerGone = false;
+  });
+  ch.subscribe(st => {
+    if (Net.link !== ch) return;
+    // (a brief CHANNEL_ERROR / TIMED_OUT is retried by the library; real silence is caught by the watchdog)
+    if (st === 'SUBSCRIBED') ch.track({id:myId, v:GAME_VERSION}).catch(() => {});
+  });
+  Net.handlers.status && Net.handlers.status('Connecting through the game server…');
+  return true;
+}
+function netRelayStop() {
+  clearInterval(Net.relayDog);
+  const ch = Net.link; Net.link = null;
+  if (ch) { try { ch.untrack(); } catch (e) {} try { Cloud.sb.removeChannel(ch); } catch (e) {} }
 }
 function netSend(label, obj) { const c = Net.ch[label]; if (c && c.readyState === 'open') c.send(JSON.stringify(obj)); }
 

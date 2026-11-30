@@ -122,7 +122,7 @@ function hudUpdate(dt) {
   }
   $('call').textContent = Match.score[sv] + ' – ' + Match.score[1 - sv];
   $('sinfo').textContent = Game.names[sv] + ' serving · ' + (Match.score[sv] % 2 === 0 ? 'right' : 'left') + ' · to ' + Match.target;
-  if (Game.mode === 'host' || Game.mode === 'guest') $('ping').textContent = 'ping ' + Math.round(Net.rtt * 1000) + ' ms';
+  if (Game.mode === 'host' || Game.mode === 'guest') $('ping').textContent = 'ping ' + Math.round(Net.rtt * 1000) + ' ms' + (Net.via === 'relay' ? ' · server' : '');
   // ---- callout + hint timers
   if (HUD.coT > 0 && (HUD.coT -= dt) <= 0) $('callout').classList.remove('on');
   if (HUD.hintT > 0 && (HUD.hintT -= dt) <= 0) $('hint').style.opacity = 0;

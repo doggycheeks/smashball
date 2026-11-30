@@ -166,7 +166,7 @@ function drawFrame(tr, ballPos, dt) {
 
   const sv = Match.server, call = Match.score[sv] + '-' + Match.score[1 - sv];
   const courtSide = Match.score[sv] % 2 === 0 ? 'right' : 'left';
-  const net = Game.mode === 'host' || Game.mode === 'guest' ? ` &nbsp;|&nbsp; ping ${Math.round(Net.rtt * 1000)} ms` : '';
+  const net = Game.mode === 'host' || Game.mode === 'guest' ? ` &nbsp;|&nbsp; ping ${Math.round(Net.rtt * 1000)} ms${Net.via === 'relay' ? ' (server)' : ''}` : '';
   if (0) $('hud').innerHTML = `<b>${N(0)} ${Match.score[0]}</b> &nbsp;–&nbsp; <b>${Match.score[1]} ${N(1)}</b> &nbsp;|&nbsp; Serving: ${N(sv)} (${courtSide}) &nbsp;|&nbsp; Call: ${call} &nbsp;|&nbsp; To ${Match.target}, win by 2${net}`;
   hudUpdate(dt);
 
@@ -194,11 +194,11 @@ function render(alpha, dt) {
 // ---------- online guest: render host snapshots, predict own movement ----------
 function guestSwing(mods) {
   // stamp the press with the host time the guest was looking at (the host back-dates the swing to it)
-  netSend('ctrl', {k:'sw', t:netHostNow() - NET_INTERP, aim:Sim.inputs[1].aim, mods:mods || NO_MODS});
+  netSend('ctrl', {k:'sw', t:netHostNow() - netInterp(), aim:Sim.inputs[1].aim, mods:mods || NO_MODS});
 }
 function guestFrame(dt) {
   const snaps = Net.snaps; if (snaps.length < 2) return;
-  const rt = netHostNow() - NET_INTERP;
+  const rt = netHostNow() - netInterp();
   let i = snaps.length - 2; while (i > 0 && snaps[i].t > rt) i--;
   const s0 = snaps[i], s1 = snaps[i + 1], latest = snaps[snaps.length - 1];
   const k = clamp((rt - s0.t) / Math.max(1e-3, s1.t - s0.t), 0, 1.5);
@@ -211,7 +211,11 @@ function guestFrame(dt) {
     Battle.last = q[3] >= 0 ? {side:q[3], grade:q[4], level:q[1], t:q[5]} : null;
   }
   const b = (j) => lerp(s0.b[j], s1.b[j], k);
-  Sim.ball.p = V3(b(0), b(1), b(2)); Sim.ball.v = V3(b(3), b(4), b(5)); Sim.ball.w = V3(s1.b[6], s1.b[7], s1.b[8]);
+  // v1.8.7: the ball follows its curve between snapshots (cubic Hermite with the snapshot velocities): at 12 Hz on the
+  // Supabase route straight lines between them cut the corners of its arc
+  const sd = Math.max(1e-3, s1.t - s0.t), kk = Math.min(k, 1), k2 = kk * kk, k3 = k2 * kk;
+  const hp = (j) => k > 1 ? b(j) : (2 * k3 - 3 * k2 + 1) * s0.b[j] + (k3 - 2 * k2 + kk) * sd * s0.b[j + 3] + (-2 * k3 + 3 * k2) * s1.b[j] + (k3 - k2) * sd * s1.b[j + 3];
+  Sim.ball.p = V3(hp(0), Math.max(BALL_R, hp(1)), hp(2)); Sim.ball.v = V3(b(3), b(4), b(5)); Sim.ball.w = V3(s1.b[6], s1.b[7], s1.b[8]);
   // opponent (host, side 0): interpolated
   const o = Sim.players[0];
   o.prev = {x:s0.P[0].x, z:s0.P[0].z}; o.pos = {x:s1.P[0].x, z:s1.P[0].z}; o.vel = {x:s1.P[0].vx, z:s1.P[0].vz};
@@ -224,7 +228,7 @@ function guestFrame(dt) {
   while (guestAcc >= TICK) {
     guestAcc -= TICK; tickCount++;
     driveHuman(me, Sim.inputs[1], TICK);
-    if (tickCount % 2 === 0) netSend('state', {k:'in', mx:Sim.inputs[1].mx, mz:Sim.inputs[1].mz, aim:Sim.inputs[1].aim,
+    if (tickCount % netEvery() === 0) netSend('state', {k:'in', mx:Sim.inputs[1].mx, mz:Sim.inputs[1].mz, aim:Sim.inputs[1].aim,
       x:me.pos.x, z:me.pos.z, vx:me.vel.x, vz:me.vel.z, g:Net.gen});
   }
   me.prev = {x:me.pos.x, z:me.pos.z};
@@ -454,7 +458,7 @@ function loop(now) {
     let n = 0;
     while (acc >= TICK && n < 15) {
       simTick(); acc -= TICK; n++; tickCount++;
-      if (Game.mode === 'host' && tickCount % 2 === 0) netHostSnapshot();
+      if (Game.mode === 'host' && tickCount % netEvery() === 0) netHostSnapshot();
     }
     if (n === 15) acc = 0; // way behind (tab was hidden): drop time rather than spiral
   }

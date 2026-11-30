@@ -17,6 +17,27 @@ work in progress.
   (5) five maps, (6) audio. All six are done (v0.8.0), plus the tutorial, power/curve shots, smaller athletes
   (`BODY_S`), animation fixes and photoreal Poly Haven skies, trees and ground textures.
 
+## Services and the owner's preferences for them
+- Connected in Claude Code: **Supabase** (the claude.ai connector, project `bzpugqbtftdnrxbgesjk`), **GitHub** (the `gh`
+  CLI at `~/.local/bin/gh`, browser login; the GitHub plugin's MCP server isn't set up), **Cloudflare** (plugin, signed
+  in; the account is empty so far), **Blender** (MCP, needs Blender open; headless Blender for batch builds).
+- The owner prefers hands-off: do the setup and the work yourself (fetch assets, run builds, configure services) rather
+  than handing over steps, and only ask for what needs them (logins in a browser, payments, choices).
+- Ask first before anything that costs money (domains, paid plans, paid generators such as Meshy) or changes a live
+  service (the Supabase database / auth settings, DNS, deployed Workers / Pages, making repos public). Show what will
+  run, dry-run where possible, then verify afterwards. Stay on free plans unless the owner decides otherwise.
+- Keep personal details out of everything committed: the GitHub repo `doggycheeks/smashball` is PUBLIC. No names,
+  emails, account names or home-folder paths in files, commit messages or history; commits use the GitHub no-reply
+  address. Never commit secret keys (the Supabase publishable key is fine).
+- GitHub: push every MAJOR update when it's delivered (gameplay, online play, physics / AI, new features, fixes for
+  bugs the owner reported, Supabase / schema changes, build or tooling changes). Leave out cosmetic-only updates (looks,
+  colours, models, UI polish, wording) unless the owner asks to push them. One commit per delivered update, message
+  starting with the version (e.g. "v1.8.7: ...").
+- Plan (Nov 30 2026, nothing bought yet): the owner is thinking of buying a .com domain (Cloudflare) to make hosting
+  online play easier. Options to bring up when it happens: the game file on Cloudflare Pages at that domain (free),
+  and, if the Supabase relay's free quota (~20 h of relayed matches a month) gets tight, a Cloudflare Worker /
+  Durable Object relay for matches. The owner buys the domain in the Cloudflare dashboard (payment is theirs).
+
 ## Characters (v1.0)
 - Stylized-sporty body in `blender/build_character.py` (same skeleton): V-taper torso, shaped limbs, real fingers
   (right hand wraps the handle, left relaxed), face with eyelids, iris + pupil + catch-light, brows, lips (`Lips`
@@ -105,6 +126,21 @@ work in progress.
   serverless two-code flow is still there under "Can't connect?" (`netHost` / `netJoin`). Test with two tabs
   (headless: only one tab gets animation frames, so the host loop / snapshots don't run in the background tab).
 - Court lines: paint 0xd9d9d3 x (0.86 + 0.1 r) and matte (roughness >= 0.9 on line pixels) - no bloom halos.
+
+## Online through Supabase (v1.8.7)
+- The match link tries the direct WebRTC connection for `NET_P2P_WAIT` (7 s); if it can't (strict routers, hotspots,
+  carrier NAT: the old "found <name> -> connecting -> back to searching"), both players join a private Realtime
+  channel `pb3d-m-<key>` (quick match: the two lobby ids sorted; friend code: 'c' + code) and the match runs over
+  broadcasts (`netRelayStart`, fake `Net.ch.ctrl/state` with `send`). `Net.via` = 'p2p' | 'relay'.
+- Relay budget (free plan: 100 Realtime msgs/s per project, 2 M/month): state messages every `netEvery()` = 10 ticks
+  (12 Hz each way, ~25 msgs/s per match), pings every 2 s, the guest renders `NET_INTERP_RELAY` (0.2 s) behind and the
+  ball is Hermite-interpolated between snapshots.
+- Disconnects on the relay = silence (8 s, or 3 s once presence says the partner left). Presence alone is NOT trusted:
+  in tests Supabase dropped a still-connected host from the channel's presence after ~30 s. Page freezes (loading the
+  match) are not counted as silence. A data channel closing only counts once the match link is open (the partner
+  abandoning the direct attempt closes them too).
+- Test: localStorage `pb3dForceRelay` = '1' skips the direct link; two headless Chrome instances (scratchpad cdp.py
+  with PORT=9333 / 9334) can play a quick match or a friend code against the real project.
 
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
@@ -211,7 +247,8 @@ work in progress.
 - Private repo https://github.com/doggycheeks/smashball (branch `main`), pushed with the GitHub CLI at `~/.local/bin/gh`
   (not on PATH; logged in through the browser). Not tracked (.gitignore): `dist/`, `assets/js/`, `*.blend(1)`, the
   Mixamo FBX, `blender/previews/`, `.mcp.json`. A fresh clone can build the game (`assets/models` is tracked) but not
-  rebuild the character without `blender/mixamo/Ch36_nonPBR.fbx`. Commit / push only when the owner asks. The GitHub
+  rebuild the character without `blender/mixamo/Ch36_nonPBR.fbx`. When to push: see "Services and the owner's
+  preferences" above. The GitHub
   plugin's MCP server needs `GITHUB_PERSONAL_ACCESS_TOKEN` and isn't set up; `gh` covers it.
 
 ## Next up

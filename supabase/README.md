@@ -92,6 +92,16 @@ You don't need to turn on "Realtime" for any table.
 
 ---
 
+### How online matches use Realtime
+
+Players first try a direct connection between their computers. If their networks don't allow that (common with
+strict home routers, phone hotspots and some internet providers), the game automatically carries the match through
+your project's Realtime instead. That uses about **25 Realtime messages per second** per match, so the free plan
+(100 messages per second, 2 million per month) covers roughly **20 hours of such matches a month** in total. Matches
+on a direct connection use almost none. **Project Settings → Usage** shows how many you've used.
+
+---
+
 ## Step 4 · Try it
 
 1. Double-click `pickleball.html`.
