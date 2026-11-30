@@ -15,11 +15,10 @@
 // v1.8.7: when the direct link can't be made within NET_P2P_WAIT (strict home routers, phone hotspots, carrier
 // NAT: the players saw "found <name>", a few seconds of "connecting", then nothing), both players move to a
 // private Supabase Realtime channel and the match is carried through Supabase's servers instead (netRelayStart).
-// That route sends ~12 updates a second each way (the free plan allows 100 Realtime messages a second for the
+// That route sends ~15 updates a second each way (the free plan allows 100 Realtime messages a second for the
 // whole project) and the guest renders a little further behind to smooth it.
 const NET_STUN = [{urls:'stun:stun.l.google.com:19302'}, {urls:'stun:stun1.l.google.com:19302'}];
 const NET_INTERP = 0.07;          // s the guest renders behind the host: direct link
-const NET_INTERP_RELAY = 0.2;     // ... through Supabase
 const NET_P2P_WAIT = 7;           // s to wait for the direct link before switching to Supabase
 const Net = {
   role:null, pc:null, ch:{}, open:false, rtt:0.1, peerLook:null, handlers:{},
@@ -27,8 +26,9 @@ const Net = {
   // testing: localStorage pb3dForceRelay = '1' skips the direct link (two tabs on one computer always connect directly)
   forceRelay:(() => { try { return localStorage.getItem('pb3dForceRelay') === '1'; } catch (e) { return false; } })()
 };
-function netInterp() { return Net.via === 'relay' ? NET_INTERP_RELAY : NET_INTERP; }
-function netEvery() { return Net.via === 'relay' ? 10 : 2; }   // 120 Hz ticks between state messages: 12 Hz / 60 Hz
+// render delay: direct link fixed; Supabase route = one update gap + room for how unevenly updates arrive (0.15-0.35 s)
+function netInterp() { return Net.via === 'relay' ? Math.min(0.35, Math.max(0.15, 0.1 + 3 * (Net.jit || 0.03))) : NET_INTERP; }
+function netEvery() { return Net.via === 'relay' ? 8 : 2; }   // 120 Hz ticks between state messages: 15 Hz / 60 Hz
 
 function b64enc(buf) { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
 function b64dec(str) { const s = atob(str); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
@@ -170,7 +170,7 @@ function netClose(reason) {
   try { for (const c of Object.values(Net.ch)) c.close(); } catch (e) {}
   try { Net.pc && Net.pc.close(); } catch (e) {}
   const wasOpen = Net.open;
-  Object.assign(Net, {role:null, pc:null, ch:{}, open:false, snaps:[], via:null, peerName:Net.open ? Net.peerName : null});
+  Object.assign(Net, {role:null, pc:null, ch:{}, open:false, snaps:[], via:null, clock:null, jit:0, hostRecv:0, peerName:Net.open ? Net.peerName : null});
   if (wasOpen && Net.handlers.close) Net.handlers.close(reason || 'Connection closed');
 }
 
@@ -310,16 +310,30 @@ function netHostInput(m) {   // guest -> host
   const inp = Sim.inputs[1];
   if (m.k === 'in') {
     inp.mx = m.mx; inp.mz = m.mz; inp.aim = m.aim;
-    if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; }
+    if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; inp.posT = Sim.t; }
   } else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1)} : NO_MODS; }
 }
 
 // ---------------- guest side ----------------
 function netGuestSnapshot(m) {
-  Net.hostT = m.t; Net.hostRecv = performance.now(); Net.ts = m.ts || 1;
+  const now = performance.now();
+  // v1.8.8: how unevenly snapshots arrive (arrival gap vs the host-time gap): sizes the relay's render delay
+  if (Net.hostRecv && m.t > Net.hostT) {
+    const d = Math.abs((now - Net.hostRecv) / 1000 - (m.t - Net.hostT) / (m.ts || 1));
+    Net.jit = (Net.jit || 0) * 0.92 + Math.min(d, 0.5) * 0.08;
+  }
+  Net.hostT = m.t; Net.hostRecv = now; Net.ts = m.ts || 1;
   Net.snaps.push(m);
-  if (Net.snaps.length > 40) Net.snaps.shift();
+  if (Net.snaps.length > 60) Net.snaps.shift();
 }
+// v1.8.8: a steady clock. The raw estimate (last snapshot's time + time since it arrived + half the ping) jumps back
+// and forth with every unevenly timed arrival, which made the other player speed up and slow down in little jerks;
+// this one runs at the real rate and is only gently pulled toward the estimate (snapped if it's far off).
 function netHostNow() {   // never run more than 0.25 s ahead of the last snapshot (host hiccup / tab in background)
-  return Net.hostT + Math.min(0.25, ((performance.now() - Net.hostRecv) / 1000 + Net.rtt / 2) * (Net.ts || 1));
+  const now = performance.now(), ts = Net.ts || 1;
+  const raw = Net.hostT + Math.min(0.25, ((now - Net.hostRecv) / 1000 + Net.rtt / 2) * ts);
+  if (Net.clock == null || Math.abs(raw - Net.clock) > 0.4) { Net.clock = raw; Net.clockAt = now; return raw; }
+  Net.clock += Math.min(0.1, (now - Net.clockAt) / 1000) * ts; Net.clockAt = now;
+  Net.clock += (raw - Net.clock) * 0.05;
+  return Math.min(Net.clock, Net.hostT + 0.25 * ts);
 }

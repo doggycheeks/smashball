@@ -172,7 +172,14 @@ function simTick() {
     }
     if (inp.swing) { inp.swing = false; swingRequest(a, inp.swingT); inp.swingT = null; }
     if (c === 'remote' && inp.pos && !a.frozen) {   // the guest owns its own position (no input lag for them)
-      a.pos.x = inp.pos.x; a.pos.z = inp.pos.z; a.vel.x = inp.vel.x; a.vel.z = inp.vel.z; clampAthlete(a);
+      // v1.8.8: its reports come 15-60 times a second (fewer through Supabase): carry it on at its reported speed
+      // between reports (up to 0.25 s) and glide onto the reported spot, instead of jumping there in steps
+      const ago = Math.min(0.25, Math.max(0, Sim.t - (inp.posT ?? Sim.t)));
+      const tx = inp.pos.x + inp.vel.x * ago, tz = inp.pos.z + inp.vel.z * ago;
+      const ex = tx - a.pos.x, ez = tz - a.pos.z;
+      if (Math.hypot(ex, ez) > 1.5) { a.pos.x = tx; a.pos.z = tz; }
+      else { const kk = Math.min(1, TICK * 18); a.pos.x += ex * kk; a.pos.z += ez * kk; }
+      a.vel.x = inp.vel.x; a.vel.z = inp.vel.z; clampAthlete(a);
     } else driveHuman(a, inp, TICK);
   }
   for (const a of Sim.players) if (a.swing && swingOver(a.swing, Sim.t)) a.swing = null;

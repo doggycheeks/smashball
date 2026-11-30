@@ -35,7 +35,7 @@ work in progress.
   starting with the version (e.g. "v1.8.7: ...").
 - Plan (Nov 30 2026, nothing bought yet): the owner is thinking of buying a .com domain (Cloudflare) to make hosting
   online play easier. Options to bring up when it happens: the game file on Cloudflare Pages at that domain (free),
-  and, if the Supabase relay's free quota (~20 h of relayed matches a month) gets tight, a Cloudflare Worker /
+  and, if the Supabase relay's free quota (~18 h of relayed matches a month) gets tight, a Cloudflare Worker /
   Durable Object relay for matches. The owner buys the domain in the Cloudflare dashboard (payment is theirs).
 
 ## Characters (v1.0)
@@ -132,9 +132,14 @@ work in progress.
   carrier NAT: the old "found <name> -> connecting -> back to searching"), both players join a private Realtime
   channel `pb3d-m-<key>` (quick match: the two lobby ids sorted; friend code: 'c' + code) and the match runs over
   broadcasts (`netRelayStart`, fake `Net.ch.ctrl/state` with `send`). `Net.via` = 'p2p' | 'relay'.
-- Relay budget (free plan: 100 Realtime msgs/s per project, 2 M/month): state messages every `netEvery()` = 10 ticks
-  (12 Hz each way, ~25 msgs/s per match), pings every 2 s, the guest renders `NET_INTERP_RELAY` (0.2 s) behind and the
-  ball is Hermite-interpolated between snapshots.
+- Relay budget (free plan: 100 Realtime msgs/s per project, 2 M/month): state messages every `netEvery()` = 8 ticks
+  (15 Hz each way, ~31 msgs/s per match), pings every 2 s; the ball is Hermite-interpolated between snapshots.
+- v1.8.8 smoothness: the guest's render delay `netInterp()` adapts to arrival jitter (`Net.jit`, 0.15-0.35 s on the
+  relay); `netHostNow()` is a steady clock (real rate, pulled 5% toward the raw estimate, snaps if > 0.4 s off) - the
+  raw estimate jumped with every uneven arrival. On the host the remote player is no longer snapped to each `in`
+  message: its reported position is extrapolated by its velocity (`inp.posT`) and eased toward (k 18/s, snap > 1.5 m)
+  in `Sim.step`. Measure with a sampler on `bodyAt(player, Sim.t)` (the drawn position; on the guest `pos` is the
+  next snapshot): speed-change / speed "roughness" went 1.99 -> 0.10 (host view), 0.26 -> 0.08 (guest view).
 - Disconnects on the relay = silence (8 s, or 3 s once presence says the partner left). Presence alone is NOT trusted:
   in tests Supabase dropped a still-connected host from the channel's presence after ~30 s. Page freezes (loading the
   match) are not counted as silence. A data channel closing only counts once the match link is open (the partner
