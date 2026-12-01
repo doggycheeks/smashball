@@ -1,0 +1,55 @@
+// ======================= WHAT'S NEW (update log) =======================
+// v2.4.1. Shown once when a player first loads a new version (S.seenVersion, kept on this computer), and any time from
+// the version label on the home screen. Newest first; keep each line short and written for players.
+// When you ship an update: add an entry at the top (same version as src/version.js).
+const WHATS_NEW = [
+  ['2.4.1', 'Rulebook serving, faster Super Strike, aim stays in', [
+    'Serving follows the official USA Pickleball rulebook again: in singles you serve from the right on an even score and from the left on an odd one; in doubles the serving team switches sides after each point it wins, and every game starts "0-0-2".',
+    'Your aim stays inside the court, and on your serve it stays inside the diagonal service box you have to hit.',
+    'Super Strike is much faster (about twice a normal hit).',
+    'Freeze: you can now hit the ball while it hangs in the air.',
+    'Kitchen battles are turned off.',
+    'Online: nobody can serve until every player has finished loading.',
+    'Fixed: the last match flashing up while the next one loads.',
+    'The paddle face has no dark stripe any more, and the chain sits on your shirt instead of sinking into it.',
+    'This update log!']],
+  ['2.4.0', 'Smarter AI, running animations', [
+    'The computer plays smarter: drop shots, cross-court dinks, angles into the open court, and better positioning. Amateur and up react and move a little faster.',
+    'Running sideways now turns your player into a proper side run after about half a second.',
+    'Clothes are fully matte, and skorts no longer show through dresses or long tops.']],
+  ['2.3.1', 'Freeze anywhere', [
+    'Freeze is used the moment you press F: the ball stops wherever it is for a second.',
+    'The white outline and swoosh are gone from the paddle face.']],
+  ['2.3.0', 'No timing bar', [
+    'The timing bar is gone: hold to charge and let go when the ball arrives, judging it by eye. It is forgiving.']],
+  ['2.2.2', 'Progress backup', [
+    'Your progress has a safety copy, and Settings -> Progress lets you download or restore a backup file.']],
+  ['2.2.1', 'Paddle patterns', [
+    '13 paddle patterns (4 unlock with levels) with your own pattern colour.',
+    'Imported 3D models are sized to a player and can never cover the court.',
+    'Online, everyone sees their own ball colour. The indoor gym is less bright.']],
+  ['2.2.0', 'The big one', [
+    'Hold to charge your hits, plus a serve power bar with a green zone.',
+    '2v2: with a CPU partner, against CPUs, or online lobbies for up to four players.',
+    'Signature moves, personalities (nickname, titles, emotes, celebrations, walkout intros), ranked tiers, practice modes, gamepad support, rebindable keys and custom 3D models.']]
+];
+function whatsNewOpen() {
+  const seen = S.seenVersion || '';
+  const box = $('wnList'); box.innerHTML = '';
+  for (const [v, title, items] of WHATS_NEW) {
+    const sec = document.createElement('div'); sec.className = 'wnVer' + (!seen || vNewer(v, seen) ? ' new' : '');
+    sec.innerHTML = '<div class="wnHead"><b>v' + v + '</b><span>' + esc0(title) + '</span>' + (!seen || vNewer(v, seen) ? '<em>NEW</em>' : '') + '</div><ul>' +
+      items.map(t => '<li>' + esc0(t) + '</li>').join('') + '</ul>';
+    box.appendChild(sec);
+  }
+  $('whatsNew').classList.add('on');
+  S.seenVersion = GAME_VERSION; save();
+}
+function vNewer(a, b) {   // is version a newer than b ("2.4.1" vs "2.3.0")
+  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
+  return false;
+}
+function whatsNewMaybe() { if (S.seenVersion !== GAME_VERSION) whatsNewOpen(); }
+$('wnClose').addEventListener('click', () => $('whatsNew').classList.remove('on'));
+$('version').addEventListener('click', whatsNewOpen);

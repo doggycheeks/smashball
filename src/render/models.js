@@ -72,7 +72,12 @@ function paddlePatternTex(pat, base, acc, orig) {
   if (_patCache.has(key)) return _patCache.get(key);
   const W = 256, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const x = cv.getContext('2d'); paintPaddlePattern(x, W, H, pat, base, acc);
-  if (orig.image) { try { x.globalCompositeOperation = 'multiply'; x.drawImage(orig.image, 0, 0, W, H); } catch (e) {} x.globalCompositeOperation = 'source-over'; }
+  // v2.4.1 a fine 2/2 carbon twill painted on top (the original map was multiplied in, with its dark diagonal band)
+  x.globalAlpha = 0.13; x.fillStyle = '#000';
+  for (let y = 0; y < H; y += 4) for (let xx = ((y / 4) % 4) * 2; xx < W; xx += 8) x.fillRect(xx, y, 4, 2);
+  x.globalAlpha = 0.07; x.fillStyle = '#fff';
+  for (let y = 2; y < H; y += 4) for (let xx = ((y / 4 | 0) % 4) * 2 + 4; xx < W; xx += 8) x.fillRect(xx, y, 4, 2);
+  x.globalAlpha = 1;
   const t = new THREE.CanvasTexture(cv);
   for (const k of ['flipY', 'wrapS', 'wrapT', 'channel', 'anisotropy']) t[k] = orig[k];
   t.colorSpace = THREE.SRGBColorSpace; t.offset.copy(orig.offset); t.repeat.copy(orig.repeat); t.center.copy(orig.center); t.rotation = orig.rotation;
@@ -89,9 +94,10 @@ function makePaddleModel(look) {
     if (o.material.name === 'PaddleFace') {
       o.material.color.set(look.paddleColor);
       const pat = look.paddlePattern || 'carbon';
-      if (pat !== 'carbon' && o.material.map) {   // v2.2.1 patterns: painted face colours, the carbon weave multiplied on top
+      if (o.material.map) {   // v2.2.1 patterns (v2.4.1: every face, carbon too, is painted - the baked map had a dark sweep band)
         const acc = look.paddlePatColor || '#' + trimColor(look.paddleColor).getHexString();
         o.material.map = paddlePatternTex(pat, look.paddleColor, acc, o.material.map); o.material.color.set(0xffffff);
+        o.material.roughnessMap = null; o.material.roughness = 0.5; o.material.needsUpdate = true;   // (its roughness map had the band too)
       }
     }
     if (o.material.name === 'PaddleGrip') o.material.color.set(look.gripColor);
@@ -177,6 +183,7 @@ class AthleteRig {
       if (o.isMesh) {
         o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; o.material = o.material.clone();
         // v2.3.2: clothes are fully matte (owner: no shine) - no specular highlight, no environment glint
+        if (o.material.name === 'Chain') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -2; o.material.polygonOffsetUnits = -8; }   // v2.4.1 drawn over the shirt it lies on
         if (FABRIC_RE.test(o.material.name)) { o.material.roughness = 1; o.material.metalness = 0; o.material.envMapIntensity = 0.35; o.material.needsUpdate = true; }
       }
     });
@@ -289,7 +296,8 @@ class AthleteRig {
       if (c) o.material.color.set(c);
       if (o.morphTargetDictionary) {
         const on = {[bodyKey]:1, ...(this.style === 'arcade' && bodyKey !== 'strong' ? {strong:0.65} : {}), flat:FLATTENS_HAIR[look.headwear] ? 1 : 0, low:look.headwear === 'backcap' ? 1 : 0,
-          over:(o.name.startsWith('Chain') && THICK_TOPS[look.top]) || (o.name.startsWith('Wristbands') && LONG_SLEEVES[look.top]) ? 1 : 0};
+          over:(o.name.startsWith('Chain') && THICK_TOPS[look.top]) || (o.name.startsWith('Wristbands') && LONG_SLEEVES[look.top]) ? 1
+            : o.name.startsWith('Chain') ? (look.top === 'tank' || look.top === 'dress' ? 0.3 : 1) : 0};   // v2.4.1: a chain sits ON a thin top too (it sank into the tee)
         for (const [k, i] of Object.entries(o.morphTargetDictionary)) o.morphTargetInfluences[i] = on[k] || 0;
       }
     });

@@ -173,7 +173,10 @@ function predictPath(b0, maxT, h = 1 / 240, maxBounces = 2) {
   const hold = b0.freeze && typeof Sim !== 'undefined' && Sim.ball === b0 ? Math.max(0, b0.freeze.until - Math.max(Sim.t, b0.freeze.at)) : 0;
   if (hold > 0) {
     for (let i = 1; i < pts.length; i++) pts[i].t += hold;
-    pts.splice(1, 0, {t:hold, x:pts[0].x, y:pts[0].y, z:pts[0].z, vy:0, nb:0});
+    const still = [];   // v2.4.1: the ball standing still for the rest of the freeze (it can be hit there)
+    for (let t = 1 / 60; t < hold; t += 1 / 60) still.push({t, x:pts[0].x, y:pts[0].y, z:pts[0].z, vy:0, nb:0, frozen:true});
+    still.push({t:hold, x:pts[0].x, y:pts[0].y, z:pts[0].z, vy:0, nb:0, frozen:true});
+    pts.splice(1, 0, ...still);
     for (const q of bounces) q.t += hold;
     if (net) net.t += hold;
   }

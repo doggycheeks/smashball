@@ -65,7 +65,7 @@ const Charge = [null, null];
 const servingSlot = k => (Match.state === 'serve' || Match.state === 'serving') && Match.serverIdx === localSides()[k];
 function chargeLevel(k) { const c = Charge[k]; if (!c) return 0; return Math.max(0, Sim.t - c.t0) / (c.serve ? SERVE_FILL : CHARGE_T); }
 function chargeStart(k, forcePower) {
-  if (Charge[k] || app !== 'game' || Game.paused || Game.intro) return;
+  if (Charge[k] || app !== 'game' || Game.paused || Game.intro || (Game.wait && Game.wait.size)) return;   // (v2.4.1: not while a player is still loading)
   Charge[k] = {t0:Sim.t, power:!!forcePower, serve:servingSlot(k) && Match.state === 'serve'};
 }
 function chargeRelease(k) {
@@ -129,6 +129,12 @@ renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
 const cams = [camera, new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 300)];
 const raycaster = new THREE.Raycaster(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitPt = new THREE.Vector3();
+// v2.4.1: the aim (and the aim ring) can't leave the court; while you're serving it stays in the diagonal service box
+function aimFor(idx, aim) {
+  const a = Sim.players[idx]; if (!a) return aim;
+  const serving = (Match.state === 'serve' || Match.state === 'serving') && Match.serverIdx === idx;
+  return clampAim(a, aim, serving);
+}
 function mouseAim(side) {
   raycaster.setFromCamera(mouse, cams[side]);
   const s = side === 0 ? -1 : 1;
@@ -159,7 +165,7 @@ function readInputs() {
       let {r, f} = dirKeys(KEYMAP[k]); const pd = pads[k];
       if (pd && (pd.r || pd.f)) { r = pd.r; f = pd.f; }
       const side = Sim.players[idx].side, w = toWorld(side, r, f), inp = Sim.inputs[idx];
-      inp.mx = w.mx; inp.mz = w.mz; inp.aim = keyAim(side, r, f); inp.assist = S.autoMove !== 'off';
+      inp.mx = w.mx; inp.mz = w.mz; inp.aim = aimFor(idx, keyAim(side, r, f)); inp.assist = S.autoMove !== 'off';
     });
     return;
   }
@@ -169,7 +175,7 @@ function readInputs() {
   if (pd && (pd.r || pd.f)) { r = pd.r; f = pd.f; }
   const w = toWorld(side, r, f), inp = Sim.inputs[idx];
   // (a gamepad can't point: while it's in use you aim by holding a direction, like the keyboard aim mode)
-  inp.mx = w.mx; inp.mz = w.mz; inp.aim = S.aimMode === 'keys' || (pd && pd.active) ? keyAim(side, r, f) : mouseAim(side);
+  inp.mx = w.mx; inp.mz = w.mz; inp.aim = aimFor(idx, S.aimMode === 'keys' || (pd && pd.active) ? keyAim(side, r, f) : mouseAim(side));
   inp.assist = S.autoMove !== 'off';
 }
 
@@ -413,6 +419,7 @@ async function startMatch(mode, opts) {
     Game.pnames = Game.names.slice();
   }
   app = 'loading'; showLoading(true, 'Loading court…');
+  try { renderer.clear(); } catch (e) {}   // v2.4.1: never leave the last match's final frame on the canvas
   // v1.7.1: a random map is never the same one twice in a row (the online guest gets the host's pick in cfg);
   // v2.0: the quick match / career can pick the venue
   let mapId = (opts.cfg && opts.cfg.map) || opts.map || 'random';
@@ -441,6 +448,13 @@ async function startMatch(mode, opts) {
   Game.startedAt = performance.now(); Game.recorded = false;
   Game.stats = {rallies:0, longest:0, hits:[0, 0], perfect:[0, 0], best:[0, 0], faults:[0, 0], winners:[0, 0]};
   Object.assign(FX, {finale:null, slowmo:1, shake:0, serveCam:0, trail:[]}); for (const c of cams) c.userData.base = null;
+  // v2.4.1: draw the new court once BEHIND the loading screen before showing it. The first frame of a new map compiles
+  // its shaders (a second or more on a slow machine) and the canvas kept showing the last match's frozen final frame
+  // while that happened - the "scene from the last game" before the new one.
+  setLoading(1, 'Getting the court ready');
+  try { if (renderer.compileAsync) await renderer.compileAsync(scene, cams[0]); } catch (e) {}
+  try { render(0, 0); } catch (e) { console.warn(e); }
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   showLoading(false);
   hideScreens(); ['results', 'online', 'pause', 'callout'].forEach(id => $(id).classList.remove('on')); HUD.coT = 0;
   Game.paused = false; applyGraphics(); hudShow(true);
@@ -448,9 +462,30 @@ async function startMatch(mode, opts) {
   else hudHint('<b>Controls</b><br>' + (doubles && mode === 'local' ? CONTROLS.local.replace(' (left)', '').replace(' (right)', '') : CONTROLS[mode]) +
     (doubles ? '<br>Doubles: each of you takes the balls on your half · ' + (mode === 'local' ? 'you two vs the computer team' : 'your partner takes theirs') : '') + '<br>Esc / P: pause · H: debug view', 10);
   app = 'game';
+  // v2.4.1 online: the match doesn't run (no serve, no free point) until every remote player has loaded AND finished
+  // (or skipped) their walkout intro - they send 'ready'. A safety timeout starts it anyway.
+  Game.wait = mode === 'host' ? new Set(ctrl.map((c, i) => c === 'remote' ? i : -1).filter(i => i >= 0)) : null;
+  Game.waitUntil = performance.now() + PEER_WAIT_MS; Game.waitMsgT = 0; Game.readySent = false;
   if (mode === 'host' && !LB) netSend('ctrl', {k:'start', cfg, look:S, ball:S.ballColor});
   handleEvents();
   introStart();
+  if (!Game.intro) guestReady();
+}
+const PEER_WAIT_MS = 45000;
+function guestReady() {   // this machine is in the match (loaded + intro done): tell the host
+  if (Game.mode !== 'guest' || Game.readySent || app !== 'game') return;
+  Game.readySent = true; netSend('ctrl', {k:'ready', g:Sim.gen});
+}
+function peersWaiting() {   // host: true while a remote player is still loading (and the timeout hasn't run out)
+  const W = Game.wait;
+  if (!W || !W.size) return false;
+  if (performance.now() > Game.waitUntil) { W.clear(); return false; }
+  if (!Game.intro && (Game.waitMsgT -= 1) <= 0) {
+    Game.waitMsgT = 90;
+    const who = [...W].map(i => (Game.pnames && Game.pnames[i]) || 'your opponent').join(' and ');
+    showMsg('WAITING', 'for ' + who + ' to load…', 'info');
+  }
+  return true;
 }
 // ---------- v2.2 walkout intros: each player in turn, close up, doing their celebration, with their card
 function introStart() {
@@ -487,7 +522,7 @@ function introUpdate(dt) {
   I.t += dt;
   if (I.t >= I.per) { I.i++; I.t = 0; if (I.i >= I.list.length) return introEnd(); introShow(); }
 }
-function introEnd() { Game.intro = null; FX.intro = null; $('intro').classList.remove('on'); $('hint').style.visibility = ''; if (HUD.hintT < 6) HUD.hintT = 6; }
+function introEnd() { Game.intro = null; FX.intro = null; $('intro').classList.remove('on'); $('hint').style.visibility = ''; if (HUD.hintT < 6) HUD.hintT = 6; guestReady(); }
 function quitToMenu() {
   if (typeof Lobby !== 'undefined' && Lobby.on) { lobbyLeave(true); }
   if (Net.role) netClose();
@@ -636,6 +671,10 @@ Net.handlers.msg = m => {
   else if (m.k === 'ev' && Net.role === 'guest') { for (const e of m.ev) Sim.events.push(e); }
   else if ((m.k === 'in' || m.k === 'sw' || m.k === 'arm' || m.k === 'emote') && Net.role === 'host') netHostInput(m, m._idx != null ? m._idx : 1);
   else if (m.k === 'rematch' && Net.role === 'host') startMatch('host');
+  else if (m.k === 'ready' && Net.role === 'host' && Game.wait && (m.g == null || m.g === Sim.gen)) {   // v2.4.1 that player is in
+    Game.wait.delete(m._idx != null ? m._idx : 1);
+    if (!Game.wait.size) $('callout').classList.remove('on');
+  }
 };
 // v1.5.8: short code first; the manual two-code way is behind "Can't connect?"
 $('hostBtn').addEventListener('click', async () => {
@@ -687,7 +726,7 @@ function loop(now) {
   readInputs();
   if (Game.intro) introUpdate(dt);
   if (Game.mode === 'guest') { handleEvents(); guestFrame(dt); return; }
-  if (Game.intro) { handleEvents(); render(acc / TICK, dt); return; }   // (the walkout intro: the match waits)
+  if (Game.intro || peersWaiting()) { handleEvents(); render(acc / TICK, dt); return; }   // (the walkout intro / v2.4.1 a player still loading: the match waits)
   // focus slow-mo: time eases down while a local player's ball is arriving (offline modes only)
   // v1.5.3: a kitchen-battle ball coming at you runs at half speed for its whole flight (the quick-time windows stay
   // the same in game time, so they are twice as long in real time); eased in/out so nothing jumps
@@ -734,6 +773,7 @@ requestAnimationFrame(loop);
   setBodyStyle(S.style); applyGraphics(); initPreview();
   showLoading(false);
   app = 'menu'; showScreen('sHome');
+  setTimeout(whatsNewMaybe, 600);   // v2.4.1 the update log, once per new version
 })();
 
 // Test hooks (used by automated checks; harmless otherwise)

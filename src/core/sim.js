@@ -320,8 +320,26 @@ function sigFreeze(a) {
 // --- ball (one tick of substeps, paddle sweeps, bounces, body hits)
 function simBall() {
   const b = Sim.ball;
-  // v2.2 Freeze (signature move): the ball hangs in the air for a moment, then carries on with the same velocity
-  if (b.freeze && Sim.t >= b.freeze.at) { if (Sim.t < b.freeze.until) return; b.freeze = null; }
+  // v2.2 Freeze (signature move): the ball hangs in the air for a moment, then carries on with the same velocity.
+  // v2.4.1: a frozen ball can be HIT - paddles are swept against it standing still; a hit ends the freeze.
+  if (b.freeze && Sim.t >= b.freeze.at) {
+    if (Sim.t < b.freeze.until) {
+      b.hitCd = Math.max(0, (b.hitCd || 0) - TICK);
+      if (Match.state !== 'rally' || Match.pend || b.hitCd > 0) return;
+      for (let i = 0; i < SUBSTEPS; i++) {
+        const ta = Sim.t + i * SUB_DT, tb = ta + SUB_DT;
+        let hit = null, who = null;
+        for (const a of Sim.players) {
+          if (!a.swing || Match.lastHitter === a.side) continue;
+          const h = sweepPaddle(a, a.swing, ta, tb, b.p, b.p);
+          if (h && (!hit || h.t < hit.t)) { hit = h; who = a; }
+        }
+        if (hit) { b.freeze = null; applyHit(who, hit); return; }
+      }
+      return;
+    }
+    b.freeze = null;
+  }
   if (Match.state === 'serve') {
     const s = Sim.players[Match.serverIdx];
     b.p = handHoldPos(s, V3(s.pos.x, 0, s.pos.z)); b.v = V3(); b.w = V3();
@@ -396,7 +414,8 @@ function bodyCollide(b) {
 // player's body, and every PERFECT return makes the next one faster. The receiver's timing grade decides the
 // counter (humans: the shrinking ring = the press timing; the AI: a difficulty-based crack point). A badly
 // timed return pops up. Any bounce, net, wall or rally end ends the battle.
-const BATTLE = {zone:KITCHEN + 1.5, arrive0:0.55, decay:0.925, arriveMin:0.38, maxLevel:6, perfect:0.13, good:0.28};   // v2.3: player grades by sight, forgiving (was 0.045 / 0.10 with the ring)
+const BATTLE = {on:false, zone:KITCHEN + 1.5,   // v2.4.1: kitchen battles are OFF (owner); on:true brings them back
+  arrive0:0.55, decay:0.925, arriveMin:0.38, maxLevel:6, perfect:0.13, good:0.28};   // v2.3: player grades by sight, forgiving (was 0.045 / 0.10 with the ring)
 const Battle = {active:false, level:0, by:-1, aiReturns:0, aiLimit:0, last:null};
 function battleReset() { Object.assign(Battle, {active:false, level:0, by:-1, aiReturns:0}); }
 // seconds from the hit until the ball reaches the other player (level 0: 0.55 s .. level 6: 0.38 s)
@@ -463,7 +482,16 @@ function sigShot(a, sw, shot, from, target, id) {
   let t = {x:tg.x, z:tg.z}, sol = null;
   // (a really fast ball can only clear the net and still come down in if it's going deep: those moves aim deeper)
   const deep = () => ({x:clamp(tg.x, -HW + 0.45, HW - 0.45), z:s * clamp(Math.abs(tg.z) + 1.5, KITCHEN + 2.4, HL - 0.6)});
-  if (id === 'super') { t = deep(); sol = solveShot(from, t, clamp(dist(t) / 29, 0.3, 0.6), spinV(t, 170), 0.03); }
+  if (id === 'super') {   // v2.4.1 much faster (it was ~20 m/s and easy to return): ~30-34 m/s, heavy topspin pulls it down in
+    t = deep(); sol = solveShot(from, t, clamp(dist(t) / 45, 0.24, 0.5), spinV(t, 520), 0.03);
+    // (from an awkward contact the fastest solution can still sail long or clip the tape: fall back to slower ones)
+    for (const [k, sp] of [[36, 400], [29, 170]]) {
+      const pb = makeBall(); pb.p = vcopy(from); pb.v = vcopy(sol.v); pb.w = vcopy(sol.w);
+      const pr = predictPath(pb, 2, 1 / 240, 1), bn = pr.bounces[0];
+      if (bn && !pr.net && Math.abs(bn.x) < HW - 0.05 && Math.abs(bn.z) < HL - 0.05 && Math.sign(bn.z) === s) break;
+      sol = solveShot(from, t, clamp(dist(t) / k, 0.26, 0.6), spinV(t, sp), 0.04);
+    }
+  }
   else if (id === 'thunder') {
     if (from.y > 1.25 * BODY_S) { t = {x:clamp(tg.x, -HW + 0.4, HW - 0.4), z:s * clamp(Math.abs(tg.z), KITCHEN + 0.9, HL - 1.2)}; sol = solveShot(from, t, clamp(dist(t) / 27, 0.25, 0.55), spinV(t, 90), 0.03); }
     else { t = deep(); sol = solveShot(from, t, clamp(dist(t) / 21, 0.34, 0.7), spinV(t, 140), 0.05); }
@@ -482,7 +510,7 @@ function applyHit(a, hit) {
   sw.hitDone = true;
   const from = vcopy(b.p);
   const isAI = Sim.ctrl[a.idx] === 'ai';
-  const target = !isAI ? Sim.inputs[a.idx].aim : sw.aimTarget || sw.aiTarget || {x:0, z:HL / 2};
+  const target = !isAI ? clampAim(a, Sim.inputs[a.idx].aim, sw.type === 'serve') : sw.aimTarget || sw.aiTarget || {x:0, z:HL / 2};   // (v2.4.1 a player's aim is kept inside the court / service box)
   const skill = !isAI ? {scatter:1, power:1, human:true} : {scatter:DIFF[Sim.cfg.diff].scatter, power:DIFF[Sim.cfg.diff].power};
   let shot = contactShot(a, sw, hit, from, target, skill);
   // v1.5.6: any shot (dink, groundstroke or volley; not an overhead) with BOTH players up at the kitchen starts or
@@ -491,7 +519,7 @@ function applyHit(a, hit) {
   let recv = null;
   for (const p of Sim.players) if (p.side !== a.side && (!recv || (Math.abs(p.pos.z) <= BATTLE.zone) > (Math.abs(recv.pos.z) <= BATTLE.zone) ||
     ((Math.abs(p.pos.z) <= BATTLE.zone) === (Math.abs(recv.pos.z) <= BATTLE.zone) && Math.abs(p.pos.x - a.pos.x) < Math.abs(recv.pos.x - a.pos.x)))) recv = p;
-  const kitchenVolley = Match.state === 'rally' && !Sim.cfg.tutorial && sw.type !== 'overhead' && sw.type !== 'serve' &&
+  const kitchenVolley = BATTLE.on && Match.state === 'rally' && !Sim.cfg.tutorial && sw.type !== 'overhead' && sw.type !== 'serve' &&
     Math.abs(a.pos.z) <= BATTLE.zone && Math.abs(recv.pos.z) <= BATTLE.zone;
   if (kitchenVolley) shot = battleShot(a, sw, hit, from, shot, target, recv);
   else if (Battle.active) battleReset();

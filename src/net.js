@@ -407,7 +407,8 @@ function netHostInput(m, idx) {   // guest -> host (v2.2: idx = that guest's pla
     if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; inp.posT = Sim.t; }
   } else if (m.k === 'arm') inp.arm = true;   // v2.2 the guest arms its signature move
   else if (m.k === 'emote') inp.emote = clamp(m.n | 0, 0, 3);
-  else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1), charge:m.mods.charge == null ? null : clamp(+m.mods.charge || 0, 0, 1)} : NO_MODS; }
+  else if (m.k === 'sw' && !(Game.wait && Game.wait.size)) {   // (v2.4.1: no swings / serves while a player is still loading)
+    inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1), charge:m.mods.charge == null ? null : clamp(+m.mods.charge || 0, 0, 1)} : NO_MODS; }
 }
 
 // ---------------- guest side ----------------

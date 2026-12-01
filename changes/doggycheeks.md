@@ -1,6 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 
+## 2026-12-01 · v2.4.1 · branch doggycheeks/whatsnew-loading · rulebook serving, update log, fixes
+What: serving back to the official rulebook (owner sent the USA Pickleball 2026 rulebook); kitchen battles off; aim
+clamped to the court / diagonal service box; faster Super Strike; frozen ball can be hit; paddle face without the dark
+band; chain sits on the shirt; no last-match flash while loading; online matches wait until every player is in; a
+"What's new" update log. sim-test: 44 tests.
+Files: src/core/rules.js, sim.js, swing.js, physics.js, src/main.js, src/net.js, src/cloud.js, src/settings.js,
+src/render/models.js, src/render/cloth.js, src/ui/whatsnew.js (new), index.html, tools/sim-test.js, CLAUDE.md
+Don't undo: rulebook serving (owner's latest call); BATTLE.on = false; the aim clamp; the ready handshake; the
+pre-render before hiding the loading screen. Add a WHATS_NEW entry with every delivered update.
+
 ## 2026-12-01 · v2.4.0 · branch doggycheeks/ai-serve-anims · serve always right, smarter AI, animations, clothes
 What: every serve from the right-hand court (owner's house rule, singles + doubles); smarter + quicker AI (shot
 sense `iq`, positioning toward the opponent's contact point; beats the v2.3 AI 22 of 24 games at equal speed);

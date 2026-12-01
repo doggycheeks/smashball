@@ -50,7 +50,19 @@ const SPEED_CAP = {
 // v2.2 serve power bar (a player's serve: hold to fill, let go): the green zone is the perfect serve; below it the serve
 // is softer, above it (overcharged) it's hard but wild and tends to go long
 const SERVE_ZONE = [0.55, 0.7];
-const HUMAN_FREE = 0.1;   // v2.3: seconds of 'effective timing' error (0.6 x the press error) that still count as a clean hit
+const HUMAN_FREE = 0.1;
+// v2.4.1: a player's aim never leaves the court - on the serve it stays inside the diagonal service court (beyond the
+// kitchen). A small margin keeps the normal scatter of a shot from carrying it over a line.
+const AIM_MARGIN = 0.35;
+function clampAim(a, aim, serving) {
+  const s = a.side === 0 ? -1 : 1;   // sign of z on the other half
+  aim = aim || {x:0, z:s * HL / 2};
+  if (serving) {
+    const h = -Math.sign(Match.serverX || 1);   // the receiver's service court is diagonally across
+    return {x:h * clamp(aim.x * h, 0.3, HW - AIM_MARGIN), z:s * clamp(aim.z * s, KITCHEN + 0.4, HL - AIM_MARGIN - 0.1)};
+  }
+  return {x:clamp(aim.x, -HW + AIM_MARGIN, HW - AIM_MARGIN), z:s * clamp(aim.z * s, 0.6, HL - AIM_MARGIN - 0.1)};
+}   // v2.3: seconds of 'effective timing' error (0.6 x the press error) that still count as a clean hit
 const CURVE_SPIN = 270;      // rad/s of sidespin for a curve shot (+60 at full power); bows ~0.35-0.5 m mid-flight
 const CURVE_KICK = 55;       // rad/s of corkscrew spin: the ball also kicks toward the curve when it bounces
 const NO_MODS = {power:false, curve:0};
@@ -231,6 +243,7 @@ function chooseContact(a, t0, ball, bouncesSoFar, opts) {
     if (!dive && hd > STR) c += 3 + (hd - REACH) * 2;
     else if (!dive && hd > REACH) c += (hd - REACH) * 2;   // a stretch
     if (bouncesSoFar + pt.nb >= 2) c += 6;
+    if (pt.frozen) c -= 0.25;   // v2.4.1 a frozen ball in reach: hit it where it hangs
     if (c < bc) { bc = c; best = pt; bestDive = dive; bestBody = dive ? body : bp; }
   }
   let C, nb = 0, tHit = null;
