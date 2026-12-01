@@ -3,6 +3,13 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.5.0', 'Ranked: Bronze to Pickle King', [
+    'New Ranked screen (Play -> Ranked): climb Bronze, Silver, Gold, Platinum, Diamond, Ruby and Champion with an ELO rating. Everyone starts at 500.',
+    'The single highest player at 2000+ ELO is crowned the Pickle King - pass them and the crown is yours.',
+    'Beating a stronger opponent is worth more. Your first 10 ranked games are placement games with bigger swings.',
+    'Derank protection: you only drop a rank once you are 25 below it, a promotion gives you a 3-game shield, and a demotion lands you softly just under the old rank.',
+    'Play ranked online, or ranked vs a CPU picked for your level (no account needed for CPU ranked).',
+    'Your rank and ELO show on your profile card, in walkout intros and after every ranked match.']],
   ['2.4.2', 'Paint the lines', [
     'Your aim can now go right up to the lines (a ball that touches a line is in), so you can go for line shots. Close to the line, a shot can still drift out.',
     'On your serve you can aim onto the sideline, baseline and centreline - but not the kitchen line (a serve on it is a fault).']],

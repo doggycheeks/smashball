@@ -88,8 +88,8 @@ function lobbyServer(m) {
       netSend('ctrl', {k:'ping', c:performance.now()});
       if (!Lobby.host && performance.now() - Net.lastMsg > 12000) lobbyFail('Lost the connection to the host');
     }, 1000);
-    if (Lobby.host) { Lobby.people[0] = {name:profName(), rating:S.prof.rating, look:lookOf(S), host:true}; Lobby.seats = [0, -1, -1, -1]; lobbyBroadcast(); }
-    else lobbySend({k:'lhello', name:profName(), rating:S.prof.rating, look:lookOf(S), v:GAME_VERSION});
+    if (Lobby.host) { Lobby.people[0] = {name:profName(), elo:rankedRecord(S.prof).elo, look:lookOf(S), host:true}; Lobby.seats = [0, -1, -1, -1]; lobbyBroadcast(); }
+    else lobbySend({k:'lhello', name:profName(), elo:rankedRecord(S.prof).elo, look:lookOf(S), v:GAME_VERSION});
     renderLobby();
   } else if (m._srv === 'join') { /* waits for its lhello */ }
   else if (m._srv === 'leave' && Lobby.host) {
@@ -107,7 +107,7 @@ const lookOf = src => { const o = {}; for (const k of Object.keys(LOOK_DEF)) o[k
 // ---------------- host: seats ----------------
 function lobbyHello(id, m) {
   if (m.v !== GAME_VERSION) { lobbySend({k:'lerr', to:id, msg:'Your game is a different version (' + m.v + ' vs ' + GAME_VERSION + '): reload the page'}); return; }
-  Lobby.people[id] = {name:String(m.name || 'Player').slice(0, 20), rating:clamp(+m.rating || 2.5, 2, 8), look:m.look || P2_LOOK};
+  Lobby.people[id] = {name:String(m.name || 'Player').slice(0, 20), elo:m.elo != null ? Math.max(0, Math.round(+m.elo) || 0) : ELO_START, look:m.look || P2_LOOK};
   // first free seat, other team first (the usual "you + CPU vs your friend + CPU")
   const order = [1, 2, 3, 0].filter(s => seatsUsed().includes(s));
   const free = order.find(s => Lobby.seats[s] === -1);
@@ -142,7 +142,7 @@ function lobbyStart() {
     pnames[s] = p ? p.name : lobbyCpuName(s);
     ctrl[s] = !p ? 'ai' : id === 0 ? 'human' : 'remote';
     if (p && id !== 0) assign[id] = s;
-    ratings[s] = p ? p.rating : AI_RATING[cfg.diff];
+    ratings[s] = p ? p.elo : CPU_ELO[cfg.diff];
   }
   const myIdx = Lobby.seats.indexOf(0);
   Net.multi = {idxOfId:assign, ratings}; Lobby.inMatch = true;
@@ -177,7 +177,7 @@ function renderLobby() {
     if (!used.includes(s)) return '';
     const id = Lobby.seats[s], p = id >= 0 ? Lobby.people[id] : null, me = id === Lobby.myId && id != null;
     return `<button class="seat${p ? ' taken' : ''}${me ? ' me' : ''}" data-seat="${s}"><span class="sn">${p ? esc0(p.name) + (me ? ' (you)' : '') + (p.host ? ' ★' : '') : 'CPU · ' + lvl}</span>
-      <small>${p ? tierOf(p.rating).name + ' · ' + p.rating.toFixed(2) : 'open seat · click to take it'}</small></button>`;
+      <small>${p ? getRank(p.elo != null ? p.elo : ELO_START).name + ' · ' + (p.elo != null ? p.elo : ELO_START) + ' ELO' : 'open seat · click to take it'}</small></button>`;
   };
   $('lbTeamA').innerHTML = '<div class="teamHead">Team A</div>' + seatHtml(0) + seatHtml(2);
   $('lbTeamB').innerHTML = '<div class="teamHead">Team B</div>' + seatHtml(1) + seatHtml(3);

@@ -3,14 +3,10 @@
 // only in competitive matches - Ranked (online) and Career - by an Elo-style update weighted by the opponent's
 // strength. Everything lives in S.prof (saved locally, and synced with the account like the other settings;
 // a sign-in keeps whichever record is further along, see cloud.js).
-const AI_RATING = {easy:2.5, medium:3.25, hard:4.0, legend:4.75};
 const AVATARS = ['🥒', '🏓', '🔥', '⚡', '🐸', '🦊', '🐼', '🦖', '🌵', '🍉', '🍋', '🥑', '👑', '🎯', '🚀', '🦈'];
 const AVATAR_BG = ['#5ec4ad', '#f4c542', '#e76f51', '#7c3aed', '#2563eb', '#ec4899', '#22c55e', '#334155'];
 
-// v2.2 ranked tiers by rating
-const TIERS = [[2.75, 'Bronze', '#d08a4f'], [3.25, 'Silver', '#c9d2de'], [3.75, 'Gold', '#f4c542'], [4.25, 'Platinum', '#5ee0d0'],
-  [4.75, 'Diamond', '#7cc4ff'], [99, 'Champion', '#ff6bd6']];
-function tierOf(r) { const t = TIERS.find(x => r < x[0]); return {name:t[1], col:t[2]}; }
+// (v2.5: the ranks and ELO are in src/core/ranking.js)
 // v2.2 titles: earned from what you've done (S.prof counters), chosen in Customize -> Personality
 const TITLES = [
   ['rookie', 'Rookie', () => true, 'Everyone starts here'],
@@ -22,9 +18,9 @@ const TITLES = [
   ['duo', 'Doubles Duo', P => (P.dblWins || 0) >= 5, 'Win 5 doubles matches'],
   ['slayer', 'Legend Slayer', P => (P.legendWins || 0) >= 1, 'Beat a Legend'],
   ['local', 'Local Legend', () => S.career.trophies.includes('park'), 'Win the Sunnyside Open'],
-  ['gold', 'Gold Standard', P => (P.best || P.rating) >= 3.25, 'Reach Gold'],
+  ['gold', 'Gold Standard', P => (P.bestElo || 0) >= 1200, 'Reach Gold in ranked'],
   ['tour', 'Tour Champion', () => S.career.trophies.length >= 5, 'Win every career tour'],
-  ['champ', 'Champion', P => (P.best || P.rating) >= 4.75, 'Reach the Champion tier']];
+  ['champ', 'Champion', P => (P.bestElo || 0) >= 2000, 'Reach Champion in ranked']];
 const titleName = id => (TITLES.find(t => t[0] === id) || TITLES[0])[1];
 const titleOpen = id => { const t = TITLES.find(x => x[0] === id); return !!t && t[2](S.prof); };
 // v2.2 unlockable colour packs (shirt / shorts / paddle), by level
@@ -43,20 +39,15 @@ function levelOf(xp) {
 function profName() { return (typeof cloudName === 'function' && cloudName()) || S.guestName || 'PLAYER'; }
 
 // The match is over: XP for everyone, rating for ranked / career. Returns lines for the results card.
-// won: this machine's player won · opp: {rating} (online: the other player's, AI: its level's) · kind: casual|ranked|career
-function profileMatchEnd(won, myPts, kind, oppRating) {
-  const P = S.prof, before = levelOf(P.xp), r0 = P.rating;
+// won: this machine's player won · kind: casual|ranked|career. (v2.5: ranked ELO is applied in src/ui/ranked.js;
+// the old 2.00-8.00 rating no longer changes.)
+function profileMatchEnd(won, myPts, kind) {
+  const P = S.prof, before = levelOf(P.xp);
   const dBonus = {easy:0, medium:20, hard:40, legend:60}[Sim.cfg.diff] || 0;
   const xp = 60 + 5 * Math.min(30, myPts | 0) + (won ? 80 : 0) + (kind === 'casual' ? dBonus * 0.5 : dBonus) + (kind === 'ranked' ? 40 : kind === 'career' ? 30 : 0);
   P.xp += Math.round(xp); P.played++; if (won) P.won++;
-  const out = {xp:Math.round(xp), levelUp:0, rating:null};
-  if (kind === 'ranked' || kind === 'career') {
-    const E = 1 / (1 + Math.pow(10, ((oppRating || 3) - P.rating) / 1.0)), K = kind === 'ranked' ? 0.12 : 0.08;
-    P.rating = clamp(P.rating + K * ((won ? 1 : 0) - E), 2.0, 8.0);
-    if (kind === 'ranked') P.ranked++;
-    out.rating = {from:r0, to:P.rating};
-  }
-  P.best = Math.max(P.best || 0, P.rating);
+  const out = {xp:Math.round(xp), levelUp:0};
+  if (kind === 'ranked') P.ranked++;
   const after = levelOf(P.xp); out.levelUp = after.level - before.level; out.level = after.level;
   save(); renderProfileCard();
   return out;
@@ -67,8 +58,8 @@ function renderProfileCard() {
   const L = levelOf(S.prof.xp);
   $('profAv').textContent = S.avatar || '🥒'; $('profAv').style.background = S.avatarBg || '#5ec4ad';
   $('profName').textContent = profName().toUpperCase();
-  const T = tierOf(S.prof.rating);
-  $('profInfo').innerHTML = 'Level ' + L.level + ' · <b style="color:' + T.col + '">' + T.name + '</b> · ' + S.prof.rating.toFixed(2);
+  const rec = rankedRecord(S.prof), king = typeof isMeKingFor === 'function' && isMeKingFor(rec), rk = RANKS[rec.rank];
+  $('profInfo').innerHTML = 'Level ' + L.level + ' · <b style="color:' + (king ? PICKLE_KING.col : rk.col) + '">' + (king ? '👑 Pickle King' : rk.name) + '</b> · ' + rec.elo + ' ELO';
   $('profBar').style.width = Math.round(L.into / L.need * 100) + '%';
   el.title = L.into + ' / ' + L.need + ' XP to level ' + (L.level + 1);
 }
@@ -88,8 +79,8 @@ function openProfile() {
   }
   box.appendChild(c);
   const L = levelOf(S.prof.xp), P = S.prof;
-  $('avStats').innerHTML = `<b>${esc0(profName())}</b> · Level ${L.level} (${L.into} / ${L.need} XP) · Rating ${P.rating.toFixed(2)}` +
-    `<br><span class="dim">${P.played} matches · ${P.won} wins · best rating ${(P.best || P.rating).toFixed(2)} · ${S.career.trophies.length} trophies</span>` +
+  $('avStats').innerHTML = `<b>${esc0(profName())}</b> · Level ${L.level} (${L.into} / ${L.need} XP) · ${RANKS[rankedRecord(P).rank].name} ${rankedRecord(P).elo} ELO` +
+    `<br><span class="dim">${P.played} matches · ${P.won} wins · best ELO ${P.bestElo || rankedRecord(P).elo} · ${S.career.trophies.length} trophies</span>` +
     (typeof cloudName === 'function' && cloudName() ? '' : '<br><span class="dim">Sign in (Statistics → Account) to keep your name, level and rating on every computer.</span>');
   $('profile').classList.add('on');
 }

@@ -4,7 +4,7 @@
 (function () {
   const isNode = typeof require === 'function' && typeof process !== 'undefined';
   const out = isNode ? console.log : print;
-  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'ai', 'sim'].map(f => 'src/core/' + f + '.js');
+  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'ai', 'sim', 'ranking'].map(f => 'src/core/' + f + '.js');
   if (isNode) { const fs = require('fs'), vm = require('vm'); for (const f of files) vm.runInThisContext(fs.readFileSync(f, 'utf8'), {filename:f}); }
   else for (const f of files) load(f);
   globalThis.__out = out;
@@ -430,6 +430,37 @@ function doublesMatch(diff, target) {
   }
   __out('  signature moves (normal hit ' + (base.hit ? vlen(base.hit.v).toFixed(1) : '-') + ' m/s): ' + rows.join(' · '));
   check('signature moves fire from an armed full meter and empty it', ok);
+}
+
+// ---------- 14. v2.5 ranked ELO: K factors, doubles, floor, promotion shield, demotion buffer, soft landing, Pickle King
+{
+  const r = (o, won, opp, extra) => applyMatchResult(o, Object.assign({won, oppElo:opp}, extra || {}));
+  const fresh = rankedRecord(null), out = [];
+  const a = r(fresh, true, 500);                                  // placement: K 40, even match -> +20
+  out.push(['new player starts 500 Bronze, even win +20', fresh.elo === 500 && fresh.rank === 0 && a.after === 520 && a.K === 40]);
+  const b = r({elo:1500, rankedGames:20, rank:3, shieldGames:0}, true, 1500);
+  out.push(['K 24 after placement', b.K === 24 && b.delta === 12]);
+  const c = r({elo:2100, rankedGames:30, rank:6, shieldGames:0}, false, 2100);
+  out.push(['K 16 at 2000+', c.K === 16 && c.delta === -8]);
+  const d = r({elo:10, rankedGames:3, rank:0, shieldGames:0}, false, 900);
+  out.push(['ELO never below 0, Bronze never demoted', d.after >= 0 && d.player.rank === 0 && !d.demoted]);
+  const e = r({elo:1190, rankedGames:12, rank:1, shieldGames:0}, true, 1400);   // Silver -> Gold
+  out.push(['promotion sets a 3-game shield', e.promoted && e.player.rank === 2 && e.player.shieldGames === 3]);
+  const f = r(e.player, false, 2000);                             // shielded loss: stays at 1200 and Gold
+  out.push(['shield: no drop below the rank, counts down', !f.demoted && f.player.rank === 2 && f.after >= 1200 && f.player.shieldGames === 2]);
+  const g = r({elo:1210, rankedGames:12, rank:2, shieldGames:0}, false, 1210);  // 1198: inside the 25-point buffer
+  out.push(['demotion buffer: 1198 is still Gold', !g.demoted && g.player.rank === 2 && g.after === 1198]);
+  const h = r({elo:1180, rankedGames:12, rank:2, shieldGames:0}, false, 1180);  // 1168 -> demoted, lands at 1175
+  out.push(['soft landing: Gold -> Silver at 1175 with a 1-game shield', h.demoted && h.player.rank === 1 && h.after === 1175 && h.player.shieldGames === 1]);
+  const dbl = r({elo:1000, rankedGames:12, rank:1, shieldGames:0}, true, 1000, {teamElo:1000});
+  const dbl2 = r({elo:1100, rankedGames:12, rank:1, shieldGames:0}, true, 1000, {teamElo:1000});
+  out.push(['doubles: team averages decide the change, both teammates get it', dbl.delta === dbl2.delta && dbl.delta === 12]);
+  const king = getPickleKing([{name:'a', elo:1990}, {name:'b', elo:2050}, {name:'c', elo:2010}]), none = getPickleKing([{name:'x', elo:1999}]);
+  out.push(['Pickle King: the single top player at 2000+', king && king.name === 'b' && none === null]);
+  out.push(['ranks: 999 Bronze, 1000 Silver, 1999 Ruby, 2000 Champion', getRank(999).id === 'bronze' && getRank(1000).id === 'silver' && getRank(1999).id === 'ruby' && getRank(2000).id === 'champion']);
+  const bad = out.filter(x => !x[1]).map(x => x[0]);
+  __out('  ranked: ' + out.length + ' rules checked' + (bad.length ? ', failing: ' + bad.join(' | ') : ''));
+  check('ranked ELO rules (K, doubles, floor, promotion shield, demotion buffer, soft landing, Pickle King)', !bad.length);
 }
 
 // ---------- 13c. v2.4.1 a frozen ball can be hit where it hangs

@@ -22,7 +22,7 @@ const DEF = Object.assign({}, LOOK_DEF, {
   // v2.0 quick match setup, profile card, career
   format:'singles', bestOf:'1', venue:'random', localFormat:'singles',
   avatar:'🥒', avatarBg:'#5ec4ad', guestName:'',
-  prof:{xp:0, rating:2.5, played:0, won:0, ranked:0, best:0},   // level comes from xp; rating 2.00-8.00 (pickleball style)
+  prof:{xp:0, rating:2.5, played:0, won:0, ranked:0, best:0, elo:500, rankedGames:0, rank:0, shieldGames:0, shieldKind:'', bestElo:500},   // v2.5 ranked ELO (src/core/ranking.js)   // level comes from xp; rating 2.00-8.00 (pickleball style)
   career:{done:[], trophies:[], cur:null}                         // done: 'tour:match' keys won; trophies: tour ids won
 });
 let S = JSON.parse(JSON.stringify(DEF));

@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 
+## 2026-12-01 · v2.5.0 · branch doggycheeks/elo-ranked · ELO ranked, Bronze to Pickle King
+What: ELO ranked mode (owner spec): src/core/ranking.js (maths + shields, tested), src/ui/ranked.js + the Ranked
+screen, results card, ranked vs CPU fallback, rank / ELO on the profile card, intros and lobbies; the old 2-8 rating
+is retired. Ranked board + Pickle King read from profiles.settings.prof (no schema change).
+Files: src/core/ranking.js (new), src/ui/ranked.js (new), index.html, src/main.js, src/ui/profile.js, src/cloud.js,
+src/lobby.js, src/settings.js, src/ui/menu.js, src/ui/whatsnew.js, tools/sim-test.js, CLAUDE.md
+Don't undo: the rank thresholds / K / shield rules (owner's spec); ELO lives in S.prof (never reset it).
+
 ## 2026-12-01 · v2.4.2 · main · aim onto the lines
 What: the aim's centre can reach the lines (AIM_MARGIN 0 in swing.js `clampAim`); on a serve the centreline / sideline /
 baseline are reachable, the kitchen line isn't (a fault). Owner request.

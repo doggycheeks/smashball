@@ -246,9 +246,9 @@ function mmList() {
   return Object.values(MM.ch.presenceState()).flat()
     .filter(p => p.v === GAME_VERSION && (p.m || 'casual') === MM.mode && !p.busy && !(MM.skip.get(p.id) > now))   // v2.0: ranked pairs with ranked only
     // (v2.2 ranked: sorted by rating, so the pairs 1-2, 3-4 ... are the closest ratings)
-    .sort((a, b) => (MM.mode === 'ranked' ? (a.r || 2.5) - (b.r || 2.5) : 0) || a.t - b.t || (a.id < b.id ? -1 : 1));
+    .sort((a, b) => (MM.mode === 'ranked' ? (a.r || 500) - (b.r || 500) : 0) || a.t - b.t || (a.id < b.id ? -1 : 1));   // (v2.5: ranked pairs players of similar ELO)
 }
-async function mmTrack(busy) { if (MM.ch) try { await MM.ch.track({id:MM.me, t:MM.t0, v:GAME_VERSION, m:MM.mode, r:Math.round(S.prof.rating * 100) / 100, busy:!!busy, name:cloudName()}); } catch (e) {} }
+async function mmTrack(busy) { if (MM.ch) try { await MM.ch.track({id:MM.me, t:MM.t0, v:GAME_VERSION, m:MM.mode, r:rankedRecord(S.prof).elo, busy:!!busy, name:cloudName()}); } catch (e) {} }
 async function mmStart(cb, mode) {   // cb: {status(text, searchers), found()} · mode: 'casual' | 'ranked'
   mmStop();
   MM.mode = mode === 'ranked' ? 'ranked' : 'casual';
@@ -415,7 +415,7 @@ function renderProfileTab(panel) {
   const P = S.prof, L = levelOf(P.xp), pct = P.played ? Math.round(P.won / P.played * 100) : 0;
   const tro = TOURS.map(T => `<div class="trophy${S.career.trophies.includes(T.id) ? ' on' : ''}"><span>${S.career.trophies.includes(T.id) ? '🏆' : '🔒'}</span><b>${esc(T.name)}</b><small>${esc(T.reward.label)}</small></div>`).join('');
   panel.innerHTML = `<div class="profHead"><div class="profAv" style="background:${esc(S.avatarBg)}">${esc(S.avatar)}</div><div><div class="big">${esc(profName().toUpperCase())}</div>
-      <div class="dim">Level ${L.level} · ${L.into} / ${L.need} XP · Rating ${P.rating.toFixed(2)} (best ${(P.best || P.rating).toFixed(2)})</div></div></div>
+      <div class="dim">Level ${L.level} · ${L.into} / ${L.need} XP · ${RANKS[rankedRecord(P).rank].name} ${rankedRecord(P).elo} ELO (best ${P.bestElo || rankedRecord(P).elo})</div></div></div>
     <div class="stats accstats"><span>Matches played</span><b>${P.played}</b><span>Wins</span><b>${P.won} (${pct}%)</b><span>Ranked matches</span><b>${P.ranked}</b>
       <span>Career</span><b>${S.career.done.length} matches won · ${S.career.trophies.length} / ${TOURS.length} tours</b></div>
     <h3>Trophies</h3><div class="trophies">${tro}</div>
@@ -504,6 +504,22 @@ function renderStats(rows) {
       <td>${esc(cloudMapName(r.map))}</td><td>${r.longest_rally || 0}</td><td>${new Date(r.played_at).toLocaleDateString()}</td></tr>`).join('')}</table>`;
 }
 // v2.1: the leaderboard is shown on the Multiplayer screen
+// v2.5 ranked board: everyone's synced ELO (profiles.settings.prof), highest first. Signed-in players may read
+// profiles (RLS policy "Signed-in players can see usernames"), so no extra table or function is needed.
+async function cloudRankedBoard(n) {
+  if (!Cloud.sb || !Cloud.user) return [];
+  let rows = null;
+  const q = await Cloud.sb.from('profiles').select('username, elo:settings->prof->elo, games:settings->prof->rankedGames')
+    .gt('settings->prof->rankedGames', 0).order('settings->prof->elo', {ascending:false, nullsFirst:false}).limit(n || 50);
+  if (!q.error) rows = q.data.map(r => ({name:r.username, elo:Math.round(+r.elo || 0), games:+r.games || 0}));
+  else {   // (fallback: read the profiles and sort here)
+    const f = await Cloud.sb.from('profiles').select('username, settings').limit(1000);
+    if (f.error) throw f.error;
+    rows = f.data.map(r => { const p = (r.settings || {}).prof || {}; return {name:r.username, elo:Math.round(+p.elo || 0), games:+p.rankedGames || 0}; })
+      .filter(r => r.games > 0).sort((a, b) => b.elo - a.elo).slice(0, n || 50);
+  }
+  return rows;
+}
 function renderMultiBoard() {
   const panel = $('mBoard'); if (!panel) return;
   if (!Cloud.sb) { panel.innerHTML = '<h2>Leaderboard</h2><p class="dim">Online features are unavailable right now.</p>'; return; }
