@@ -151,7 +151,8 @@ function hudUpdate(dt) {
     $('sigName' + k).textContent = sg.name;
     $('sigFill' + k).style.width = Math.round(Math.min(1, a.sig) * 100) + '%';
     el.classList.toggle('full', full); el.classList.toggle('armed', !!a.sigArmed);
-    $('sigKey' + k).textContent = a.sigArmed ? 'ARMED · next hit' : full ? 'Press ' + (Game.mode === 'local' ? (k ? "'" : 'F') : 'F') : '';
+    const key = Game.mode === 'local' && k ? "'" : 'F';
+    $('sigKey' + k).textContent = a.sigArmed ? 'ARMED · next hit' : full ? (sigOf(a) === 'freeze' ? 'Press ' + key + ' to freeze the ball' : 'Press ' + key) : '';
     el.style.left = Game.mode === 'local' && k === 1 ? 'auto' : '18px'; el.style.right = Game.mode === 'local' && k === 1 ? '18px' : 'auto';
   }
   // ---- contact-time prediction per local slot (no meter on screen since v2.3: it drives the slow motion)

@@ -96,6 +96,7 @@ function makePaddleModel(look) {
     }
     if (o.material.name === 'PaddleGrip') o.material.color.set(look.gripColor);
     if (o.material.name === 'PaddleAccent') o.material.color.copy(trimColor(look.paddleColor));   // pinstripe, swoosh, collar
+    if (/_decal/i.test(o.name) || (o.material.name === 'PaddleAccent' && !/collar/i.test(o.name))) o.visible = false;   // v2.3.1: no white outline / swoosh on the face (owner)
   });
   const g = new THREE.Group(); g.add(p);
   p.scale.setScalar(PADDLE_SCALE / 1.25 * (look.height || 1));   // the model is built at 1.25x regulation; sized to the athlete

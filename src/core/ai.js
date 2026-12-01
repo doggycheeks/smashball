@@ -88,7 +88,7 @@ function aiUpdate(a, opp, dt) {
       if (t >= p.swingAt && (!a.swing || swingOver(a.swing, t) || a.swing.hitDone) && a.swingCd <= 0) {
         const mods = aiShotMods(a, d);
         const tg = aiRallyTarget(a, opp, mods);
-        if (a.sig >= 1 && !a.sigArmed && Math.random() < (d.sigUse || 0)) a.sigArmed = true;   // v2.2 its signature move
+        if (a.sig >= 1 && !a.sigArmed && sigOf(a) !== 'freeze' && Math.random() < (d.sigUse || 0)) a.sigArmed = true;   // v2.2 its signature move
         a.swing = aiSwing(a, t, p, tg, mods) || planSwing(a, t, Sim.ball, tg, Match.bounces, mods);
         a.swing.aiTarget = tg;
         if (a.swing.dive) a.dive = a.swing.dive;
@@ -179,6 +179,11 @@ function aiPlan(a, d) {
   const type = ch.pt.y > OVERHEAD_Y ? 'overhead' : (Match.bounces + ch.pt.nb === 0 ? 'volley' : 'ground');
   // v1.9.0: a ball it can't get to in time: swing (dive) a little earlier, like a player has to
   const lead = !best && type !== 'overhead' && d.dive ? DIVE.tc : STROKES[type].tc;
-  AI.plan = {leave:false, pt:ch.pt, stand:ch.stand, tHit:t + ch.pt.t, swingAt:Math.min(t + ch.pt.t - lead + AI.noise, t + ch.pt.t - 0.07)};
+  AI.plan = {leave:false, pt:ch.pt, stand:ch.stand, tHit:t + ch.pt.t, swingAt:Math.min(t + ch.pt.t - lead + AI.noise, t + ch.pt.t - 0.07), late:!best};
+  // v2.3.1 an AI with Freeze stops a ball it can't get to in time (once per shot, chance DIFF.*.sigUse x 1.6), then replans
+  if (!best && a.sig >= 1 && sigOf(a) === 'freeze' && AI.frzShot !== Match.shots) {
+    AI.frzShot = Match.shots;
+    if (Math.random() < Math.min(1, (d.sigUse || 0) * 1.6) && sigFreeze(a)) { AI.plan = null; AI.replanAt = t; return; }
+  }
   if (AI.plan.swingAt < t) AI.plan.swingAt = t;
 }

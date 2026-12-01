@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 
+## 2026-12-01 · v2.3.1 · branch doggycheeks/freeze-anywhere · Freeze anywhere, plain paddle face
+What: Freeze (signature move) now fires at once with F and stops the ball wherever it is for 1 s (it used to freeze
+your own hit). Predictions wait out the freeze; the AI uses it on balls it can't reach. The paddle's white outline +
+swoosh decal is hidden. sim-test: 43 tests (13b: Freeze).
+Files: src/core/sim.js, ai.js, physics.js, constants.js, src/net.js, src/ui/hud.js, src/render/models.js,
+tools/sim-test.js, CLAUDE.md
+Don't undo: Freeze being instant (owner); the freeze offset in predictPath; the hidden paddle decal (owner).
+
 ## 2026-12-01 · v2.3.0 · branch doggycheeks/no-timing-meter (PR #2) · no timing meter, hits timed by sight
 What: the owner asked to remove the timing bar and timing mechanic completely. Gone: the meter, PERFECT / GOOD / EARLY /
 LATE grades, the kitchen-battle ring, the 'Timing guide' setting. A player's release is forgiving (`HUMAN_FREE` in

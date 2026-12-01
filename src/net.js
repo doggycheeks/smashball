@@ -382,7 +382,7 @@ function diveFromNet(o) { if (!o) return null; const dv = {}; DIVE_KEYS.forEach(
 function netHostSnapshot() {
   const b = Sim.ball;
   netSend('state', {k:'st', t:r3(Sim.t), g:Sim.gen, ts:FX.slowmo,
-    b:[b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z].map(r3),
+    b:(b.freeze && Sim.t >= b.freeze.at && Sim.t < b.freeze.until ? [b.p.x, b.p.y, b.p.z, 0, 0, 0, b.w.x, b.w.y, b.w.z] : [b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z]).map(r3),
     P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing), d:diveToNet(a.dive), g:r3(a.sig), a:a.sigArmed ? 1 : 0})),
     m:[Match.state, Match.score[0], Match.score[1], Match.server, Match.serverX, Match.shots, Match.bounces, Match.target, Match.lastHitter,
       Match.serverIdx, Match.serverNum, Match.courtR[0], Match.courtR[1], Match.games[0], Match.games[1], Match.bestOf],   // (v2.2: doubles / best of 3)

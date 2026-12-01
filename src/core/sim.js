@@ -276,7 +276,7 @@ function simTick() {
       if (a.volleyT > 0) { const s = a.side === 0 ? 1 : -1; a.pos.z = s * Math.max(a.pos.z * s, KITCHEN + FOOT_R + 0.03); }
       continue;
     }
-    if (inp.arm) { inp.arm = false; if (a.sig >= 1) a.sigArmed = !a.sigArmed; }   // v2.2 signature move (F)
+    if (inp.arm) { inp.arm = false; sigUse(a); }   // v2.2 signature move (F)
     if (inp.emote != null) { if (Match.state !== 'rally' && Match.state !== 'serving') emit('emote', {idx:a.idx, side:a.side, n:inp.emote | 0}); inp.emote = null; }   // v2.2 emotes, between points
     if (inp.swing) { inp.swing = false; swingRequest(a, inp.swingT); inp.swingT = null; }
     if (a.dive) { diveStep(a); continue; }
@@ -301,6 +301,21 @@ function diveStep(a) {
   const p = diveAt(a.dive, Sim.t + TICK);
   a.vel.x = (p.x - a.pos.x) / TICK; a.vel.z = (p.z - a.pos.z) / TICK; a.pos.x = p.x; a.pos.z = p.z;
   if (Sim.t + TICK >= a.dive.tDone) { a.dive = null; a.vel.x = a.vel.z = 0; }
+}
+// v2.2 signature moves: F arms the move for the next hit. v2.3.1: Freeze is used at once instead - the ball stops
+// wherever it is (it used to freeze right after your own hit, which mostly gave the other player time)
+function sigUse(a) {
+  if (a.sig < 1) return;
+  if (sigOf(a) === 'freeze') { sigFreeze(a); return; }
+  a.sigArmed = !a.sigArmed;
+}
+const sigOf = a => (a.look && a.look.sig) in SIGS ? a.look.sig : 'super';
+function sigFreeze(a) {
+  const b = Sim.ball;
+  if (a.sig < 1 || Match.state !== 'rally' || Match.pend || b.rolling || (b.freeze && Sim.t < b.freeze.until)) return false;
+  b.freeze = {at:Sim.t, until:Sim.t + SIG_FREEZE_T}; a.sig = 0; a.sigArmed = false;
+  emit('sig', {side:a.side, idx:a.idx, id:'freeze'});
+  return true;
 }
 // --- ball (one tick of substeps, paddle sweeps, bounces, body hits)
 function simBall() {
@@ -455,7 +470,6 @@ function sigShot(a, sw, shot, from, target, id) {
   }
   else if (id === 'feather') { t = {x:clamp(tg.x, -HW + 0.5, HW - 0.5), z:s * 0.75}; sol = solveShot(from, t, 1.3, spinV(t, -45), 0.22); }
   else if (id === 'moon') { t = {x:clamp(tg.x, -HW + 0.5, HW - 0.5), z:s * (HL - 0.45)}; sol = solveShot(from, t, 2.3, spinV(t, 25), 1.6); }
-  else if (id === 'freeze') Sim.ball.freeze = {at:Sim.t + 0.22, until:Sim.t + 0.22 + 0.55};
   else if (id === 'banana') {   // the normal shot with a far bigger curve toward the open side
     const side = Math.sign(tg.x || 1), w = vadd(shot.w || V3(), V3(0, -side * (CURVE_SPIN * 1.6), 0));
     sol = solveShot(from, t, 0.95, w, 0.1); shot.curveDir = V3(side, 0, 0); shot.curve = side;
@@ -482,7 +496,7 @@ function applyHit(a, hit) {
   if (kitchenVolley) shot = battleShot(a, sw, hit, from, shot, target, recv);
   else if (Battle.active) battleReset();
   // v2.2 signature move: armed + a full meter -> this hit is the player's move (not in a kitchen battle, not a serve)
-  const sigId = a.sigArmed && a.sig >= 1 && !kitchenVolley && sw.type !== 'serve' && !hit.edge ? ((a.look && a.look.sig) in SIGS ? a.look.sig : 'super') : null;
+  const sigId = a.sigArmed && a.sig >= 1 && !kitchenVolley && sw.type !== 'serve' && !hit.edge && sigOf(a) !== 'freeze' ? sigOf(a) : null;
   if (sigId) { shot = sigShot(a, sw, shot, from, target, sigId); a.sig = 0; a.sigArmed = false; }
   else if (Match.state === 'rally' || Match.state === 'serving') {   // the meter fills from good hits
     const g = isAI ? (DIFF[Sim.cfg.diff].sigGain || 1) : 1;
