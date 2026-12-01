@@ -575,7 +575,7 @@ class AthleteRig {
     st.wReact += ((st.react ? 1 : 0) - st.wReact) * k(8);
     const loco0 = (1 - wSw) * (1 - st.wReact) * (1 - wDive), loco = loco0 * (1 - wTurn - wPlant);
     for (const n of Object.keys(this.act)) this.setW(n, 0);
-    const serving = state === 'serve' && ctx && ctx.server === a.side;
+    const serving = state === 'serve' && ctx && ctx.server === (a.idx ?? a.side);
     const baseName = serving && this.act.serve_wait ? 'serve_wait' : play ? 'ready' : 'idle';
     // (the turned run takes over the sideways share - and, once turned, the whole stride)
     const srW = wSR * (wSide + wRun + wWalk), keep = 1 - wSR;

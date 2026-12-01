@@ -6,7 +6,7 @@
 //   crowd: cheer / "aww" / applause per map;  per-map ambience loop;  optional music (menu + quieter in game)
 // Effects are positioned in 3D around the camera (WebAudio PannerNode). Volumes come from Settings (S.vol*).
 const SND = {ctx:null, buf:{}, master:null, bus:{}, music:null, amb:null, ambId:null, ready:false,
-  feet:[{acc:0, v:null, cd:0}, {acc:0, v:null, cd:0}], lastBounce:0};
+  feet:[0, 1, 2, 3].map(() => ({acc:0, v:null, cd:0})), lastBounce:0};
 const SND_CORE = ['hit_soft_0', 'hit_soft_1', 'hit_med_0', 'hit_med_1', 'hit_hard_0', 'hit_hard_1', 'hit_edge',
   'bounce_court_0', 'bounce_court_1', 'bounce_wood_0', 'bounce_wood_1', 'bounce_soft_0', 'bounce_soft_1', 'net', 'net_tape',
   'step_0', 'step_1', 'step_2', 'squeak_0', 'squeak_1', 'squeak_2', 'point_win', 'point_lose', 'ui_click'].map(n => 'audio/' + n + '.wav')
@@ -164,7 +164,7 @@ function audioFrame(dt) {
     } else { L.setPosition(cam.position.x, cam.position.y, cam.position.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
   }
   if (app !== 'game' || !dt) return;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < Sim.players.length; i++) {
     const a = Sim.players[i], st = SND.feet[i], rig = Visual.rigs[i]; if (!a || !rig || !rig.root.visible) continue;
     const sp = Math.hypot(a.vel.x, a.vel.z);
     st.cd -= dt;

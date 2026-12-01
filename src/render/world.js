@@ -57,9 +57,10 @@ const serveBox = new THREE.Mesh(new THREE.BoxGeometry(HW - 0.05, 0.003, HL - KIT
 scene.add(serveBox);
 
 const Visual = {rigs:[null, null], paddles:[null, null]};
-function rebuildPlayers(looks) {
-  for (let i = 0; i < 2; i++) { if (Visual.rigs[i]) scene.remove(Visual.rigs[i].root); if (Visual.paddles[i]) scene.remove(Visual.paddles[i]); }
-  for (let i = 0; i < 2; i++) {
+function rebuildPlayers(looks) {   // one rig + paddle per player (2 singles, 4 doubles)
+  for (let i = 0; i < Visual.rigs.length; i++) { if (Visual.rigs[i]) scene.remove(Visual.rigs[i].root); if (Visual.paddles[i]) scene.remove(Visual.paddles[i]); }
+  Visual.rigs.length = looks.length; Visual.paddles.length = looks.length;
+  for (let i = 0; i < looks.length; i++) {
     Visual.rigs[i] = new AthleteRig(looks[i]); scene.add(Visual.rigs[i].root);
     Visual.paddles[i] = makePaddleModel(looks[i]); scene.add(Visual.paddles[i]);
   }
@@ -68,6 +69,6 @@ function rebuildPlayers(looks) {
 function poseAthlete(i, a, tr, ballPos, dt) {
   const pose = paddlePose(a, tr); pose.t = tr;
   const backhand = !!(a.swing && a.swing.side < 0 && !swingOver(a.swing, tr));
-  const vis = Visual.rigs[i].update(a, pose, ballPos, dt, backhand, {state:Match.state, server:Match.server});
+  const vis = Visual.rigs[i].update(a, pose, ballPos, dt, backhand, {state:Match.state, server:Match.serverIdx});
   applyPose(Visual.paddles[i], vis);
 }

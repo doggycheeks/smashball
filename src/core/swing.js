@@ -55,8 +55,8 @@ const RECOVER = 0.2;
 // Shared clock so poses can be evaluated at any time inside the current tick.
 const Clock = {tickStart:0, span:0};   // span 0 = one sim tick (online guest uses snapshot spacing)
 
-function makeAthlete(side, look) {
-  const a = {side, facing:side === 0 ? -1 : 1, pos:{x:0, z:0}, prev:{x:0, z:0}, vel:{x:0, z:0},
+function makeAthlete(side, look, idx) {   // idx: index in Sim.players (singles: = side; doubles partners are 2 and 3)
+  const a = {side, idx:idx == null ? side : idx, facing:side === 0 ? -1 : 1, pos:{x:0, z:0}, prev:{x:0, z:0}, vel:{x:0, z:0},
     swing:null, swingCd:0, volleyT:0, frozen:false, look:null, dims:null};
   setAthleteLook(a, look);
   return a;

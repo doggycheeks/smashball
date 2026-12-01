@@ -307,7 +307,7 @@ function netHostSnapshot() {
 }
 function netHostEvents(events) {
   const out = events.filter(e => e.type === 'serveSetup' || e.type === 'rallyEnd' || e.type === 'gameOver' || e.type === 'netcord' || e.type === 'battle' || e.type === 'hit' || (e.type === 'ball' && (e.e.type === 'bounce' || e.e.type === 'net' || e.e.type === 'tape' || e.e.type === 'wall')))
-    .map(e => e.type === 'hit' ? {type:'hit', side:e.side, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level, dive:e.info.dive}} : e);
+    .map(e => e.type === 'hit' ? {type:'hit', side:e.side, idx:e.idx, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level, dive:e.info.dive}} : e);
   if (out.length) netSend('ctrl', {k:'ev', ev:out});
 }
 function netHostInput(m) {   // guest -> host

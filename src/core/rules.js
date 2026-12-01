@@ -1,16 +1,27 @@
-// ======================= RULES (singles, side-out scoring) =======================
+// ======================= RULES (singles + doubles, side-out scoring) =======================
 // States: menu | serve (server holding the ball) | serving (ball dropped, serve swing in
 // progress) | rally | point (rally over, short pause) | over
+// Sides (teams) are 0 (+z half) and 1 (-z half). Match.server is the serving SIDE, Match.serverIdx the serving
+// player (Sim.players index; singles: the same number).
+// v2.0 doubles: Match.serverNum is 1 or 2 (the score call "4-2-1"); Match.courtR[side] is the player standing in
+// that team's right-hand service court. The game starts on server 2 (one server only in the first turn); the
+// server's team swaps courts each time it wins a point; losing a rally passes the serve to the partner (server 2)
+// and then over to the other team (side out), whose right-court player serves first.
+// Length: Match.bestOf 1 or 3 games (Match.games = games won).
 const NAME = ['You', 'AI'];
 const Match = {
-  state:'menu', score:[0, 0], server:0, serverX:1.5, target:11,
+  state:'menu', score:[0, 0], server:0, serverIdx:0, serverNum:1, courtR:[0, 1], serverX:1.5, target:11,
   lastHitter:-1, shots:0, bounces:0, timer:0, pendingWinner:-1, sinceHit:0,
-  lastCall:null, lastReason:'',
+  lastCall:null, lastReason:'', games:[0, 0], bestOf:1, firstServer:0, nextGame:false,
   pend:null   // v1.8.9 online: a rally end waiting for the guest's (lagging) swing: {winner, reason, sub, at}
 };
+const isDoubles = () => Sim.players.length > 2;
+const partnerOf = a => Sim.players.find(p => p.side === a.side && p !== a) || null;
+const partnerIdx = i => { const a = Sim.players[i], p = a && partnerOf(a); return p ? p.idx : i; };
 
-function matchReset(target) {
-  Object.assign(Match, {score:[0, 0], server:0, target, pendingWinner:-1, lastCall:null, pend:null});
+function matchReset(target, bestOf) {
+  Object.assign(Match, {score:[0, 0], server:0, serverIdx:0, serverNum:isDoubles() ? 2 : 1, courtR:[0, 1], target, pendingWinner:-1,
+    lastCall:null, pend:null, games:[0, 0], bestOf:bestOf || 1, firstServer:0, nextGame:false});
 }
 
 // Line calls. A ball touching any part of a line is IN, except the non-volley line on a
@@ -38,31 +49,47 @@ const feetInKitchen = a => Math.abs(a.pos.z) - FOOT_R <= KITCHEN;
 function emit(type, data) { Sim.events.push(Object.assign({type}, data || {})); }
 function msg(text, sub, kind) { emit('msg', {text, sub:sub || '', kind:kind || 'info'}); }
 
-// Where both athletes stand for the next serve (from the current server + score).
+// x of a team's right / left service court (a side-0 player faces -z, so its right is +x)
+const courtX = (side, right) => (side === 0 ? 1 : -1) * (right ? 1 : -1) * 1.5;
+function serverInRight() { return isDoubles() ? Match.courtR[Match.server] === Match.serverIdx : Match.score[Match.server] % 2 === 0; }
+// Where every athlete stands for the next serve (from the current server + score), indexed like Sim.players.
+// Singles: right court when the server's score is even. Doubles: everybody in their own court; the server and the
+// receiver (diagonally across) behind their baselines, the server's partner on the baseline, the receiver's
+// partner up at the kitchen line.
 function servePositions() {
-  const even = Match.score[Match.server] % 2 === 0; // right court when the server's score is even
-  const sx = (Match.server === 0 ? 1 : -1) * (even ? 1 : -1) * 1.5;
-  return Match.server === 0 ? [{x:sx, z:HL + 0.5}, {x:-sx, z:-(HL + 0.4)}] : [{x:-sx, z:HL + 0.4}, {x:sx, z:-(HL + 0.5)}];
+  const sv = Match.server, rv = 1 - sv, sg = s => s === 0 ? 1 : -1, inR = serverInRight();
+  if (!isDoubles()) {
+    const out = [];
+    out[sv] = {x:courtX(sv, inR), z:sg(sv) * (HL + 0.5)}; out[rv] = {x:courtX(rv, inR), z:sg(rv) * (HL + 0.4)};
+    return out;
+  }
+  const out = [];
+  for (const a of Sim.players) {
+    const right = Match.courtR[a.side] === a.idx, x = courtX(a.side, right);
+    if (a.side === sv) out[a.idx] = {x, z:sg(sv) * (a.idx === Match.serverIdx ? HL + 0.5 : HL + 0.25)};
+    else out[a.idx] = {x, z:sg(rv) * (right === inR ? HL + 0.4 : KITCHEN + 0.45)};   // the diagonal player receives
+  }
+  return out;
 }
 function setupServe() {
   battleReset();
   Match.state = 'serve'; Match.timer = 1.1;
-  const even = Match.score[Match.server] % 2 === 0; // right court when the server's score is even
-  Match.serverX = (Match.server === 0 ? 1 : -1) * (even ? 1 : -1) * 1.5;
+  Match.serverX = courtX(Match.server, serverInRight());
   const sp = servePositions();
-  Sim.players[0].pos = {...sp[0]}; Sim.players[1].pos = {...sp[1]};   // (they've usually walked there already)
+  for (const p of Sim.players) p.pos = {...sp[p.idx]};   // (they've usually walked there already)
   for (const p of Sim.players) { p.prev = {x:p.pos.x, z:p.pos.z}; p.vel = {x:0, z:0}; p.swing = null; p.dive = null; p.volleyT = 0; p.frozen = false; }
   Object.assign(Match, {lastHitter:-1, shots:0, bounces:0, sinceHit:0, pend:null});
   const b = Sim.ball;
   b.v = V3(); b.w = V3(); b.rolling = false; b.active = true; b.hitCd = 0; b.netCd = 0;
-  b.p = handHoldPos(Sim.players[Match.server], V3(Sim.players[Match.server].pos.x, 0, Sim.players[Match.server].pos.z));
+  const sp0 = Sim.players[Match.serverIdx];
+  b.p = handHoldPos(sp0, V3(sp0.pos.x, 0, sp0.pos.z));
   Sim.gen++;
-  emit('serveSetup', {server:Match.server});   // the UI words it for whoever is watching
+  emit('serveSetup', {server:Match.server, serverIdx:Match.serverIdx});   // the UI words it for whoever is watching
 }
 
 // The server starts the serve: drop the ball and swing.
 function startServe(a, aim, mods) {
-  if (Match.state !== 'serve' || a.side !== Match.server) return;
+  if (Match.state !== 'serve' || a.idx !== Match.serverIdx) return;
   Match.state = 'serving';
   a.frozen = true;
   a.swing = planServe(a, Sim.t, aim, mods);
@@ -145,7 +172,13 @@ function rulesTick(dt) {
     if ((Match.timer -= dt) <= 0) {
       if (Sim.cfg.tutorial) { Match.state = 'drill'; emit('drillReady'); return; }   // the tutorial decides what's next
       if (Match.pendingWinner >= 0) { Match.state = 'over'; emit('gameOver', {winner:Match.pendingWinner}); }
-      else setupServe();
+      else if (Match.nextGame) {   // v2.0 best of 3: the next game, the other team serves first
+        Match.nextGame = false; Match.score = [0, 0]; Match.firstServer = 1 - Match.firstServer;
+        Match.server = Match.firstServer; Match.courtR = [0, 1];
+        Match.serverIdx = isDoubles() ? Match.courtR[Match.server] : Match.server; Match.serverNum = isDoubles() ? 2 : 1;
+        emit('gameStart', {game:Match.games[0] + Match.games[1] + 1, games:Match.games.slice()});
+        setupServe();
+      } else setupServe();
     }
   }
 }
@@ -159,7 +192,7 @@ function fault(side, reason, sub) { if ((Match.state === 'rally' || Match.state 
 function endRally(winner, reason, sub) {
   if (Match.pend) return;
   const rs = Sim.ctrl.indexOf('remote');
-  if (rs >= 0 && Match.state === 'rally' && Match.lastHitter !== rs && Sim.remoteLag > 0 && !Sim.cfg.tutorial) {
+  if (rs >= 0 && Match.state === 'rally' && Match.lastHitter !== Sim.players[rs].side && Sim.remoteLag > 0 && !Sim.cfg.tutorial) {
     Match.pend = {winner, reason, sub, at:Sim.t + Sim.remoteLag};
     return;
   }
@@ -173,13 +206,25 @@ function endRallyNow(winner, reason, sub) {
     Match.state = 'point'; Match.timer = 1.1;
     return;
   }
-  const sideOut = winner !== Match.server;
-  if (!sideOut) Match.score[winner]++;
-  else Match.server = winner;
+  let sideOut = winner !== Match.server, secondServer = false;
+  if (!sideOut) {
+    Match.score[winner]++;
+    if (isDoubles()) Match.courtR[winner] = partnerIdx(Match.courtR[winner]);   // the server's team swaps courts
+  } else if (isDoubles() && Match.serverNum === 1) {   // the partner serves next (no side out yet)
+    sideOut = false; secondServer = true; Match.serverNum = 2; Match.serverIdx = partnerIdx(Match.serverIdx);
+  } else {
+    Match.server = winner;
+    if (isDoubles()) { Match.serverNum = 1; Match.serverIdx = Match.courtR[winner]; } else Match.serverIdx = winner;
+  }
   Match.pendingWinner = -1;
-  for (const s of [0, 1]) if (Match.score[s] >= Match.target && Match.score[s] - Match.score[1 - s] >= 2) Match.pendingWinner = s;
+  let gameWon = -1;
+  for (const s of [0, 1]) if (Match.score[s] >= Match.target && Match.score[s] - Match.score[1 - s] >= 2) gameWon = s;
+  if (gameWon >= 0) {
+    Match.games[gameWon]++;
+    if (Match.games[gameWon] >= Math.ceil((Match.bestOf || 1) / 2)) Match.pendingWinner = gameWon; else Match.nextGame = true;
+  }
   Match.lastReason = reason;
   for (const a of Sim.players) a.frozen = false;
-  emit('rallyEnd', {winner, reason, sub:sub || '', sideOut, final:Match.pendingWinner >= 0});
+  emit('rallyEnd', {winner, reason, sub:sub || '', sideOut, secondServer, final:Match.pendingWinner >= 0, gameWon, games:Match.games.slice()});
   Match.state = 'point'; Match.timer = 2.7;   // ~0.9 s to react, then both walk back to their serve spots
 }

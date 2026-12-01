@@ -77,7 +77,9 @@ const DIFF = {              // AI tuning
   // dive (v1.9.0): chance it dives for a ball it can't reach any other way (same dive rules and weaker hit as players)
   easy:   {spread:1.3, speed:2.75, react:0.32, timing:0.050, miss:0.06, scatter:1.25, power:0.70, judge:0.9,  dink:0.25, netRush:0.35, attack:0.15, curve:0.04, lunge:1.12, battle:[2, 3], battlePerfect:0.3, battleWide:0.1, dive:0.35},
   medium: {spread:1.85, speed:3.8, react:0.26, timing:0.030, miss:0.02, scatter:0.85, power:0.85, judge:0.35, dink:0.45, netRush:0.75, attack:0.45, curve:0.10, lunge:1.3, battle:[4, 5], battlePerfect:0.45, battleWide:0.25, dive:0.65},
-  hard:   {spread:2.35, speed:4.3, react:0.21, timing:0.016, miss:0.006, scatter:0.55, power:1.0,  judge:0.08, dink:0.6,  netRush:1.0, attack:0.75, curve:0.16, lunge:1.4, battle:[6, 8], battlePerfect:0.6, battleWide:0.3, dive:0.9}
+  hard:   {spread:2.35, speed:4.3, react:0.21, timing:0.016, miss:0.006, scatter:0.55, power:1.0,  judge:0.08, dink:0.6,  netRush:1.0, attack:0.75, curve:0.16, lunge:1.4, battle:[6, 8], battlePerfect:0.6, battleWide:0.3, dive:0.9},
+  // v2.0 Legend: above Hard (shown as Rookie / Amateur / Pro / Legend)
+  legend: {spread:2.55, speed:4.55, react:0.18, timing:0.010, miss:0.003, scatter:0.42, power:1.0,  judge:0.05, dink:0.65, netRush:1.0, attack:0.85, curve:0.2, lunge:1.45, battle:[8, 10], battlePerfect:0.7, battleWide:0.35, dive:0.95}
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

@@ -291,6 +291,43 @@ function diveTrial(off, side, lag) {
   check('lag compensation: a guest\'s perfectly timed swing hits even 0.4 s late', lags.every(x => x.hit));
 }
 
+// ---------- 10. v2.0 doubles (four AI players) + best of 3
+function doublesMatch(diff, target) {
+  simInit({diff, target:target || 11}, [LOOK, LOOK, LOOK, LOOK], ['ai', 'ai', 'ai', 'ai']);
+  let ticks = 0, rallies = 0, shots = 0, hits = [0, 0, 0, 0];
+  while (Match.state !== 'over' && ticks < 120 * 60 * 30) {
+    simTick(); ticks++;
+    for (const e of Sim.events) { if (e.type === 'rallyEnd') { rallies++; shots += Match.shots; } if (e.type === 'hit') hits[e.idx]++; }
+    Sim.events.length = 0;
+  }
+  return {over:Match.state === 'over', score:Match.score.slice(), rallies, avg:shots / Math.max(1, rallies), hits, minutes:ticks / 7200};
+}
+{
+  // the rotation is checked against a replay of the rules on the recorded results
+  simInit({diff:'medium', target:11}, [LOOK, LOOK, LOOK, LOOK], ['ai', 'ai', 'ai', 'ai']);
+  let ok = Match.serverNum === 2 && Match.serverIdx === Match.courtR[0], seq = [];
+  for (const w of [0, 0, 1, 1, 0, 1, 1, 1]) {   // force rally results and follow the rotation
+    const before = {server:Match.server, idx:Match.serverIdx, num:Match.serverNum, score:Match.score.slice()};
+    Match.state = 'rally'; endRallyNow(w, 'TEST'); Match.timer = 0; rulesTick(0);
+    seq.push(Match.score[Match.server] + '-' + Match.score[1 - Match.server] + '-' + Match.serverNum + ' p' + Match.serverIdx);
+    if (w === before.server && (Match.serverIdx !== before.idx || Match.score[w] !== before.score[w] + 1)) ok = false;
+    if (w !== before.server && before.num === 1 && (Match.server !== before.server || Match.serverNum !== 2 || Match.serverIdx === before.idx)) ok = false;
+    if (w !== before.server && before.num === 2 && (Match.server === before.server || Match.serverNum !== 1)) ok = false;
+    const pos = servePositions(), sv = Sim.players[Match.serverIdx];
+    if (Math.sign(pos[sv.idx].x) !== Math.sign(Match.serverX)) ok = false;
+  }
+  __out('  doubles serving: start 0-0-2, then ' + seq.join(' · '));
+  check('doubles serving order (0-0-2 start, court swaps, second server, side outs)', ok);
+  const r = doublesMatch('medium', 11);
+  __out('  doubles AI match: ' + JSON.stringify({over:r.over, score:r.score, rallies:r.rallies, avg:r.avg.toFixed(2), hits:r.hits, minutes:r.minutes.toFixed(1)}));
+  check('doubles match completes with real rallies and every player hitting', r.over && r.avg > 2.5 && r.hits.every(h => h > 3));
+  simInit({diff:'medium', target:3, bestOf:3}, LOOK, {paddleShape:'elongated'}, ['ai', 'ai']);
+  let games = [], ticks = 0;
+  while (Match.state !== 'over' && ticks < 120 * 60 * 30) { simTick(); ticks++; for (const e of Sim.events) if (e.type === 'gameStart') games.push(e.games.join('-')); Sim.events.length = 0; }
+  __out('  best of 3 (games to 3): ' + Match.games.join('-') + (games.length ? ', game starts after ' + games.join(', ') : ''));
+  check('best of 3 plays on to a second game and ends at two games', Match.state === 'over' && Math.max(...Match.games) === 2 && games.length >= 1);
+}
+
 let aiDives = 0;
 for (const diff of ['easy', 'medium', 'hard']) {
   const r = playMatch(diff, 0.03);

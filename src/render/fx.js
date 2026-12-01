@@ -81,8 +81,12 @@ function fxUpdate(dt, ballPos, ballSpeed) {
 const _fxv1 = new THREE.Vector3(), _fxv2 = new THREE.Vector3();
 
 // ---- camera director: follow, serve close-up, shake, finale orbit
-function directCamera(cam, side, dt, splitScreen) {
-  const a = Sim.players[side], s = side === 0 ? 1 : -1;
+function directCamera(cam, view, dt, splitScreen) {
+  // v2.0: a view follows its local player(s) (local doubles: both teammates share one camera)
+  const side = view.side, s = side === 0 ? 1 : -1, ps = (view.idxs || [side]).map(i => Sim.players[i]).filter(Boolean);
+  // (depth: the deepest player of the team, so a doubles partner at the baseline stays in view when you go up to the net)
+  const team = Sim.players.filter(p => p.side === side);
+  const a = {pos:{x:ps.reduce((t, p) => t + p.pos.x, 0) / (ps.length || 1) * (team.length > 1 ? 0.6 : 1), z:Math.max(...(team.length ? team : ps).map(p => p.pos.z * s), HL * (team.length > 1 ? 1 : 0)) * s}};
   // gentle follow: drifts with the player sideways and a little toward the net when they move up
   // arcade: the small athletes get a closer, lower camera
   const arc = BODY_STYLE === 'arcade', back = arc ? 4.3 : 5.4, high = arc ? 2.75 : 3.3;
@@ -96,13 +100,13 @@ function directCamera(cam, side, dt, splitScreen) {
   // serve close-up: zoom toward the server for a moment, then ease back out
   if (!splitScreen && S.cine !== 'off' && FX.serveCam > 0 && Match.state === 'serve') {
     const k = smooth01(FX.serveCam / 1.3);
-    const sv = Sim.players[Match.server];
+    const sv = Sim.players[Match.serverIdx] || Sim.players[Match.server];
     look.lerp(new THREE.Vector3(sv.pos.x, 1.0, sv.pos.z), k * 0.85);
     fov = lerp(50, FX.matchPoint ? 22 : 30, k);
   }
   // finale: slow-motion orbit around the match winner
   if (FX.finale && !splitScreen && S.cine !== 'off') {
-    const f = FX.finale, w = Sim.players[f.winner];
+    const f = FX.finale, w = Sim.players.find(p => p.side === f.winner && localSides().includes(p.idx)) || Sim.players.find(p => p.side === f.winner);
     f.t += dt;
     const ang = f.a0 + f.t * 0.55, r = 3.2;
     cam.position.set(w.pos.x + Math.sin(ang) * r, 1.55, w.pos.z + Math.cos(ang) * r);

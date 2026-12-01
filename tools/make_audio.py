@@ -118,23 +118,23 @@ def paddle_hit(kind, jitter):
         body = fit(mode(520 * j, 0.03, 0.2, 0.9), mode(910 * j, 0.02, 0.2, 0.5), mode(180, 0.025, 0.2, 0.8))
         rattle = bp(burst(0.06, 0.018), 900, 1.2) * 0.5
         return norm(fade(fit(body, rattle, hp(burst(0.004, 0.0012), 2500) * 0.4)), 0.75)
-    # v1.5.4: a 'thunk', not a 'plink'. The old hit rang at 1.2-3.9 kHz with a high-passed click; now it is a low body
-    # (230 / 360 / 540 Hz, pitch dropping slightly at contact like a hollow ball on a composite face), a short dull
-    # knock (~900 Hz) and a muffled, low-passed contact; ~100 ms long. Harder hits: more knock and snap on top.
+    # v2.0: a 'thock'. One rounded, hollow 'tock' - the ball's cavity ringing against a composite face - at
+    # ~520-575 Hz, its pitch dropping ~18% in the first 6 ms, with woodblock-like overtones (x2.42, x3.9) that die
+    # fast, a short low thump underneath (~180 Hz) and a soft, low-passed attack instead of a click. No crack, no
+    # saturation buzz; ~110 ms. Harder hits: a touch higher, brighter attack and a stronger thump.
     noise(264); noise(882)                 # same draws from the shared RNG as before, so no other sound changes
-    hr = np.random.default_rng({'soft': 11, 'med': 12, 'hard': 13}[kind] * 1000 + int(abs(jitter) * 1e5))
-    fs, low, snap = {'soft': (0.94, 0.8, 0.5), 'med': (1.0, 0.7, 0.95), 'hard': (1.06, 0.65, 1.5)}[kind]
-    t = t_(0.28)
-    def body(f0, drop, decay, amp):   # a mode whose pitch drops a little in the first ~10 ms
-        f = f0 * fs * j * (1 + drop * np.exp(-t / 0.011))
+    hr = np.random.default_rng({'soft': 21, 'med': 22, 'hard': 23}[kind] * 1000 + int(abs(jitter) * 1e5))
+    f0, bright, thump = {'soft': (520, 0.7, 0.8), 'med': (545, 1.0, 1.0), 'hard': (575, 1.35, 1.25)}[kind]
+    t = t_(0.2)
+    def tock(ratio, decay, amp, drop=0.18):   # a mode whose pitch drops at contact (the ball flattening, then recovering)
+        f = f0 * j * ratio * (1 + drop * np.exp(-t / 0.006))
         return amp * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / decay)
-    low_body = body(230, 0.4, 0.024, 0.75 * low) + body(360, 0.3, 0.019, 0.75) + body(540, 0.2, 0.014, 0.6)
-    knock = mode(900 * fs * j, 0.009, 0.28, 0.75 * (0.6 + 0.4 * snap)) + mode(1350 * fs * j, 0.005, 0.28, 0.35 * snap)
-    tn = t_(0.014); thud = lp(hr.standard_normal(len(tn)) * np.exp(-tn / 0.0025), 2400, 2) * 1.1
-    tc = t_(0.02); crack = bp(hr.standard_normal(len(tc)) * np.exp(-tc / 0.0035), 2200, 0.9) * 0.45 * snap
-    x = lp(fit(low_body, knock, thud, crack), {'soft': 2600, 'med': 3600, 'hard': 5000}[kind], 2)
-    x = np.tanh(x / np.max(np.abs(x)) * 2.2) / np.tanh(2.2)   # gentle saturation: denser, louder thunk at the same peak
-    return norm(fade(x, 0.0004, 0.05), {'soft': 0.6, 'med': 0.85, 'hard': 0.97}[kind])
+    hollow = tock(1.0, 0.026, 1.0) + tock(2.42, 0.009, 0.34 * bright, 0.12) + tock(3.9, 0.005, 0.16 * bright, 0.08)
+    low = tock(180 / 545, 0.02, 0.55 * thump, 0.3)
+    ta = t_(0.008); attack = lp(hr.standard_normal(len(ta)) * np.exp(-ta / (0.0011 + 0.0005 * (1.35 - bright))), 2600 + 1400 * bright, 2) * 0.6
+    x = lp(fit(hollow, low, attack), 3800 + 900 * bright, 2)
+    x = hp(x, 90, 2)
+    return norm(fade(x, 0.0003, 0.04), {'soft': 0.62, 'med': 0.86, 'hard': 0.97}[kind])
 
 
 # ------------------------------------------------------------------ ball bounces, net
@@ -434,11 +434,17 @@ def chime(notes, dur=0.9, bright=1.0):
     return norm(fade(reverb(out, 0.7, 0.2), 0.001, 0.1), 0.5)
 
 
-def main():
-    if os.path.isdir(TMP): shutil.rmtree(TMP)
+def write_hits():
     for k, kind in enumerate(('soft', 'med', 'hard')):
         for v in range(2): write_wav('hit_%s_%d' % (kind, v), paddle_hit(kind, rng.uniform(-0.04, 0.04)))
     write_wav('hit_edge', paddle_hit('edge', 0))
+
+
+def main():
+    if '--hits' in sys.argv:   # just the paddle hits (same random draws as a full run, so they match it exactly)
+        write_hits(); print('wrote the hit sounds'); return
+    if os.path.isdir(TMP): shutil.rmtree(TMP)
+    write_hits()
     for kind in ('court', 'wood', 'soft'):
         for v in range(2): write_wav('bounce_%s_%d' % (kind, v), bounce(kind, rng.uniform(-0.05, 0.05)))
     write_wav('net', net_hit()); write_wav('net_tape', net_tape())

@@ -3,78 +3,86 @@
 // will pass at a comfortable height, and starts a swing so the paddle face meets it.
 // Its paddle contact goes through the same swept hit test as yours, so its misses and
 // mishits are real (timing noise and positioning, scaled by difficulty).
-const AIState = {plan:null, replanAt:0, serveAt:0, noise:0, leave:false, shotId:-1};
+// v2.0: one state per AI player (doubles can have three: your partner and both opponents), and every position is
+// worked out for the AI's own side (`own` = the sign of z on its half), so an AI can play on either side.
+const AIS = [];
+function aiS(a) { return AIS[a.idx] || (AIS[a.idx] = {plan:null, replanAt:0, serveAt:0, noise:0, leave:false, shotId:-1, lastGoal:null}); }
+function aiReset() { AIS.length = 0; }
+const ownSign = a => a.side === 0 ? 1 : -1;
 
-function aiReset() { Object.assign(AIState, {plan:null, replanAt:0, noise:0, leave:false, shotId:-1, lastGoal:null}); }
-
-function aiServeTarget() {
+function aiServeTarget(a) {
   const sgn = -Math.sign(Match.serverX), d = DIFF[Sim.cfg.diff];
-  return {x:sgn * rand(0.5, HW - 0.5), z:rand(KITCHEN + 1.2, HL - 0.6 - (1 - d.power) * 0.8)};
+  return {x:sgn * rand(0.5, HW - 0.5), z:-ownSign(a) * rand(KITCHEN + 1.2, HL - 0.6 - (1 - d.power) * 0.8)};
 }
 // Attack a ball that sits up (high contact) with a power drive; occasionally curve it.
 function aiShotMods(a, d) {
-  const p = AIState.plan, h = p && p.pt ? p.pt.y : 0.8;
+  const AI = aiS(a), p = AI.plan, h = p && p.pt ? p.pt.y : 0.8;
   const high = clamp((h - 0.95 * BODY_S) / 0.5, 0, 1);                       // 0 at waist height .. 1 at shoulder height
   const power = Math.random() < d.attack * (0.15 + 0.85 * high);
   const curve = Math.random() < d.curve ? (Math.random() < 0.5 ? -1 : 1) : 0;
   return {power, curve};
 }
 function aiRallyTarget(a, opp, mods) {
-  const d = DIFF[Sim.cfg.diff];
-  const oppAtNet = opp.pos.z < KITCHEN + 1.3, aiAtNet = a.pos.z > -(KITCHEN + 1.1);
+  const d = DIFF[Sim.cfg.diff], tz = -ownSign(a), oz = Math.abs(opp.pos.z);   // tz: sign of z on the other half
+  const oppAtNet = oz < KITCHEN + 1.3, aiAtNet = Math.abs(a.pos.z) < KITCHEN + 1.1;
   if (mods && mods.power)   // drive it at the opponent's feet / hip, or to the open side
-    return Math.random() < 0.5 ? {x:clamp(opp.pos.x + rand(-0.4, 0.4), -HW + 0.4, HW - 0.4), z:clamp(opp.pos.z + rand(-1.2, -0.2), 1.0, HL - 0.5)}
-      : {x:-Math.sign(opp.pos.x || 1) * rand(Math.min(1.4, d.spread * 0.75), Math.max(d.spread, 1.6)), z:rand(KITCHEN + 1.0, HL - 0.8)};
+    return Math.random() < 0.5 ? {x:clamp(opp.pos.x + rand(-0.4, 0.4), -HW + 0.4, HW - 0.4), z:tz * clamp(oz + rand(-1.2, -0.2), 1.0, HL - 0.5)}
+      : {x:-Math.sign(opp.pos.x || 1) * rand(Math.min(1.4, d.spread * 0.75), Math.max(d.spread, 1.6)), z:tz * rand(KITCHEN + 1.0, HL - 0.8)};
   if (aiAtNet && Math.random() < d.dink * (oppAtNet ? 1 : 0.4)) // soft dink into the kitchen
-    return {x:rand(-HW + 0.6, HW - 0.6), z:rand(0.6, KITCHEN - 0.3)};
+    return {x:rand(-HW + 0.6, HW - 0.6), z:tz * rand(0.6, KITCHEN - 0.3)};
   let x = rand(-d.spread, d.spread);
-  if (Math.random() < d.netRush) x = -Math.sign(opp.pos.x || 1) * rand(Math.min(1.0, d.spread * 0.6), d.spread); // away from you
-  return {x, z:rand(KITCHEN + 1.3, HL - 0.7)};
+  if (isDoubles()) x = rand(-0.6, 0.6) * (Math.random() < 0.5 ? 1 : d.spread);   // doubles: often down the middle
+  else if (Math.random() < d.netRush) x = -Math.sign(opp.pos.x || 1) * rand(Math.min(1.0, d.spread * 0.6), d.spread); // away from you
+  return {x, z:tz * rand(KITCHEN + 1.3, HL - 0.7)};
 }
 
 function aiBase(a) {
-  const d = DIFF[Sim.cfg.diff];
+  const d = DIFF[Sim.cfg.diff], AI = aiS(a), own = ownSign(a);
   // v1.7.4: until the serve has been struck, stay on the receiving spot (this used to follow the server's hand
   // toward the middle of the court - ball.x * 0.45 - during the toss, leaving the AI out of position for the return)
   if (Match.state !== 'rally') return {x:a.pos.x, z:a.pos.z};
-  let z = -HL + 0.4;                         // stay back until the two-bounce shots are done
+  let z = own * (HL - 0.4);                  // stay back until the two-bounce shots are done
   // v1.4: either up at the kitchen line or back at the baseline for the rally (netRush = chance to go up).
   // Averaging the two parked medium in no man's land, where deep balls landed at (or behind) its feet.
   // v1.8: when you come up to the kitchen it comes up too (that's where kitchen battles happen)
-  const opp = Sim.players[1 - a.side], oppUp = Math.abs(opp.pos.z) < KITCHEN + 1.5;
-  if (Match.state === 'rally' && Match.shots >= 2) z = AIState.rush || oppUp ? -(KITCHEN + 0.35) : -HL + 0.9;
+  const opp = oppOf(a), oppUp = Math.abs(opp.pos.z) < KITCHEN + 1.5;
+  if (Match.state === 'rally' && Match.shots >= 2) z = own * (AI.rush || oppUp ? KITCHEN + 0.35 : HL - 0.9);
+  // doubles: hold your own half (the one you're on relative to your partner), shading toward the ball
+  const pa = isDoubles() ? partnerOf(a) : null;
+  if (pa) { const hx = a.pos.x >= pa.pos.x ? 1 : -1; return {x:clamp(hx * 1.35 + Sim.ball.p.x * 0.25, -HW + 0.4, HW - 0.4), z}; }
   return {x:clamp(Sim.ball.p.x * 0.45, -HW + 0.5, HW - 0.5), z};
 }
 
 function aiUpdate(a, opp, dt) {
-  const t = Sim.t, d = DIFF[Sim.cfg.diff];
+  const t = Sim.t, d = DIFF[Sim.cfg.diff], AI = aiS(a);
   let goal = null;
   if (Match.state === 'serve') {
-    AIState.shotId = -1; AIState.plan = null;   // v1.4: a new rally re-rolls the per-shot whiff/noise (shot numbers restart)
+    AI.shotId = -1; AI.plan = null;   // v1.4: a new rally re-rolls the per-shot whiff/noise (shot numbers restart)
     // v1.7.4: while it reacts to the serve it holds its receiving spot (it used to run toward a stale target left
     // over from the previous rally - usually the middle of the court - and then miss the return)
-    AIState.lastGoal = {x:a.pos.x, z:a.pos.z};
-    AIState.rush = Math.random() < (d.netRush >= 1 ? 1 : d.netRush);
-    if (Match.server === 1 && (Match.timer -= dt) <= 0) startServe(a, aiServeTarget(), {power:Math.random() < d.attack * 0.3, curve:0});
+    AI.lastGoal = {x:a.pos.x, z:a.pos.z};
+    AI.rush = Math.random() < (d.netRush >= 1 ? 1 : d.netRush);
+    if (Match.serverIdx === a.idx && (Match.timer -= dt) <= 0) startServe(a, aiServeTarget(a), {power:Math.random() < d.attack * 0.3, curve:0});
     return {x:a.pos.x, z:a.pos.z};
   }
-  const incoming = (Match.state === 'rally' && Match.lastHitter === 0);
+  // (doubles: only the teammate whose ball it is goes for it; the other covers its half)
+  const incoming = Match.state === 'rally' && Match.lastHitter === 1 - a.side && (!isDoubles() || teamTaker(a.side) === a.idx);
   if (incoming) {
-    if (AIState.shotId !== Match.shots) { // new incoming shot: draw this shot's execution noise once
-      AIState.shotId = Match.shots; AIState.plan = null;
+    if (AI.shotId !== Match.shots) { // new incoming shot: draw this shot's execution noise once
+      AI.shotId = Match.shots; AI.plan = null;
       // v1.5.7: a human-like reaction delay. Until it has 'seen' your shot it keeps doing what it was doing (it used
       // to read the ball's whole path the instant you hit it, so it always seemed to know where you'd go).
-      AIState.reactAt = t + Math.max(0.15, d.react + gauss() * 0.03); AIState.replanAt = AIState.reactAt;
-      AIState.whiff = Math.random() < d.miss;
-      AIState.noise = gauss() * d.timing * 2.5;
+      AI.reactAt = t + Math.max(0.15, d.react + gauss() * 0.03); AI.replanAt = AI.reactAt;
+      AI.whiff = Math.random() < d.miss;
+      AI.noise = gauss() * d.timing * 2.5;
     }
     // v1.4: commit once the swing is close. Re-planning every 0.08 s right up to contact kept choosing a slightly
     // later point on the path (points < 0.12 s away are skipped), so the swing time kept sliding away and the AI
     // backed off with the ball until it double-bounced without ever swinging.
-    if (t < AIState.reactAt) return AIState.lastGoal || {x:a.pos.x, z:a.pos.z};   // still reacting
-    const committed = AIState.plan && !AIState.plan.leave && AIState.plan.swingAt - t < 0.15;
-    if (t >= AIState.replanAt && !committed && !(a.swing && !swingOver(a.swing, t))) { aiPlan(a, d); AIState.replanAt = t + 0.08; }
-    const p = AIState.plan;
+    if (t < AI.reactAt) return AI.lastGoal || {x:a.pos.x, z:a.pos.z};   // still reacting
+    const committed = AI.plan && !AI.plan.leave && AI.plan.swingAt - t < 0.15;
+    if (t >= AI.replanAt && !committed && !(a.swing && !swingOver(a.swing, t))) { aiPlan(a, d); AI.replanAt = t + 0.08; }
+    const p = AI.plan;
     if (p && !p.leave) {
       goal = p.stand;
       if (t >= p.swingAt && (!a.swing || swingOver(a.swing, t) || a.swing.hitDone) && a.swingCd <= 0) {
@@ -87,18 +95,18 @@ function aiUpdate(a, opp, dt) {
         // (v1.5.6: also for the shot that STARTS a battle - it was graded on the AI's press timing and popped up)
         if (a.swing.type !== 'overhead' && Math.abs(a.pos.z) <= BATTLE.zone && Math.abs(opp.pos.z) <= BATTLE.zone) {
           const inBattle = Battle.active && Battle.by === 1 - a.side;
-          if (inBattle && Battle.aiReturns >= Battle.aiLimit) { if (Math.random() < 0.5) AIState.whiff = true; else a.swing.battleGrade = 'bad'; }
+          if (inBattle && Battle.aiReturns >= Battle.aiLimit) { if (Math.random() < 0.5) AI.whiff = true; else a.swing.battleGrade = 'bad'; }
           else a.swing.battleGrade = Math.random() < (d.battlePerfect || 0.4) ? 'perfect' : 'good';
         }
-        if (AIState.whiff) { const sgn = Math.random() < 0.5 ? -1 : 1; a.swing.C.x += sgn * 0.5; a.swing.C.y += 0.25; a.swing.pressErr = 0.3; }
+        if (AI.whiff) { const sgn = Math.random() < 0.5 ? -1 : 1; a.swing.C.x += sgn * 0.5; a.swing.C.y += 0.25; a.swing.pressErr = 0.3; }
         a.swingCd = 0.4;
-        emit('swing', {side:1, stroke:a.swing.type, mods, dive:!!a.dive});
-        AIState.plan.swingAt = Infinity;
+        emit('swing', {side:a.side, idx:a.idx, stroke:a.swing.type, mods, dive:!!a.dive});
+        AI.plan.swingAt = Infinity;
       }
     } else if (p && p.leave) goal = {x:a.pos.x, z:a.pos.z};
-  } else AIState.plan = null;
-  AIState.lastGoal = goal || aiBase(a);
-  return AIState.lastGoal;
+  } else AI.plan = null;
+  AI.lastGoal = goal || aiBase(a);
+  return AI.lastGoal;
 }
 
 // v1.4: swing at the point the AI actually ran to (re-predicted now), fitted to when the ball gets there.
@@ -132,21 +140,21 @@ function aiSwing(a, t, plan, aim, mods) {
 }
 
 function aiPlan(a, d) {
-  const ball = Sim.ball, t = Sim.t;
+  const ball = Sim.ball, t = Sim.t, AI = aiS(a), own = ownSign(a);
   const pred = predictPath(ball, 2.6, 1 / 240, 3);
   const mustBounce = Match.shots <= 2;
-  if (pred.net) { AIState.plan = {leave:true}; return; }
+  if (pred.net) { AI.plan = {leave:true}; return; }
   // Judge out balls: let a clearly-out ball go (it must bounce first to be called out).
   const fb = pred.bounces[0];
-  if (Match.bounces === 0 && fb && fb.z < 0) {
-    const c = courtCall(fb.x, fb.z, 1);
-    if (!c.in && -c.margin > d.judge * rand(0.5, 1.5)) { AIState.plan = {leave:true}; return; }
+  if (Match.bounces === 0 && fb && fb.z * own > 0) {
+    const c = courtCall(fb.x, fb.z, a.side);
+    if (!c.in && -c.margin > d.judge * rand(0.5, 1.5)) { AI.plan = {leave:true}; return; }
   }
   const f = fwdOf(a), r = rightOf(a);
   let best = null, bc = 1e9, fallback = null, fb2 = 1e9;
   for (let i = 0; i < pred.pts.length; i += 3) {
     const pt = pred.pts[i];
-    if (pt.z > -0.3 || pt.t < 0.12) continue;
+    if (pt.z * own < 0.3 || pt.t < 0.12) continue;
     const nb = Match.bounces + pt.nb;
     if (nb >= 2) break;
     if (mustBounce && nb === 0) continue;
@@ -166,10 +174,10 @@ function aiPlan(a, d) {
     }
   }
   const ch = best || fallback;
-  if (!ch) { AIState.plan = null; return; }
+  if (!ch) { AI.plan = null; return; }
   const type = ch.pt.y > OVERHEAD_Y ? 'overhead' : (Match.bounces + ch.pt.nb === 0 ? 'volley' : 'ground');
   // v1.9.0: a ball it can't get to in time: swing (dive) a little earlier, like a player has to
   const lead = !best && type !== 'overhead' && d.dive ? DIVE.tc : STROKES[type].tc;
-  AIState.plan = {leave:false, pt:ch.pt, stand:ch.stand, tHit:t + ch.pt.t, swingAt:Math.min(t + ch.pt.t - lead + AIState.noise, t + ch.pt.t - 0.07)};
-  if (AIState.plan.swingAt < t) AIState.plan.swingAt = t;
+  AI.plan = {leave:false, pt:ch.pt, stand:ch.stand, tHit:t + ch.pt.t, swingAt:Math.min(t + ch.pt.t - lead + AI.noise, t + ch.pt.t - 0.07)};
+  if (AI.plan.swingAt < t) AI.plan.swingAt = t;
 }

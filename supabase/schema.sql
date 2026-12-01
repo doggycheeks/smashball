@@ -131,7 +131,8 @@ create table if not exists public.matches (
   my_score       smallint not null check (my_score between 0 and 99),
   opp_score      smallint not null check (opp_score between 0 and 99),
   opponent       text not null default '' check (char_length(opponent) <= 40),
-  difficulty     text check (difficulty in ('easy', 'medium', 'hard')),
+  difficulty     text,                                   -- easy / medium / hard / legend (checked below)
+  format         text check (format in ('singles', 'doubles')),
   map            text check (char_length(map) <= 20),
   style          text check (style in ('arcade', 'realistic')),
   rallies        smallint check (rallies between 0 and 999),
@@ -140,6 +141,11 @@ create table if not exists public.matches (
   played_at      timestamptz not null default now()
 );
 create index if not exists matches_user_played_idx on public.matches (user_id, played_at desc);
+
+-- v2.0 (game v2.0.0): doubles + the Legend level. Brings an existing table up to date (safe to run again).
+alter table public.matches add column if not exists format text check (format in ('singles', 'doubles'));
+alter table public.matches drop constraint if exists matches_difficulty_check;
+alter table public.matches add constraint matches_difficulty_check check (difficulty in ('easy', 'medium', 'hard', 'legend'));
 
 alter table public.matches enable row level security;
 
@@ -161,7 +167,7 @@ grant select, insert on public.matches to authenticated;
 -- Totals per player (vs AI and online only; 2-players-on-one-computer matches don't count).
 -- (SECURITY DEFINER on purpose: RLS only lets a player read their own matches, and this returns totals only.
 --  The Supabase security advisor lists it as callable by signed-in users - that is intended.)
--- score: online win 3 points, hard AI win 2, medium AI win 1, easy AI win 0.5
+-- score: online win 3 points, legend AI win 2.5, hard AI win 2, medium AI win 1, easy AI win 0.5
 create or replace function public.get_leaderboard(max_rows int default 25)
 returns table (
   username       text,
@@ -183,6 +189,7 @@ as $$
     p.username,
     sum(case when not m.won then 0
              when m.mode = 'online' then 3
+             when m.difficulty = 'legend' then 2.5
              when m.difficulty = 'hard' then 2
              when m.difficulty = 'medium' then 1
              else 0.5 end)::numeric                                        as score,
@@ -191,7 +198,7 @@ as $$
     count(*) filter (where not m.won)                                      as losses,
     round(100.0 * count(*) filter (where m.won) / count(*), 1)             as win_rate,
     count(*) filter (where m.won and m.mode = 'online')                    as online_wins,
-    count(*) filter (where m.won and m.mode = 'ai' and m.difficulty = 'hard') as hard_ai_wins,
+    count(*) filter (where m.won and m.mode = 'ai' and m.difficulty in ('hard', 'legend')) as hard_ai_wins,
     coalesce(max(m.longest_rally), 0)::integer                             as longest_rally
   from public.matches m
   join public.profiles p on p.id = m.user_id

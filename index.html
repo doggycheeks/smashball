@@ -8,7 +8,8 @@
   :root{
     --bg:#0e1420; --panel:rgba(18,26,40,.86); --panel2:#1a2436; --line:#2c3a55; --text:#eef3fb; --dim:#9fb0c8;
     --accent:#f4c542; --accent2:#2ec4b6; --good:#5ee08a; --bad:#ff6b6b; --radius:14px;
-    --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --font:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --head:"Barlow Condensed","Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   }
   *{box-sizing:border-box}
   body{margin:0;overflow:hidden;font-family:var(--font);background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
@@ -20,19 +21,24 @@
   .screen.on{opacity:1;transform:none;pointer-events:auto}
   /* hidden screens/overlays are only faded out: nothing inside them may take clicks (buttons set pointer-events:auto) */
   .screen:not(.on), .screen:not(.on) *, .overlay:not(.on), .overlay:not(.on) *{pointer-events:none!important}
-  .backdrop{background:radial-gradient(1200px 700px at 70% 30%,#1d2e4a 0%,#0e1420 60%)}
+  /* v2.0: deep navy with faint diagonal light streaks */
+  .backdrop{background:linear-gradient(112deg,transparent 0 61%,rgba(255,255,255,.035) 61% 61.5%,transparent 61.5% 100%),
+    linear-gradient(162deg,transparent 0 47%,rgba(255,255,255,.04) 47% 47.35%,transparent 47.35% 100%),
+    linear-gradient(98deg,transparent 0 83%,rgba(120,170,255,.05) 83% 88%,transparent 88% 100%),
+    radial-gradient(1200px 800px at 75% 15%,#183056 0%,#0c1a31 48%,#070f1e 100%)}
   .wrap{width:100%;height:100%;padding:clamp(16px,3vw,40px);display:flex;gap:clamp(16px,3vw,40px);overflow:auto}
   h1.logo{margin:0;font-size:clamp(34px,5.6vw,72px);font-weight:900;letter-spacing:-1px;line-height:.95}
   h1.logo span{color:var(--accent)}
-  h2{margin:0 0 12px;font-size:clamp(22px,2.6vw,32px);font-weight:800;letter-spacing:.3px}
+  h2{margin:0 0 12px;font:italic 800 clamp(26px,3vw,38px)/1.05 var(--head);letter-spacing:.3px;text-transform:uppercase}
   h3{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:1.4px;color:var(--dim);font-weight:700}
   .sub{color:var(--dim);font-size:14px}
-  .btn{pointer-events:auto;border:0;border-radius:12px;padding:14px 22px;font-size:17px;font-weight:800;cursor:pointer;
+  .btn{pointer-events:auto;border:0;border-radius:12px;padding:12px 22px;font:700 19px/1.1 var(--head);text-transform:uppercase;letter-spacing:.6px;cursor:pointer;
        background:var(--panel2);color:var(--text);border:1px solid var(--line);transition:transform .12s,background .15s,border-color .15s;text-align:left}
   .btn:hover{transform:translateX(4px);border-color:#4b628c;background:#21304a}
   .btn.primary{background:var(--accent);color:#16130a;border-color:var(--accent)}
   .btn.primary:hover{background:#ffd660}
-  .btn.small{padding:9px 14px;font-size:14px;font-weight:700}
+  .btn.small{padding:8px 14px;font-size:15px;font-weight:700}
+  .btn.big{font:italic 800 clamp(22px,3.2vh,30px)/1 var(--head);padding:16px 34px;border-radius:14px}
   .btn.ghost{background:transparent}
   .menuList{display:flex;flex-direction:column;gap:12px;width:min(340px,100%)}
   .menuList .btn{font-size:20px;padding:16px 22px}
@@ -53,8 +59,61 @@
   .slider input{flex:1;accent-color:var(--accent)}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .ver{position:absolute;left:18px;bottom:14px;font-size:12px;color:var(--dim)}
+  /* ---------------- v2.0 menus ---------------- */
+  .brand{font:italic 800 clamp(22px,3.4vh,34px)/1 var(--head);letter-spacing:1px;color:#dbe6f7;margin-bottom:clamp(14px,3vh,34px)}
+  .brand span{color:var(--accent)}
+  .bigMenu{display:flex;flex-direction:column;gap:clamp(4px,1.4vh,16px)}
+  .bigMenu>button{all:unset;box-sizing:border-box;pointer-events:auto;cursor:pointer;display:block;position:relative;padding:4px 20px 6px 0;transition:transform .16s}
+  .bigMenu>button::before{content:'';position:absolute;top:-4px;bottom:-4px;left:-100vw;right:-40px;background:linear-gradient(90deg,rgba(0,0,0,.25),rgba(255,255,255,.045) 85%,transparent);opacity:0;transition:opacity .16s;z-index:-1}
+  .bigMenu>button:hover{transform:translateX(10px)} .bigMenu>button:hover::before{opacity:1} .bigMenu>button:hover b{color:var(--accent)}
+  .bigMenu b{display:block;font:italic 800 clamp(34px,6.4vh,66px)/.98 var(--head);text-transform:uppercase;letter-spacing:.4px;color:#f5f7fb;transition:color .16s}
+  .bigMenu small{display:block;font:600 clamp(14px,2.1vh,22px)/1.3 var(--font);color:#9fb0c8;margin-top:5px}
+  .subRow{display:flex;gap:10px;margin:2px 0 8px} .subRow.hidden{display:none}
+  .page{width:100%;height:100%;padding:clamp(20px,4vw,56px) clamp(20px,5vw,72px);overflow:auto;display:flex;flex-direction:column;align-items:flex-start}
+  .back{all:unset;pointer-events:auto;cursor:pointer;font:700 15px var(--head);letter-spacing:2.5px;text-transform:uppercase;color:#9fb0c8}
+  .back:hover{color:#fff}
+  .pageTitle{font:italic 800 clamp(42px,8vh,86px)/1 var(--head);text-transform:uppercase;margin:8px 0 clamp(16px,3.5vh,36px);letter-spacing:.5px}
+  .field{margin:0 0 clamp(14px,2.6vh,26px);max-width:100%} .field>label{display:block;font:700 15px var(--head);letter-spacing:3px;text-transform:uppercase;color:#9fb0c8;margin-bottom:10px}
+  .seg{display:inline-flex;gap:4px;padding:6px;background:rgba(255,255,255,.055);border-radius:13px;max-width:calc(100vw - 48px);overflow-x:auto;pointer-events:auto;scrollbar-width:thin}
+  .seg button{all:unset;pointer-events:auto;cursor:pointer;white-space:nowrap;padding:clamp(9px,1.4vh,13px) clamp(16px,1.8vw,24px);border-radius:9px;font:700 clamp(18px,2.6vh,27px)/1 var(--head);text-transform:uppercase;letter-spacing:.4px;color:#9fb0c8;transition:color .12s,background .12s}
+  .seg button:hover{color:#fff} .seg button.on{background:#f5f7fb;color:#0b1426}
+  .note{color:#9fb0c8;font:500 16px/1.5 var(--font);margin:0 0 20px;max-width:640px}
+  .profCard{all:unset;box-sizing:border-box;position:fixed;top:18px;right:22px;z-index:6;display:flex;gap:16px;align-items:center;padding:12px 18px 12px 12px;
+    background:rgba(13,21,38,.94);border:1px solid #22314d;border-radius:18px;width:min(380px,44vw);cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.35);
+    opacity:0;visibility:hidden;transition:opacity .25s,transform .15s;pointer-events:none}
+  .profCard.on{opacity:1;visibility:visible;pointer-events:auto} .profCard:hover{transform:translateY(-2px);border-color:#3a4f78}
+  .profAv{width:clamp(56px,9vh,84px);height:clamp(56px,9vh,84px);border-radius:15px;display:grid;place-items:center;font-size:clamp(30px,5vh,46px);flex:none;background:#5ec4ad}
+  .profTxt{display:flex;flex-direction:column;flex:1;min-width:0}
+  #profName{font:italic 800 clamp(22px,3.6vh,34px)/1 var(--head);letter-spacing:.4px;color:#f5f7fb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #profInfo{color:#9fb0c8;font:500 clamp(13px,1.9vh,17px) var(--font);margin-top:5px}
+  .xp{height:8px;border-radius:4px;background:#2a3852;margin-top:10px;overflow:hidden;display:block} #profBar{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+  .avGrid{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}
+  .avTile{all:unset;cursor:pointer;pointer-events:auto;aspect-ratio:1;border-radius:12px;display:grid;place-items:center;font-size:26px;opacity:.75;transition:transform .1s}
+  .avTile:hover{transform:scale(1.08);opacity:1} .avTile.on{opacity:1;outline:3px solid var(--accent);outline-offset:2px}
+  .resProg{margin:12px 0 4px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.05);font-size:15px;line-height:1.7}
+  .resProg .good{color:var(--good)} .resProg .bad{color:var(--bad)}
+  .careerWrap{display:flex;gap:clamp(18px,3vw,40px);width:100%;align-items:flex-start;flex-wrap:wrap}
+  .tourList{display:flex;flex-direction:column;gap:8px;flex:0 0 min(330px,100%)}
+  .tourItem{all:unset;pointer-events:auto;cursor:pointer;display:flex;gap:14px;align-items:center;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid transparent}
+  .tourItem b{display:block;font:italic 800 22px/1.05 var(--head);text-transform:uppercase} .tourItem small{display:block;color:#9fb0c8;font-size:13px;margin-top:3px}
+  .tourItem .tNum{font:italic 800 34px/1 var(--head);color:#4b628c;width:30px;text-align:center}
+  .tourItem.on{background:rgba(255,255,255,.09);border-color:#3a4f78} .tourItem.on .tNum{color:var(--accent)} .tourItem.locked{opacity:.45;cursor:default}
+  .carPanel{flex:1;min-width:280px;max-width:720px} .carPanel .big{font:italic 800 clamp(30px,5vh,48px)/1 var(--head);margin:4px 0 8px}
+  .kicker{font:700 14px var(--head);letter-spacing:3px;text-transform:uppercase;color:#9fb0c8}
+  .brackets{display:flex;flex-direction:column;gap:8px;margin:16px 0}
+  .bracket{display:grid;grid-template-columns:110px 1fr auto 70px;gap:12px;align-items:center;padding:12px 16px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid #22314d}
+  .bracket .round{font:700 13px var(--head);letter-spacing:2px;text-transform:uppercase;color:#9fb0c8} .bracket b{font:italic 800 22px var(--head);text-transform:uppercase}
+  .bracket .lvl{color:#9fb0c8;font-size:13px} .bracket .st{font:700 14px var(--head);text-transform:uppercase;text-align:right}
+  .bracket.won{border-color:rgba(94,224,138,.4)} .bracket.won .st{color:var(--good)} .bracket.cur{border-color:var(--accent)} .bracket.cur .st{color:var(--accent)}
+  .trophies{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:6px 0 14px}
+  .trophy{padding:12px;border-radius:12px;background:rgba(255,255,255,.04);opacity:.5;display:flex;flex-direction:column;gap:2px} .trophy.on{opacity:1;border:1px solid rgba(244,197,66,.45)}
+  .trophy span{font-size:26px} .trophy b{font:italic 800 17px var(--head);text-transform:uppercase} .trophy small{color:#9fb0c8;font-size:12px}
+  .profHead{display:flex;gap:16px;align-items:center;margin-bottom:12px} .profHead .big{font:italic 800 34px/1 var(--head)}
+  .score .games{display:flex;gap:3px} .score .games i{width:7px;height:7px;border-radius:50%;background:#33415e} .score .games i.on{background:var(--accent);box-shadow:0 0 6px var(--accent)}
+  .score .name,.score .pts{font-family:var(--head)} .score .name{font-style:italic;text-transform:uppercase;font-size:17px}
+  #callout .big{font-family:var(--head);font-style:italic}
   /* home */
-  #sHome .left{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;gap:28px;max-width:420px}
+  #sHome .left{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;max-width:min(720px,56vw);padding-left:clamp(0px,3vw,48px)}
   #sHome .right{flex:1;display:flex;align-items:center;justify-content:center;min-width:240px}
   .stage{position:relative;width:100%;height:100%;min-height:340px;display:flex;align-items:center;justify-content:center}
   #preview{width:100%;height:100%;max-width:640px;max-height:820px;cursor:grab;touch-action:none}
@@ -160,9 +219,9 @@
 <div id="hud" class="hidden">
   <div class="score">
     <div class="sw2" id="c0"></div>
-    <div class="side"><span class="serveDot" id="sd0"></span><span class="name" id="n0">You</span><span class="pts" id="p0">0</span></div>
+    <div class="side"><span class="serveDot" id="sd0"></span><span class="name" id="n0">You</span><span class="games" id="g0"></span><span class="pts" id="p0">0</span></div>
     <div class="mid"><b id="call">0-0</b><span id="sinfo">Serving</span></div>
-    <div class="side r"><span class="pts" id="p1">0</span><span class="name" id="n1">AI</span><span class="serveDot" id="sd1"></span></div>
+    <div class="side r"><span class="pts" id="p1">0</span><span class="games" id="g1"></span><span class="name" id="n1">AI</span><span class="serveDot" id="sd1"></span></div>
     <div class="sw2" id="c1"></div>
   </div>
   <div id="callout"><div class="big" id="coBig"></div><div class="small" id="coSmall"></div></div>
@@ -182,37 +241,64 @@
 <div id="ui">
   <div class="screen backdrop" id="sHome"><div class="wrap">
     <div class="left">
-      <div><h1 class="logo">PICKLE<span>BALL</span><br>3D</h1><div class="sub" style="margin-top:10px">Real physics · real rules · play the AI or your friends</div></div>
-      <div class="menuList">
-        <button class="btn primary" data-go="sPlay">Play<small>Vs AI · 2 players · Online</small></button>
-        <button class="btn" data-go="sCustom">Customize<small>Body, outfit, paddle, ball</small></button>
-        <button class="btn" data-go="sAccount">Account<small id="accSub">Sign in to save stats + your look</small></button>
-        <button class="btn" data-go="sSettings">Settings<small>Graphics, sound, controls</small></button>
-        <button class="btn" data-go="sHow">How to Play<small>Tutorial, rules and controls</small></button>
-      </div>
+      <div class="brand">PICKLE<span>BALL</span> 3D</div>
+      <nav class="bigMenu">
+        <button data-go="sPlay"><b>Play</b><small>Quick match, ranked or career</small></button>
+        <button data-go="sMulti"><b>Multiplayer</b><small>Online 1v1, private invites, couch play</small></button>
+        <button data-go="sPractice"><b>Practice / Tutorial</b><small id="tutCount">Interactive lessons with a ball machine</small></button>
+        <button data-go="sCustom"><b>Customize player</b><small>Look, gear and paddle</small></button>
+        <button data-go="sSettings"><b>Settings</b><small>Graphics, audio, controls</small></button>
+        <button data-go="sAccount"><b>Statistics</b><small>Your record, rankings, trophies</small></button>
+      </nav>
     </div>
     <div class="right"><div class="stage" id="homeStage"></div></div>
     <div class="ver" id="version"></div>
   </div></div>
-
-  <div class="screen backdrop" id="sPlay"><div class="wrap" style="flex-direction:column">
-    <div class="topbar"><h2>Play</h2><button class="btn small ghost" data-go="sHome">← Back</button></div>
-    <div class="grid2">
-      <div class="card modeCard"><h2>Tutorial</h2><div class="sub">New here? Learn to move, hit, aim, serve, dink, volley, drive and curve with a ball machine. About 5 minutes.</div>
-        <button class="btn primary" id="tutBtn">Start tutorial</button></div>
-      <div class="card modeCard"><h2>Quick match</h2><div class="sub">Finds another player online for a 1v1. If nobody turns up within 30 seconds, you play the AI instead.</div>
-        <h3>AI difficulty (if no player is found)</h3><div class="chips" data-set="diff"></div>
-        <button class="btn primary" id="startBtn">Find match</button></div>
-      <div class="card modeCard"><h2>2 players</h2><div class="sub">Same keyboard, split screen. Player 2's look is set in Customize → Player 2.</div>
-        <h3>Controls</h3><div class="keys"><span><kbd>W A S D</kbd> <kbd>Space</kbd></span><span>Player 1 (left) · <kbd>L-Shift</kbd> power · <kbd>Q</kbd>/<kbd>E</kbd> curve</span><span><kbd>Arrows</kbd> <kbd>Enter</kbd></span><span>Player 2 (right) · <kbd>R-Shift</kbd> power · <kbd>,</kbd>/<kbd>.</kbd> curve</span></div>
-        <button class="btn primary" id="localBtn">Start 2-player match</button></div>
-      <div class="card modeCard"><h2>Play a friend</h2><div class="sub">Play someone specific on another computer: one of you hosts and sends the 6-character code.</div>
-        <div class="row" style="margin-top:14px"><button class="btn primary small" id="hostBtn">Host a game</button><button class="btn small" id="joinBtn">Join a game</button></div></div>
-      <div class="card"><h2>Match</h2>
-        <div class="sub">Games are to 11 (win by 2) on a random map (online: the host's pick). Your court colours are in Customize → Court.</div></div>
-    </div>
+  <div class="screen backdrop" id="sPlay"><div class="page">
+    <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Play</h1>
+    <nav class="bigMenu">
+      <button data-go="sQuick"><b>Quick match</b><small>Singles or doubles against the computer</small></button>
+      <button id="pRanked"><b>Ranked</b><small>Online 1v1 against real players · moves your rating</small></button>
+      <button data-go="sCareer"><b>Career</b><small>Five tours, named rivals, trophies and gear</small></button>
+    </nav>
   </div></div>
-
+  <div class="screen backdrop" id="sQuick"><div class="page">
+    <button class="back" data-go="sPlay">← Back</button><h1 class="pageTitle">Quick match</h1>
+    <div class="field"><label>Format</label><div class="seg" data-seg="format"></div></div>
+    <div class="field"><label>Opponent difficulty</label><div class="seg" data-seg="diff"></div></div>
+    <div class="field"><label>Venue</label><div class="seg" data-seg="venue"></div></div>
+    <div class="field"><label>Length</label><div class="seg" data-seg="bestOf"></div></div>
+    <p class="note" id="qNote">In doubles you get a computer partner of the same level.</p>
+    <button class="btn primary big" id="qStart">Start match →</button>
+  </div></div>
+  <div class="screen backdrop" id="sMulti"><div class="page">
+    <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Multiplayer</h1>
+    <nav class="bigMenu">
+      <button id="mFind"><b>Find an opponent</b><small>Casual online 1v1 · the AI steps in if nobody is around</small></button>
+      <button id="mFriend"><b>Play a friend</b><small>A private online game with a 6-character code</small></button>
+      <div class="subRow hidden" id="friendRow"><button class="btn primary" id="hostBtn">Host a game</button><button class="btn" id="joinBtn">Join with a code</button></div>
+      <button data-go="sLocal"><b>Local 2 players</b><small>One keyboard: split-screen singles, or doubles as a team</small></button>
+    </nav>
+  </div></div>
+  <div class="screen backdrop" id="sLocal"><div class="page">
+    <button class="back" data-go="sMulti">← Back</button><h1 class="pageTitle">Local 2 players</h1>
+    <div class="field"><label>Format</label><div class="seg" data-seg="localFormat" data-opts="format"></div></div>
+    <div class="field"><label>Computer team (doubles)</label><div class="seg" data-seg="diff"></div></div>
+    <div class="keys" style="margin:6px 0 18px"><span><kbd>W A S D</kbd> <kbd>Space</kbd></span><span>Player 1 · <kbd>L-Shift</kbd> power · <kbd>Q</kbd>/<kbd>E</kbd> curve</span><span><kbd>Arrows</kbd> <kbd>Enter</kbd></span><span>Player 2 · <kbd>R-Shift</kbd> power · <kbd>,</kbd>/<kbd>.</kbd> curve</span></div>
+    <p class="note">Singles: split screen, one against the other. Doubles: you two are a team against two computer players. Player 2's look is in Customize → Player 2.</p>
+    <button class="btn primary big" id="localBtn">Start →</button>
+  </div></div>
+  <div class="screen backdrop" id="sPractice"><div class="page">
+    <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Practice</h1>
+    <nav class="bigMenu">
+      <button id="tutBtn"><b>Tutorial</b><small id="tutCount2">Move, hit, aim, serve, dink, volley, drive and curve</small></button>
+      <button data-go="sHow"><b>How to play</b><small>Rules and controls</small></button>
+    </nav>
+  </div></div>
+  <div class="screen backdrop" id="sCareer"><div class="page">
+    <button class="back" data-go="sPlay">← Back</button><h1 class="pageTitle">Career</h1>
+    <div class="careerWrap"><div class="tourList" id="carTours"></div><div class="carPanel" id="carPanel"></div></div>
+  </div></div>
   <div class="screen backdrop" id="sCustom"><div class="wrap">
     <div class="catList" id="catList"></div>
     <div class="optPanel card" id="optPanel"></div>
@@ -224,7 +310,7 @@
   </div></div>
 
   <div class="screen backdrop" id="sAccount"><div class="wrap" style="flex-direction:column;max-width:860px;margin:0 auto">
-    <div class="topbar"><h2>Account</h2><button class="btn small ghost" data-back>← Back</button></div>
+    <div class="topbar"><h2>Statistics</h2><button class="btn small ghost" data-back>← Back</button></div>
     <div id="accTabs" style="margin-bottom:12px"></div>
     <div class="card" id="accPanel"></div>
   </div></div>
@@ -242,6 +328,8 @@
     <div class="card how">
       <h3>The basics</h3>
       <p>Serve <b>underhand</b> from behind your baseline, diagonally into the highlighted service court, past the kitchen line. Only the server scores: win the rally on your serve for a point; win it on the other player's serve to take the serve (side out). First to the game length, win by 2.</p>
+      <h3>Doubles</h3>
+      <p>Two against two on the same court. The score call has three numbers: <b>your team's score, theirs, and the server number</b> ("4-2-1"). Both partners serve before the serve passes over (side out), except at the start of a game, which begins on server 2 ("0-0-2"). The serving team swaps courts each time it wins a point. Each player covers their own half; balls down the middle go to the forehand of the player on the left.</p>
       <h3>Rules the game calls</h3>
       <p><b>Two-bounce rule</b>: the serve and the return must both bounce before they're hit. After that you may volley.<br>
       <b>Kitchen (non-volley zone)</b>: you can't volley while standing in it or touching its line, or let momentum carry you in after a volley.<br>
@@ -266,7 +354,11 @@
   </div></div>
 </div>
 
+<!-- v2.0 profile card (menus, top right) -->
+<button class="profCard" id="profCard"><span class="profAv" id="profAv">🥒</span><span class="profTxt"><span id="profName">ROOKIE</span><span id="profInfo">Level 1 · Rating 2.50</span><span class="xp"><span id="profBar"></span></span></span></button>
 <!-- ======================= OVERLAYS ======================= -->
+<div class="overlay" id="profile"><div class="card"><div class="topbar"><h2 style="margin:0">Your profile</h2><button class="btn small ghost" id="profClose">Close</button></div>
+  <div class="sub" id="avStats" style="margin:8px 0 14px"></div><h3>Avatar</h3><div id="avPick"></div></div></div>
 <div class="overlay" id="pause"><div class="card"><h2>Paused</h2><div class="sub" id="pauseSub"></div>
   <div class="menuList" style="margin-top:14px;width:100%">
     <button class="btn primary" id="resumeBtn">Resume</button>
@@ -277,6 +369,7 @@
 
 <div class="overlay" id="results"><div class="card"><div class="sub" id="resSub">Match over</div><h2 id="resTitle" style="font-size:40px"></h2>
   <div style="font-size:28px;font-weight:900" id="resScore"></div>
+  <div class="resProg hidden" id="resProg"></div>
   <div class="stats" id="resStats"></div>
   <div class="row"><button class="btn primary" id="rematchBtn">Rematch</button><button class="btn" id="resMenuBtn">Main menu</button></div></div></div>
 
@@ -312,6 +405,7 @@
 <script src="assets/js/manifest.js"></script>
 <!-- game -->
 <script src="src/version.js"></script>
+<script src="src/fonts.js"></script>
 <script src="src/core/constants.js"></script>
 <script src="src/core/vec.js"></script>
 <script src="src/core/physics.js"></script>
@@ -330,6 +424,8 @@
 <script src="src/ui/menu.js"></script>
 <script src="src/ui/hud.js"></script>
 <script src="src/ui/tutorial.js"></script>
+<script src="src/ui/profile.js"></script>
+<script src="src/ui/career.js"></script>
 <script src="src/vendor/supabase.js"></script>
 <script src="src/cloud.js"></script>
 <script src="src/net.js"></script>

@@ -12,8 +12,13 @@ function showScreen(id) {
   if (typeof courtPreview === 'function') courtPreview(id === 'sCustom' && UI.cat === 'Court');
   if (id === 'sSettings') renderSettings();
   if (id === 'sAccount' && typeof renderAccount === 'function') renderAccount();
+  if (id === 'sCareer' && typeof renderCareer === 'function') renderCareer();
+  if (id === 'sMulti') $('friendRow').classList.add('hidden');
+  // v2.0: the player card sits top right on the main menus
+  $('profCard').classList.toggle('on', ['sHome', 'sPlay', 'sQuick', 'sMulti', 'sLocal', 'sPractice', 'sCareer'].includes(id));
+  if (typeof renderProfileCard === 'function') renderProfileCard();
 }
-function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; }
+function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; $('profCard').classList.remove('on'); }
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showScreen(b.dataset.go)));
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => {
   if (UI.fromPause) { UI.fromPause = false; hideScreens(); $('pause').classList.add('on'); } else showScreen(UI.prev || 'sHome');
@@ -60,7 +65,17 @@ function slider(container, min, max, step, get, set, fmt) {
 function heading(container, text) { const h = document.createElement('h3'); h.textContent = text; container.appendChild(h); }
 
 // ---------------- Play screen ----------------
-document.querySelectorAll('#sPlay [data-set]').forEach(el => chips(el, OPTS[el.dataset.set], () => S[el.dataset.set], v => { S[el.dataset.set] = v; save(); }));
+// v2.0 segmented pickers (quick match / local setup): data-seg = the setting, data-opts = its option list (default: same)
+function seg(container, opts, get, set) {
+  container.innerHTML = '';
+  for (const [v, label] of opts) {
+    const b = document.createElement('button'); b.className = String(get()) === v ? 'on' : ''; b.textContent = label;
+    b.onclick = () => { set(v); [...container.children].forEach(x => x.classList.remove('on')); b.classList.add('on'); };
+    container.appendChild(b);
+  }
+}
+document.querySelectorAll('[data-seg]').forEach(el => seg(el, OPTS[el.dataset.opts || el.dataset.seg], () => S[el.dataset.seg], v => { S[el.dataset.seg] = v; save(); }));
+$('mFriend').addEventListener('click', () => $('friendRow').classList.toggle('hidden'));
 
 // ---------------- Customize screen ----------------
 const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court'};
@@ -76,7 +91,7 @@ const CATS = {
   },
   Outfit:L => {
     heading(L.el, 'Top'); tiles(L.el, OPTS.top, () => L.look.top, v => L.set('top', v));
-    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth, () => L.look.shirt, v => L.set('shirt', v));
+    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(typeof careerColors === 'function' ? careerColors('cloth') : []), () => L.look.shirt, v => L.set('shirt', v));
     heading(L.el, 'Bottom'); tiles(L.el, OPTS.bottom, () => L.look.bottom, v => L.set('bottom', v));
     heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth, () => L.look.shorts, v => L.set('shorts', v));
     heading(L.el, 'Shoes'); tiles(L.el, OPTS.shoes, () => L.look.shoes || 'court', v => L.set('shoes', v));
@@ -95,7 +110,7 @@ const CATS = {
   },
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
-    heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle, () => L.look.paddleColor, v => L.set('paddleColor', v));
+    heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle.concat(typeof careerColors === 'function' ? careerColors('paddle') : []), () => L.look.paddleColor, v => L.set('paddleColor', v));
     heading(L.el, 'Grip color'); swatches(L.el, PALETTE.cloth, () => L.look.gripColor, v => L.set('gripColor', v));
   },
   Ball:L => {

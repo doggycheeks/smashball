@@ -226,3 +226,6 @@ function tutorialEvent(e) {
 $('tutSkip').addEventListener('click', () => { if (TUT.step < TUT_STEPS.length - 1) tutEnterStep(TUT.step + 1); });
 $('tutExit').addEventListener('click', () => quitToMenu());
 $('tutPlay').addEventListener('click', () => { tutorialStop(); startMatch('single'); });
+
+// v2.0: the lesson count on the menus
+{ const n = TUT_STEPS.length + ' interactive lessons with a ball machine'; if ($('tutCount')) $('tutCount').textContent = n; }

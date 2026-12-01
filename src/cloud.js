@@ -85,8 +85,16 @@ function cloudApplyProfile(p) {
   try {
     for (const k of Object.keys(LOOK_DEF)) if (p.look[k] !== undefined) S[k] = p.look[k];
     if (p.look.p2) S.p2 = Object.assign({}, P2_DEF, p.look.p2);
-    for (const [k, v] of Object.entries(p.settings || {})) if (k in DEF && !CLOUD_LOCAL_ONLY.has(k) && !(k === 'style' && !(p.settings || {}).styleV18)) S[k] = v;   // (a style saved before v1.8 doesn't undo the new default)
+    for (const [k, v] of Object.entries(p.settings || {})) {
+      if (!(k in DEF) || CLOUD_LOCAL_ONLY.has(k) || (k === 'style' && !(p.settings || {}).styleV18)) continue;   // (a style saved before v1.8 doesn't undo the new default)
+      // v2.0 progress: keep whichever record is further along (playing signed out, then signing in, loses nothing)
+      if (k === 'prof') { if (v && (v.xp || 0) > (S.prof.xp || 0)) S.prof = Object.assign({}, DEF.prof, v); continue; }
+      if (k === 'career') { if (v && (v.done || []).length > S.career.done.length) S.career = Object.assign({}, DEF.career, v); continue; }
+      if (k === 'guestName') continue;
+      S[k] = v;
+    }
     save();
+    if (typeof renderProfileCard === 'function') renderProfileCard();
     if (typeof refreshPreview === 'function') refreshPreview();
     if (typeof audioVolumes === 'function') audioVolumes();
   } finally { Cloud.applying = false; }
@@ -120,17 +128,23 @@ const cloudMapName = id => ((OPTS.map.find(o => o[0] === id) || [id, id])[1] || 
 // Called once when a match ends (not the tutorial). Local 2-player matches are saved from Player 1's side.
 async function cloudRecordMatch(winner) {
   if (!Cloud.sb || !Cloud.user || Game.mode === 'tutorial') return;
-  const me = Game.mode === 'local' ? 0 : Game.localSide;
-  const mode = Game.mode === 'single' ? 'ai' : Game.mode === 'local' ? 'local' : 'online';
+  const me = Game.mode === 'local' ? 0 : Game.localSide;   // (a side: doubles records your team's result)
+  const mode = Game.mode === 'single' ? 'ai' : Game.mode === 'local' ? (Sim.ctrl.includes('ai') ? 'ai' : 'local') : 'online';
   const st = Game.stats || {};
   const row = {
     mode, won:winner === me, my_score:Match.score[me] | 0, opp_score:Match.score[1 - me] | 0,
-    opponent:String(mode === 'ai' ? 'AI (' + (Sim.cfg.diff || 'medium') + ')' : Game.names[1 - me] || '').slice(0, 40),
+    opponent:String(mode === 'ai' ? (Game.names[1 - me] || 'AI') + ' (' + ((OPTS.diff.find(d => d[0] === Sim.cfg.diff) || [0, 'Amateur'])[1]) + ')' : Game.names[1 - me] || '').slice(0, 40),
     difficulty:mode === 'ai' ? Sim.cfg.diff || null : null, map:(Sim.cfg.map || MapFX.id || '').slice(0, 20) || null,
     style:S.style === 'realistic' ? 'realistic' : 'arcade', rallies:Math.min(999, st.rallies | 0), longest_rally:Math.min(999, st.longest | 0),
     duration_s:Math.max(0, Math.min(86400, Math.round((performance.now() - (Game.startedAt || performance.now())) / 1000)))
   };
-  const {error} = await Cloud.sb.from('matches').insert(row);
+  row.format = isDoubles() ? 'doubles' : 'singles';
+  let {error} = await Cloud.sb.from('matches').insert(row);
+  // (a database that hasn't had the v2.0 schema yet: no 'format' column / no 'legend' level - save it the old way)
+  if (error && /format|difficulty|check|column/i.test(error.message || '')) {
+    delete row.format; if (row.difficulty === 'legend') row.difficulty = 'hard';
+    ({error} = await Cloud.sb.from('matches').insert(row));
+  }
   if (error) console.warn('cloud: match not saved', cloudErr(error)); else { Cloud.statsCache = null; Cloud.boardCache = null; }
 }
 async function cloudStats() {
@@ -197,12 +211,13 @@ function mmList() {
   if (!MM.ch) return [];
   const now = Date.now();
   return Object.values(MM.ch.presenceState()).flat()
-    .filter(p => p.v === GAME_VERSION && !p.busy && !(MM.skip.get(p.id) > now))
+    .filter(p => p.v === GAME_VERSION && (p.m || 'casual') === MM.mode && !p.busy && !(MM.skip.get(p.id) > now))   // v2.0: ranked pairs with ranked only
     .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
 }
-async function mmTrack(busy) { if (MM.ch) try { await MM.ch.track({id:MM.me, t:MM.t0, v:GAME_VERSION, busy:!!busy, name:cloudName()}); } catch (e) {} }
-async function mmStart(cb) {   // cb: {status(text, searchers), found()}
+async function mmTrack(busy) { if (MM.ch) try { await MM.ch.track({id:MM.me, t:MM.t0, v:GAME_VERSION, m:MM.mode, busy:!!busy, name:cloudName()}); } catch (e) {} }
+async function mmStart(cb, mode) {   // cb: {status(text, searchers), found()} · mode: 'casual' | 'ranked'
   mmStop();
+  MM.mode = mode === 'ranked' ? 'ranked' : 'casual';
   if (!Cloud.sb) throw new Error('offline');
   MM.me = crypto.randomUUID ? crypto.randomUUID() : 'p' + Math.random().toString(36).slice(2);
   MM.t0 = Date.now(); MM.state = 'searching'; MM.cb = cb; MM.skip.clear();
@@ -290,7 +305,7 @@ function mmPeer(remoteId) {
 }
 function mmOnOffer(p) {
   // the offerer's view of the lobby can be a beat ahead of ours: if we're still searching, its offer is our pairing
-  if (MM.state === 'searching' && !Net.pc && p.v === GAME_VERSION) { MM.partner = p.from; mmHost({id:p.from, name:p.name}); }
+  if (MM.state === 'searching' && !Net.pc && p.v === GAME_VERSION && (p.m || 'casual') === MM.mode) { MM.partner = p.from; mmHost({id:p.from, name:p.name}); }
   if (MM.state !== 'hosting' || p.from !== MM.partner || Net.pc) {   // not expecting this one: tell them to look again
     if (MM.ch) MM.ch.send({type:'broadcast', event:'busy', payload:{to:p.from, from:MM.me}});
     return;
@@ -321,7 +336,7 @@ async function mmOffer(partner) {   // later searcher: create the connection + o
   };
   await pc.setLocalDescription(await pc.createOffer());
   if (MM.state === 'offering' && Net.pc === pc && MM.ch)
-    MM.ch.send({type:'broadcast', event:'offer', payload:{to:partner.id, from:MM.me, sdp:pc.localDescription, v:GAME_VERSION, name:cloudName()}});
+    MM.ch.send({type:'broadcast', event:'offer', payload:{to:partner.id, from:MM.me, sdp:pc.localDescription, v:GAME_VERSION, m:MM.mode, name:cloudName()}});
 }
 
 // ---------------- account screen ----------------
@@ -329,18 +344,31 @@ function cloudRefreshUI() {
   const sub = $('accSub');
   if (sub) sub.textContent = !Cloud.sb ? 'Offline' : Cloud.user ? 'Signed in as ' + (cloudName() || '…') : 'Sign in to save stats + your look';
   if (UI.screen === 'sAccount') renderAccount();
+  if (typeof renderProfileCard === 'function') renderProfileCard();
 }
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 function renderAccount() {
   const tabs = $('accTabs'), panel = $('accPanel');
   tabs.innerHTML = ''; const d = document.createElement('div'); d.className = 'chips'; tabs.appendChild(d);
-  chips(d, [['account', 'Account'], ['stats', 'Stats'], ['board', 'Leaderboard']], () => Cloud.tab, v => { Cloud.tab = v; Cloud.msg = ''; renderAccount(); });
+  if (!Cloud.tab || Cloud.tab === 'account' && !Cloud.tabSet) Cloud.tab = 'profile';
+  chips(d, [['profile', 'Profile'], ['stats', 'Match history'], ['board', 'Leaderboard'], ['account', 'Account']], () => Cloud.tab, v => { Cloud.tab = v; Cloud.tabSet = true; Cloud.msg = ''; renderAccount(); });
+  if (Cloud.tab === 'profile') return renderProfileTab(panel);   // v2.0: level, rating, record, trophies (no account needed)
   if (!Cloud.sb) { panel.innerHTML = '<p>Cloud features are unavailable (the Supabase library could not start). Offline play works as usual.</p>'; return; }
   if (Cloud.tab === 'account') return renderAccountTab(panel);
   if (!Cloud.user) { panel.innerHTML = '<p class="dim">Sign in on the Account tab to see ' + (Cloud.tab === 'stats' ? 'your stats' : 'the leaderboard') + '.</p>'; return; }
   panel.innerHTML = '<p class="dim">Loading…</p>';
   (Cloud.tab === 'stats' ? cloudStats().then(renderStats) : cloudLeaderboard().then(renderBoard))
     .catch(e => { panel.innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; });
+}
+function renderProfileTab(panel) {
+  const P = S.prof, L = levelOf(P.xp), pct = P.played ? Math.round(P.won / P.played * 100) : 0;
+  const tro = TOURS.map(T => `<div class="trophy${S.career.trophies.includes(T.id) ? ' on' : ''}"><span>${S.career.trophies.includes(T.id) ? '🏆' : '🔒'}</span><b>${esc(T.name)}</b><small>${esc(T.reward.label)}</small></div>`).join('');
+  panel.innerHTML = `<div class="profHead"><div class="profAv" style="background:${esc(S.avatarBg)}">${esc(S.avatar)}</div><div><div class="big">${esc(profName().toUpperCase())}</div>
+      <div class="dim">Level ${L.level} · ${L.into} / ${L.need} XP · Rating ${P.rating.toFixed(2)} (best ${(P.best || P.rating).toFixed(2)})</div></div></div>
+    <div class="stats accstats"><span>Matches played</span><b>${P.played}</b><span>Wins</span><b>${P.won} (${pct}%)</b><span>Ranked matches</span><b>${P.ranked}</b>
+      <span>Career</span><b>${S.career.done.length} matches won · ${S.career.trophies.length} / ${TOURS.length} tours</b></div>
+    <h3>Trophies</h3><div class="trophies">${tro}</div>
+    <p class="dim">Rating moves in Ranked (online) and Career matches only. ${Cloud.user ? 'Saved to your account.' : 'Sign in on the Account tab to keep it on every computer.'}</p>`;
 }
 function renderAccountTab(panel) {
   const msg = Cloud.msg ? '<p class="accmsg">' + esc(Cloud.msg) + '</p>' : '';

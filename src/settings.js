@@ -14,7 +14,12 @@ const DEF = Object.assign({}, LOOK_DEF, {
   // settings
   quality:'high', style:'realistic', styleV18:0, autoMove:'on', physics:'on', trail:'on', shake:'on', cine:'on', meter:'on', aimMode:'mouse', focus:'on',
   volMaster:0.8, volMusic:0.5, volSfx:0.9, volAmb:0.7, musicTrack:'auto',
-  p2:P2_DEF
+  p2:P2_DEF,
+  // v2.0 quick match setup, profile card, career
+  format:'singles', bestOf:'1', venue:'random', localFormat:'singles',
+  avatar:'🥒', avatarBg:'#5ec4ad', guestName:'',
+  prof:{xp:0, rating:2.5, played:0, won:0, ranked:0, best:0},   // level comes from xp; rating 2.00-8.00 (pickleball style)
+  career:{done:[], trophies:[], cur:null}                         // done: 'tour:match' keys won; trophies: tour ids won
 });
 let S = JSON.parse(JSON.stringify(DEF));
 try {
@@ -22,7 +27,9 @@ try {
   Object.assign(S, saved); S.p2 = Object.assign({}, P2_DEF, saved.p2 || {});
 } catch (e) {}
 if (!S.mapRandomV155) { S.map = 'random'; S.mapRandomV155 = 1; }   // v1.5.5: maps are random by default now (one-time switch; pick one to pin it)
-if (!S.styleV18) { S.style = 'realistic'; S.styleV18 = 1; }   // v1.8: realistic proportions are the default now (one-time switch; Arcade stays in Settings)
+if (!S.styleV18) { S.style = 'realistic'; S.styleV18 = 1; }
+if (!S.guestName) S.guestName = 'ROOKIE' + (100 + Math.floor(Math.random() * 900));   // the profile name until you sign in
+S.prof = Object.assign({}, DEF.prof, S.prof || {}); S.career = Object.assign({}, DEF.career, S.career || {});   // v1.8: realistic proportions are the default now (one-time switch; Arcade stays in Settings)
 function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {} if (typeof cloudQueueSave === 'function') cloudQueueSave(); }
 
 const SKINS = [['#f6d1b0', 'Light'], ['#e0ac69', 'Medium light'], ['#c68642', 'Medium'], ['#8d5524', 'Medium dark'], ['#4a2c1a', 'Dark']];
@@ -32,11 +39,27 @@ function skinFromT(t) {   // continuous skin-tone slider across the five referen
 }
 const AI_LOOK = {paddleColor:'#1d4ed8', paddleShape:'elongated', gripColor:'#111111', shirt:'#f97316', shorts:'#333333', skin:'#8d5524',
   headwear:'headband', headColor:'#ffffff', body:'strong', hair:'buzz', hairColor:'#1a1410', top:'tee', bottom:'shorts', shoeColor:'#202020', height:1.02};
+// v2.0: computer players for doubles and the career: a varied look per name (team shirts are set by the caller)
+const AI_HAIR = ['buzz', 'short', 'ponytail', 'bun', 'long', 'none'], AI_SKIN = [0.1, 0.3, 0.5, 0.7, 0.9], AI_BODY = ['athletic', 'slim', 'strong', 'curvy'];
+const AI_HEAD = ['none', 'hat', 'headband', 'visor', 'backcap', 'bucket'], AI_PADDLE = ['#1d4ed8', '#111827', '#f59e0b', '#22c55e', '#7c3aed', '#ec4899', '#0ea5e9', '#64748b'];
+function aiLookFor(name, shirt, shorts) {
+  let h = 7; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const pick = (arr, k) => arr[(h >>> k) % arr.length], hair = pick(AI_HAIR, 3), body = pick(AI_BODY, 7);
+  const skinT = pick(AI_SKIN, 11);
+  return Object.assign({}, AI_LOOK, {shirt:shirt || AI_LOOK.shirt, shorts:shorts || AI_LOOK.shorts, hair, body, skinT, skin:typeof skinFromT === 'function' ? skinFromT(skinT) : AI_LOOK.skin,
+    hairColor:pick(PALETTE.hair.slice(0, 7), 13), headwear:pick(AI_HEAD, 17), headColor:pick(['#ffffff', '#111827', '#f4c542', '#e11d48'], 19),
+    paddleColor:pick(AI_PADDLE, 21), paddleShape:pick(['round', 'elongated', 'wide'], 23), top:body === 'curvy' && (h >>> 25) % 2 ? 'tank' : 'tee',
+    bottom:hair === 'ponytail' || hair === 'bun' ? ((h >>> 27) % 2 ? 'skort' : 'shorts') : 'shorts', height:0.96 + ((h >>> 9) % 9) / 100});
+}
 const THEMES = {bluegreen:['#2b6cb0', '#2f855a'], redgray:['#b83232', '#6b7280'], greentan:['#3f8f4f', '#c9a66b'], purpleblack:['#6b46c1', '#2a2a2a']};
 
 // option lists shared by the menus
 const OPTS = {
-  diff:[['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']],
+  diff:[['easy', 'Rookie'], ['medium', 'Amateur'], ['hard', 'Pro'], ['legend', 'Legend']],   // (internal ids kept)
+  format:[['singles', 'Singles'], ['doubles', 'Doubles']],
+  bestOf:[['1', 'One game to 11'], ['3', 'Best of 3 games']],
+  venue:[['random', 'Random'], ['park', 'Sunnyside Park · Day'], ['rooftop', 'Downtown Rooftop · Sunset'], ['stadium', 'Tournament Stadium · Night'],
+    ['beach', 'Beach Court · Golden hour'], ['gym', 'Indoor Gym']],
   target:[['7', 'First to 7'], ['11', 'First to 11'], ['15', 'First to 15']],
   court:[['bluegreen', 'Blue / green'], ['redgray', 'Red / gray'], ['greentan', 'Green / tan'], ['purpleblack', 'Purple / black']],
   map:[['random', 'Random'], ['stadium', 'Tournament Stadium'], ['rooftop', 'City Rooftop'], ['park', 'Park Court'], ['beach', 'Beach Court'], ['gym', 'Indoor Gym']],
