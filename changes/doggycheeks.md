@@ -1,6 +1,11 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 
+## 2026-12-01 · v2.6.1 · branch doggycheeks/rank-badges · new rank badges
+What: SVG rank badges (src/ui/rankicons.js): medals for Bronze / Silver / Gold, 3D paddle emblems from Platinum up,
+the crown on the Pickle King; the ball's holes are a real even layout. Cosmetic.
+Files: src/ui/rankicons.js (new), src/ui/ranked.js, index.html, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+
 ## 2026-12-01 · v2.6.0 · branch doggycheeks/ranked-seasons (PR #8) · seasons, rewards, crown, ranked lobbies
 What: monthly ranked seasons (soft reset toward 1000, 5 placement games, history), tilt guard (half losses after 3 in
 a row), first-win-of-the-day bonus, rank reward paddle finishes (gold / platinum / diamond / ruby / champion), the
