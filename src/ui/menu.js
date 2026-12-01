@@ -164,6 +164,28 @@ const CATS = {
       L.el.appendChild(row);
     }
   },
+  Model:L => {   // v2.2: import your own .glb (custom_model.js)
+    const p = document.createElement('p'); p.className = 'sub';
+    p.innerHTML = 'Load your own 3D character as a <b>.glb</b> file (glTF binary, e.g. exported from Blender, Mixamo or Ready Player Me). It is sized to your player and stood on the court; clips named <i>idle</i>, <i>walk</i> and <i>run</i> play as you move. It stays in this browser and only you see it: online opponents still see your normal athlete. Swings, reach and the paddle work exactly as before.';
+    L.el.appendChild(p);
+    heading(L.el, 'Model file');
+    const row = document.createElement('div'); row.className = 'chips';
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.glb,model/gltf-binary'; inp.style.display = 'none';
+    const pickB = document.createElement('button'); pickB.className = 'chip on'; pickB.textContent = CustomModel.gltf ? 'Replace model…' : 'Load a .glb…';
+    pickB.onclick = () => inp.click();
+    const st = document.createElement('div'); st.className = 'sub'; st.style.marginTop = '8px';
+    const status = () => { st.innerHTML = CustomModel.err ? '<span style="color:#ff8a7a">' + esc0(CustomModel.err) + '</span>'
+      : CustomModel.gltf ? 'Loaded: <b>' + esc0(CustomModel.name) + '</b> (' + (CustomModel.size / 1048576).toFixed(1) + ' MB, ' + (CustomModel.gltf.animations || []).length + ' clips)' : 'No model loaded: you play as the athlete you design here.'; };
+    inp.onchange = async () => { const f = inp.files[0]; if (!f) return; st.textContent = 'Loading ' + f.name + '…'; await cmLoadFile(f); refreshPreview(); renderCustom(); };
+    row.appendChild(pickB); row.appendChild(inp);
+    if (CustomModel.gltf) { const rm = document.createElement('button'); rm.className = 'chip'; rm.textContent = 'Remove'; rm.onclick = async () => { await cmRemove(); refreshPreview(); renderCustom(); }; row.appendChild(rm); }
+    L.el.appendChild(row); status(); L.el.appendChild(st);
+    if (CustomModel.gltf) {
+      heading(L.el, 'Use it'); tiles(L.el, [['on', 'My model'], ['off', 'The athlete']], () => S.customModel, v => { S.customModel = v; save(); refreshPreview(); });
+      heading(L.el, 'Facing'); tiles(L.el, [['front', 'As exported'], ['back', 'Turned around']], () => S.customYaw, v => { S.customYaw = v; save(); refreshPreview(); });
+    }
+    if (UI.editP2) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'The imported model is for Player 1 only.'; L.el.appendChild(n); }
+  },
   Court:L => {   // v1.7.2: moved here from the Play screen, with a live preview of the court
     heading(L.el, 'Court surface (used in every match you host or play vs the AI)');
     tiles(L.el, OPTS.court, () => S.court, v => { S.court = v; save(); courtPreview(true); });
@@ -318,6 +340,7 @@ function refreshPreview() {
   if (preview.paddle) pTurn.remove(preview.paddle);
   if (preview.ball) pTurn.remove(preview.ball);
   preview.rig = new AthleteRig(look); pTurn.add(preview.rig.root);
+  if (look === S && cmActive()) cmApply(preview.rig, true);
   preview.paddle = makePaddleModel(look); pTurn.add(preview.paddle);
   preview.ball = makeBallModel(S.ballColor); preview.ball.scale.setScalar(1.4); pTurn.add(preview.ball);
   preview.ath = makeAthlete(0, look);

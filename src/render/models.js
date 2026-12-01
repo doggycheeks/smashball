@@ -816,6 +816,12 @@ class AthleteRig {
     this.rotWorld(head, up, -st.headYaw * 0.6);
     this.rotWorld(head, right, st.headPitch * 0.45 + (this.style === 'arcade' ? 0.28 : 0));   // arcade: big heads look up, not at their shoes
 
+    if (this.custom) {   // v2.2 imported model: the rig keeps running hidden underneath (custom_model.js)
+      this.model.visible = false;
+      for (const sims of Object.values(this.cloth)) for (const c of sims) c.mesh.visible = false;
+      cmStep(this.custom, state === 'menu' ? 0 : Math.hypot(a.vel.x, a.vel.z), dt);
+      return drawn;
+    }
     this.updateCloth(dt);
     return drawn;
   }

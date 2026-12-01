@@ -431,6 +431,7 @@ async function startMatch(mode, opts) {
   const looks = LB ? LB.looks.map((l, i) => i === LB.myIdx ? S : l) : doubles ? [S, oppLooks[0], mode === 'local' ? S.p2 : (opts.partnerLook || aiLookFor(partner, S.shirt, S.shorts)), oppLooks[1] || oppLooks[0]]
     : mode === 'single' || mode === 'tutorial' ? [S, oppLooks[0]] : mode === 'local' ? [S, S.p2] : mode === 'host' ? [S, Net.peerLook || P2_LOOK] : [opts.hostLook || P2_LOOK, S];
   rebuildPlayers(looks);
+  if (cmActive()) looks.forEach((l, i) => { if (l === S) cmApply(Visual.rigs[i], true); });   // v2.2 imported model: only you, only here
   setBallColor(mode === 'guest' ? (opts.ballColor || S.ballColor) : S.ballColor);
   const ctrl = LB ? LB.ctrl : doubles ? (mode === 'local' ? ['human', 'ai', 'human', 'ai'] : ['human', 'ai', 'ai', 'ai'])
     : {single:['human', 'ai'], local:['human', 'human'], host:['human', 'remote'], guest:['remote', 'human'], tutorial:['human', 'machine']}[mode];

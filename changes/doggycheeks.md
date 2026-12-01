@@ -1,6 +1,20 @@
 # Change log: doggycheeks
-Last read: (no other logs yet)
-Working on: v2.2 on branch doggycheeks/v2.2-features (draft PR): charge-to-hit + serve power bar, online 2v2 lobbies (any mix of players and CPUs), signature moves, personalities, practice modes, gamepad / key rebinding / camera distance, ranked tiers, unlockable cosmetics + custom model import. Touches src/core/, src/main.js, src/net.js, server/relay.py, the UI.
+Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
+
+## 2026-12-01 · v2.2.0 · branch doggycheeks/v2.2-features (PR #1) · charge hits, 2v2 lobbies, signature moves and more
+What: hold-to-charge hitting (release = swing, forgiving window) + a serve power bar with a green zone; online lobbies
+for up to 4 (any mix of players and CPUs) over the match server; signature moves (Super Strike, Freeze, Feather,
+Thunder, Moon, Banana) with a meter; landing marker; rebindable keys, gamepad, camera distance; ranked tiers + titles;
+free practice / rally practice; personalities (nickname, title, catchphrase, celebrations, emotes, walkout intro);
+level-locked colour packs (old items stay free); custom .glb player models (local only). Your v2.1.1 is merged in
+(main merged into the branch, nothing of yours changed); athlete.glb was rebuilt for the celebration clips and still
+has your hats / chin (build_character.py now marks them patched so patch_athlete_glb.py skips them).
+Files: src/core/*, src/main.js, src/net.js, src/lobby.js (new), src/render/custom_model.js (new), src/render/*,
+src/ui/*, src/settings.js, src/cloud.js, index.html, server/relay.py (/lobby), blender/pb_anims.py,
+blender/build_character.py, assets/models/athlete.glb, tools/sim-test.js (42 tests), CLAUDE.md, README.md
+Don't undo: the release-to-swing charge (owner asked for it instead of the timing meter; the meter is a setting);
+the sim-test tunnel watchdog's crossing check (the old one gave false positives); `_mark_patched` in
+build_character.py; the serve-side test (every game starts on the server's right).
 
 ## 2026-12-01 · v2.1.0 · website live, team workflow
 What: the site is live at https://pickleball-3d-bkv1.onrender.com (match server wss://pickleball-3d-server.onrender.com,

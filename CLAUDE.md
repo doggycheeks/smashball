@@ -282,6 +282,46 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   athlete.glb was patched with `python3 tools/patch_athlete_glb.py` (no Blender / Mixamo FBX needed; it records what it
   applied in asset.extras.patched, so it never applies twice). A full Blender rebuild applies the same three changes.
 
+## v2.2 (charge hits, 2v2 lobbies, signature moves, personalities, custom models)
+- Hitting is hold-to-charge (main.js `Charge[k]`, `chargeStart` / `chargeRelease`): the RELEASE is the swing, so the
+  player times it; the bar under the player fills over `CHARGE_T` (0.7 s) and `mods.charge` scales the power
+  (0.28 + 0.72 x charge). Humans get a forgiving timing window (`qT` 0.22, power 0.16; PERFECT <= 50 ms, GOOD <= 110 ms).
+  Serves fill a side bar over `SERVE_FILL` (1.2 s); the green `SERVE_ZONE` [0.55, 0.7] (swing.js) is a perfect serve,
+  past it fast but wild. The old timing meter is Settings -> Timing guide (`S.meter`, default 'off' via `meterV22`).
+- Online lobbies for up to 4 (src/lobby.js): the match server's `/lobby?k=CODE[&host=1]` is a star (host -> all guests,
+  guest -> host prefixed `id|`, `_srv` hello / join / leave / left). Seats 0..3 (idx 0, 2 = team 0); empty seats are
+  CPUs; `lobbyStart` builds cfg / looks / names / ctrl and calls `startMatch('host', {cfg, lobby})`. Every remote
+  player has its own lag (`Sim.lagOf[idx]`); `guestFrame` works for any `Net.myIdx`. `lobbyOpen` retries ~75 s while
+  the free Render server wakes up.
+- Signature moves (`SIGS` in constants.js: super, freeze, feather, thunder, moon, banana; chosen in Customize ->
+  Signature): meter `a.sig` fills from PERFECT / GOOD hits and won points (`SIG_GAIN`, AI `DIFF.*.sigGain`); a full
+  meter is armed with F (`inp.arm`, gamepad Y) and fires on the next hit (`sigShot` in sim.js). Freeze holds the ball
+  via `Sim.ball.freeze {at, until}`, which `simBall` skips. Snapshots carry the meters, so guests see them.
+- Landing marker (world.js `landMark`, Settings -> Landing marker): a ring + dot where the ball will bounce.
+- Serve side: every game starts from the server's RIGHT-hand court (singles, doubles 0-0-2, game 2); in singles the
+  server serves from the left on an odd score (official rule). Tested in sim-test.
+- Controls: rebindable keys (`KEY_DEF`, `binds(k)`, Settings -> Controls, stored in `S.keybinds`), gamepad (`Pad`,
+  `pollPads`), camera distance (`S.camDist`, used in `directCamera`).
+- Ranked tiers (`TIERS` / `tierOf` in profile.js, Bronze .. Champion by rating); ranked quick match sorts the lobby by
+  rating (presence `r`). Titles (`TITLES`) are earned from `S.prof` counters (perf, dives, sigs, dblWins, legendWins).
+- Practice (Play -> Practice): free practice with ball-machine feeds (`FREE_FEEDS`, `practiceFree`) and a rally
+  practice match (`cfg.practice`: no score, the serve alternates); the tutorial has a score-call quiz step.
+- Personality (Customize -> Personality): nickname, title, catchphrase, celebration (`CELEBS`; clips `cel_flex` /
+  `cel_point` in pb_anims.py), emote set (`EMOTES`; keys 1-4, P2 7-0, only between points, `inp.emote` -> 'emote'
+  event). A skippable walkout intro (`introStart` / `introShow`, `FX.intro` camera) runs before every match except
+  the tutorial / practice; the controls hint is hidden while it plays.
+- Cosmetics: everything that existed before v2.2 stays free; new colour packs unlock by level (`COLOR_PACKS`).
+- Custom model (src/render/custom_model.js, Customize -> Model): a .glb kept in IndexedDB ('pb3d' / 'files' /
+  'model', memory fallback), local only (online opponents see the normal athlete). `cmApply(rig, true)` hides the
+  rig's model + cloth and adds the import under `rig.root`, scaled to the athlete's height, feet on the court, turned
+  180 deg (glTF faces +Z, the athlete -Z; `S.customYaw` flips it). The rig still runs hidden, so hits and the paddle
+  are unchanged; clips named idle / walk / run cross-fade by speed (`cmStep`). `customModel` / `customYaw` are local
+  settings (not synced).
+- athlete.glb was rebuilt in Blender (new celebration clips) and keeps the v2.1.1 hats / chin: build_character.py
+  now writes `asset.extras.patched` after export, so `tools/patch_athlete_glb.py` never applies them twice.
+- sim-test: 42 tests. Its tunnel watchdog checks real net crossings below the tape (live, non-rolling balls in rally /
+  serving); the old check flagged steep balls just past the net.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
@@ -406,6 +446,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - Split-screen has no post-processing (bloom and grade only run with a single view).
 - The online guest doesn't get the focus slow motion.
 - The tutorial is single-player (mouse + keyboard controls only).
+- An imported custom model has no swing animation of its own: the paddle follows the hidden athlete's hand.
 
 ## Gotchas
 - **Paddle drawing:** the hitbox paddle follows the swing path; the DRAWN paddle is `AthleteRig.update()`'s return value,
@@ -431,6 +472,6 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - **Screens and banners:** these are planes the game draws on (`Jumbotron*`, `Banner*`). `faceCourt()` in
   `src/render/maps.js` turns them toward the court and sets their UVs, so their export orientation doesn't matter.
 - **Simulation:** it runs on a fixed 1/120 s tick. The `src/core/` files have no THREE or DOM dependency and are tested
-  headlessly by `tools/sim-test.js`, which should report 37 passing tests.
+  headlessly by `tools/sim-test.js`, which should report 42 passing tests.
 - **Generated files:** `assets/js/` is generated by the build, and `src/audio_manifest.js` by `tools/make_audio.py`.
   Never edit them by hand.
