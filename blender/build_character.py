@@ -892,7 +892,10 @@ hair_long = head_shell('Hair_long', 0.02, 0.012, lambda u: hairline(u) + (0.75 i
                        extra=hair_style(0.01, 0.008, 0.005, 0.0, (10, 3, 4, 2)))
 
 # Headwear
-hat_crown = head_shell('hat_crown', 0.024, 0.022, lambda u: 1.12 if math.cos(u) > 0 else 1.35, 'Headwear')
+# v2.2.1: the cap comes from blender/bucket_hat.py (baseball_cap): its brim starts ON the crown's edge (the old brim
+# started ~1 cm inside it, a dark slot between brim and crown) and curves down at the sides. The brim ring below is
+# still built: the visor reuses it.
+import bucket_hat as _BH
 br_v, br_f = [], []
 for k, rr in enumerate((0.0, 1.0)):
     for i in range(17):
@@ -902,10 +905,10 @@ for k, rr in enumerate((0.0, 1.0)):
         br_v.append(base_p + out * (0.012 + rr * 0.068 * math.cos(a * 0.9)) + V(0, 0, -rr * 0.018))
 for i in range(16):
     br_f.append((i, i + 1, 17 + i + 1, 17 + i))
-brim = mesh_object('hat_brim', br_v, br_f, mat=M['Headwear'])
-sol = brim.modifiers.new('t', 'SOLIDIFY'); sol.thickness = 0.005; apply_modifiers(brim)
-bpy.ops.object.select_all(action='DESELECT'); brim.select_set(True); hat_crown.select_set(True)
-bpy.context.view_layer.objects.active = hat_crown; bpy.ops.object.join(); hat = hat_crown; hat.name = 'Hat'
+_cv, _ct, _cuv, _cn = _BH.baseball_cap()
+hat = mesh_object('hat_crown', _BH.to_blender(_cv), _ct.tolist(), uvs=_cuv, mat=M['Headwear'])
+_bm = bmesh.new(); _bm.from_mesh(hat.data); bmesh.ops.remove_doubles(_bm, verts=_bm.verts, dist=1e-5); _bm.to_mesh(hat.data); _bm.free()
+hat_crown = hat; hat.name = 'Hat'
 
 
 def band(name, v0, v1, off):
@@ -1111,19 +1114,12 @@ cuff = head_shell('beanie_cuff', 0.022, 0.022, lambda u: 1.42 - 0.08 * max(0, ma
 bpy.ops.object.select_all(action='DESELECT'); cuff.select_set(True); beanie.select_set(True)
 bpy.context.view_layer.objects.active = beanie; bpy.ops.object.join()
 
-bucket = head_shell('Bucket', 0.024, 0.022, lambda u: 1.2, 'Headwear', nu=40, nv=10)
-bk_v, bk_f = [], []
-for k, (rr, dz) in enumerate(((0.0, 0.0), (0.035, -0.014), (0.07, -0.034))):
-    for i in range(40):
-        u = i / 40 * 2 * math.pi; p0 = head_point(*sph(u, 1.2)); dd = p0 - HC; dd[2] = 0; dd /= np.linalg.norm(dd)
-        bk_v.append(p0 + dd * (0.022 + rr) + np.array([0, 0, dz]))
-for k in range(2):
-    for i in range(40):
-        a0 = k * 40 + i; a1 = k * 40 + (i + 1) % 40; bk_f.append((a0, a1, a1 + 40, a0 + 40))
-bbrim = mesh_object('bucket_brim', bk_v, bk_f, mat=M['Headwear'])
-sol = bbrim.modifiers.new('t', 'SOLIDIFY'); sol.thickness = 0.004; apply_modifiers(bbrim)
-bpy.ops.object.select_all(action='DESELECT'); bbrim.select_set(True); bucket.select_set(True)
-bpy.context.view_layer.objects.active = bucket; bpy.ops.object.join()
+# v2.2.1: a real bucket hat (blender/bucket_hat.py): one watertight piece (the old crown shell + separate brim ring
+# left a ~3 cm hole between them), soft domed top, tapered sides, short brim sloping down all round
+import bucket_hat as _BH
+_bv, _bt, _buv, _bn, _bcl = _BH.bucket_hat()
+bucket = mesh_object('Bucket', _BH.to_blender(_bv), _bt.tolist(), uvs=_buv, mat=M['Headwear'])
+_bm = bmesh.new(); _bm.from_mesh(bucket.data); bmesh.ops.remove_doubles(_bm, verts=_bm.verts, dist=1e-5); _bm.to_mesh(bucket.data); _bm.free()
 
 mask_ob = head_shell('SkiMask', 0.007, 0.007, lambda u: 2.55, 'Headwear', nu=48, nv=28)
 mv = verts_np(mask_ob.data); d = mv - HC; dn = d / np.linalg.norm(d, axis=1, keepdims=True)
@@ -1317,7 +1313,7 @@ cloth_attr(skort, lambda q: ramp(-q[:, 2], -0.97, -0.70) * 0.11)
 cloth_attr(hair_pony, lambda q: ((q[:, 1] < HC[1] - 0.075) & (q[:, 2] < HC[2] + 0.07)) * ramp(-q[:, 2], -(HC[2] + 0.04), -(HC[2] - 0.24)) * 0.26)
 cloth_attr(hair_long, lambda q: (q[:, 1] < HC[1] + 0.02) * ramp(-q[:, 2], -(HC[2] - 0.04), -(HC[2] - 0.2)) * 0.07)
 cloth_attr(beanie, lambda q: np.clip(-(q[:, 1] - HC[1]) / 0.1, 0, 1) * ramp(q[:, 2], HC[2] + 0.06, HC[2] + 0.13) * 0.018)
-cloth_attr(bucket, lambda q: ramp(np.hypot(q[:, 0] - HC[0], q[:, 1] - HC[1]), 0.105, 0.17) * 0.02)
+cloth_attr(bucket, lambda q: _BH.brim_leash(np.stack([q[:, 0], q[:, 2], -q[:, 1]], axis=-1)))   # v2.2.1: the brim, not the crown
 cloth_attr(mask_ob, lambda q: ramp(-q[:, 2], -(HC[2] - 0.1), -(HC[2] - 0.2)) * 0.012)
 cloth_attr(chain, lambda q: ramp(q[:, 1], 0.04, 0.12) * 0.035)
 
@@ -1510,6 +1506,9 @@ if MIX:
     mx.data.vertices.foreach_set('co', Qm.ravel()); mx.data.update()
     cover_mx = cover[near]
     bpy.data.objects.remove(body); body = mx; body.name = 'Body'; me = body.data
+    # v2.2.1: shorter chin (blender/chin_fix.py): the jaw hung low and jutted forward
+    import chin_fix as _CF
+    _Qc = verts_np(me); _Qc = _Qc + _CF.chin_offset_blender(_Qc); me.vertices.foreach_set('co', _Qc.ravel()); me.update()
     bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(cover_mx[v.index] for v in f.verts)], context='FACES_ONLY')
     bm.to_mesh(me); bm.free()

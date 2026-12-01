@@ -46,11 +46,25 @@ function swingRequest(a, t0) {
   if (Sim.ctrl[a.idx] === 'remote' && t0 != null && t0 < Sim.t - 1e-6 && remoteSwing(a, t0, inp.aim, mods)) return;
   startSwing(a, inp.aim, mods);
 }
+// v2.2.1: where a human athlete will stand dt seconds from now: they keep running (toward the auto-move spot when the
+// magnet has one, else at their current velocity) until just before contact, when the swing plants them
+function projBody(a) {
+  const A = Assist[a.idx], inp = Sim.inputs[a.idx], x0 = a.pos.x, z0 = a.pos.z;
+  const dest = inp.assist && A.plan && ballComing(a.side) ? A.plan : null;
+  return dt => {
+    const lead = clamp(dt - 0.08, 0, 0.5);
+    if (dest) {
+      const dx = dest.x - x0, dz = dest.z - z0, dl = Math.hypot(dx, dz), k = dl > 1e-6 ? Math.min(1, P_SPEED * lead / dl) : 0;
+      return V3(x0 + dx * k, 0, z0 + dz * k);
+    }
+    return V3(x0 + a.vel.x * lead, 0, z0 + a.vel.z * lead);
+  };
+}
 function startSwing(a, aim, mods, tBody) {
-  a.swing = planSwing(a, Sim.t, Sim.ball, aim, Match.bounces, mods, {dive:true});
+  a.swing = planSwing(a, Sim.t, Sim.ball, aim, Match.bounces, mods, {dive:true, proj:projBody(a), rules:{mustBounce:Match.state === 'rally' && Match.shots <= 2}});
   a.swingCd = 0.42;
   if (a.swing.dive) {   // (a replayed dive starts its body motion now, not in the past)
-    if (tBody != null && tBody > a.swing.dive.ts) a.swing.dive = makeDive(a, tBody, V3(a.pos.x, 0, a.pos.z), a.swing.C, a.swing.tc);
+    if (tBody != null && tBody > a.swing.dive.ts) a.swing.dive = makeDive(a, tBody, V3(a.pos.x, 0, a.pos.z), a.swing.C, a.swing.tc, a.swing.volley);
     a.dive = a.swing.dive;
   }
   emit('swing', {side:a.side, idx:a.idx, stroke:a.swing.type, mods, dive:!!a.dive});

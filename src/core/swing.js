@@ -182,36 +182,61 @@ function canDiveTo(a, body, pt, hd, volley) {
   const D = hd - REACH;
   if (hd > diveReach() || pt.y < 0.12 || pt.y > DIVE.maxY * BODY_S) return false;
   if (1.5 * D > DIVE.speed * Math.max(0, pt.t - 0.03)) return false;   // the body can't get there in time
-  if (volley) {   // a volley dive that slides into the kitchen would be a fault: don't
-    const ez = body.z + (pt.z - body.z) / hd * (D + 0.3);
+  if (volley) {   // a volley dive that's still in the kitchen at contact would be a fault: don't
+    // (v2.2.1: the slide after contact no longer counts here - makeDive stops a volley dive at the kitchen line)
+    const ez = body.z + (pt.z - body.z) / hd * D;
     if (Math.abs(ez) - FOOT_R <= KITCHEN + 0.05) return false;
   }
   return true;
 }
+// v2.2.1: the diving body must not fly into the ball before the paddle gets it (a dive for a ball that has yet to bounce
+// crossed its path on the way down and lost the point as a BODY HIT); pred = predictPath points, times relative to now
+function diveClear(a, body, pt, volley, pred) {
+  const dv = makeDive(a, 0, body, V3(pt.x, pt.y, pt.z), pt.t, volley), R = 0.17 + BALL_R + 0.06;
+  for (const q of pred.pts) {
+    if (q.t >= pt.t - 0.04) break;
+    if (q.t < 0.03 || q.y > 1.1) continue;
+    const p = diveAt(dv, q.t);
+    if (Math.hypot(q.x - p.x, q.z - p.z) < R) return false;
+  }
+  return true;
+}
 function chooseContact(a, t0, ball, bouncesSoFar, opts) {
-  const body = bodyAt(a, t0), f = fwdOf(a), r = rightOf(a), canDive = !!(opts && opts.dive), STR = REACH + DIVE.minGain;
+  let body = bodyAt(a, t0);
+  const f = fwdOf(a), r = rightOf(a), canDive = !!(opts && opts.dive), STR = REACH + DIVE.minGain;
   const pred = predictPath(ball, 0.8, 1 / 240, 3);
-  let best = null, bc = 1e9, bestDive = false;
+  // v2.2.1 (human swings): measure reach from where the athlete WILL be when the ball gets there (opts.proj), not from
+  // where they stand at the press. An early press while still running to the ball used to find nothing in reach,
+  // fall back to the default stroke timing and swing at empty air (8-16% of presses made 0.5-0.65 s before contact).
+  const proj = opts && opts.proj, rules = opts && opts.rules;
+  let best = null, bc = 1e9, bestDive = false, bestBody = body;
   for (let i = 0; i < pred.pts.length; i += 2) {
     const pt = pred.pts[i];
     if (pt.t < 0.05) continue;
-    const dx = pt.x - body.x, dz = pt.z - body.z;
+    const bp = proj ? proj(pt.t) : body;
+    const dx = pt.x - bp.x, dz = pt.z - bp.z;
     const lat = dx * r.x + dz * r.z, fw = dx * f.x + dz * f.z, hd = Math.hypot(lat, fw);
     let c = Math.abs(hd - 0.72 * BODY_W) + Math.max(0, 0.05 - fw) * 2.5 + Math.abs(pt.t - 0.2) * 0.12, dive = false;
-    if (hd > STR && canDive && bouncesSoFar + pt.nb < 2 && canDiveTo(a, body, pt, hd, bouncesSoFar + pt.nb === 0)) {
+    const vol = bouncesSoFar + pt.nb === 0;
+    if (hd > STR && canDive && bouncesSoFar + pt.nb < 2 && !(vol && rules && rules.mustBounce) && canDiveTo(a, body, pt, hd, vol) && diveClear(a, body, pt, vol, pred)) {
       dive = true; c = 1.0 + (hd - REACH) * 0.6 + Math.abs(pt.t - 0.25) * 0.12;
     }
+    // v2.2.1 (human swings): never pick a contact that is itself a fault when a legal one exists - a volley on the
+    // serve or the return (two-bounce rule), or a volley while standing in the kitchen. A press during the return used
+    // to plan a volley (often a dive) and hand the point to the other side.
+    if (rules && vol && !ball.rolling && (rules.mustBounce || (!dive && Math.abs(bp.z) - FOOT_R <= KITCHEN))) c += 5;
     if (pt.y < 0.12) c += 4; else if (pt.y < 0.3) c += (0.3 - pt.y) * 2;
     if (pt.y > MAX_Y) c += 4; else if (pt.y > COMFY_Y) c += (pt.y - COMFY_Y) * 0.5;
     if (!dive && hd > STR) c += 3 + (hd - REACH) * 2;
     else if (!dive && hd > REACH) c += (hd - REACH) * 2;   // a stretch
     if (bouncesSoFar + pt.nb >= 2) c += 6;
-    if (c < bc) { bc = c; best = pt; bestDive = dive; }
+    if (c < bc) { bc = c; best = pt; bestDive = dive; bestBody = dive ? body : bp; }
   }
   let C, nb = 0, tHit = null;
   if (best) { C = V3(best.x, best.y, best.z); nb = best.nb; if (bc < 2.5) tHit = best.t; }
   else C = vadd(body, vadd(vadd(vscale(f, 0.5 * BODY_W), vscale(r, 0.6 * BODY_W)), V3(0, 0.9 * BODY_S, 0)));
   const dive = bestDive && tHit != null;
+  if (!dive) body = bestBody;
   // Can't reach further than the arm + paddle (+ a stretch) allow: the swing goes to full stretch. A dive takes the
   // body to the ball instead.
   const dx = C.x - body.x, dz = C.z - body.z, hd = Math.hypot(dx, dz);
@@ -223,11 +248,13 @@ function chooseContact(a, t0, ball, bouncesSoFar, opts) {
 // v1.8.9: the body's path through a dive. The athlete pushes off at ts, flies toward the ball (accelerating:
 // 1.5u^2 - 0.5u^3 reaches the contact spot at tB with its top speed), slides to a stop (tl), stays down (tu) and is
 // back up at tDone. Positions are clamped to where an athlete may stand. side: +1 = to its right (the 'dive' clip).
-function makeDive(a, ts, body, C, tc) {
+function makeDive(a, ts, body, C, tc, volley) {
   const dx = C.x - body.x, dz = C.z - body.z, hd = Math.hypot(dx, dz) || 1, ux = dx / hd, uz = dz / hd;
   const D = Math.max(0, hd - REACH * 0.97), tB = Math.max(tc, ts + 0.12), T1 = tB - ts;
   const vC = Math.max(1, 1.5 * D / T1), Ts = clamp(2 * clamp(0.1 + 0.035 * vC, 0.15, 0.35) / vC, 0.12, 0.4), slide = vC * Ts / 2;
-  const cl = (x, z) => { const s = a.side === 0 ? 1 : -1; return {x:clamp(x, -HW - 1.5, HW + 1.5), z:s * clamp(z * s, 0.35, HL + 4)}; };
+  // (v2.2.1: a volley dive stops at the kitchen line - sliding in after the volley would be a momentum fault)
+  const zMin = volley ? KITCHEN + FOOT_R + 0.04 : 0.35;
+  const cl = (x, z) => { const s = a.side === 0 ? 1 : -1; return {x:clamp(x, -HW - 1.5, HW + 1.5), z:s * clamp(z * s, zMin, HL + 4)}; };
   const P1 = cl(body.x + ux * D, body.z + uz * D), P2 = cl(P1.x + ux * slide, P1.z + uz * slide), r = rightOf(a);
   const tl = tB + Ts, tu = tl + DIVE.down;
   return {ts, tB, tl, tu, tDone:tu + DIVE.up, x0:body.x, z0:body.z, x1:P1.x, z1:P1.z, x2:P2.x, z2:P2.z, ux, uz,
@@ -257,7 +284,7 @@ function planSwing(a, t0, ball, aim, bouncesSoFar, mods, opts) {
   const pressErr = ch.tHit != null ? ch.tHit - (ch.dive ? DIVE.tc : st.tc) : 0;   // >0 pressed early, <0 pressed late
   const sw = makeSwing(a, t0, type, ch.side, ch.C, ch.body, aim, volley, tcRel, pressErr);
   sw.mods = mods || NO_MODS;
-  if (ch.dive) sw.dive = makeDive(a, t0, ch.body, ch.C, sw.tc);
+  if (ch.dive) sw.dive = makeDive(a, t0, ch.body, ch.C, sw.tc, volley);
   return sw;
 }
 function planServe(a, t0, aim, mods) {
