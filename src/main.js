@@ -504,10 +504,10 @@ function introShow() {
   const tid = mine && !titleOpen(look.title) ? 'rookie' : look.title || 'rookie';
   $('introTitle').textContent = titleName(tid);
   let meta = '';
-  if (mine) { const L = levelOf(S.prof.xp), T = tierOf(S.prof.rating); meta = 'Level ' + L.level + ' · ' + T.name + ' · ' + S.prof.rating.toFixed(2); }
+  if (mine) { const L = levelOf(S.prof.xp), rec = rankedRecord(S.prof); meta = 'Level ' + L.level + ' · ' + rankLabel(rec) + ' · ' + rec.elo + ' ELO'; }
   else if (!ai && Game.mode !== 'local') {
-    const r = Game.lobby && Lobby.people ? (Object.values(Lobby.people).find(p => p.name === (Game.pnames || [])[idx]) || {}).rating : Net.peerRating;
-    if (r) meta = tierOf(r).name + ' · ' + (+r).toFixed(2);
+    const e = Game.lobby && Lobby.people ? (Object.values(Lobby.people).find(p => p.name === (Game.pnames || [])[idx]) || {}).elo : Net.peerElo;
+    if (e != null) meta = getRank(e).name + ' · ' + e + ' ELO';
   }
   $('introMeta').textContent = meta;
   $('introPhrase').textContent = look.phrase ? '"' + look.phrase + '"' : '';
@@ -546,16 +546,18 @@ function gameOver(w) {
     rows.map(r => `<span>${r[0]}</span><b>${r[1]}</b><b>${r[2]}</b>`).join('') +
     `<span>Rallies · longest</span><b>${st.rallies}</b><b>${st.longest} shots</b>`;
   $('resSub').textContent = (Game.kind === 'career' ? 'Career · ' + (TOURS[Game.lastOpts.career.t] || {}).name + ' · ' + ((TOURS[Game.lastOpts.career.t] || {matches:[]}).matches[Game.lastOpts.career.i] || {}).round
-    : Game.kind === 'ranked' ? 'Ranked match' : 'Match over') + (won || Game.mode === 'local' ? ' · great game!' : '');
+    : Game.kind === 'ranked' ? (Game.mode === 'single' ? 'Ranked vs CPU' : 'Ranked match') : 'Match over') + (won || Game.mode === 'local' ? ' · great game!' : '');
   // v2.0: XP / level / rating, and the career bracket
   let prog = '', next = null;
   if (!Game.recorded && Game.mode !== 'local' && Game.mode !== 'tutorial') {
-    const oppR = Game.mode === 'single' ? AI_RATING[Sim.cfg.diff] || 3 : Net.peerRating || 2.5;
     if (won && isDoubles()) S.prof.dblWins = (S.prof.dblWins || 0) + 1;
     if (won && Game.mode === 'single' && Sim.cfg.diff === 'legend') S.prof.legendWins = (S.prof.legendWins || 0) + 1;
-    const r = profileMatchEnd(won, Match.score[mySide], Game.kind, oppR);
+    const r = profileMatchEnd(won, Match.score[mySide], Game.kind);
     prog += `<div><b>+${r.xp} XP</b>${r.levelUp ? ` · <span class="good">Level up! Level ${r.level}</span>` : ''}</div>`;
-    if (r.rating) { const d = r.rating.to - r.rating.from, t0 = tierOf(r.rating.from), t1 = tierOf(r.rating.to); prog += `<div>Rating ${r.rating.from.toFixed(2)} → <b>${r.rating.to.toFixed(2)}</b> <span class="${d >= 0 ? 'good' : 'bad'}">(${d >= 0 ? '+' : ''}${d.toFixed(2)})</span>${t0.name !== t1.name ? ` · <b style="color:${t1.col}">${d > 0 ? 'Promoted to' : 'Down to'} ${t1.name}</b>` : ''}</div>`; }
+    if (Game.kind === 'ranked') {   // v2.5 ELO: the CPU's ELO for its level, an online opponent's from their hello
+      const oppElo = Game.mode === 'single' ? CPU_ELO[Sim.cfg.diff] || 850 : (Net.peerElo != null ? Net.peerElo : ELO_START);
+      prog += rankedMatchEnd(won, oppElo);
+    }
     if (Game.kind === 'career') { const c = careerMatchEnd(won); if (c) { prog += `<div>${c.msg}</div>`; next = c.next; } }
   }
   if (prog) $('resProg').innerHTML = prog;
@@ -583,6 +585,7 @@ $('rematchBtn').addEventListener('click', () => {
   if (Game.lobby) { if (Lobby.host) lobbyBackToRoom(); }
   else if (Game.mode === 'guest') netSend('ctrl', {k:'rematch'});
   else if (Game.kind === 'career' && Game.careerNext) careerPlay(...Game.careerNext);
+  else if (Game.kind === 'ranked' && Game.mode === 'single') startRankedCpu();
   else startMatch(Game.mode, Game.lastOpts);
 });
 $('resMenuBtn').addEventListener('click', quitToMenu);
@@ -593,8 +596,8 @@ const QM = {timer:null, end:0, done:false};
 function qmClose() { clearInterval(QM.timer); QM.timer = null; $('searching').classList.remove('on'); }
 function qmToAI(why) {
   if (QM.done) return; QM.done = true;
-  mmStop(); netClose(); Net.ranked = false; $('srchTitle').textContent = 'Playing the AI'; $('srchStatus').textContent = (why || '') + (QM.ranked ? ' · unranked' : '');
-  setTimeout(() => { qmClose(); startMatch('single', {diff:S.diff}); }, why ? 900 : 0);
+  mmStop(); netClose(); Net.ranked = false; $('srchTitle').textContent = QM.ranked ? 'Ranked vs CPU' : 'Playing the AI'; $('srchStatus').textContent = (why || '') + (QM.ranked ? ' · still ranked, against a CPU at your level' : '');
+  setTimeout(() => { qmClose(); if (QM.ranked) startRankedCpu(); else startMatch('single', {diff:S.diff}); }, why ? 900 : 0);
 }
 // v2.1: online play needs an account (local and vs-AI play don't)
 function needAccount() {
@@ -636,7 +639,6 @@ async function quickMatchGo(ranked) {
     }, ranked ? 'ranked' : 'casual');
   } catch (err) { qmToAI('Online matchmaking is unavailable'); }
 }
-$('pRanked').addEventListener('click', () => quickMatch(true));
 $('mFind').addEventListener('click', () => quickMatch(false));
 $('qStart').addEventListener('click', () => startMatch('single', {format:S.format, diff:S.diff, map:S.venue, bestOf:+S.bestOf}));
 $('srchAI').addEventListener('click', () => qmToAI());
@@ -655,7 +657,7 @@ function showOnline(which) {
   $('shortCode').textContent = '······'; $('shortIn').value = ''; $('hostManual').open = false; $('joinManual').open = false;
 }
 Net.handlers.status = t => onlineStatus(t);
-Net.handlers.open = () => { onlineStatus('Connected!'); netSend('ctrl', {k:'hello', look:S, v:GAME_VERSION, name:(typeof cloudName === 'function' && cloudName()) || S.guestName || null, rating:S.prof.rating}); };
+Net.handlers.open = () => { onlineStatus('Connected!'); netSend('ctrl', {k:'hello', look:S, v:GAME_VERSION, name:(typeof cloudName === 'function' && cloudName()) || S.guestName || null, elo:rankedRecord(S.prof).elo}); };
 Net.handlers.close = reason => {
   if (typeof Lobby !== 'undefined' && (Lobby.on || Lobby.leaving)) return;   // (lobbies report their own way out)
   if (app === 'game') { quitToMenu(); } showOnline('none'); onlineStatus(reason);
@@ -663,7 +665,7 @@ Net.handlers.close = reason => {
 Net.handlers.msg = m => {
   if (m.k === 'hello') {
     Net.peerLook = m.look; if (m.name) Net.peerName = String(m.name).slice(0, 20);
-    Net.peerRating = clamp(+m.rating || 2.5, 2, 8);
+    Net.peerElo = m.elo != null ? Math.max(0, Math.round(+m.elo) || 0) : ELO_START;   // v2.5 ranked ELO
     if (Net.role === 'host') { onlineStatus('Connected · starting match'); startMatch('host'); }
     else onlineStatus('Connected · waiting for the host to start');
   } else if (m.k === 'start' && Net.role === 'guest') startMatch('guest', {cfg:m.cfg, hostLook:m.look, ballColor:m.ball});
