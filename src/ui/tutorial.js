@@ -2,7 +2,7 @@
 // A practice court with a ball machine on the far side. Each step teaches one thing and waits until
 // you've done it a few times: move, time the swing, aim, serve, the two-bounce rule, dinks, volleys,
 // power drives and curve shots. The machine aims every ball at wherever you are standing.
-const TUT = {on:false, step:0, count:0, attempt:null, wait:0, ringI:0, zoneSide:0, machine:null, zone:null, ring:null, msgT:0};
+const TUT = {on:false, step:0, count:0, attempt:null, wait:0, ringI:0, zoneSide:0, machine:null, zone:null, ring:null, msgT:0, free:null};
 
 // Ball-machine feed kinds: where the ball should meet you and how it travels
 //   ground: bounces in front of you, reaches you at waist height
@@ -35,6 +35,8 @@ const TUT_STEPS = [
     text:'When a ball <b>sits up high</b>, punish it! Hold <kbd>Shift</kbd> (or use <b>right-click</b>) as you swing for a <b>POWER</b> drive: fast and flat, but the timing window is tighter. Land 2 drives in.'},
   {id:'curve', title:'Curve shots', need:2, feed:'ground', pos:{x:0, z:HL - 0.8},
     text:'Hold <kbd>Q</kbd> to <b>curve left</b> or <kbd>E</kbd> to <b>curve right</b> while you swing. Sidespin bends the ball through the air and makes it kick on the bounce. Land 2 curve shots in.'},
+  {id:'scoring', title:'Score calls', need:3, quiz:true,
+    text:'Before every serve the server <b>calls the score</b>: their own score first, then the other side\'s, and in doubles the <b>server number</b> (1 or 2). In singles you serve from the <b>right</b> court when your score is even and the <b>left</b> when it\'s odd. Answer 3 questions.'},
   {id:'done', title:'You\'re ready!', need:0,
     text:'That\'s everything: move, time, aim, serve, let the return bounce, dink at the kitchen, volley from behind the line, and attack high balls with power or curve. Good luck against the AI!'}
 ];
@@ -106,7 +108,7 @@ function tutFeed(kind) {
   const ball = Sim.ball;
   ball.p = from; ball.v = vcopy(best.v); ball.w = vcopy(best.w); ball.rolling = false; ball.active = true; ball.hitCd = 0; ball.netCd = 0;
   Sim.prevBall = cloneBall(ball);
-  Object.assign(Match, {state:'rally', lastHitter:1, shots:TUT_STEPS[TUT.step].shots || 3, bounces:0, sinceHit:0, lastCall:null});
+  Object.assign(Match, {state:'rally', lastHitter:1, shots:TUT.free ? 3 : TUT_STEPS[TUT.step].shots || 3, bounces:0, sinceHit:0, lastCall:null});
   for (const p of Sim.players) { p.swing = null; p.frozen = false; p.volleyT = 0; }
   TUT.attempt = {kind, swung:false, hit:null, resolved:false};
 }
@@ -114,6 +116,8 @@ function tutFeed(kind) {
 // ---------------------------------------------------------------- flow
 function tutorialStart() {
   TUT.on = true; TUT.step = 0; TUT.count = 0; TUT.ringI = 0;
+  if (TUT.free) { tutShowProps(true); if (Visual.rigs[1]) Visual.rigs[1].root.visible = false; if (Visual.paddles[1]) Visual.paddles[1].visible = false;
+    $('hud').classList.add('tut'); $('hint').style.opacity = 0; HUD.hintT = 0; $('tutPanel').classList.add('on'); return freeEnter(); }
   tutShowProps(true);
   if (Visual.rigs[1]) Visual.rigs[1].root.visible = false;
   if (Visual.paddles[1]) Visual.paddles[1].visible = false;
@@ -123,7 +127,7 @@ function tutorialStart() {
 }
 function tutorialStop() {
   if (!TUT.on) return;
-  TUT.on = false; tutShowProps(false);
+  TUT.on = false; TUT.free = null; tutShowProps(false);
   if (Visual.rigs[1]) Visual.rigs[1].root.visible = true;
   if (Visual.paddles[1]) Visual.paddles[1].visible = true;
   $('hud').classList.remove('tut'); $('tutPanel').classList.remove('on');
@@ -142,6 +146,45 @@ function tutEnterStep(i) {
   if (st.serve) { Match.score = [0, 0]; Match.server = 0; Match.serverIdx = 0; setupServe(); }
   if (st.id === 'done') { try { S.tutDone = true; save(); } catch (e) {} }
   tutRender('');
+  if (st.quiz) quizNext();
+}
+// v2.2 the score-call quiz (lesson 'scoring')
+function quizNext() {
+  const r = n => Math.floor(Math.random() * n), A = r(11), B = r(11), kind = r(4);
+  let q, opts, ok;
+  if (kind === 0) { q = 'Singles: you\'re serving and your score is <b>' + A + '</b>. Which court do you serve from?'; opts = ['Right', 'Left']; ok = A % 2 === 0 ? 'Right' : 'Left'; }
+  else if (kind === 1) { q = 'Singles: you have <b>' + A + '</b>, they have <b>' + B + '</b>, and you\'re serving. What do you call?'; opts = [A + '-' + B, B + '-' + A, A + '-' + B + '-1']; ok = A + '-' + B; }
+  else if (kind === 2) { const n = 1 + r(2); q = 'Doubles: your team has <b>' + A + '</b>, they have <b>' + B + '</b>, and you\'re the <b>' + (n === 1 ? 'first' : 'second') + '</b> server. What do you call?';
+    opts = [A + '-' + B + '-' + n, B + '-' + A + '-' + n, A + '-' + B + '-' + (3 - n)]; ok = A + '-' + B + '-' + n; }
+  else { q = 'Doubles: what is the call for the very first serve of a game?'; opts = ['0-0-2', '0-0-1', '0-0']; ok = '0-0-2'; }
+  opts.sort(() => Math.random() - 0.5);
+  $('tutFb').innerHTML = '<div class="quizQ">' + q + '</div><div class="row quizA">' + opts.map(o => '<button class="btn small" data-a="' + o + '">' + o + '</button>').join('') + '</div>';
+  for (const b of $('tutFb').querySelectorAll('button')) b.onclick = () => {
+    if (b.dataset.a === ok) { tutSuccess('Right: ' + ok + '.'); if (TUT.count < TUT_STEPS[TUT.step].need) setTimeout(quizNext, 900); }
+    else { tutFail('Not quite: it\'s ' + ok + '.'); setTimeout(quizNext, 1400); }
+  };
+}
+
+// ---------------------------------------------------------------- v2.2 free practice (the ball machine, no lessons)
+const FREE_FEEDS = [['mixed', 'Mixed'], ['ground', 'Groundstrokes'], ['dink', 'Dinks'], ['volley', 'Volleys'], ['high', 'High balls'], ['serve', 'Serves']];
+function practiceFree(kind) { TUT.free = {kind:kind || 'mixed', hits:0, ins:0, perfect:0}; startMatch('tutorial'); }
+function freeEnter() {
+  const F = TUT.free, a = Sim.players[0];
+  a.pos = {x:0, z:HL - 0.8}; a.prev = {...a.pos}; a.vel = {x:0, z:0}; a.dive = null; a.swing = null; a.frozen = false;
+  Sim.ball.active = false; Sim.ball.p = V3(0, -1, -HL); Sim.ball.v = V3();
+  Match.state = 'drill'; TUT.wait = 0.8; TUT.attempt = null;
+  tutSetZone(null); TUT.ring.visible = false; TUT.machine.visible = F.kind !== 'serve';
+  if (F.kind === 'serve') { Match.score = [0, 0]; Match.server = 0; Match.serverIdx = 0; setupServe(); }
+  freeRender();
+}
+function freeRender() {
+  const F = TUT.free;
+  $('tutStep').textContent = 'Free practice'; $('tutTitle').textContent = 'Ball machine';
+  $('tutText').innerHTML = '<div class="row quizA">' + FREE_FEEDS.map(([k, l]) => '<button class="btn small' + (k === F.kind ? ' primary' : '') + '" data-f="' + k + '">' + l + '</button>').join('') + '</div>' +
+    '<div style="margin-top:8px">' + (F.kind === 'serve' ? 'Serves in: <b>' + F.ins + '</b>' : 'Hits: <b>' + F.hits + '</b> · in: <b>' + F.ins + '</b> · perfect: <b>' + F.perfect + '</b>') + '</div>';
+  for (const b of $('tutText').querySelectorAll('button')) b.onclick = () => { F.kind = b.dataset.f; F.hits = F.ins = F.perfect = 0; freeEnter(); };
+  $('tutDots').innerHTML = ''; $('tutSkip').style.display = 'none'; $('tutPlay').style.display = 'none';
+  $('tutExit').textContent = 'Exit practice';
 }
 const RING_SPOTS = [{x:-1.6, z:HL - 1.0}, {x:1.8, z:KITCHEN + 1.6}, {x:-0.6, z:KITCHEN + 0.5}];
 function tutPlaceRing() { const p = RING_SPOTS[TUT.ringI % RING_SPOTS.length]; TUT.ring.position.set(p.x, 0.03, p.z); }
@@ -166,11 +209,20 @@ function tutRender(feedback) {
   if (feedback != null) $('tutFb').innerHTML = feedback;
   $('tutSkip').style.display = st.id === 'done' ? 'none' : '';
   $('tutPlay').style.display = st.id === 'done' ? '' : 'none';
+  $('tutExit').textContent = 'Exit tutorial';
 }
 
 // called every frame while the tutorial runs
 function tutorialUpdate(dt) {
   if (!TUT.on || Game.paused) return;
+  if (TUT.free) {   // v2.2 free practice: keep feeding (or serving)
+    if (TUT.free.kind === 'serve') { if (Match.state === 'drill') setupServe(); return; }
+    if (Match.state === 'drill' && (TUT.wait -= dt) <= 0) {
+      const k = TUT.free.kind === 'mixed' ? ['ground', 'deep', 'high', 'dink', 'volley'][Math.floor(Math.random() * 5)] : TUT.free.kind;
+      TUT.machine.visible = true; tutFeed(k); TUT.wait = 0.6;
+    }
+    return;
+  }
   const st = TUT_STEPS[TUT.step], a = Sim.players[0];
   if (TUT.advance > 0 && (TUT.advance -= dt) <= 0) { TUT.advance = 0; if (TUT.step < TUT_STEPS.length - 1) tutEnterStep(TUT.step + 1); return; }
   if (TUT.advance > 0) return;
@@ -193,6 +245,13 @@ function tutorialOnSwing(side) { if (TUT.on && TUT.attempt && side === 0) TUT.at
 // sim events while the tutorial runs (instead of the match HUD messages)
 function tutorialEvent(e) {
   if (!TUT.on || TUT.advance > 0) return;
+  if (TUT.free) {
+    const F = TUT.free;
+    if (e.type === 'hit' && e.side === 0) { F.hits++; if (!(e.info || {}).edge && Math.abs((e.info || {}).dtc || 1) <= 0.05) F.perfect++; freeRender(); }
+    else if (e.type === 'in' && Match.lastHitter === 0) { F.ins++; freeRender(); }
+    else if (e.type === 'drillReady') TUT.wait = Math.max(TUT.wait, 0.4);
+    return;
+  }
   const st = TUT_STEPS[TUT.step], at = TUT.attempt;
   if (e.type === 'hit' && e.side === 0 && at) { at.hit = e.info || {}; at.legal = e.legal; }
   else if (e.type === 'ball' && e.e.type === 'bounce' && at && !at.hit && e.e.z > 0) at.bounced = true;
@@ -228,4 +287,4 @@ $('tutExit').addEventListener('click', () => quitToMenu());
 $('tutPlay').addEventListener('click', () => { tutorialStop(); startMatch('single'); });
 
 // v2.0: the lesson count on the menus
-{ const n = TUT_STEPS.length + ' interactive lessons with a ball machine'; if ($('tutCount')) $('tutCount').textContent = n; }
+{ const n = (TUT_STEPS.length - 1) + ' interactive lessons, free practice and rally practice'; if ($('tutCount')) $('tutCount').textContent = n; }

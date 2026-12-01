@@ -121,6 +121,7 @@
   .bindHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px} .bindHead b{font:italic 800 18px var(--head);text-transform:uppercase}
   .bindRow{display:grid;grid-template-columns:1fr 90px 130px;gap:10px;align-items:center;padding:4px 0;border-top:1px solid rgba(255,255,255,.05);font-size:14px}
   .bindRow kbd{text-align:center}
+  .quizQ{font-size:15px;font-weight:600;margin:4px 0 8px} .quizA{gap:8px;flex-wrap:wrap}
   .multiWrap{display:flex;gap:clamp(24px,4vw,64px);width:100%;align-items:flex-start;flex-wrap:wrap}
   .mBoard{flex:1;min-width:300px;max-width:640px;max-height:62vh;overflow:auto} .mBoard h2{margin-bottom:6px}
   .profHead{display:flex;gap:16px;align-items:center;margin-bottom:12px} .profHead .big{font:italic 800 34px/1 var(--head)}
@@ -355,7 +356,9 @@
   <div class="screen backdrop" id="sPractice"><div class="page">
     <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Practice</h1>
     <nav class="bigMenu">
-      <button id="tutBtn"><b>Tutorial</b><small id="tutCount2">Move, hit, aim, serve, dink, volley, drive and curve</small></button>
+      <button id="tutBtn"><b>Tutorial</b><small id="tutCount2">Move, hit, aim, serve, dink, volley, drive, curve and score calls</small></button>
+      <button id="prFree"><b>Free practice</b><small>The ball machine on repeat: mixed, groundstrokes, dinks, volleys, high balls or serves</small></button>
+      <button id="prRally"><b>Rally practice</b><small>Play the computer without keeping score (Quick match level and venue)</small></button>
       <button data-go="sHow"><b>How to play</b><small>Rules and controls</small></button>
     </nav>
   </div></div>

@@ -401,7 +401,7 @@ async function startMatch(mode, opts) {
   try { await AssetLib.loadMap(mapId in MAPS ? mapId : 'stadium', setLoading); await loadCourtModel(); await loadMapAssets(mapId); }
   catch (err) { setLoading(1, 'Asset error: ' + err.message); console.error(err); return; }
   const cfg = opts.cfg || {diff:opts.diff || S.diff, target:11,   // v1.7.2: games to 11
-    bestOf:mode === 'single' || mode === 'local' ? +(opts.bestOf || 1) : 1, format:doubles ? 'doubles' : 'singles',
+    bestOf:mode === 'single' || mode === 'local' ? +(opts.bestOf || 1) : 1, format:doubles ? 'doubles' : 'singles', practice:!!opts.practice,
     court:S.court, map:mapId, tutorial:mode === 'tutorial', style:S.style};
   setBodyStyle(cfg.style || S.style);   // before the athletes are built: body proportions, reach and paddle size
   buildWorld(cfg.court, cfg.map);
@@ -546,7 +546,9 @@ $('mFind').addEventListener('click', () => quickMatch(false));
 $('qStart').addEventListener('click', () => startMatch('single', {format:S.format, diff:S.diff, map:S.venue, bestOf:+S.bestOf}));
 $('srchAI').addEventListener('click', () => qmToAI());
 $('srchCancel').addEventListener('click', () => { QM.done = true; mmStop(); if (!Net.open) netClose(); qmClose(); });
-for (const id of ['tutBtn', 'howTutBtn']) if ($(id)) $(id).addEventListener('click', () => startMatch('tutorial'));
+for (const id of ['tutBtn', 'howTutBtn']) if ($(id)) $(id).addEventListener('click', () => { TUT.free = null; startMatch('tutorial'); });
+$('prFree').addEventListener('click', () => practiceFree('mixed'));
+$('prRally').addEventListener('click', () => startMatch('single', {practice:true, kind:'practice', diff:S.diff, map:S.venue}));
 $('localBtn').addEventListener('click', () => startMatch('local', {format:S.localFormat, diff:S.diff}));
 
 

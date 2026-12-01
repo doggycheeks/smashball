@@ -201,6 +201,13 @@ function endRally(winner, reason, sub) {
 }
 // Side-out scoring: only the server scores; if the receiver wins, the serve changes hands.
 function endRallyNow(winner, reason, sub) {
+  if (Sim.cfg.practice) {   // v2.2 rally practice vs the computer: no score; the serve alternates every rally
+    for (const a of Sim.players) a.frozen = false;
+    Match.server = 1 - Match.server; Match.serverIdx = Match.server;
+    emit('rallyEnd', {winner, reason, sub:sub || '', sideOut:false, final:false, practice:true, gameWon:-1, games:Match.games.slice()});
+    Match.state = 'point'; Match.timer = 1.8;
+    return;
+  }
   if (Sim.cfg.tutorial) {   // practice: no score, no serve rotation; the tutorial reads the result
     for (const a of Sim.players) a.frozen = false;
     emit('rallyEnd', {winner, reason, sub:sub || '', sideOut:false, final:false, tutorial:true});
