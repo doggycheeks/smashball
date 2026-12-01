@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
+Working on: v2.8 friends tab + spectating, ranked placement (no ELO until placed), no match-point zoom, preview locked items (branch doggycheeks/friends-spectate)
 
 ## 2026-12-01 · v2.7.0 · branch doggycheeks/rank-vfx · rank smoke effects
 What: thin animated smoke wisps + glints for the rank reward paddles and the Pickle King crown (src/render/rankfx.js),
