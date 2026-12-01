@@ -93,7 +93,7 @@ function drawJumbo() {
   const s = Game.names[0] + ' ' + Match.score[0] + ' – ' + Match.score[1] + ' ' + Game.names[1] + '|' + Match.server + '|' + (MapFX.jumboMsg || '');
   if (s === MapFX.lastScore) return; MapFX.lastScore = s;
   const g = J.g; g.fillStyle = '#05070c'; g.fillRect(0, 0, 1024, 512);
-  g.fillStyle = '#f4c542'; g.fillRect(0, 0, 1024, 70); g.fillStyle = '#111'; g.font = '900 46px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('PICKLEBALL 3D OPEN', 512, 52);
+  g.fillStyle = '#f4c542'; g.fillRect(0, 0, 1024, 70); g.fillStyle = '#111'; g.font = '900 46px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('DINK! PICKLEBALL OPEN', 512, 52);
   g.font = '800 64px system-ui, sans-serif'; g.fillStyle = '#fff';
   for (const i of [0, 1]) {
     const y = 175 + i * 150;

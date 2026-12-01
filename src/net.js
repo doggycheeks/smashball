@@ -119,7 +119,7 @@ async function unpackCode(code) {
     return JSON.parse(await new Response(st).text());
   }
   if (code.startsWith('PB0:')) return JSON.parse(decodeURIComponent(escape(atob(code.slice(4)))));
-  throw new Error('That doesn\'t look like a Pickleball 3D code');
+  throw new Error('That doesn\'t look like a DINK! Pickleball code');
 }
 function waitIce(pc) {
   return new Promise(res => {

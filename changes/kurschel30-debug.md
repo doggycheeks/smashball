@@ -1,5 +1,15 @@
 # Change log: kurschel30-debug
-Last read: doggycheeks.md up to 2026-12-01 · v2.2 work in progress (branch doggycheeks/v2.2-features, 2/4)
+Last read: doggycheeks.md up to 2026-12-01 · v2.7.0 (rank smoke effects)
+
+## 2026-12-01 · v2.7.1 · PR #7 (squash-merged to main) · DINK! Pickleball, flat menu paddle, no skin through tops
+What: renamed the game "DINK! Pickleball" (title, menu brand, messages, stadium banner); the menu player holds the
+paddle flat for the keep-ups (`menuFlatPaddle`); skin covered by the chosen top is no longer drawn (`_HIDE_TOP` mask on
+the body + shader in models.js) - the chest showed through tight tops as skin specks.
+Why: owner's teammate asked for the name, the flat paddle and the skin fix.
+Files: index.html, src/net.js, src/ui/menu.js, src/render/maps.js, src/render/models.js, src/ui/whatsnew.js,
+src/version.js, blender/top_hide.py (new), tools/patch_athlete_glb.py, assets/models/athlete.glb, README.md, CLAUDE.md
+Don't undo: `_HIDE_TOP` + its shader branch; run tools/patch_athlete_glb.py after any Blender export (it re-adds the
+mask); the backup id 'pickleball-3d' (renaming it would break old backup files).
 
 ## 2026-12-01 · v2.1.1 · (this commit, on main; also on doggycheeks/v2.2-features)
 What: hit registration (early presses while running to the ball no longer whiff), kitchen / dive scoring (no more

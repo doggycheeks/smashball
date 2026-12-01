@@ -1,4 +1,4 @@
-# Pickleball 3D — project
+# DINK! Pickleball — project
 
 Version: see `src/version.js` (also shown in the main menu).
 

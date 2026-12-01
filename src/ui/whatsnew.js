@@ -3,6 +3,11 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.7.1', 'DINK! Pickleball', [
+    'The game has a name: DINK! Pickleball.',
+    'Main menu: your player holds the paddle flat while bouncing the ball on it.',
+    'Skin no longer shows through tops (the little skin-coloured specks on the chest of tight shirts).',
+  ]],
   ['2.7.0', 'Rank smoke effects', [
     'Rank reward paddles now trail thin, curling wisps of smoke in their colour - gold, platinum, diamond, ruby or champion purple and gold - with little sparkles on the face. Swing and the smoke streaks behind the paddle.',
     'The Pickle King crown smokes too: gold and green wisps drift up from its points.',

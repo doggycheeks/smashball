@@ -302,7 +302,7 @@ function renderSettings() {
     const dl = document.createElement('button'); dl.className = 'chip on'; dl.textContent = 'Download backup'; d.appendChild(dl);
     dl.onclick = () => {
       const blob = new Blob([JSON.stringify({game:'pickleball-3d', v:GAME_VERSION, saved:new Date().toISOString(), S}, null, 1)], {type:'application/json'});
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pickleball-progress-level' + levelOf(S.prof.xp).level + '.json';
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'dink-pickleball-progress-level' + levelOf(S.prof.xp).level + '.json';
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     };
     const up = document.createElement('button'); up.className = 'chip'; up.textContent = 'Restore…'; d.appendChild(up);
@@ -310,8 +310,8 @@ function renderSettings() {
     up.onclick = () => inp.click();
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
-      let B; try { B = JSON.parse(await f.text()); } catch (e) { alert('That file is not a Pickleball 3D backup.'); return; }
-      if (!B || B.game !== 'pickleball-3d' || !B.S || !B.S.prof) { alert('That file is not a Pickleball 3D backup.'); return; }
+      let B; try { B = JSON.parse(await f.text()); } catch (e) { alert('That file is not a DINK! Pickleball backup.'); return; }
+      if (!B || B.game !== 'pickleball-3d' || !B.S || !B.S.prof) { alert('That file is not a DINK! Pickleball backup.'); return; }
       const Lb = levelOf(B.S.prof.xp || 0), Lc = levelOf(S.prof.xp);
       if (!confirm('Restore this backup?\n\nBackup: level ' + Lb.level + ', ' + (B.S.prof.played || 0) + ' matches, ' + ((B.S.career || {}).trophies || []).length + ' trophies\nNow: level ' + Lc.level + ', ' + S.prof.played + ' matches, ' + S.career.trophies.length + ' trophies\n\nIt replaces your current progress, look and settings on this computer.')) return;
       const keepLocal = {quality:S.quality};
@@ -431,7 +431,8 @@ function renderPreview(dt, now) {
     const lookAt = new THREE.Vector3(0, 1.55, -4);   // the head looks straight ahead
     // v2.2.1: a relaxed stance (the idle clip, the paddle simply in the hand) instead of the match-ready crouch, whose
     // arm IK crossed both arms over the chest out here; the ball does little keep-ups on the paddle face
-    const vis = preview.rig.update(preview.ath, pose, lookAt, dt, false, {state:'menu'});
+    let vis = preview.rig.update(preview.ath, pose, lookAt, dt, false, {state:'menu'});
+    vis = menuFlatPaddle(preview.rig, preview.ath, vis);
     applyPose(preview.paddle, vis);
     if (preview.fx) preview.fx.update(dt, vis, preview.ath.dims, preview.rig);
     const n = new THREE.Vector3(vis.n.x, vis.n.y, vis.n.z); if (n.y < 0) n.negate();
@@ -440,6 +441,23 @@ function renderPreview(dt, now) {
     preview.ball.position.y += h;
   }
   pr.render(pScene, pCam);
+}
+
+// v2.5.1: in the menu the paddle is held FLAT (face up) for the keep-ups: the wrist turns the paddle, by the smallest
+// rotation, so its face points straight up and the handle lies level; the hand stays on the grip.
+const _mfQ = new THREE.Quaternion(), _mfQ2 = new THREE.Quaternion(), _mfM = new THREE.Matrix4(), _mfM2 = new THREE.Matrix4();
+function menuFlatPaddle(rig, ath, vis) {
+  const hand = rig.b && rig.b['hand.R']; if (!hand || !hand.parent) return vis;
+  const tip = new THREE.Vector3(vis.tip.x, vis.tip.y, vis.tip.z), n = new THREE.Vector3(vis.n.x, vis.n.y, vis.n.z), xa = new THREE.Vector3(vis.xa.x, vis.xa.y, vis.xa.z);
+  const up = new THREE.Vector3(0, n.y < 0 ? -1 : 1, 0);              // whichever face already looks up
+  const tipH = new THREE.Vector3(tip.x, 0, tip.z); if (tipH.lengthSq() < 1e-6) return vis; tipH.normalize();
+  tipH.add(new THREE.Vector3(0, 0, -0.9)).normalize();                // swing the head round to the front (the athlete faces -Z)
+  _mfM.makeBasis(xa, tip, n); _mfM2.makeBasis(new THREE.Vector3().crossVectors(tipH, up), tipH, up);
+  _mfQ.setFromRotationMatrix(_mfM2).multiply(_mfQ2.setFromRotationMatrix(_mfM).invert());   // world: current -> flat
+  const wq = hand.getWorldQuaternion(new THREE.Quaternion()), pq = hand.parent.getWorldQuaternion(new THREE.Quaternion());
+  hand.quaternion.copy(pq.invert().multiply(_mfQ.multiply(wq)));
+  hand.updateMatrixWorld(true);
+  return rig.handPaddlePose(ath.dims, 0);
 }
 
 // ---------------- loading screen ----------------
