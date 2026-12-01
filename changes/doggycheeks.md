@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: (no other logs yet)
+Working on: v2.2 on branch doggycheeks/v2.2-features (draft PR): charge-to-hit + serve power bar, online 2v2 lobbies (any mix of players and CPUs), signature moves, personalities, practice modes, gamepad / key rebinding / camera distance, ranked tiers, unlockable cosmetics + custom model import. Touches src/core/, src/main.js, src/net.js, server/relay.py, the UI.
 
 ## 2026-12-01 · v2.1.0 · website live, team workflow
 What: the site is live at https://pickleball-3d-bkv1.onrender.com (match server wss://pickleball-3d-server.onrender.com,
