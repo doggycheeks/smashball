@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.6.1', 'New rank badges', [
+    'Brand-new rank badges: Bronze, Silver and Gold medals (Gold with laurels), and from Platinum up 3D emblems with paddles - a Platinum plate, a Diamond gem, a Ruby gem with crossed paddles, a winged Champion shield.',
+    'The Pickle King badge wears the crown.',
+    'The pickleball on every badge has its holes laid out like a real ball.']],
   ['2.6.0', 'Seasons, rank rewards and the crown', [
     'Ranked seasons: each season is one calendar month. A new season squeezes high ELO back toward 1000 (2100 becomes 1550) and gives you 5 placement games. Your best rank each season is remembered.',
     'Rank reward paddles: Gold, Platinum, Diamond, Ruby and Champion finishes unlock for good when you reach that rank (Customize -> Paddle, or Ranked -> Rank rewards).',

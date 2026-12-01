@@ -24,10 +24,7 @@ function daysLeftInSeason() { return Math.max(1, Math.ceil((seasonEnds() - Date.
 function todayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 
 function myRanked() { return rankedRecord(S.prof); }
-function rankBall(rk, size, king) {   // a pickleball in the rank's colour (holes and all); the king gets a crown
-  const r = king ? PICKLE_KING : rk;
-  return `<span class="rkBall${king ? ' king' : ''}${r.id === 'champion' ? ' champ' : ''}" style="--c:${r.col};--s:${size}px">${king ? '<i class="rkCrown">👑</i>' : ''}</span>`;
-}
+function rankBall(rk, size, king) { return rankIcon(king ? 'king' : rk.id, size); }   // v2.6.1 SVG badges (src/ui/rankicons.js)
 function isMeKing() { return !!(Ranked.king && Ranked.king.me); }
 function rankLabel(rec) { const rk = RANKS[rec.rank]; return isMeKingFor(rec) ? PICKLE_KING.name : rk.name; }
 function isMeKingFor(rec) { return isMeKing() && rec.elo >= PICKLE_KING.min; }
@@ -43,7 +40,7 @@ function renderRanked() {
   const pct = hi ? clamp((rec.elo - lo) / (hi - lo), 0, 1) : 1;
   const placement = rec.rankedGames < PLACEMENT_GAMES;
   $('rkHero').innerHTML = `
-    <div class="rkBadge">${rankBall(rk, 112, king)}</div>
+    <div class="rkBadge">${rankBall(rk, 132, king)}</div>
     <div class="rkInfo">
       <div class="rkKick">${esc0(profName())} · <span class="rkSeason">Season ${seasonName(seasonId())} · ${daysLeftInSeason()} day${daysLeftInSeason() === 1 ? '' : 's'} left</span></div>
       <div class="rkName" style="color:${king ? PICKLE_KING.col : rk.col}">${king ? 'Pickle King' : rk.name}</div>
@@ -68,7 +65,7 @@ function renderRanked() {
   }));
   $('rkLadder').innerHTML = '<h3>Ranks</h3>' + rows.map(x => {
     const on = x.king ? king : !king && x.i === rec.rank;
-    return `<div class="rkRow${on ? ' on' : ''}${x.king ? ' kingRow' : ''}">${rankBall(x.r, 26, x.king)}<b style="color:${x.r.col}">${x.r.name}</b><span class="rng">${x.range}</span>${on ? '<em>YOU</em>' : ''}</div>`;
+    return `<div class="rkRow${on ? ' on' : ''}${x.king ? ' kingRow' : ''}">${rankBall(x.r, 34, x.king)}<b style="color:${x.r.col}">${x.r.name}</b><span class="rng">${x.range}</span>${on ? '<em>YOU</em>' : ''}</div>`;
   }).join('');
   renderRankedKing(); renderRankedBoard(); renderRankedRewards();
 }
@@ -90,7 +87,7 @@ function renderRankedRewards() {
 }
 function renderRankedKing() {
   const K = Ranked.king;
-  $('rkKing').innerHTML = `<div class="kingHead">${rankBall(PICKLE_KING, 44, true)}<div><div class="rkKick">The Pickle King</div>` +
+  $('rkKing').innerHTML = `<div class="kingHead">${rankBall(PICKLE_KING, 58, true)}<div><div class="rkKick">The Pickle King</div>` +
     (K ? `<div class="kingName">${esc0(K.name)}${K.me ? ' <span class="good">(you!)</span>' : ''}</div><div class="dim">${K.elo} ELO</div>`
        : `<div class="kingName dim">Unclaimed</div><div class="dim">${Ranked.loading ? 'Checking the ladder…' : 'The top player at 2000+ takes the crown.'}</div>`) + '</div></div>';
 }
@@ -103,7 +100,7 @@ function renderRankedBoard() {
   if (!Ranked.board.length) { el.innerHTML = '<h3>Top players</h3><p class="dim">Nobody has played ranked yet - be the first!</p>'; return; }
   el.innerHTML = '<h3>Top players</h3><table class="rkTable">' + Ranked.board.slice(0, 10).map((p, i) => {
     const king = Ranked.king && Ranked.king.name === p.name, rk = getRank(p.elo);
-    return `<tr class="${p.me ? 'me' : ''}"><td>${i + 1}</td><td>${rankBall(rk, 18, king)}</td><td>${esc0(p.name)}</td><td style="color:${king ? PICKLE_KING.col : rk.col}">${king ? 'Pickle King' : rk.name}</td><td><b>${p.elo}</b></td></tr>`;
+    return `<tr class="${p.me ? 'me' : ''}"><td>${i + 1}</td><td>${rankBall(rk, 28, king)}</td><td>${esc0(p.name)}</td><td style="color:${king ? PICKLE_KING.col : rk.col}">${king ? 'Pickle King' : rk.name}</td><td><b>${p.elo}</b></td></tr>`;
   }).join('') + '</table>';
 }
 async function refreshRankedBoard() {
@@ -143,7 +140,7 @@ function rankedMatchEnd(won, oppElo, teamElo) {
   S.prof.bestElo = Math.max(S.prof.bestElo || 0, res.after);
   save(); renderProfileCard();
   const rec = myRanked(), rk = RANKS[rec.rank], d = res.delta;
-  let h = `<div class="rkRes">${rankBall(rk, 46, isMeKingFor(rec))}<div>
+  let h = `<div class="rkRes">${rankBall(rk, 64, isMeKingFor(rec))}<div>
     <div class="rkResTop"><b style="color:${rk.col}">${rk.name}</b> · ELO ${res.before} → <b>${res.after}</b> <span class="${d >= 0 ? 'good' : 'bad'}">(${d >= 0 ? '+' : ''}${d})</span></div>`;
   if (res.promoted) h += `<div class="rkPromo">Promoted to ${rk.name}!</div>`;
   if (res.demoted) h += `<div class="rkDemo">Demoted to ${rk.name}</div>`;

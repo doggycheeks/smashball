@@ -441,6 +441,12 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - Ranked lobbies (1v1 or 2v2): host 'Mode: Ranked' (`Lobby.ranked`), only with a player in every seat; `lstart`
   carries `elos` + `ranked`; every client applies its own change from the team averages (`Game.lobbyElos`).
 
+## v2.6.1 (rank badges)
+- `src/ui/rankicons.js`: `rankIcon(id, size)` draws every rank badge as inline SVG (unique gradient ids per call).
+  Ball holes = a 40-hole Fibonacci lattice on a sphere, tilted, front-facing holes only, foreshortened at the rim.
+  Bronze / Silver / Gold medals; Platinum hexagon, Diamond gem, Ruby gem, Champion winged shield (paddles drawn by
+  `svgPaddle`), Pickle King = shield + crown. `rankBall()` in ranked.js just calls it.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
