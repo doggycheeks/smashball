@@ -51,12 +51,17 @@ function msg(text, sub, kind) { emit('msg', {text, sub:sub || '', kind:kind || '
 
 // x of a team's right / left service court (a side-0 player faces -z, so its right is +x)
 const courtX = (side, right) => (side === 0 ? 1 : -1) * (right ? 1 : -1) * 1.5;
-function serverInRight() { return isDoubles() ? Match.courtR[Match.server] === Match.serverIdx : Match.score[Match.server] % 2 === 0; }
+// v2.3.2 (owner's house rule): EVERY serve is from the server's right-hand court. (Official rules: singles serves from
+// the left on an odd score, and a doubles team swaps courts after each point it wins.) In doubles the server steps
+// into the right court (`serverRight`), so the receiver is always the player in the other team's right court.
+function serverInRight() { return true; }
+function serverRight() { if (isDoubles()) Match.courtR[Match.server] = Match.serverIdx; }
 // Where every athlete stands for the next serve (from the current server + score), indexed like Sim.players.
-// Singles: right court when the server's score is even. Doubles: everybody in their own court; the server and the
+// Singles: the right court (v2.3.2: always). Doubles: everybody in their own court; the server and the
 // receiver (diagonally across) behind their baselines, the server's partner on the baseline, the receiver's
 // partner up at the kitchen line.
 function servePositions() {
+  serverRight();
   const sv = Match.server, rv = 1 - sv, sg = s => s === 0 ? 1 : -1, inR = serverInRight();
   if (!isDoubles()) {
     const out = [];

@@ -384,7 +384,20 @@ function doublesMatch(diff, target) {
   Match.score = [2, 0]; Match.state = 'rally'; endRallyNow(0, 'T'); Match.timer = 0; rulesTick(0); ok = ok && onRight() && Match.server === 1;
   simInit({diff:'medium', target:3, bestOf:3}, [LOOK, LOOK, LOOK, LOOK], ['ai', 'ai', 'ai', 'ai']);
   Match.score = [2, 0]; Match.state = 'rally'; endRallyNow(0, 'T'); Match.timer = 0; rulesTick(0); ok = ok && onRight() && Match.serverNum === 2;
-  check('every game starts with the serve from the right-hand court', ok);
+  // v2.3.2 house rule: EVERY serve, after any point, is from the server's right-hand court (singles + doubles)
+  let all = 0, bad = 0;
+  for (const looks of [LOOK, [LOOK, LOOK, LOOK, LOOK]]) {
+    const n = Array.isArray(looks) ? 4 : 2;
+    if (n === 4) simInit({diff:'medium', target:11}, looks, Array(4).fill('ai')); else simInit({diff:'medium', target:11}, LOOK, LOOK, ['ai', 'ai']);
+    let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let p = 0; p < 60 && Match.state !== 'over'; p++) {
+      Match.state = 'rally'; endRallyNow(rnd() < 0.5 ? 0 : 1, 'T'); Match.timer = 0; rulesTick(0);
+      if (Match.state === 'serve') { all++; if (!onRight()) bad++; }
+    }
+  }
+  __out('  serves checked after random points: ' + all + ', not from the right: ' + bad);
+  ok = ok && all > 30 && bad === 0;
+  check('every serve (after any point) is from the right-hand court', ok);
 }
 
 // ---------- 13. v2.2 signature moves: an armed full meter turns the next hit into the move

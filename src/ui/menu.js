@@ -331,6 +331,7 @@ function refreshAllRigs() { refreshPreview(); for (const r of Visual.rigs) if (r
 
 // ---------------- live 3D preview (one renderer, moved between Home and Customize) ----------------
 const pr = new THREE.WebGLRenderer({canvas:$('preview'), antialias:true, alpha:true});
+pr.localClippingEnabled = true;
 pr.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 pr.toneMapping = THREE.ACESFilmicToneMapping;
 pr.shadowMap.enabled = true;

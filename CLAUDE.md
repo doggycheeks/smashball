@@ -358,6 +358,29 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   The host sends a frozen ball with zero velocity (the guest's Hermite interpolation would wobble it). sim-test 13b.
 - Paddle: the white outline + swoosh decal (`*_decal`, PaddleAccent) is hidden at runtime (owner); the grip collar stays.
 
+## v2.4.0 (serve always right, smarter AI, turn-and-run, matte clothes, outfit fixes)
+- Owner's house rule: EVERY serve is from the server's right-hand court (`serverInRight()` is always true; in doubles
+  `serverRight()` puts the current server in the right court before each serve, so the receiver is always the other
+  team's right-court player). Official rules differ (singles serves from the left on an odd score; doubles teams swap
+  after a won point) - the owner asked for this twice, don't change it back. sim-test checks every serve after random points.
+- AI: `DIFF.*.iq` (0.15 / 0.45 / 0.75 / 0.92) = how often it plays the smart shot (`aiRallyTarget`): open court or
+  behind a moving opponent, third-shot drops when you're at the net, cross-court dinks, short angles when you're
+  pulled wide or it's at the net, put-aways at a net player's feet; `aiShotMods` attacks balls that sit up near the net
+  and doesn't drive low balls from deep. Positioning (`aiBase`, singles): shades toward where the OPPONENT will hit
+  (`aiOppContactX`, from the predicted path) instead of the ball's current x (its own side right after its hit).
+  Faster: medium speed 4.0 / react 0.23 / miss 0.012, hard 4.6 / 0.17 / 0.004, legend 4.9 / 0.13 / 0.002.
+  Head-to-head with the v2.3 AI at the SAME speed (logic only): 7/8, 7/8, 8/8 games (medium / hard / legend).
+  Measure with a head-to-head harness (old ai.js loaded in a Function scope for player 0), not only vs the sim-test bot.
+- Turn-and-run (`SR_AFTER` 0.4 s, was 1.0 s with an incoming ball only): any sideways run of ~0.4 s while the ball
+  is live now turns the hips and runs; it almost never triggered before.
+- Clothes are fully matte at runtime (`FABRIC_RE` materials: roughness 1, metalness 0, low env).
+- Outfit glitches found with a per-clip contact sheet (every clip x 2 times x outfits, rendered in the browser):
+  a skort under the dress showed through the skirt -> under a dress the skort is drawn as the tight shorts (same
+  colour); a dress pads hips / upper thighs by the bottom's bulk. A top tucked into a skort is clipped at the skort's
+  waistband by a plane following the pelvis (`tuckPlane` / `updateTuck`, `renderer.localClippingEnabled` on both
+  renderers) - the jersey / hoodie / sweater hems poked out through the skort. Hanging long tops OVER the skort was
+  tried and was much worse (the two cloths fought).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
