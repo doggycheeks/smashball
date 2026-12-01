@@ -279,6 +279,34 @@ function renderSettings() {
     '<b>Gamepad:</b> left stick / d-pad move and aim, A = hold to charge, X or RT = power, LB / RB = curve, Y = signature move, Start = pause (pad 1 = Player 1, pad 2 = Player 2).';
   p.appendChild(g);
   row('Camera distance', c => { const d = document.createElement('div'); d.style.width = '100%'; c.appendChild(d); slider(d, 0.8, 1.4, 0.01, () => S.camDist || 1, v => { S.camDist = v; save(); }, v => Math.round(v * 100) + '%'); }, 'How far the match camera sits behind you');
+  // v2.2.1 progress backup: a .json file with everything (level, rating, career, look, settings)
+  heading(p, 'Progress');
+  const L0 = levelOf(S.prof.xp);
+  row('Backup', c => {
+    const d = document.createElement('div'); d.className = 'chips'; c.appendChild(d);
+    const dl = document.createElement('button'); dl.className = 'chip on'; dl.textContent = 'Download backup'; d.appendChild(dl);
+    dl.onclick = () => {
+      const blob = new Blob([JSON.stringify({game:'pickleball-3d', v:GAME_VERSION, saved:new Date().toISOString(), S}, null, 1)], {type:'application/json'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pickleball-progress-level' + levelOf(S.prof.xp).level + '.json';
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    };
+    const up = document.createElement('button'); up.className = 'chip'; up.textContent = 'Restore…'; d.appendChild(up);
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.style.display = 'none'; d.appendChild(inp);
+    up.onclick = () => inp.click();
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      let B; try { B = JSON.parse(await f.text()); } catch (e) { alert('That file is not a Pickleball 3D backup.'); return; }
+      if (!B || B.game !== 'pickleball-3d' || !B.S || !B.S.prof) { alert('That file is not a Pickleball 3D backup.'); return; }
+      const Lb = levelOf(B.S.prof.xp || 0), Lc = levelOf(S.prof.xp);
+      if (!confirm('Restore this backup?\n\nBackup: level ' + Lb.level + ', ' + (B.S.prof.played || 0) + ' matches, ' + ((B.S.career || {}).trophies || []).length + ' trophies\nNow: level ' + Lc.level + ', ' + S.prof.played + ' matches, ' + S.career.trophies.length + ' trophies\n\nIt replaces your current progress, look and settings on this computer.')) return;
+      const keepLocal = {quality:S.quality};
+      for (const k of Object.keys(DEF)) if (k in B.S) S[k] = B.S[k];
+      S.prof = Object.assign({}, DEF.prof, B.S.prof); S.career = Object.assign({}, DEF.career, B.S.career || {}); S.p2 = Object.assign({}, P2_DEF, B.S.p2 || {});
+      Object.assign(S, keepLocal);
+      try { localStorage.setItem(PROG_KEY, JSON.stringify({prof:S.prof, career:S.career})); } catch (e) {}   // the safety copy follows the restore
+      save(); renderProfileCard(); renderSettings(); refreshPreview();
+    };
+  }, 'Level ' + L0.level + ' · ' + S.prof.played + ' matches · ' + S.career.trophies.length + ' trophies. Progress is saved on this computer automatically and carries over to every update. Signed in, it is also kept in your account, so it follows you to other computers and the website. A backup file is extra insurance (for example before clearing your browser data).');
 }
 // (captured before the game's own key handling while a binding is being changed)
 addEventListener('keydown', e => {

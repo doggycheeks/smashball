@@ -45,6 +45,11 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   Supabase", or "re-run supabase/schema.sql in the SQL editor" (plus any other dashboard step). The owner asked to always be told.
 - After each update, run `python3 tools/build.py` and report the size of `pickleball.html` and `pickleball-project.zip`.
 - Plain `<script>` tags only, no ES modules. The game must not break gameplay or customization.
+- Players' progress must survive every update: never rename `LS_KEY` ('pb3d-settings') / `PROG_KEY` ('pb3d-progress')
+  or the IndexedDB 'pb3d' store, never reset or reshape `S.prof` / `S.career` (add new fields with defaults; old saves
+  load through `Object.assign` over `DEF`). `PROG_KEY` is a second copy of prof + career that wins if the main save comes
+  back behind; signed-in players also sync through their account (further-along record wins); Settings -> Progress has a
+  backup file download / restore (v2.2.2).
 - Aim for 60 FPS. Graphics quality has four levels: Low, Medium, High and Ultra.
 - If a requirement is unclear, ask in a list of questions instead of guessing.
 - The project was built in six parts: (1) hits and physics, (2) Blender models, (3) animations and effects, (4) UI,

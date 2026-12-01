@@ -35,7 +35,21 @@ if (!S.styleV18) { S.style = 'realistic'; S.styleV18 = 1; }
 if (!S.meterV22) { S.meter = 'off'; S.meterV22 = 1; }   // v2.2: you time the charged hit yourself (the old meter is an option)
 if (!S.guestName) S.guestName = 'ROOKIE' + (100 + Math.floor(Math.random() * 900));   // the profile name until you sign in
 S.prof = Object.assign({}, DEF.prof, S.prof || {}); S.career = Object.assign({}, DEF.career, S.career || {});   // v1.8: realistic proportions are the default now (one-time switch; Arcade stays in Settings)
-function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {} if (typeof cloudQueueSave === 'function') cloudQueueSave(); }
+// v2.2.1 progress safety net: a second copy of the progress (level / rating / counters, career) under its own key.
+// If the main save ever comes back behind it (corrupted, or reset by a bad update), the further-along copy wins.
+// NEVER rename LS_KEY / PROG_KEY or reset S.prof / S.career in an update: that is everyone's progress.
+const PROG_KEY = 'pb3d-progress';
+function progMerge(src) {   // keep whichever record is further along (same rule as the account sync in cloud.js)
+  if (!src) return false; let changed = false;
+  if (src.prof && (src.prof.xp || 0) > (S.prof.xp || 0)) { S.prof = Object.assign({}, DEF.prof, src.prof); changed = true; }
+  if (src.career && (src.career.done || []).length > S.career.done.length) { S.career = Object.assign({}, DEF.career, src.career); changed = true; }
+  return changed;
+}
+try { progMerge(JSON.parse(localStorage.getItem(PROG_KEY) || 'null')); } catch (e) {}
+function save() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S)); localStorage.setItem(PROG_KEY, JSON.stringify({prof:S.prof, career:S.career, v:typeof GAME_VERSION !== 'undefined' ? GAME_VERSION : ''})); } catch (e) {}
+  if (typeof cloudQueueSave === 'function') cloudQueueSave();
+}
 
 const SKINS = [['#f6d1b0', 'Light'], ['#e0ac69', 'Medium light'], ['#c68642', 'Medium'], ['#8d5524', 'Medium dark'], ['#4a2c1a', 'Dark']];
 function skinFromT(t) {   // continuous skin-tone slider across the five reference tones

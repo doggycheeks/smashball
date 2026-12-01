@@ -1,6 +1,13 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 
+## 2026-12-01 · v2.2.2 · branch doggycheeks/v2.2-features (PR #1) · progress survives updates
+What: a second copy of the progress (`PROG_KEY` 'pb3d-progress': prof + career) that wins on load if the main save comes
+back behind; Settings -> Progress: download a backup file / restore one. Tested: a v2.0-shaped save loads with all
+progress, a wiped main save recovers from the copy, a backup restores.
+Files: src/settings.js, src/ui/menu.js, CLAUDE.md (new owner rule: progress must survive every update)
+Don't undo: the storage key names, `progMerge`, the further-along rule.
+
 ## 2026-12-01 · v2.2.1 · branch doggycheeks/v2.2-features (PR #1) · paddle patterns, model size limits, ball colour, gym
 What: 13 paddle face patterns (4 unlock by level) with a pattern colour; imported models can't blanket the court
 (flat sheets hidden, footprint capped, Size slider, Z-up models stood up); online each player sees their own ball
