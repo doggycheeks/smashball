@@ -3,6 +3,7 @@
 
   python3 tools/build.py            # assets/js + dist/pickleball.html + dist/pickleball-project.zip
   python3 tools/build.py --vendor   # also re-bundle three.js with esbuild (needs esbuild + node_modules/three)
+  python3 tools/build.py --site     # only the website (Render): dist/site = index.html + src/ + assets/js/
 
 Outputs (dist/):
   pickleball.html          single self-contained file: all code, libraries, CSS and assets inline
@@ -49,9 +50,25 @@ def single_file(manifest):
     return out
 
 
+def make_site():
+    """The game as a website (Render static site, see render.yaml): the project layout, so a visitor only downloads
+    the shared models plus the one map being played (assets/js/<file>.js are loaded per map), and the browser caches
+    them between visits. The single 32 MB file would be downloaded whole on every visit."""
+    out = os.path.join(DIST, 'site')
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    os.makedirs(out)
+    shutil.copy(os.path.join(ROOT, 'index.html'), out)
+    for d in ('src', os.path.join('assets', 'js')):
+        shutil.copytree(os.path.join(ROOT, d), os.path.join(out, d), ignore=shutil.ignore_patterns('.DS_Store', '__pycache__'))
+    size = sum(os.path.getsize(os.path.join(dp, f)) for dp, dn, fs in os.walk(out) for f in fs)
+    print('%-28s %8.1f KB' % ('site/ (website)', size / 1024))
+    return out
+
+
 def make_zip():
     out = os.path.join(DIST, 'pickleball-project.zip')
-    include = ['index.html', 'README.md', 'CLAUDE.md', 'src', 'assets', 'blender', 'tools', 'supabase']
+    include = ['index.html', 'README.md', 'CLAUDE.md', 'render.yaml', 'changes', 'src', 'assets', 'blender', 'tools', 'supabase']
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for item in include:
             p = os.path.join(ROOT, item)
@@ -73,6 +90,9 @@ def main():
     if '--vendor' in sys.argv:
         bundle_vendor()
     manifest = build_assets.main()
+    if '--site' in sys.argv:
+        make_site()
+        return
     for p in (single_file(manifest), make_zip()):
         print('%-28s %8.1f KB' % (os.path.basename(p), os.path.getsize(p) / 1024))
 

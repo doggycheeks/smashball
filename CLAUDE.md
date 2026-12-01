@@ -3,6 +3,22 @@
 See README.md for the layout, the build and the tests. This file covers what README doesn't: the owner's rules and the
 work in progress.
 
+## Working together: two people, two Claudes (READ THIS FIRST, every session)
+Two people work on this repo, each with their own Claude (Claude accounts are personal: never share one). The repo
+on GitHub is the only shared place, so every Claude keeps a change log the other one reads:
+- **Your log:** `changes/<your GitHub username>.md` (find it with `gh api user -q .login` or `git config user.name`;
+  if the file doesn't exist yet, create it from `changes/README.md`). One log per person, so the logs never conflict.
+- **Before you change anything:** `git pull --rebase`, then read every OTHER file in `changes/` from the entry your
+  log's "Last read" line points at, up to the newest. Update your "Last read" line when done.
+- **Never undo another person's change** listed in their log (a fix, a tuning value, a rule, a feature, a file
+  layout) unless your user explicitly asks for exactly that. If your task conflicts with one, stop and ask your user
+  first. If you're unsure whether something was deliberate, check `git log -p` / `git blame` and their log.
+- **After every change you make:** add an entry at the top of your log: date, version, commit, what changed and why,
+  the files, and a "Don't undo" line for anything another Claude might be tempted to change back.
+- **Before you push:** `git pull --rebase` again, re-run `tools/sim-test.js`, bump `src/version.js` from the LATEST
+  version on main (never reuse a number), push. Big changes go on a branch + pull request so the other person sees them.
+- Shared files both Claudes rely on: this CLAUDE.md (keep its sections current), README.md, `changes/`.
+
 ## Owner's delivery rules
 - The deliverable is ONE file, `dist/pickleball.html`. Its name never changes. It must work by double-click (no server),
   with everything inline. There is no size cap: going over 50 MB is fine (owner, Nov 2026).

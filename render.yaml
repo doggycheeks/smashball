@@ -1,0 +1,13 @@
+# Render (render.com) blueprint: the game as a free static website that rebuilds and redeploys itself on every push
+# to main. Setup once: Render dashboard -> New -> Blueprint -> pick this GitHub repo -> Apply.
+# The game needs no server: online play goes through Supabase (and direct WebRTC links), as in the downloaded file.
+services:
+  - type: web
+    name: pickleball-3d
+    runtime: static
+    buildCommand: python3 tools/build.py --site
+    staticPublishPath: dist/site
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
