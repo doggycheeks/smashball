@@ -12,10 +12,18 @@ const CLOUD_LOCAL_ONLY = new Set(['quality', 'p2', 'mapRandomV155', 'map']);
 function cloudInit() {
   if (!window.supabase || !supabase.createClient) { console.warn('cloud: supabase library missing'); return; }
   try {
-    Cloud.sb = supabase.createClient(CLOUD_URL, CLOUD_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:'pb3d-auth'}});
+    // (v2.1: on the website a password-reset link lands back here with its sign-in in the URL: read it)
+    Cloud.sb = supabase.createClient(CLOUD_URL, CLOUD_KEY, {auth:{persistSession:true, autoRefreshToken:true,
+      detectSessionInUrl:/^https?:$/.test(location.protocol), storageKey:'pb3d-auth'}});
   } catch (e) { console.warn('cloud: disabled', e); Cloud.sb = null; return; }
   // (no awaiting inside this callback: supabase-js can deadlock if the handler awaits another auth call)
-  Cloud.sb.auth.onAuthStateChange((ev, session) => setTimeout(() => cloudOnUser(session ? session.user : null), 0));
+  Cloud.sb.auth.onAuthStateChange((ev, session) => setTimeout(() => {
+    if (ev === 'PASSWORD_RECOVERY') {   // opened from the reset email's link: ask for the new password
+      Cloud.reset = {step:'new'}; Cloud.tab = 'account'; Cloud.tabSet = true; Cloud.msg = 'Choose your new password.';
+      if (typeof showScreen === 'function' && app !== 'game') showScreen('sAccount');
+    }
+    cloudOnUser(session ? session.user : null);
+  }, 0));
 }
 
 // ---------------- auth ----------------
@@ -53,6 +61,31 @@ async function cloudSignIn(email, password) {
   if (error) throw new Error(cloudErr(error));
 }
 async function cloudSignOut() { await Cloud.sb.auth.signOut(); }
+// v2.1 forgot password. Supabase emails a reset message: its 6-digit code works anywhere (also the downloaded file),
+// its link works on the website (it opens the game signed in, and the game asks for the new password). The code
+// needs {{ .Token }} in the "Reset password" email template (Supabase dashboard -> Authentication -> Emails).
+async function cloudResetSend(email) {
+  email = String(email || '').trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter the email you signed up with');
+  const opts = /^https?:$/.test(location.protocol) ? {redirectTo:location.origin + location.pathname} : {};
+  const {error} = await Cloud.sb.auth.resetPasswordForEmail(email, opts);
+  if (error) throw new Error(cloudErr(error));
+}
+async function cloudResetCode(email, code, password) {
+  const weak = passProblems(String(password || ''));
+  if (weak) throw new Error(weak);
+  code = String(code || '').replace(/\s/g, '');
+  if (!/^\d{6,10}$/.test(code)) throw new Error('The code is the 6-digit number in the email');
+  const {error} = await Cloud.sb.auth.verifyOtp({email:email.trim(), token:code, type:'recovery'});
+  if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'That code is wrong or has expired: send a new email' : cloudErr(error));
+  await cloudSetPassword(password);
+}
+async function cloudSetPassword(password) {
+  const weak = passProblems(String(password || ''));
+  if (weak) throw new Error(weak);
+  const {error} = await Cloud.sb.auth.updateUser({password});
+  if (error) throw new Error(cloudErr(error));
+}
 function cloudErr(e) {
   const m = (e && (e.message || e.error_description)) || String(e);
   if (/Invalid login credentials/i.test(m)) return 'Wrong email or password';
@@ -227,6 +260,13 @@ async function mmStart(cb, mode) {   // cb: {status(text, searchers), found()} �
   ch.on('broadcast', {event:'answer'}, m => { const p = m.payload || {}; if (p.to === MM.me && MM.onAnswer) MM.onAnswer(p); });
   ch.on('broadcast', {event:'busy'}, m => { const p = m.payload || {}; if (p.to === MM.me && MM.state === 'offering') mmRetry(p.from); });
   ch.on('broadcast', {event:'relay'}, m => { const p = m.payload || {}; if (p.to === MM.me && p.from === MM.partner) mmRelay(); });
+  // v2.1: the offerer asks us onto the match server. The lobby can tell the two players about their pairing seconds
+  // apart, so this message (not our own view of the lobby) is what makes both arrive in the room together.
+  ch.on('broadcast', {event:'srv'}, m => {
+    const p = m.payload || {}; if (p.to !== MM.me || p.v !== GAME_VERSION || (p.m || 'casual') !== MM.mode) return;
+    if (MM.state === 'searching' && !Net.pc) { MM.partner = p.from; mmHost({id:p.from, name:p.name}); }
+    else if (MM.state === 'hosting' && MM.partner === p.from && !Net.open && !Net.srv) netServerTry(mmKey(p.from), (NET_SERVER_WAIT + 1) * 1000);
+  });
   ch.on('broadcast', {event:'ice'}, m => {   // trickled network candidates from the partner
     const p = m.payload || {}; if (p.to !== MM.me || !p.c) return;
     if (MM.addIce && p.from === MM.partner) MM.addIce(p.c); else MM.earlyIce.push(p);
@@ -258,7 +298,7 @@ function mmAttemptTimer() {
 function mmRetry(partnerId) {   // this pairing didn't work out: back to the lobby
   if (partnerId) MM.skip.set(partnerId, Date.now() + 20000);
   clearTimeout(MM.p2pT);
-  if (!Net.open) netRelayStop();
+  if (!Net.open) { netRelayStop(); netServerStop(); }
   if (Net.pc && !Net.open) { const pc = Net.pc; Net.pc = null; Net.ch = {}; try { pc.close(); } catch (e) {} }
   Net.relay = null; Net.role = null; MM.onAnswer = null; MM.addIce = null; MM.earlyIce = []; MM.state = 'searching';
   mmTrack(false).then(mmPair);
@@ -281,10 +321,12 @@ function mmConnected() {   // the peer link is open: leave the lobby (netWire ca
   MM.cb && MM.cb.found && MM.cb.found();
   const ch = MM.ch; MM.ch = null; if (ch) { try { ch.untrack(); } catch (e) {} Cloud.sb.removeChannel(ch); }
 }
+const mmKey = partnerId => 's' + [MM.me, partnerId].sort().join('_');   // v2.1: the pair's room on the match server
 function mmHost(partner) {   // wait for the partner's offer
   MM.state = 'hosting'; Net.role = 'host'; Net.relay = {close:mmConnected};
   mmTrack(true); mmAttemptTimer();
   MM.cb && MM.cb.status && MM.cb.status('Found ' + (partner.name || 'a player') + ' · connecting…');
+  netServerTry(mmKey(partner.id), NET_SERVER_WAIT * 1000);   // v2.1: the match server first (offers are still answered)
 }
 // v1.7.3: trickle ICE. The offer / answer go out at once and each network candidate follows over the lobby as
 // it's found. (Waiting for ICE gathering to finish took up to ~4 s per side on real networks, so the 8 s attempt timer
@@ -324,8 +366,14 @@ async function mmAnswer(p) {   // host: answer straight away, candidates trickle
 }
 async function mmOffer(partner) {   // later searcher: create the connection + offer
   MM.state = 'offering'; Net.role = 'guest'; Net.relay = {close:mmConnected};
-  mmTrack(true); mmAttemptTimer(); mmP2PTimer();
+  mmTrack(true); mmAttemptTimer();
   MM.cb && MM.cb.status && MM.cb.status('Found ' + (partner.name || 'a player') + ' · connecting…');
+  // v2.1: meet on the match server first (and tell the partner to come there now); only if that doesn't open does the
+  // direct link (then Supabase) start
+  if (MM.ch) MM.ch.send({type:'broadcast', event:'srv', payload:{to:partner.id, from:MM.me, v:GAME_VERSION, m:MM.mode, name:cloudName()}});
+  if (await netServerTry(mmKey(partner.id), (NET_SERVER_WAIT + 1.5) * 1000)) return;
+  if (MM.state !== 'offering' || Net.open || MM.partner !== partner.id) return;
+  mmP2PTimer();
   const pc = mmPeer(partner.id);
   netWire(pc.createDataChannel('ctrl', {ordered:true}));
   netWire(pc.createDataChannel('state', {ordered:false, maxRetransmits:0}));
@@ -344,6 +392,7 @@ function cloudRefreshUI() {
   const sub = $('accSub');
   if (sub) sub.textContent = !Cloud.sb ? 'Offline' : Cloud.user ? 'Signed in as ' + (cloudName() || '…') : 'Sign in to save stats + your look';
   if (UI.screen === 'sAccount') renderAccount();
+  if (UI.screen === 'sMulti') renderMultiBoard();
   if (typeof renderProfileCard === 'function') renderProfileCard();
 }
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -351,13 +400,14 @@ function renderAccount() {
   const tabs = $('accTabs'), panel = $('accPanel');
   tabs.innerHTML = ''; const d = document.createElement('div'); d.className = 'chips'; tabs.appendChild(d);
   if (!Cloud.tab || Cloud.tab === 'account' && !Cloud.tabSet) Cloud.tab = 'profile';
-  chips(d, [['profile', 'Profile'], ['stats', 'Match history'], ['board', 'Leaderboard'], ['account', 'Account']], () => Cloud.tab, v => { Cloud.tab = v; Cloud.tabSet = true; Cloud.msg = ''; renderAccount(); });
+  if (Cloud.tab === 'board') Cloud.tab = 'profile';   // (v2.1: the leaderboard lives on the Multiplayer screen)
+  chips(d, [['profile', 'Profile'], ['stats', 'Match history'], ['account', 'Account']], () => Cloud.tab, v => { Cloud.tab = v; Cloud.tabSet = true; Cloud.msg = ''; renderAccount(); });
   if (Cloud.tab === 'profile') return renderProfileTab(panel);   // v2.0: level, rating, record, trophies (no account needed)
   if (!Cloud.sb) { panel.innerHTML = '<p>Cloud features are unavailable (the Supabase library could not start). Offline play works as usual.</p>'; return; }
   if (Cloud.tab === 'account') return renderAccountTab(panel);
-  if (!Cloud.user) { panel.innerHTML = '<p class="dim">Sign in on the Account tab to see ' + (Cloud.tab === 'stats' ? 'your stats' : 'the leaderboard') + '.</p>'; return; }
+  if (!Cloud.user) { panel.innerHTML = '<p class="dim">Sign in on the Account tab to see your match history.</p>'; return; }
   panel.innerHTML = '<p class="dim">Loading…</p>';
-  (Cloud.tab === 'stats' ? cloudStats().then(renderStats) : cloudLeaderboard().then(renderBoard))
+  cloudStats().then(renderStats)
     .catch(e => { panel.innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; });
 }
 function renderProfileTab(panel) {
@@ -372,6 +422,7 @@ function renderProfileTab(panel) {
 }
 function renderAccountTab(panel) {
   const msg = Cloud.msg ? '<p class="accmsg">' + esc(Cloud.msg) + '</p>' : '';
+  if (Cloud.reset) return renderResetForm(panel, msg);   // v2.1 forgot password
   if (Cloud.user) {
     panel.innerHTML = `<p>Signed in as <b>${esc(cloudName() || '…')}</b> <span class="dim">(${esc(Cloud.user.email || '')})</span></p>
       <p class="dim">Your character, paddle and settings are saved to your account and load on any computer you sign in on.
@@ -383,16 +434,18 @@ function renderAccountTab(panel) {
     return;
   }
   const up = Cloud.signup;
-  panel.innerHTML = `<p class="dim">Optional: an account saves your look, settings, match history and puts you on the leaderboard.
-      Everything else works without one.</p>
+  panel.innerHTML = `<p class="dim">An account (free) is needed for online play. It also saves your look, settings, level and match
+      history to every computer you sign in on, and puts you on the leaderboard. Everything offline works without one.</p>
     <div class="accform">
       ${up ? '<label>Username<input id="accUser" maxlength="20" autocomplete="off" placeholder="3-20 letters, numbers or _"></label>' : ''}
       <label>Email<input id="accEmail" type="email" autocomplete="email"></label>
       <label>Password<input id="accPass" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="${up ? PASS_HINT : ''}"></label>
       <div class="row"><button class="btn primary small" id="accGo">${up ? 'Create account' : 'Sign in'}</button>
-      <button class="btn small ghost" id="accSwap">${up ? 'I have an account' : 'Create an account'}</button></div></div>${msg}`;
+      <button class="btn small ghost" id="accSwap">${up ? 'I have an account' : 'Create an account'}</button>
+      ${up ? '' : '<button class="btn small ghost" id="accForgot">Forgot password?</button>'}</div></div>${msg}`;
   if (Cloud.draft) { if (up && Cloud.draft.u) $('accUser').value = Cloud.draft.u; if (Cloud.draft.em) $('accEmail').value = Cloud.draft.em; }
   $('accSwap').onclick = () => { Cloud.signup = !up; Cloud.msg = ''; renderAccount(); };
+  if ($('accForgot')) $('accForgot').onclick = () => { Cloud.reset = {step:'email', email:$('accEmail').value.trim()}; Cloud.msg = ''; renderAccount(); };
   const go = () => {   // read the fields BEFORE cloudAct re-renders the form (that cleared them)
     const u = up ? $('accUser').value : '', em = $('accEmail').value, pw = $('accPass').value;
     Cloud.draft = {u, em};
@@ -400,6 +453,31 @@ function renderAccountTab(panel) {
   };
   $('accGo').onclick = go;
   for (const el of panel.querySelectorAll('input')) el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+}
+function renderResetForm(panel, msg) {
+  const R = Cloud.reset, keys = () => { for (const el of panel.querySelectorAll('input')) el.addEventListener('keydown', e => e.stopPropagation()); };
+  if (R.step === 'new') {   // signed in from the email's link
+    panel.innerHTML = `<h3 style="margin-top:0">Set a new password</h3><div class="accform">
+      <label>New password<input id="rsPass" type="password" autocomplete="new-password" placeholder="${PASS_HINT}"></label>
+      <div class="row"><button class="btn primary small" id="rsGo">Save password</button><button class="btn small ghost" id="rsBack">Cancel</button></div></div>${msg}`;
+    $('rsGo').onclick = () => { const pw = $('rsPass').value; cloudAct(() => cloudSetPassword(pw).then(() => { Cloud.reset = null; return 'Password changed. You are signed in.'; })); };
+  } else if (R.step === 'code') {
+    panel.innerHTML = `<h3 style="margin-top:0">Reset your password</h3>
+      <p class="dim">We sent an email to <b>${esc(R.email)}</b>. Type the code from it here with your new password (on the game website you can also just click the link in it). No email after a minute? Check spam, or send it again.</p>
+      <div class="accform"><label>Code from the email<input id="rsCode" inputmode="numeric" maxlength="10" autocomplete="one-time-code"></label>
+      <label>New password<input id="rsPass" type="password" autocomplete="new-password" placeholder="${PASS_HINT}"></label>
+      <div class="row"><button class="btn primary small" id="rsGo">Set new password</button><button class="btn small" id="rsAgain">Send again</button>
+      <button class="btn small ghost" id="rsBack">Back to sign in</button></div></div>${msg}`;
+    $('rsGo').onclick = () => { const c = $('rsCode').value, pw = $('rsPass').value; cloudAct(() => cloudResetCode(R.email, c, pw).then(() => { Cloud.reset = null; return 'Password changed. You are signed in.'; })); };
+    $('rsAgain').onclick = () => cloudAct(() => cloudResetSend(R.email).then(() => 'Sent again.'));
+  } else {
+    panel.innerHTML = `<h3 style="margin-top:0">Forgot your password?</h3><p class="dim">Enter your account's email and we'll send you a code to set a new one.</p>
+      <div class="accform"><label>Email<input id="rsEmail" type="email" autocomplete="email" value="${esc(R.email || '')}"></label>
+      <div class="row"><button class="btn primary small" id="rsGo">Send reset email</button><button class="btn small ghost" id="rsBack">Back to sign in</button></div></div>${msg}`;
+    $('rsGo').onclick = () => { const em = $('rsEmail').value.trim(); cloudAct(() => cloudResetSend(em).then(() => { Cloud.reset = {step:'code', email:em}; return ''; })); };
+  }
+  $('rsBack').onclick = () => { Cloud.reset = null; Cloud.msg = ''; renderAccount(); };
+  keys();
 }
 async function cloudAct(fn) {
   if (Cloud.busy) return; Cloud.busy = true; Cloud.msg = 'Working…'; renderAccount();
@@ -424,10 +502,22 @@ function renderStats(rows) {
     ${rows.slice(0, 12).map(r => `<tr><td class="${r.won ? 'good' : 'bad'}">${r.won ? 'W' : 'L'}</td><td>${r.my_score}–${r.opp_score}</td><td>${esc(r.opponent)}</td>
       <td>${esc(cloudMapName(r.map))}</td><td>${r.longest_rally || 0}</td><td>${new Date(r.played_at).toLocaleDateString()}</td></tr>`).join('')}</table>`;
 }
-function renderBoard(rows) {
-  const panel = $('accPanel'), me = cloudName();
-  if (!rows.length) { panel.innerHTML = '<p class="dim">Nobody on the board yet: win a match vs the AI or online!</p>'; return; }
-  panel.innerHTML = `<p class="dim">Score: online win 3 · hard AI win 2 · medium 1 · easy ½ (2-player-on-one-computer matches don't count).</p>
+// v2.1: the leaderboard is shown on the Multiplayer screen
+function renderMultiBoard() {
+  const panel = $('mBoard'); if (!panel) return;
+  if (!Cloud.sb) { panel.innerHTML = '<h2>Leaderboard</h2><p class="dim">Online features are unavailable right now.</p>'; return; }
+  if (!Cloud.user) {
+    panel.innerHTML = '<h2>Leaderboard</h2><p class="dim">Online play and the leaderboard need an account (free).</p><button class="btn primary small" id="mbSign">Sign in / create account</button>';
+    $('mbSign').onclick = () => goSignIn(); return;
+  }
+  panel.innerHTML = '<h2>Leaderboard</h2><p class="dim">Loading…</p>';
+  cloudLeaderboard().then(rows => renderBoard(rows, panel)).catch(e => { panel.innerHTML = '<h2>Leaderboard</h2><p class="bad">' + esc(e.message) + '</p>'; });
+}
+function goSignIn() { Cloud.tab = 'account'; Cloud.tabSet = true; Cloud.signup = false; Cloud.msg = ''; showScreen('sAccount'); }
+function renderBoard(rows, panel) {
+  const me = cloudName();
+  if (!rows.length) { panel.innerHTML = '<h2>Leaderboard</h2><p class="dim">Nobody on the board yet: win a match vs the AI or online!</p>'; return; }
+  panel.innerHTML = `<h2>Leaderboard</h2><p class="dim">Score: online win 3 · Legend win 2.5 · Pro 2 · Amateur 1 · Rookie ½ (local matches don't count).</p>
     <table class="acctable"><tr><th>#</th><th>Player</th><th>Score</th><th>W – L</th><th>Win %</th><th>Online wins</th><th>Longest rally</th></tr>
     ${rows.map((r, i) => `<tr class="${r.username === me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.username)}</td><td><b>${+r.score}</b></td><td>${r.wins} – ${r.losses}</td>
       <td>${r.win_rate}%</td><td>${r.online_wins}</td><td>${r.longest_rally}</td></tr>`).join('')}</table>`;

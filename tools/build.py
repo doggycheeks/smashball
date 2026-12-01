@@ -68,7 +68,7 @@ def make_site():
 
 def make_zip():
     out = os.path.join(DIST, 'pickleball-project.zip')
-    include = ['index.html', 'README.md', 'CLAUDE.md', 'render.yaml', 'changes', 'src', 'assets', 'blender', 'tools', 'supabase']
+    include = ['index.html', 'README.md', 'CLAUDE.md', 'render.yaml', 'changes', 'server', 'src', 'assets', 'blender', 'tools', 'supabase']
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for item in include:
             p = os.path.join(ROOT, item)

@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: (no other logs yet)
 
+## 2026-11-30 · v2.1.0 · match server, forgot password, online needs an account
+What: online matches now try a Render match server first (server/relay.py, second service in render.yaml), falling
+back to the direct link / Supabase. Forgot-password flow (code or link). Online play requires an account. The
+leaderboard moved to the Multiplayer screen.
+Files: server/, render.yaml, src/net.js, src/cloud.js, src/main.js, src/ui/menu.js, src/ui/hud.js, index.html
+Don't undo: the 'srv' lobby broadcast (without it the two players reach the server room seconds apart and it never
+opens); the fallback order server -> direct -> Supabase; the server only relays (the host's game stays authoritative).
+
 ## 2026-11-30 · v2.0.0 · (this commit) · website + collaboration setup
 What: `python3 tools/build.py --site` builds the game as a website in dist/site (index.html + src/ + assets/js/, maps
 load on demand); `render.yaml` deploys it as a free Render static site on every push to main. Added this change-log

@@ -394,8 +394,21 @@ function qmToAI(why) {
   mmStop(); netClose(); Net.ranked = false; $('srchTitle').textContent = 'Playing the AI'; $('srchStatus').textContent = (why || '') + (QM.ranked ? ' · unranked' : '');
   setTimeout(() => { qmClose(); startMatch('single', {diff:S.diff}); }, why ? 900 : 0);
 }
+// v2.1: online play needs an account (local and vs-AI play don't)
+function needAccount() {
+  if (typeof Cloud !== 'undefined' && Cloud.user) return true;
+  $('needAccMsg').textContent = typeof Cloud === 'undefined' || !Cloud.sb ? 'Online play needs an internet connection (Supabase could not be reached).'
+    : 'Online matches need a free account, so other players see who you are and your results count.';
+  $('needAccGo').classList.toggle('hidden', !(typeof Cloud !== 'undefined' && Cloud.sb));
+  $('needAcc').classList.add('on');
+  return false;
+}
+$('needAccGo').addEventListener('click', () => { $('needAcc').classList.remove('on'); goSignIn(); });
+$('needAccNo').addEventListener('click', () => $('needAcc').classList.remove('on'));
 // v2.0: ranked = the online quick match that moves your rating (ranked searchers only meet ranked searchers)
-async function quickMatch(ranked) {
+function quickMatch(ranked) { if (needAccount()) return quickMatchGo(ranked); }
+async function quickMatchGo(ranked) {
+  netServerWake();
   QM.ranked = !!ranked; Net.ranked = !!ranked;
   if (typeof mmStart !== 'function' || !Cloud.sb) return startMatch('single', {diff:S.diff});
   QM.done = false; QM.end = performance.now() + MM_WAIT * 1000;
@@ -454,6 +467,7 @@ Net.handlers.msg = m => {
 };
 // v1.5.8: short code first; the manual two-code way is behind "Can't connect?"
 $('hostBtn').addEventListener('click', async () => {
+  if (!needAccount()) return;
   Net.ranked = false; showOnline('host'); onlineStatus('Getting a code…');
   try { $('shortCode').textContent = await netHostShort(); onlineStatus('Send your friend this code. The match starts when they join.'); }
   catch (err) { onlineStatus(err.message + ' · you can still use the manual codes below'); $('hostManual').open = true; }
@@ -477,7 +491,7 @@ $('shortIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key =
 $('hostConnect').addEventListener('click', async () => {
   try { onlineStatus('Connecting…'); await netHostAccept($('hostReply').value); } catch (err) { onlineStatus('Bad reply code: ' + err.message); }
 });
-$('joinBtn').addEventListener('click', () => { Net.ranked = false; showOnline('join'); });
+$('joinBtn').addEventListener('click', () => { if (!needAccount()) return; Net.ranked = false; showOnline('join'); });
 $('joinGo').addEventListener('click', async () => {
   try { onlineStatus('Creating your reply…'); $('joinReply').value = await netJoin($('joinCode').value); onlineStatus('Send this reply code back to the host. The game starts when they paste it.'); }
   catch (err) { onlineStatus('Bad host code: ' + err.message); }

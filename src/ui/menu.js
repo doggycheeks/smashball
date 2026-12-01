@@ -13,7 +13,8 @@ function showScreen(id) {
   if (id === 'sSettings') renderSettings();
   if (id === 'sAccount' && typeof renderAccount === 'function') renderAccount();
   if (id === 'sCareer' && typeof renderCareer === 'function') renderCareer();
-  if (id === 'sMulti') $('friendRow').classList.add('hidden');
+  if (id === 'sMulti') { $('friendRow').classList.add('hidden'); if (typeof renderMultiBoard === 'function') renderMultiBoard(); }
+  if ((id === 'sMulti' || id === 'sPlay') && typeof netServerWake === 'function') netServerWake();   // v2.1: wake the match server early
   // v2.0: the player card sits top right on the main menus
   $('profCard').classList.toggle('on', ['sHome', 'sPlay', 'sQuick', 'sMulti', 'sLocal', 'sPractice', 'sCareer'].includes(id));
   if (typeof renderProfileCard === 'function') renderProfileCard();

@@ -229,6 +229,23 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - Schema v2.0: matches.format + 'legend' allowed (schema.sql); cloudRecordMatch retries the old way if a database
   doesn't have it yet. Applied to the live project Nov 30 2026 as migration `v2_doubles_legend` (verified).
 
+## v2.1 (match server on Render, forgot password, online needs an account)
+- Match server: `server/relay.py` (Python + websockets, Render free web service `pickleball-3d-server` in render.yaml).
+  It only passes messages between the two players of a room (`/room?k=<key>`, `{"_srv":"open"|"left"|"wait"}`), no
+  game logic, no data. Client: `GAME_SERVER` (src/net.js; localStorage `pb3dServer` overrides, e.g.
+  ws://127.0.0.1:8787 for local tests), `netServerTry(key, ms)`, `Net.via = 'server'` (30 Hz, interp 0.09-0.25 s).
+  Quick match: the offerer broadcasts 'srv' in the lobby and both join room 's' + sorted ids within ~4 s (the lobby
+  tells the two players about their pairing seconds apart, so the broadcast, not presence, syncs them); if it doesn't
+  open, the old routes run (direct link, then Supabase). Friend codes: the host waits in room 'c' + code
+  (`netServerHost`), the guest tries it first. `netServerWake()` pings /health when Play / Multiplayer opens.
+  Local test: `python3 -m venv v && v/bin/pip install -r server/requirements.txt && PORT=8787 v/bin/python server/relay.py`.
+- Online play needs an account (`needAccount()` in main.js; local and vs-AI play don't). The leaderboard is on the
+  Multiplayer screen (`renderMultiBoard`), no longer a Statistics tab.
+- Forgot password (cloud.js `cloudResetSend` / `cloudResetCode` / `cloudSetPassword`, `renderResetForm`): the email's
+  6-digit code works anywhere (needs `{{ .Token }}` in Supabase's "Reset password" email template); its link works on
+  the website (detectSessionInUrl on http(s) -> PASSWORD_RECOVERY -> new-password form; needs the site in Supabase's
+  URL configuration).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

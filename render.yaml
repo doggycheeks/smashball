@@ -1,6 +1,12 @@
-# Render (render.com) blueprint: the game as a free static website that rebuilds and redeploys itself on every push
-# to main. Setup once: Render dashboard -> New -> Blueprint -> pick this GitHub repo -> Apply.
-# The game needs no server: online play goes through Supabase (and direct WebRTC links), as in the downloaded file.
+# Render (render.com) blueprint: two free services that rebuild and redeploy themselves on every push to main.
+# Setup once: Render dashboard -> New -> Blueprint -> pick this GitHub repo -> Apply.
+#  - pickleball-3d:        the game as a static website (always on, fast).
+#  - pickleball-3d-server: the match server (server/relay.py) that carries online matches between the two players.
+#    Free web services sleep after ~15 idle minutes; the game wakes it when you open Play / Multiplayer and, while
+#    it's still waking (or if it's ever down), uses the old routes (direct link, then Supabase) instead.
+#    The game expects it at wss://pickleball-3d-server.onrender.com (GAME_SERVER in src/net.js): if Render gives the
+#    service another address, put that one there.
+# Accounts, stats and the leaderboard stay in Supabase, whatever hosts the game.
 services:
   - type: web
     name: pickleball-3d
@@ -11,3 +17,10 @@ services:
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
+  - type: web
+    name: pickleball-3d-server
+    runtime: python
+    plan: free
+    buildCommand: pip install -r server/requirements.txt
+    startCommand: python server/relay.py
+    healthCheckPath: /health

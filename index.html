@@ -108,6 +108,8 @@
   .trophies{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:6px 0 14px}
   .trophy{padding:12px;border-radius:12px;background:rgba(255,255,255,.04);opacity:.5;display:flex;flex-direction:column;gap:2px} .trophy.on{opacity:1;border:1px solid rgba(244,197,66,.45)}
   .trophy span{font-size:26px} .trophy b{font:italic 800 17px var(--head);text-transform:uppercase} .trophy small{color:#9fb0c8;font-size:12px}
+  .multiWrap{display:flex;gap:clamp(24px,4vw,64px);width:100%;align-items:flex-start;flex-wrap:wrap}
+  .mBoard{flex:1;min-width:300px;max-width:640px;max-height:62vh;overflow:auto} .mBoard h2{margin-bottom:6px}
   .profHead{display:flex;gap:16px;align-items:center;margin-bottom:12px} .profHead .big{font:italic 800 34px/1 var(--head)}
   .score .games{display:flex;gap:3px} .score .games i{width:7px;height:7px;border-radius:50%;background:#33415e} .score .games i.on{background:var(--accent);box-shadow:0 0 6px var(--accent)}
   .score .name,.score .pts{font-family:var(--head)} .score .name{font-style:italic;text-transform:uppercase;font-size:17px}
@@ -273,12 +275,12 @@
   </div></div>
   <div class="screen backdrop" id="sMulti"><div class="page">
     <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Multiplayer</h1>
-    <nav class="bigMenu">
+    <div class="multiWrap"><nav class="bigMenu">
       <button id="mFind"><b>Find an opponent</b><small>Casual online 1v1 · the AI steps in if nobody is around</small></button>
       <button id="mFriend"><b>Play a friend</b><small>A private online game with a 6-character code</small></button>
       <div class="subRow hidden" id="friendRow"><button class="btn primary" id="hostBtn">Host a game</button><button class="btn" id="joinBtn">Join with a code</button></div>
       <button data-go="sLocal"><b>Local 2 players</b><small>One keyboard: split-screen singles, or doubles as a team</small></button>
-    </nav>
+    </nav><div class="card mBoard" id="mBoard"></div></div>
   </div></div>
   <div class="screen backdrop" id="sLocal"><div class="page">
     <button class="back" data-go="sMulti">← Back</button><h1 class="pageTitle">Local 2 players</h1>
@@ -357,6 +359,8 @@
 <!-- v2.0 profile card (menus, top right) -->
 <button class="profCard" id="profCard"><span class="profAv" id="profAv">🥒</span><span class="profTxt"><span id="profName">ROOKIE</span><span id="profInfo">Level 1 · Rating 2.50</span><span class="xp"><span id="profBar"></span></span></span></button>
 <!-- ======================= OVERLAYS ======================= -->
+<div class="overlay" id="needAcc"><div class="card"><h2 style="margin:0 0 8px">Sign in to play online</h2><div class="sub" id="needAccMsg"></div>
+  <div class="row" style="margin-top:16px"><button class="btn primary" id="needAccGo">Sign in / create account</button><button class="btn ghost" id="needAccNo">Not now</button></div></div></div>
 <div class="overlay" id="profile"><div class="card"><div class="topbar"><h2 style="margin:0">Your profile</h2><button class="btn small ghost" id="profClose">Close</button></div>
   <div class="sub" id="avStats" style="margin:8px 0 14px"></div><h3>Avatar</h3><div id="avPick"></div></div></div>
 <div class="overlay" id="pause"><div class="card"><h2>Paused</h2><div class="sub" id="pauseSub"></div>
