@@ -458,6 +458,15 @@ function doublesMatch(diff, target) {
   const king = getPickleKing([{name:'a', elo:1990}, {name:'b', elo:2050}, {name:'c', elo:2010}]), none = getPickleKing([{name:'x', elo:1999}]);
   out.push(['Pickle King: the single top player at 2000+', king && king.name === 'b' && none === null]);
   out.push(['ranks: 999 Bronze, 1000 Silver, 1999 Ruby, 2000 Champion', getRank(999).id === 'bronze' && getRank(1000).id === 'silver' && getRank(1999).id === 'ruby' && getRank(2000).id === 'champion']);
+  // v2.6: loss-streak guard, first-win bonus, seasons, rank paddles
+  const sg = r({elo:1500, rankedGames:20, rank:3, shieldGames:0}, false, 1500, {lossStreak:3});
+  out.push(['after 3 losses in a row a loss costs half', sg.streakGuard && sg.delta === -6]);
+  const fw = r({elo:1500, rankedGames:20, rank:3, shieldGames:0}, true, 1500, {firstWinToday:true});
+  out.push(['first win of the day: +5 on top', fw.bonus === 5 && fw.delta === 17]);
+  const s1 = seasonReset({elo:2100, rankedGames:40, rank:6, shieldGames:2}), s2 = seasonReset({elo:900, rankedGames:30, rank:0, shieldGames:0});
+  out.push(['season reset: 2100 -> 1550 Platinum, 900 stays, 5 placement games', s1.elo === 1550 && s1.rank === 3 && s1.shieldGames === 0 && s1.rankedGames === 5 && s2.elo === 900 && kFactor(s1) === 40]);
+  out.push(['season ids are calendar months', seasonId(new Date(Date.UTC(2026, 11, 31, 23))) === '2026-12' && seasonId(new Date(Date.UTC(2027, 0, 1))) === '2027-01' && seasonEnds(new Date(Date.UTC(2026, 11, 5))).getUTCMonth() === 0]);
+  out.push(['rank paddles unlock with the peak rank', rankPaddleOpen('gold', 2) && !rankPaddleOpen('ruby', 4) && rankPaddleOpen('champion', 6)]);
   const bad = out.filter(x => !x[1]).map(x => x[0]);
   __out('  ranked: ' + out.length + ' rules checked' + (bad.length ? ', failing: ' + bad.join(' | ') : ''));
   check('ranked ELO rules (K, doubles, floor, promotion shield, demotion buffer, soft landing, Pickle King)', !bad.length);

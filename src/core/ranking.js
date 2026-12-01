@@ -28,13 +28,22 @@ function rankedRecord(p) {   // fills in a missing / old record
 }
 function clampRank(r) { return Math.max(0, Math.min(RANKS.length - 1, r | 0)); }
 
-// One ranked result. p: the player's record; o: {won, oppElo, teamElo?} - in doubles teamElo / oppElo are the two
-// teams' average ELO and both teammates get the same change. Returns {player:newRecord, ...what happened}.
+// v2.6 extras: after LOSS_STREAK_AT losses in a row a loss only costs half ("tilt guard", until you win again); the
+// first ranked win of the day adds FIRST_WIN_ELO.
+const LOSS_STREAK_AT = 3, FIRST_WIN_ELO = 5, FIRST_WIN_XP = 100;
+
+// One ranked result. p: the player's record; o: {won, oppElo, teamElo?, lossStreak?, firstWinToday?} - in doubles
+// teamElo / oppElo are the two teams' average ELO and both teammates get the same change. lossStreak = ranked losses
+// in a row before this game. Returns {player:newRecord, ...what happened}.
 function applyMatchResult(p, o) {
   p = rankedRecord(p);
   const mine = o.teamElo != null ? o.teamElo : p.elo;
   const expected = calcExpected(mine, o.oppElo), K = kFactor(p);
-  const raw = Math.round(K * ((o.won ? 1 : 0) - expected));
+  let raw = Math.round(K * ((o.won ? 1 : 0) - expected));
+  const streakGuard = !o.won && (o.lossStreak || 0) >= LOSS_STREAK_AT && raw < 0;
+  if (streakGuard) raw = Math.round(raw / 2);
+  const bonus = o.won && o.firstWinToday ? FIRST_WIN_ELO : 0;
+  raw += bonus;
   let elo = Math.max(0, p.elo + raw), rank = p.rank, shield = p.shieldGames;
   let promoted = false, demoted = false, shielded = false;
   const top = rankIndexOf(elo);
@@ -49,7 +58,7 @@ function applyMatchResult(p, o) {
   }
   if (!promoted && !demoted && p.shieldGames > 0) shield = p.shieldGames - 1;  // a shield counts down each ranked game
   const player = {elo, rankedGames:p.rankedGames + 1, rank, shieldGames:shield};
-  return {player, before:p.elo, after:elo, delta:elo - p.elo, expected, K, promoted, demoted, shielded,
+  return {player, before:p.elo, after:elo, delta:elo - p.elo, expected, K, promoted, demoted, shielded, streakGuard, bonus,
     rankBefore:RANKS[p.rank], rankAfter:RANKS[rank], placement:player.rankedGames <= PLACEMENT_GAMES};
 }
 // players: [{name, elo}] -> the single highest player if they're 2000+, else null (ties: the first name alphabetically)
@@ -61,5 +70,20 @@ function getPickleKing(players) {
   }
   return best;
 }
+// ---- v2.6 seasons: one calendar month (UTC). A new season squeezes the ELO above 1000 halfway down (2100 -> 1550,
+// 1400 -> 1200; under 1000 nothing changes), gives SEASON_PLACEMENT placement games (K 40) and clears the shields.
+const SEASON_SQUEEZE = 0.5, SEASON_PLACEMENT = 5;
+function seasonId(d) { d = d || new Date(); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }
+function seasonName(id) { const [y, m] = String(id).split('-').map(Number); return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1] + ' ' + y; }
+function seasonEnds(d) { d = d || new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); }
+function seasonReset(p) {
+  p = rankedRecord(p);
+  const elo = p.elo > 1000 ? Math.round(1000 + (p.elo - 1000) * SEASON_SQUEEZE) : p.elo;
+  return {elo, rankedGames:p.rankedGames > 0 ? Math.min(p.rankedGames, PLACEMENT_GAMES - SEASON_PLACEMENT) : 0, rank:rankIndexOf(elo), shieldGames:0};
+}
+// ---- v2.6 rank rewards: paddle finishes unlocked for good by reaching a rank (in any season); the crown by being king
+const RANK_PADDLES = [['gold', 'Gold', 2], ['platinum', 'Platinum', 3], ['diamond', 'Diamond', 4], ['ruby', 'Ruby', 5], ['champion', 'Champion', 6]];
+function rankPaddleOpen(id, peakRank) { const r = RANK_PADDLES.find(x => x[0] === id); return !!r && (peakRank | 0) >= r[2]; }
+
 // the CPU difficulty that suits a player's ELO in ranked vs CPU
 function rankedCpuDiff(elo) { return elo < 800 ? 'easy' : elo < 1200 ? 'medium' : elo < 1600 ? 'hard' : 'legend'; }

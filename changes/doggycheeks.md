@@ -1,6 +1,13 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
-Working on: v2.6 on branch doggycheeks/ranked-seasons (draft PR): ranked seasons, loss-streak protection, daily first-win bonus, rank paddles, Pickle King crown, ranked 2v2 lobbies. Touches src/core/ranking.js, src/ui/ranked.js, src/lobby.js, src/render/models.js, src/main.js.
+
+## 2026-12-01 · v2.6.0 · branch doggycheeks/ranked-seasons (PR #8) · seasons, rewards, crown, ranked lobbies
+What: monthly ranked seasons (soft reset toward 1000, 5 placement games, history), tilt guard (half losses after 3 in
+a row), first-win-of-the-day bonus, rank reward paddle finishes (gold / platinum / diamond / ruby / champion), the
+Pickle King crown (headwear), ranked 1v1 / 2v2 lobbies with team-average ELO. sim-test: ranked rules 16 checks.
+Files: src/core/ranking.js, src/ui/ranked.js, src/render/models.js, src/lobby.js, src/main.js, src/ui/menu.js,
+src/cloud.js, src/settings.js, src/ui/whatsnew.js, index.html, tools/sim-test.js, CLAUDE.md
+Don't undo: the season rules / rewards (owner's requests); paddleFinish + crown are look fields (online players see them).
 
 ## 2026-12-01 · v2.5.0 · branch doggycheeks/elo-ranked · ELO ranked, Bronze to Pickle King
 What: ELO ranked mode (owner spec): src/core/ranking.js (maths + shields, tested), src/ui/ranked.js + the Ranked

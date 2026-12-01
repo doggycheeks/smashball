@@ -128,6 +128,12 @@
   .kingHead{display:flex;gap:16px;align-items:center;padding-top:10px} .kingName{font:italic 900 24px var(--head)}
   .rkTable{width:100%;border-collapse:collapse;font-size:14px} .rkTable td{padding:6px 6px;border-bottom:1px solid rgba(255,255,255,.05)} .rkTable td:first-child{color:var(--dim);width:24px}
   .rkTable tr.me td{background:rgba(244,197,66,.08)} .rkTable td:last-child{text-align:right}
+  .rkTag.guard{border-color:#9be15d;color:#d7f5bf} .rkTag.bonus{border-color:#f4c542;color:#ffe9a6} .rkSeason{color:#9be15d}
+  .rkSeasonNote{background:rgba(155,225,93,.1);border:1px solid rgba(155,225,93,.35);border-radius:10px;padding:8px 10px;margin-bottom:8px;color:#e4f7d4}
+  .rkRewards{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+  .rkReward{all:unset;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);text-align:center}
+  .rkReward canvas{width:30px;height:45px;border-radius:15px 15px 6px 6px;box-shadow:0 0 0 2px rgba(255,255,255,.12)} .rkReward b{font-size:12px} .rkReward small{font-size:10.5px;color:var(--dim)}
+  .rkReward.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .rkReward.locked{opacity:.5;cursor:default} .rkReward .crownIcon{font-size:30px;line-height:45px}
   .rkRes{display:flex;gap:14px;align-items:center;padding:12px 4px 4px;text-align:left;justify-content:center}
   .rkResTop{font-size:16px} .rkPromo{color:var(--good);font:italic 900 22px var(--head);text-transform:uppercase} .rkDemo{color:var(--bad);font:italic 900 20px var(--head);text-transform:uppercase}
   .tourItem{all:unset;pointer-events:auto;cursor:pointer;display:flex;gap:14px;align-items:center;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid transparent}
@@ -374,11 +380,13 @@
     <p class="note" id="lbStatus"></p>
     <div class="teams"><div class="team" id="lbTeamA"></div><div class="team" id="lbTeamB"></div></div>
     <p class="note" id="lbGuestInfo"></p>
+    <p class="note" id="lbRankedNote"></p>
     <div class="hostOnly">
       <div class="field"><label>Format</label><div class="seg" id="lbFormat"></div></div>
       <div class="field"><label>Computer players</label><div class="seg" id="lbDiff"></div></div>
       <div class="field"><label>Venue</label><div class="seg" id="lbVenue"></div></div>
       <div class="field"><label>Length</label><div class="seg" id="lbLen"></div></div>
+      <div class="field"><label>Mode</label><div class="seg" id="lbRanked"></div></div>
       <button class="btn primary big" id="lbStart">Start match →</button>
     </div>
   </div></div>
@@ -408,7 +416,7 @@
           <div class="sub rkNote" id="rkNote"></div></div>
         <div class="card" id="rkBoard"></div>
       </div>
-      <div class="rkSide"><div class="card rkKingCard" id="rkKing"></div><div class="card" id="rkLadder"></div></div>
+      <div class="rkSide"><div class="card rkKingCard" id="rkKing"></div><div class="card" id="rkLadder"></div><div class="card" id="rkRewards"></div></div>
     </div>
   </div></div>
   <div class="screen backdrop" id="sCareer"><div class="page">

@@ -424,6 +424,23 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   profiles), no schema change. ELO is computed on each client, so it is trust-based like the rest of the stats; a
   server-side check would need an Edge Function / RPC later.
 
+## v2.6.0 (ranked seasons, rewards, crown, ranked lobbies)
+- Seasons (`seasonId` / `seasonReset` in ranking.js, `rankedSeasonCheck` in ranked.js, run at boot and before each
+  ranked result): one calendar month (UTC). New season: ELO above 1000 halves toward 1000, 5 placement games (K 40),
+  shields cleared; the old season goes to `S.prof.seasons[id]` ({elo, rank, peak, games, king}). The ranked board /
+  Pickle King only count rows whose `prof.season` is the current one.
+- Tilt guard: `LOSS_STREAK_AT` (3) losses in a row -> a loss costs half (`S.prof.lossStreak`). First ranked win of the
+  day (local date, `S.prof.lastWinDay`): +`FIRST_WIN_ELO` (5) ELO and +100 XP. Both applied inside applyMatchResult.
+- Rank rewards: `RANK_PADDLES` (gold / platinum / diamond / ruby / champion at Gold .. Champion), unlocked for good
+  by `S.prof.peakRank` (best rank in any season). Look field `paddleFinish` (travels online) -> `PADDLE_FINISH` +
+  `paintPaddleFinish` in models.js (brushed metal, gem facets, champion laurel; metal / gloss values). Picker in
+  Customize -> Paddle ("Rank finish") and Ranked -> Rank rewards.
+- Pickle King crown: headwear 'crown' (`AthleteRig.buildCrown`: procedural gold band + points + jewels, sized from
+  the cap's bind bounds, attached to the head bone). Unlocked by `S.prof.wasKing` (set when the board says you're
+  king). VFX for the finishes / crown (shine, smoke) are planned for later.
+- Ranked lobbies (1v1 or 2v2): host 'Mode: Ranked' (`Lobby.ranked`), only with a player in every seat; `lstart`
+  carries `elos` + `ranked`; every client applies its own change from the team averages (`Game.lobbyElos`).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
