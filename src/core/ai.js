@@ -88,6 +88,7 @@ function aiUpdate(a, opp, dt) {
       if (t >= p.swingAt && (!a.swing || swingOver(a.swing, t) || a.swing.hitDone) && a.swingCd <= 0) {
         const mods = aiShotMods(a, d);
         const tg = aiRallyTarget(a, opp, mods);
+        if (a.sig >= 1 && !a.sigArmed && Math.random() < (d.sigUse || 0)) a.sigArmed = true;   // v2.2 its signature move
         a.swing = aiSwing(a, t, p, tg, mods) || planSwing(a, t, Sim.ball, tg, Match.bounces, mods);
         a.swing.aiTarget = tg;
         if (a.swing.dive) a.dive = a.swing.dive;

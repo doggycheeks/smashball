@@ -594,6 +594,19 @@ def build_all(rig):
     pump2 = over(pump_dn, upperarm_R=(25, 18, 0), forearm_R=(70, 0, 0), chest=(-14, 0, -12))
     A.clip('celebrate', [(0, IDLE), (0.18, load), (0.42, leap), (0.62, land), (0.85, pump_up), (1.02, pump2), (1.2, pump_up),
                          (1.38, pump2), (1.9, IDLE)])
+    # v2.2 celebration choices (Customize -> Personality): a double-biceps flex, and a point to the sky + fist pump
+    flex = over(IDLE, hips_loc=(0, 0, -0.03), spine=(4, 0, 0), chest=(10, 0, 0), head=(14, 0, 0), neck=(4, 0, 0),
+                thigh_R=(6, -12, 0), thigh_L=(6, 12, 0), shin_R=(-10, 0, 0), shin_L=(-10, 0, 0),
+                upperarm_R=(10, -72, 0), forearm_R=(118, 0, 0), upperarm_L=(10, 72, 0), forearm_L=(118, 0, 0))
+    flex2 = over(flex, chest=(14, 0, 0), hips_loc=(0, 0, -0.05), upperarm_R=(14, -78, 0), upperarm_L=(14, 78, 0), forearm_R=(128, 0, 0), forearm_L=(128, 0, 0))
+    A.clip('cel_flex', [(0, IDLE), (0.25, flex), (0.55, flex2), (0.8, flex), (1.05, flex2), (1.35, flex), (1.9, IDLE)])
+    point = over(IDLE, hips_loc=(0, 0, 0.0), spine=(6, 0, 0), chest=(10, 0, -6), neck=(8, 0, 0), head=(30, 0, 0),
+                 upperarm_L=(168, -6, 0), forearm_L=(6, 0, 0), upperarm_R=(10, 26, 0), forearm_R=(40, 0, 0),
+                 thigh_L=(14, 6, 0), shin_L=(-20, 0, 0))
+    pump = over(IDLE, hips_loc=(0, 0, -0.07), chest=(-12, 0, 10), spine=(-8, 0, 4), head=(4, 0, 0),
+                upperarm_L=(50, -14, 0), forearm_L=(135, 0, 0), thigh_R=(20, -6, 0), thigh_L=(20, 6, 0), shin_R=(-38, 0, 0), shin_L=(-38, 0, 0))
+    A.clip('cel_point', [(0, IDLE), (0.3, point), (0.85, point), (1.05, pump), (1.2, over(pump, upperarm_L=(62, -14, 0))), (1.35, pump), (1.85, IDLE)])
+
     slump = over(IDLE, hips_loc=(0, -0.02, -0.03), spine=(-8, 0, 0), chest=(-12, 0, 0), neck=(-12, 0, 0), head=(-22, 0, 0),
                  upperarm_L=(4, -26, 0), forearm_L=(25, 0, 0), upperarm_R=(6, 26, 0), forearm_R=(25, 0, 0))
     shake = over(slump, head=(-20, 0, 18))

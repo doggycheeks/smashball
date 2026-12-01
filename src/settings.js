@@ -2,17 +2,21 @@
 const $ = id => document.getElementById(id);
 const LS_KEY = 'pb3d-settings';
 const LOOK_DEF = {
-  paddleColor:'#e63946', paddleShape:'round', gripColor:'#222222',
+  paddleColor:'#e63946', paddleShape:'round', gripColor:'#222222', paddlePattern:'carbon', paddlePatColor:'',   // v2.2.1 face pattern ('' = automatic contrast colour)
   shirt:'#2a9d8f', shorts:'#264653', skin:'#c68642', skinT:0.5, height:1, headwear:'hat', headColor:'#ffffff',
   body:'athletic', hair:'short', hairColor:'#3b2a1d', top:'tee', bottom:'shorts', shoeColor:'#f2f2f2',
-  glasses:'off', wristbands:'off', chain:'off', shoes:'court', sleeve:'off', knees:'off'
+  glasses:'off', wristbands:'off', chain:'off', shoes:'court', sleeve:'off', knees:'off',
+  sig:'super',  // v2.2 signature move (SIGS in constants.js)
+  // v2.2 personality (travels with the look, so online players see it): nickname, earned title, catchphrase,
+  // point celebration, the four emotes (keys 1-4)
+  nick:'', title:'rookie', phrase:'', celeb:'jump', emotes:['clap', 'fire', 'oops', 'gg']
 };
 const P2_DEF = Object.assign({}, LOOK_DEF, {shirt:'#e11d48', shorts:'#1f2937', paddleColor:'#f59e0b', paddleShape:'wide', hair:'ponytail',
   skin:'#e0ac69', skinT:0.3, headwear:'visor', top:'tank', bottom:'skort', hairColor:'#1d140e'});
 const DEF = Object.assign({}, LOOK_DEF, {
   ballColor:'#f4d35e', court:'bluegreen', map:'random', diff:'medium', target:'11',
   // settings
-  quality:'high', style:'realistic', styleV18:0, autoMove:'on', physics:'on', trail:'on', shake:'on', cine:'on', meter:'on', aimMode:'mouse', focus:'on',
+  quality:'high', style:'realistic', styleV18:0, autoMove:'on', physics:'on', trail:'on', shake:'on', cine:'on', meter:'off', meterV22:0, landMark:'on', camDist:1, keybinds:{p1:{}, p2:{}}, customModel:'on', customYaw:'front', customSize:1, aimMode:'mouse', focus:'on',
   volMaster:0.8, volMusic:0.5, volSfx:0.9, volAmb:0.7, musicTrack:'auto',
   p2:P2_DEF,
   // v2.0 quick match setup, profile card, career
@@ -28,9 +32,24 @@ try {
 } catch (e) {}
 if (!S.mapRandomV155) { S.map = 'random'; S.mapRandomV155 = 1; }   // v1.5.5: maps are random by default now (one-time switch; pick one to pin it)
 if (!S.styleV18) { S.style = 'realistic'; S.styleV18 = 1; }
+if (!S.meterV22) { S.meter = 'off'; S.meterV22 = 1; }   // v2.2: you time the charged hit yourself (the old meter is an option)
 if (!S.guestName) S.guestName = 'ROOKIE' + (100 + Math.floor(Math.random() * 900));   // the profile name until you sign in
 S.prof = Object.assign({}, DEF.prof, S.prof || {}); S.career = Object.assign({}, DEF.career, S.career || {});   // v1.8: realistic proportions are the default now (one-time switch; Arcade stays in Settings)
-function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {} if (typeof cloudQueueSave === 'function') cloudQueueSave(); }
+// v2.2.1 progress safety net: a second copy of the progress (level / rating / counters, career) under its own key.
+// If the main save ever comes back behind it (corrupted, or reset by a bad update), the further-along copy wins.
+// NEVER rename LS_KEY / PROG_KEY or reset S.prof / S.career in an update: that is everyone's progress.
+const PROG_KEY = 'pb3d-progress';
+function progMerge(src) {   // keep whichever record is further along (same rule as the account sync in cloud.js)
+  if (!src) return false; let changed = false;
+  if (src.prof && (src.prof.xp || 0) > (S.prof.xp || 0)) { S.prof = Object.assign({}, DEF.prof, src.prof); changed = true; }
+  if (src.career && (src.career.done || []).length > S.career.done.length) { S.career = Object.assign({}, DEF.career, src.career); changed = true; }
+  return changed;
+}
+try { progMerge(JSON.parse(localStorage.getItem(PROG_KEY) || 'null')); } catch (e) {}
+function save() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S)); localStorage.setItem(PROG_KEY, JSON.stringify({prof:S.prof, career:S.career, v:typeof GAME_VERSION !== 'undefined' ? GAME_VERSION : ''})); } catch (e) {}
+  if (typeof cloudQueueSave === 'function') cloudQueueSave();
+}
 
 const SKINS = [['#f6d1b0', 'Light'], ['#e0ac69', 'Medium light'], ['#c68642', 'Medium'], ['#8d5524', 'Medium dark'], ['#4a2c1a', 'Dark']];
 function skinFromT(t) {   // continuous skin-tone slider across the five reference tones
@@ -40,6 +59,10 @@ function skinFromT(t) {   // continuous skin-tone slider across the five referen
 const AI_LOOK = {paddleColor:'#1d4ed8', paddleShape:'elongated', gripColor:'#111111', shirt:'#f97316', shorts:'#333333', skin:'#8d5524',
   headwear:'headband', headColor:'#ffffff', body:'strong', hair:'buzz', hairColor:'#1a1410', top:'tee', bottom:'shorts', shoeColor:'#202020', height:1.02};
 // v2.0: computer players for doubles and the career: a varied look per name (team shirts are set by the caller)
+const AI_NICKS = ['The Wall', 'Dink Machine', 'Kitchen Ghost', 'Spin City', 'Big Serve', 'Lobster', 'The Professor', 'Net Ninja', 'Slice', 'Rocket'];
+const AI_PHRASES = ['See you at the kitchen line.', 'Bring it.', 'I never miss a dink.', 'Hope you like lobs.', 'Third shot drop incoming.', 'Let\'s dance.'];
+const EMOTES = {clap:'👏', fire:'🔥', oops:'😅', gg:'GG!', cool:'😎', nice:'Nice shot!', go:'Let\'s go!', wow:'😮', laugh:'😂', flex:'💪', heart:'❤️', sleepy:'😴'};
+const CELEBS = [['jump', 'Jump & fist pump', 'celebrate'], ['flex', 'Double flex', 'cel_flex'], ['point', 'Point to the sky', 'cel_point']];
 const AI_HAIR = ['buzz', 'short', 'ponytail', 'bun', 'long', 'none'], AI_SKIN = [0.1, 0.3, 0.5, 0.7, 0.9], AI_BODY = ['athletic', 'slim', 'strong', 'curvy'];
 const AI_HEAD = ['none', 'hat', 'headband', 'visor', 'backcap', 'bucket'], AI_PADDLE = ['#1d4ed8', '#111827', '#f59e0b', '#22c55e', '#7c3aed', '#ec4899', '#0ea5e9', '#64748b'];
 function aiLookFor(name, shirt, shorts) {
@@ -48,7 +71,9 @@ function aiLookFor(name, shirt, shorts) {
   const skinT = pick(AI_SKIN, 11);
   return Object.assign({}, AI_LOOK, {shirt:shirt || AI_LOOK.shirt, shorts:shorts || AI_LOOK.shorts, hair, body, skinT, skin:typeof skinFromT === 'function' ? skinFromT(skinT) : AI_LOOK.skin,
     hairColor:pick(PALETTE.hair.slice(0, 7), 13), headwear:pick(AI_HEAD, 17), headColor:pick(['#ffffff', '#111827', '#f4c542', '#e11d48'], 19),
-    paddleColor:pick(AI_PADDLE, 21), paddleShape:pick(['round', 'elongated', 'wide'], 23), top:body === 'curvy' && (h >>> 25) % 2 ? 'tank' : 'tee',
+    paddleColor:pick(AI_PADDLE, 21), paddleShape:pick(['round', 'elongated', 'wide'], 23), paddlePattern:pick(['carbon', 'carbon', 'stripes', 'split', 'dots', 'chevron', 'waves', 'gradient', 'hex', 'flames'], 27), sig:pick(Object.keys(SIGS), 5),
+    nick:pick(AI_NICKS, 2), title:pick(['rookie', 'rallyrat', 'regular', 'sweet', 'floor', 'sigstar', 'slayer'], 4), phrase:pick(AI_PHRASES, 6),
+    celeb:pick(['jump', 'flex', 'point'], 8), emotes:['clap', 'fire', 'cool', 'gg'], top:body === 'curvy' && (h >>> 25) % 2 ? 'tank' : 'tee',
     bottom:hair === 'ponytail' || hair === 'bun' ? ((h >>> 27) % 2 ? 'skort' : 'shorts') : 'shorts', height:0.96 + ((h >>> 9) % 9) / 100});
 }
 const THEMES = {bluegreen:['#2b6cb0', '#2f855a'], redgray:['#b83232', '#6b7280'], greentan:['#3f8f4f', '#c9a66b'], purpleblack:['#6b46c1', '#2a2a2a']};

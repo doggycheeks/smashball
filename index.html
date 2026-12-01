@@ -108,6 +108,20 @@
   .trophies{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:6px 0 14px}
   .trophy{padding:12px;border-radius:12px;background:rgba(255,255,255,.04);opacity:.5;display:flex;flex-direction:column;gap:2px} .trophy.on{opacity:1;border:1px solid rgba(244,197,66,.45)}
   .trophy span{font-size:26px} .trophy b{font:italic 800 17px var(--head);text-transform:uppercase} .trophy small{color:#9fb0c8;font-size:12px}
+  .codein.small{font-size:20px;letter-spacing:4px;width:120px;padding:8px}
+  .lbHead{display:flex;gap:18px;align-items:flex-end} .lbHead .bigcode{text-align:left;padding:4px 0 0;letter-spacing:10px}
+  .teams{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px}
+  .team{flex:1;min-width:260px;max-width:420px;display:flex;flex-direction:column;gap:8px}
+  .teamHead{font:700 15px var(--head);letter-spacing:3px;text-transform:uppercase;color:#9fb0c8}
+  .seat{all:unset;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,.045);border:1px dashed #3a4f78}
+  .seat .sn{font:italic 800 24px/1 var(--head);text-transform:uppercase;color:#9fb0c8} .seat small{color:#7f90aa;font-size:13px}
+  .seat.taken{border-style:solid;background:rgba(255,255,255,.08);cursor:default} .seat.taken .sn{color:#f5f7fb}
+  .seat.me{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .seat:not(.taken):hover{border-color:var(--accent)}
+  .bindBox{margin:8px 0 14px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid var(--line)}
+  .bindHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px} .bindHead b{font:italic 800 18px var(--head);text-transform:uppercase}
+  .bindRow{display:grid;grid-template-columns:1fr 90px 130px;gap:10px;align-items:center;padding:4px 0;border-top:1px solid rgba(255,255,255,.05);font-size:14px}
+  .bindRow kbd{text-align:center}
+  .quizQ{font-size:15px;font-weight:600;margin:4px 0 8px} .quizA{gap:8px;flex-wrap:wrap}
   .multiWrap{display:flex;gap:clamp(24px,4vw,64px);width:100%;align-items:flex-start;flex-wrap:wrap}
   .mBoard{flex:1;min-width:300px;max-width:640px;max-height:62vh;overflow:auto} .mBoard h2{margin-bottom:6px}
   .profHead{display:flex;gap:16px;align-items:center;margin-bottom:12px} .profHead .big{font:italic 800 34px/1 var(--head)}
@@ -188,6 +202,50 @@
   .tutHead{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim)}
   .tutDots{display:flex;gap:6px} .tutDots span{width:12px;height:12px;border-radius:50%;border:2px solid var(--good)} .tutDots span.on{background:var(--good)}
   #hud.tut .score{display:none}
+  /* v2.2 emotes, walkout intro, personality */
+  .emo{position:absolute;transform:translate(-50%,-100%);padding:6px 12px;border-radius:14px;background:#fff;color:#0b1426;font:italic 800 20px var(--head);
+    box-shadow:0 4px 14px rgba(0,0,0,.35);opacity:0;transition:opacity .15s;white-space:nowrap;pointer-events:none}
+  .emo.on{opacity:1} .emo::after{content:'';position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border:7px solid transparent;border-top-color:#fff;border-bottom:0}
+  .intro{position:absolute;left:clamp(20px,6vw,90px);bottom:clamp(60px,14vh,150px);max-width:560px;opacity:0;transform:translateX(-30px);transition:opacity .25s,transform .35s;pointer-events:none}
+  .intro.on{opacity:1;transform:none}
+  .introKick{font:700 15px var(--head);letter-spacing:3px;text-transform:uppercase;color:var(--accent)}
+  .introName{font:italic 800 clamp(46px,9vh,88px)/.95 var(--head);text-transform:uppercase;text-shadow:0 4px 18px rgba(0,0,0,.6)}
+  .introTitle{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:8px;background:var(--accent);color:#16130a;font:800 16px var(--head);letter-spacing:2px;text-transform:uppercase}
+  .introMeta{margin-top:8px;font:600 17px var(--font);color:#dbe6f7;text-shadow:0 2px 6px #000}
+  .introPhrase{margin-top:10px;font:italic 600 21px var(--font);color:#fff;text-shadow:0 2px 8px #000}
+  .introSkip{margin-top:14px;font:600 12px var(--font);color:#9fb0c8;letter-spacing:1px;text-transform:uppercase}
+  .txtIn{width:100%;max-width:360px;font-size:15px;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:#0f1622;color:#fff}
+  .patTiles{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))} .patTiles .tile{padding:8px 6px;font-size:12px} .patTiles canvas{display:block;width:40px;height:60px;margin:0 auto 6px;border-radius:20px 20px 8px 8px;box-shadow:0 0 0 2px rgba(255,255,255,.12)}
+  .tile.locked{opacity:.45;cursor:default} .tile small{display:block;font-weight:500;color:#9fb0c8;font-size:11px;margin-top:3px}
+  .sw.locked{opacity:.3;cursor:not-allowed;position:relative} .sw.locked::after{content:'🔒';position:absolute;inset:0;display:grid;place-items:center;font-size:12px}
+  .emoteRow{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:5px 0} .emoteRow kbd{margin-right:4px}
+  .emoteBtn{all:unset;pointer-events:auto;cursor:pointer;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.06);font-size:15px;border:1px solid transparent}
+  .emoteBtn.on{border-color:var(--accent);background:rgba(244,197,66,.15)}
+  /* v2.2 signature meter */
+  .sigm{position:absolute;top:84px;width:250px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);opacity:0;transition:opacity .2s}
+  .sigm.on{opacity:1}
+  .sigTop{display:flex;justify-content:space-between;gap:8px;font:italic 800 16px var(--head);text-transform:uppercase;letter-spacing:.4px}
+  .sigKey{font:700 12px var(--head);letter-spacing:1.5px;color:var(--accent)}
+  .sigBar{height:7px;border-radius:4px;background:#0f1622;margin-top:6px;overflow:hidden} .sigBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7c3aed,#f4c542)}
+  .sigm.full{border-color:var(--accent);box-shadow:0 0 14px rgba(244,197,66,.45)} .sigm.armed{border-color:#ff7a3d;box-shadow:0 0 22px rgba(255,122,61,.7);animation:sigPulse .7s infinite alternate}
+  @keyframes sigPulse{from{transform:scale(1)}to{transform:scale(1.04)}}
+  .sigTiles .tile{text-align:left} .sigTiles .tile b{display:block;font:italic 800 18px var(--head);text-transform:uppercase} .sigTiles .tile small{display:block;font-weight:500;color:#9fb0c8;margin-top:4px;font-size:12px}
+  /* v2.2 charge bar under the player, serve power bar at the side */
+  .chg{position:absolute;width:86px;transform:translateX(-50%);opacity:0;transition:opacity .12s;pointer-events:none}
+  .chg.on{opacity:1} .chg:not(.charging) .chgBar{opacity:0}
+  .chgBar{height:9px;border-radius:6px;background:rgba(8,14,26,.78);border:1px solid rgba(255,255,255,.35);overflow:hidden;transition:opacity .2s}
+  .chgBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5ee08a,#f4c542 62%,#ff7a3d)}
+  .chg.full .chgBar{box-shadow:0 0 12px #f4c542;border-color:#f4c542}
+  .chgRes{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);white-space:nowrap;font:italic 800 19px var(--head);letter-spacing:.4px;text-shadow:0 2px 6px rgba(0,0,0,.9)}
+  .sbar{position:absolute;top:50%;transform:translateY(-50%);width:30px;height:min(330px,46vh);opacity:0;transition:opacity .2s;pointer-events:none}
+  .sbar.on{opacity:1}
+  .sbLbl{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font:700 13px var(--head);letter-spacing:2.5px;text-transform:uppercase;color:#dbe6f7;text-shadow:0 1px 4px #000}
+  .sbTrack{position:relative;height:100%;border-radius:15px;background:rgba(8,14,26,.82);border:2px solid rgba(255,255,255,.35);overflow:hidden}
+  .sbOver{position:absolute;left:0;right:0;top:0;height:30%;background:rgba(255,107,107,.2)}
+  .sbZone{position:absolute;left:0;right:0;bottom:55%;height:15%;background:rgba(94,224,138,.45);border-top:2px solid #5ee08a;border-bottom:2px solid #5ee08a}
+  .sbFill{position:absolute;left:4px;right:4px;bottom:3px;height:0;border-radius:10px;background:linear-gradient(0deg,#9fb0c8,#ffffff);opacity:.9}
+  .sbar.green .sbFill{background:linear-gradient(0deg,#3fcf74,#c8ffd9)} .sbar.green .sbTrack{box-shadow:0 0 16px #5ee08a}
+  .sbar.red .sbFill{background:linear-gradient(0deg,#ff5a5a,#ffc0c0)}
   .shotMode{position:absolute;bottom:112px;transform:translateX(-50%);font-weight:900;font-size:13px;letter-spacing:1.2px;padding:5px 12px;border-radius:999px;
     background:var(--accent);color:#16130a;opacity:0;transition:opacity .12s;white-space:nowrap}
   .shotMode.on{opacity:1}
@@ -232,6 +290,15 @@
   <div class="meter" id="meter0" style="left:50%"><div class="lbl"><span id="mLbl0">Timing</span><span id="mHint0"></span></div><div class="track"><div class="pow" id="mPow0"></div><div class="zone"></div><div class="mark" id="mMark0"></div></div><div class="res" id="mRes0"></div></div>
   <div class="meter" id="meter1" style="left:75%"><div class="lbl"><span id="mLbl1">Timing</span><span id="mHint1"></span></div><div class="track"><div class="pow" id="mPow1"></div><div class="zone"></div><div class="mark" id="mMark1"></div></div><div class="res" id="mRes1"></div></div>
   <div class="shotMode" id="mode0"></div><div class="shotMode" id="mode1"></div>
+  <div class="sigm" id="sig0"><div class="sigTop"><span id="sigName0">Super Strike</span><span class="sigKey" id="sigKey0"></span></div><div class="sigBar"><i id="sigFill0"></i></div></div>
+  <div class="sigm" id="sig1"><div class="sigTop"><span id="sigName1">Super Strike</span><span class="sigKey" id="sigKey1"></span></div><div class="sigBar"><i id="sigFill1"></i></div></div>
+  <div class="emo" id="emo0"></div><div class="emo" id="emo1"></div><div class="emo" id="emo2"></div><div class="emo" id="emo3"></div>
+  <div class="intro" id="intro"><div class="introKick" id="introKick"></div><div class="introName" id="introName"></div><div class="introTitle" id="introTitle"></div>
+    <div class="introMeta" id="introMeta"></div><div class="introPhrase" id="introPhrase"></div><div class="introSkip">Space / click to skip</div></div>
+  <div class="chg" id="chg0"><div class="chgRes" id="chgRes0"></div><div class="chgBar"><i id="chgFill0"></i></div></div>
+  <div class="chg" id="chg1"><div class="chgRes" id="chgRes1"></div><div class="chgBar"><i id="chgFill1"></i></div></div>
+  <div class="sbar" id="sbar0"><span class="sbLbl">Serve</span><div class="sbTrack"><div class="sbOver"></div><div class="sbZone"></div><div class="sbFill" id="sbFill0"></div></div></div>
+  <div class="sbar" id="sbar1"><span class="sbLbl">Serve</span><div class="sbTrack"><div class="sbOver"></div><div class="sbZone"></div><div class="sbFill" id="sbFill1"></div></div></div>
   <div id="tutPanel"><div class="tutHead"><span id="tutStep"></span><span class="tutDots" id="tutDots"></span></div>
     <h2 id="tutTitle"></h2><div id="tutText"></div><div id="tutFb"></div>
     <div class="row" style="margin-top:10px"><button class="btn small primary" id="tutPlay">Play vs AI →</button><button class="btn small" id="tutSkip">Skip step</button><button class="btn small ghost" id="tutExit">Exit tutorial</button></div></div>
@@ -277,10 +344,28 @@
     <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Multiplayer</h1>
     <div class="multiWrap"><nav class="bigMenu">
       <button id="mFind"><b>Find an opponent</b><small>Casual online 1v1 · the AI steps in if nobody is around</small></button>
-      <button id="mFriend"><b>Play a friend</b><small>A private online game with a 6-character code</small></button>
+      <button id="mLobby"><b>Lobby · 2v2</b><small>Up to 4 friends: any mix of players and computer teammates</small></button>
+      <div class="subRow hidden" id="lobbyRow"><button class="btn primary" id="lobbyCreate">Create a lobby</button>
+        <input class="codein small" id="lobbyIn" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false"><button class="btn" id="lobbyJoin">Join</button></div>
+      <div class="note hidden" id="lobbyMsg"></div>
+      <button id="mFriend"><b>Play a friend</b><small>A private online 1v1 with a 6-character code</small></button>
       <div class="subRow hidden" id="friendRow"><button class="btn primary" id="hostBtn">Host a game</button><button class="btn" id="joinBtn">Join with a code</button></div>
       <button data-go="sLocal"><b>Local 2 players</b><small>One keyboard: split-screen singles, or doubles as a team</small></button>
     </nav><div class="card mBoard" id="mBoard"></div></div>
+  </div></div>
+  <div class="screen backdrop" id="sLobby"><div class="page">
+    <button class="back" id="lbLeave">← Leave lobby</button><h1 class="pageTitle">Lobby</h1>
+    <div class="lbHead"><div><div class="kicker">Lobby code</div><div class="bigcode" id="lbCode">·····</div></div><button class="btn small" id="lbCopy">Copy code</button></div>
+    <p class="note" id="lbStatus"></p>
+    <div class="teams"><div class="team" id="lbTeamA"></div><div class="team" id="lbTeamB"></div></div>
+    <p class="note" id="lbGuestInfo"></p>
+    <div class="hostOnly">
+      <div class="field"><label>Format</label><div class="seg" id="lbFormat"></div></div>
+      <div class="field"><label>Computer players</label><div class="seg" id="lbDiff"></div></div>
+      <div class="field"><label>Venue</label><div class="seg" id="lbVenue"></div></div>
+      <div class="field"><label>Length</label><div class="seg" id="lbLen"></div></div>
+      <button class="btn primary big" id="lbStart">Start match →</button>
+    </div>
   </div></div>
   <div class="screen backdrop" id="sLocal"><div class="page">
     <button class="back" data-go="sMulti">← Back</button><h1 class="pageTitle">Local 2 players</h1>
@@ -293,7 +378,9 @@
   <div class="screen backdrop" id="sPractice"><div class="page">
     <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Practice</h1>
     <nav class="bigMenu">
-      <button id="tutBtn"><b>Tutorial</b><small id="tutCount2">Move, hit, aim, serve, dink, volley, drive and curve</small></button>
+      <button id="tutBtn"><b>Tutorial</b><small id="tutCount2">Move, hit, aim, serve, dink, volley, drive, curve and score calls</small></button>
+      <button id="prFree"><b>Free practice</b><small>The ball machine on repeat: mixed, groundstrokes, dinks, volleys, high balls or serves</small></button>
+      <button id="prRally"><b>Rally practice</b><small>Play the computer without keeping score (Quick match level and venue)</small></button>
       <button data-go="sHow"><b>How to play</b><small>Rules and controls</small></button>
     </nav>
   </div></div>
@@ -337,7 +424,7 @@
       <b>Kitchen (non-volley zone)</b>: you can't volley while standing in it or touching its line, or let momentum carry you in after a volley.<br>
       <b>Lines</b>: a ball touching a line is IN, except a serve touching the kitchen line. <b>Double bounce</b>: if the ball bounces twice on your side, you lose the rally.</p>
       <h3>Hitting</h3>
-      <p>Move so the ball comes to your side at a comfortable height, then swing about <b>0.2 s before it reaches you</b>. The timing meter shows the moment: press when the marker hits the green zone. Good timing and the paddle's sweet spot give power and accuracy; early pulls the ball across your body, late pushes it wide, and edge hits pop up. High balls become smashes; aim into the kitchen from near the net and you play a soft dink.</p>
+      <p>Move so the ball comes to your side at a comfortable height. <b>Hold</b> <kbd>Space</kbd> or the mouse button to charge (the bar under your player) and <b>let go just before the ball reaches you</b>: the release is the swing, so you time it yourself (it's forgiving). A tap is a soft touch, a full charge hits hard; good timing and the paddle's sweet spot add accuracy. <b>Serving:</b> hold to fill the serve bar on the side of the screen and let go in the green zone for a perfect serve; overcharging into the red makes it fast but wild. (Settings → Timing guide brings back the old timing meter.)</p>
       <h3>Power and curve</h3>
       <p><b>Power drive</b>: hold <kbd>Shift</kbd> or use <b>right-click</b> to swing. The ball goes much faster and flatter with heavy topspin, but the timing window is tighter and mistimed drives fly long. Use it on balls that sit up high.<br>
       <b>Curve</b>: hold <kbd>Q</kbd> (curve left) or <kbd>E</kbd> (curve right) as you swing. Sidespin bends the ball through the air toward your target and makes it kick sideways when it bounces.</p>
@@ -421,6 +508,7 @@
 <script src="src/render/assets.js"></script>
 <script src="src/render/cloth.js"></script>
 <script src="src/render/models.js"></script>
+<script src="src/render/custom_model.js"></script>
 <script src="src/render/world.js"></script>
 <script src="src/render/maps.js"></script>
 <script src="src/render/debug.js"></script>
@@ -436,5 +524,6 @@
 <script src="src/audio_manifest.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/main.js"></script>
+<script src="src/lobby.js"></script>
 </body>
 </html>

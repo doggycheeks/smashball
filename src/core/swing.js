@@ -47,6 +47,9 @@ const SPEED_CAP = {
   normal:{ground:16.5, volley:13, dink:7.5, overhead:20, serve:15.5},
   power: {ground:22, volley:16, dink:13, overhead:23, serve:18}
 };
+// v2.2 serve power bar (a player's serve: hold to fill, let go): the green zone is the perfect serve; below it the serve
+// is softer, above it (overcharged) it's hard but wild and tends to go long
+const SERVE_ZONE = [0.55, 0.7];
 const CURVE_SPIN = 270;      // rad/s of sidespin for a curve shot (+60 at full power); bows ~0.35-0.5 m mid-flight
 const CURVE_KICK = 55;       // rad/s of corkscrew spin: the ball also kicks toward the curve when it bounces
 const NO_MODS = {power:false, curve:0};
@@ -57,7 +60,7 @@ const Clock = {tickStart:0, span:0};   // span 0 = one sim tick (online guest us
 
 function makeAthlete(side, look, idx) {   // idx: index in Sim.players (singles: = side; doubles partners are 2 and 3)
   const a = {side, idx:idx == null ? side : idx, facing:side === 0 ? -1 : 1, pos:{x:0, z:0}, prev:{x:0, z:0}, vel:{x:0, z:0},
-    swing:null, swingCd:0, volleyT:0, frozen:false, look:null, dims:null};
+    swing:null, swingCd:0, volleyT:0, frozen:false, look:null, dims:null, sig:0, sigArmed:false};
   setAthleteLook(a, look);
   return a;
 }
@@ -332,7 +335,9 @@ function contactShot(a, sw, hit, from, target, skill) {
   const st = STROKES[sw.type], d = a.dims, r = rightOf(a), mods = sw.mods || NO_MODS, pw = !!mods.power, cv = mods.curve || 0;
   // effective timing: how far the press was from ideal (early press = negative) + contact offset
   const dtc = clamp(-(sw.pressErr || 0), -0.35, 0.35) * 0.6 + (hit.t - sw.tc);
-  const qT = clamp(1 - Math.abs(dtc) / (pw ? 0.11 : 0.15), 0, 1);     // a power drive has a tighter window
+  const human0 = !!skill.human, ch = human0 ? mods.charge : null;
+  // a power drive has a tighter window; v2.2: a player's window is wider (you time the release yourself, no meter)
+  const qT = clamp(1 - Math.abs(dtc) / (human0 ? (pw ? 0.16 : 0.22) : (pw ? 0.11 : 0.15)), 0, 1);
   const sweet = clamp(1 - Math.hypot(hit.lx / d.a, (hit.ly - SWEET_Y * d.b) / d.b), 0, 1);
   const pose = pathPose(a, sw, hit.t);
   const info = {type:sw.type, dtc, qT, sweet, edge:hit.edge, lx:hit.lx, ly:hit.ly, drive:pw, curve:cv};
@@ -344,6 +349,15 @@ function contactShot(a, sw, hit, from, target, skill) {
   // A mistimed shot is softer, but it no longer collapses into a floating lob (floor raised in v0.8).
   let power = clamp((0.42 + 0.58 * qT * (0.6 + 0.4 * sweet)) * skill.power, 0.15, 1);
   if (sw.type === 'serve') power = clamp(0.55 + 0.45 * qT * sweet, 0.3, 1) * skill.power;
+  // v2.2 a player's charge sets the power (a tap = a soft touch, full = hard); timing and the sweet spot still count a little
+  let wild = 0;
+  if (ch != null && sw.type !== 'serve') power = clamp((0.28 + 0.72 * ch) * (0.78 + 0.22 * qT) * (0.88 + 0.12 * sweet), 0.15, 1);
+  if (ch != null && sw.type === 'serve') {
+    if (ch < SERVE_ZONE[0]) { power = clamp(0.35 + 0.5 * ch / SERVE_ZONE[0], 0.3, 0.85); info.serveZone = 'weak'; }
+    else if (ch <= SERVE_ZONE[1]) { power = 0.9 + 0.1 * sweet; info.serveZone = 'perfect'; }
+    else { power = 1; wild = (ch - SERVE_ZONE[1]) / (1 - SERVE_ZONE[1]); info.serveZone = 'over'; }
+  }
+  if (ch != null) info.charge = ch;
   // v1.8.9: a diving hit is weaker (slower, shorter, a little less accurate), however well it's timed
   if (sw.dive) { power = clamp(power * DIVE.power, 0.15, DIVE.power); info.dive = true; }
   // early pulls across the body, late pushes it wide; off-centre contact twists the face
@@ -358,7 +372,9 @@ function contactShot(a, sw, hit, from, target, skill) {
   else if (sw.type === 'dink' && !pw) dist *= lerp(0.85, 1.05, sweet);
   else if (sw.type === 'serve') dist *= lerp(0.9, 1.0, power);
   if (pw) dist *= 1 + (1 - qT) * 0.08;                                 // a mistimed drive sails long
+  if (wild) dist *= 1 + wild * 0.14;                                   // an overcharged serve sails long
   const sig = human ? (0.1 + (1 - qT) * 0.3 + (1 - sweet) * 0.15 + (hit.edge ? 0.35 : 0)) * (pw ? 1.25 : 1) * (sw.dive ? DIVE.scatter : 1)
+      * (1 + wild * 3.5) * (info.serveZone === 'perfect' ? 0.55 : 1)
     : skill.scatter * (0.2 + (1 - qT) * 0.9 + (1 - sweet) * 0.5) * (pw ? 1.45 : 1) * (cv ? 1.15 : 1);
   if (human && hit.edge) { power *= 0.6; dist *= 0.85; }   // off the frame: a weak ball, but still your direction
   const tgt = {x:from.x + dir.x * dist + gauss() * sig * 0.6, z:from.z + dir.z * dist + gauss() * sig};

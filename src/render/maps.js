@@ -12,8 +12,8 @@ const MAPS = {
     exposure:0.82, env:0.32, bgI:0.5, bloom:[0.12, 0.3, 0.97], grade:{sat:1.12, con:1.06, tint:[1.0, 1.0, 1.0], vig:0.25}, bg:'hdr', shadowBox:30},
   beach:{name:'Beach Court', sun:[1, 0.34, -0.15], sunColor:0xffc392, sunI:2.4, hemi:[0xffd6b8, 0x8a7458, 0.5], fog:[0xcfb6a4, 140, 520],
     exposure:0.82, env:0.3, bgI:0.3, bloom:[0.28, 0.4, 0.95], grade:{sat:1.12, con:1.06, tint:[1.04, 0.98, 0.94], vig:0.3}, bg:'hdr', shadowBox:30},
-  gym:{name:'Indoor Gym', sun:[0.1, 1, 0.15], sunColor:0xfff6ea, sunI:2.0, hemi:[0xfff2e0, 0x5a4632, 0.6], fog:null,
-    exposure:0.9, env:0.5, bgI:1, bloom:[0.2, 0.4, 0.97], grade:{sat:1.04, con:1.06, tint:[1.04, 1.0, 0.95], vig:0.3}, bg:0x2a241e, shadowBox:20}
+  gym:{name:'Indoor Gym', sun:[0.1, 1, 0.15], sunColor:0xfff6ea, sunI:1.45, hemi:[0xfff2e0, 0x5a4632, 0.42], fog:null,   // v2.2.1: toned down (was washed out)
+    exposure:0.72, env:0.32, bgI:1, bloom:[0.08, 0.3, 0.99], grade:{sat:1.08, con:1.12, tint:[1.03, 1.0, 0.96], vig:0.35}, bg:0x2a241e, shadowBox:20}
 };
 // Photoreal skies (v0.8, Poly Haven CC0 HDRIs, converted by blender/import_skies.py): the sharp background is
 // sky_<id>_bg.webp, stored at 1/scale of the sky's radiance; horizon = its mean colour just above the horizon,

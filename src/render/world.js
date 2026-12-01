@@ -52,6 +52,15 @@ function setBallColor(c) { ballRoot.remove(ballMesh); ballMesh = makeBallModel(c
 const shadow = new THREE.Mesh(new THREE.CircleGeometry(BALL_R * 1.3, 16), new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0.25, depthWrite:false}));
 shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
 const markers = [0xffff66, 0x66e0ff].map(c => { const m = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.26, 32), new THREE.MeshBasicMaterial({color:c, side:THREE.DoubleSide, transparent:true, opacity:0.85})); m.rotation.x = -Math.PI / 2; scene.add(m); return m; });
+// v2.2 landing marker: where the ball in flight will bounce (a ring + centre dot on the court, shrinking as it comes down)
+const landMark = (() => {
+  const g = new THREE.Group();
+  const mat = c => new THREE.MeshBasicMaterial({color:c, transparent:true, opacity:0.9, depthWrite:false, side:THREE.DoubleSide});
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.33, 44), mat(0xff9a3d)); ring.rotation.x = -Math.PI / 2;
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.06, 20), mat(0xffffff)); dot.rotation.x = -Math.PI / 2; dot.position.y = 0.001;
+  g.add(ring, dot); g.userData = {ring, dot}; g.visible = false; g.renderOrder = 2; scene.add(g);
+  return g;
+})();
 const serveBox = new THREE.Mesh(new THREE.BoxGeometry(HW - 0.05, 0.003, HL - KITCHEN - 0.05),
   new THREE.MeshBasicMaterial({color:0xffee55, transparent:true, opacity:0.22, depthWrite:false}));
 scene.add(serveBox);

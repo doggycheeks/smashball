@@ -89,7 +89,8 @@ function directCamera(cam, view, dt, splitScreen) {
   const a = {pos:{x:ps.reduce((t, p) => t + p.pos.x, 0) / (ps.length || 1) * (team.length > 1 ? 0.6 : 1), z:Math.max(...(team.length ? team : ps).map(p => p.pos.z * s), HL * (team.length > 1 ? 1 : 0)) * s}};
   // gentle follow: drifts with the player sideways and a little toward the net when they move up
   // arcade: the small athletes get a closer, lower camera
-  const arc = BODY_STYLE === 'arcade', back = arc ? 4.3 : 5.4, high = arc ? 2.75 : 3.3;
+  const cd = clamp(S.camDist || 1, 0.75, 1.5);   // (v2.2 Settings -> Camera distance)
+  const arc = BODY_STYLE === 'arcade', back = (arc ? 4.3 : 5.4) * cd, high = (arc ? 2.75 : 3.3) * Math.pow(cd, 0.8);
   const tx = a.pos.x * 0.5, tz = s * (HL + back) + (a.pos.z - s * HL) * 0.3, ty = high + Math.max(0, (s * a.pos.z - HL)) * 0.15;
   cam.userData.base = cam.userData.base || new THREE.Vector3(tx, ty, tz);
   const b = cam.userData.base;
@@ -103,6 +104,15 @@ function directCamera(cam, view, dt, splitScreen) {
     const sv = Sim.players[Match.serverIdx] || Sim.players[Match.server];
     look.lerp(new THREE.Vector3(sv.pos.x, 1.0, sv.pos.z), k * 0.85);
     fov = lerp(50, FX.matchPoint ? 22 : 30, k);
+  }
+  // v2.2 walkout intro: in front of the featured player, a slow swing around them
+  if (FX.intro && !splitScreen) {
+    const p = Sim.players[FX.intro.idx];
+    if (p) {
+      const tt = (performance.now() - FX.intro.t0) / 1000, ang = 0.45 - tt * 0.22, d = 2.5 * BODY_S / 0.92;
+      cam.position.set(p.pos.x + Math.sin(ang) * d, 1.3 * BODY_S + 0.15, p.pos.z + p.facing * Math.cos(ang) * d);
+      look = new THREE.Vector3(p.pos.x, 1.05 * BODY_S, p.pos.z); fov = 40;
+    }
   }
   // finale: slow-motion orbit around the match winner
   if (FX.finale && !splitScreen && S.cine !== 'off') {
@@ -178,6 +188,12 @@ function vfxOnHit(info) {
   vfxRing(p, col, 0.45 + pw * 0.6 + (kind === 'smash' ? 0.6 : 0), false, 0.3);
   if (perfect) { vfxBurst(p, SHOT_COL.perfect, 24, 5.5, 1.1); vfxRing(p, SHOT_COL.perfect, 1.3, false, 0.42); }
   if (kind === 'smash' || kind === 'drive') FX.shake = Math.max(FX.shake, 0.03 + 0.03 * pw);
+}
+// v2.2 a signature move: a big burst + ring in the move's colour (in every character style), and the trail takes it on
+function vfxSig(id) {
+  const sg = SIGS[id] || SIGS.super, p = Sim.ball.p;
+  vfxBurst(p, sg.col, 60, 7, 1.2); vfxRing(p, sg.col, 1.8, false, 0.5); vfxRing(p, 0xffffff, 1.1, false, 0.35);
+  VFX.trailCol.set(sg.col); VFX.shot = 'drive';
 }
 function vfxOnBounce(x, z, impact) {
   if (!arcadeFx()) return;

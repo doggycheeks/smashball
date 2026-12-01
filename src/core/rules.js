@@ -191,15 +191,23 @@ function fault(side, reason, sub) { if ((Match.state === 'rally' || Match.state 
 // (sim.js remoteSwing). If it arrives, the rewind clears this; if not, the point is called a moment later.
 function endRally(winner, reason, sub) {
   if (Match.pend) return;
-  const rs = Sim.ctrl.indexOf('remote');
-  if (rs >= 0 && Match.state === 'rally' && Match.lastHitter !== Sim.players[rs].side && Sim.remoteLag > 0 && !Sim.cfg.tutorial) {
-    Match.pend = {winner, reason, sub, at:Sim.t + Sim.remoteLag};
+  // (v2.2: any online player on the side the ball is going to; it waits for the slowest of them)
+  const lag = Math.max(0, ...Sim.players.filter(p => Sim.ctrl[p.idx] === 'remote' && p.side !== Match.lastHitter).map(p => Sim.lagOf[p.idx] ?? Sim.remoteLag));
+  if (lag > 0 && Match.state === 'rally' && !Sim.cfg.tutorial) {
+    Match.pend = {winner, reason, sub, at:Sim.t + lag};
     return;
   }
   endRallyNow(winner, reason, sub);
 }
 // Side-out scoring: only the server scores; if the receiver wins, the serve changes hands.
 function endRallyNow(winner, reason, sub) {
+  if (Sim.cfg.practice) {   // v2.2 rally practice vs the computer: no score; the serve alternates every rally
+    for (const a of Sim.players) a.frozen = false;
+    Match.server = 1 - Match.server; Match.serverIdx = Match.server;
+    emit('rallyEnd', {winner, reason, sub:sub || '', sideOut:false, final:false, practice:true, gameWon:-1, games:Match.games.slice()});
+    Match.state = 'point'; Match.timer = 1.8;
+    return;
+  }
   if (Sim.cfg.tutorial) {   // practice: no score, no serve rotation; the tutorial reads the result
     for (const a of Sim.players) a.frozen = false;
     emit('rallyEnd', {winner, reason, sub:sub || '', sideOut:false, final:false, tutorial:true});
@@ -225,6 +233,9 @@ function endRallyNow(winner, reason, sub) {
   }
   Match.lastReason = reason;
   for (const a of Sim.players) a.frozen = false;
+  for (const a of Sim.players) if (a.side === winner && Sim.ctrl[a.idx] === 'ai' && Math.random() < 0.22) emit('emote', {idx:a.idx, side:a.side, n:Math.floor(Math.random() * 4)});   // (v2.2 CPUs emote now and then)
+  for (const a of Sim.players) if (a.side === winner) a.sig = Math.min(1, a.sig + SIG_GAIN.point * (Sim.ctrl[a.idx] === 'ai' ? (DIFF[Sim.cfg.diff].sigGain || 1) : 1));
+  if (Sim.ball) Sim.ball.freeze = null;
   emit('rallyEnd', {winner, reason, sub:sub || '', sideOut, secondServer, final:Match.pendingWinner >= 0, gameWon, games:Match.games.slice()});
   Match.state = 'point'; Match.timer = 2.7;   // ~0.9 s to react, then both walk back to their serve spots
 }

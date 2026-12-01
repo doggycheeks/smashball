@@ -27,6 +27,58 @@ async function loadCourtModel() { if (!Models.court) Models.court = await AssetL
 function srgb(hex) { return new THREE.Color(hex); }
 
 // ---------------------------------------------------------------- paddle
+// v2.2.1 face patterns: [id, label, level needed (0 = free)]. Painted on a canvas in the face's UV space
+// (u across the face, v along it; the painter's y = 0 is the throat end), then the original carbon-weave map is multiplied over it.
+const PADDLE_PATTERNS = [['carbon', 'Carbon', 0], ['stripes', 'Stripes', 0], ['split', 'Two-tone', 0], ['dots', 'Polka dots', 0],
+  ['checker', 'Checker', 0], ['chevron', 'Chevron', 0], ['waves', 'Waves', 0], ['gradient', 'Fade', 0], ['stars', 'Stars', 0],
+  ['hex', 'Honeycomb', 0], ['flames', 'Flames', 4], ['lightning', 'Lightning', 5], ['camo', 'Camo', 7], ['galaxy', 'Galaxy', 9]];
+const _patCache = new Map();
+function paintPaddlePattern(x, W, H, pat, base, acc) {
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  x.save(); x.translate(0, H); x.scale(1, -1);   // painter y = 0 is the throat end (the face UV's v runs head -> throat)
+  x.fillStyle = base; x.fillRect(0, 0, W, H); x.fillStyle = acc; x.strokeStyle = acc;
+  const star = (cx, cy, r) => { x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } x.closePath(); x.fill(); };
+  if (pat === 'stripes') { x.lineWidth = 26; for (let i = -H; i < W + H; i += 70) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + H * 0.6, H); x.stroke(); } }
+  else if (pat === 'split') { x.beginPath(); x.moveTo(0, H * 0.35); x.lineTo(W, H * 0.65); x.lineTo(W, H); x.lineTo(0, H); x.closePath(); x.fill(); }
+  else if (pat === 'dots') { for (let r = 0, y = 20; y < H + 30; y += 46, r++) for (let xx = r % 2 ? 23 : 0; xx < W + 30; xx += 46) { x.beginPath(); x.arc(xx, y, 12, 0, 7); x.fill(); } }
+  else if (pat === 'checker') { const s = 40; for (let y = 0; y < H; y += s) for (let xx = 0; xx < W; xx += s) if (((xx + y) / s) % 2 === 0) x.fillRect(xx, y, s, s); }
+  else if (pat === 'chevron') { x.lineWidth = 18; x.lineJoin = 'miter'; for (let y = -40; y < H + 60; y += 60) { x.beginPath(); for (let xx = 0, k = 0; xx <= W + 64; xx += 32, k++) x.lineTo(xx, y + (k % 2 ? 26 : 0)); x.stroke(); } }
+  else if (pat === 'waves') { x.lineWidth = 16; for (let y = -20; y < H + 40; y += 48) { x.beginPath(); for (let xx = 0; xx <= W; xx += 4) x.lineTo(xx, y + 12 * Math.sin(xx / W * Math.PI * 4)); x.stroke(); } }
+  else if (pat === 'gradient') { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, acc); g.addColorStop(0.75, base); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+  else if (pat === 'stars') { for (let i = 0; i < 26; i++) star(rnd() * W, rnd() * H, 8 + rnd() * 14); }
+  else if (pat === 'hex') { x.lineWidth = 5; const r = 22, dx = r * Math.sqrt(3); for (let row = 0, y = 0; y < H + r * 2; y += r * 1.5, row++) for (let xx = row % 2 ? dx / 2 : 0; xx < W + dx; xx += dx) { x.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; x.lineTo(xx + Math.cos(a) * r, y + Math.sin(a) * r); } x.closePath(); x.stroke(); } }
+  else if (pat === 'flames') {   // tongues of flame rising from the throat
+    for (let i = 0; i < 9; i++) {
+      const cx = (i + 0.5) / 9 * W + (rnd() - 0.5) * 16, top = H * (0.35 + rnd() * 0.3), w = W / 9 * 1.5;
+      x.beginPath(); x.moveTo(cx - w, 0); x.quadraticCurveTo(cx - w * 0.6, top * 0.6, cx + (rnd() - 0.5) * w, top); x.quadraticCurveTo(cx + w * 0.7, top * 0.55, cx + w, 0); x.closePath(); x.fill();
+    }
+    x.globalAlpha = 0.55; x.fillStyle = '#fff3b0'; for (let i = 0; i < 7; i++) { const cx = (i + 0.5) / 7 * W, top = H * (0.12 + rnd() * 0.12), w = W / 14; x.beginPath(); x.moveTo(cx - w, 0); x.quadraticCurveTo(cx, top * 1.2, cx + w, 0); x.fill(); } x.globalAlpha = 1;
+  }
+  else if (pat === 'lightning') { x.lineWidth = 6; x.beginPath(); const pts = [[0.62, 0], [0.38, 0.38], [0.58, 0.42], [0.3, 1]]; x.moveTo(pts[0][0] * W - 40, 0);
+    x.lineTo(pts[0][0] * W + 30, 0); x.lineTo(0.5 * W, 0.36 * H); x.lineTo(0.68 * W, 0.4 * H); x.lineTo(0.3 * W, H); x.lineTo(0.42 * W, 0.47 * H); x.lineTo(0.24 * W, 0.43 * H); x.closePath(); x.fill(); }
+  else if (pat === 'camo') {
+    const c2 = new THREE.Color(base).lerp(new THREE.Color(acc), 0.5).multiplyScalar(0.7), cols = [acc, '#' + c2.getHexString(), '#1c1f17'];
+    for (let i = 0; i < 60; i++) { x.fillStyle = cols[i % 3]; x.beginPath(); const cx = rnd() * W, cy = rnd() * H, r = 18 + rnd() * 30; for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2, rr = r * (0.6 + rnd() * 0.6); x.lineTo(cx + Math.cos(a) * rr * 1.3, cy + Math.sin(a) * rr); } x.closePath(); x.fill(); }
+  }
+  else if (pat === 'galaxy') {
+    x.fillStyle = '#0b0820'; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 6; i++) { const cx = rnd() * W, cy = rnd() * H, r = 60 + rnd() * 90, g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, i % 2 ? acc : base); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = 0.55; x.fillStyle = g; x.fillRect(0, 0, W, H); }
+    x.globalAlpha = 1; x.fillStyle = '#ffffff'; for (let i = 0; i < 140; i++) { x.globalAlpha = 0.4 + rnd() * 0.6; x.fillRect(rnd() * W, rnd() * H, rnd() < 0.1 ? 3 : 1.6, rnd() < 0.1 ? 3 : 1.6); } x.globalAlpha = 1;
+  }
+  x.restore();
+}
+function paddlePatternTex(pat, base, acc, orig) {
+  const key = pat + base + acc + orig.uuid;
+  if (_patCache.has(key)) return _patCache.get(key);
+  const W = 256, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); paintPaddlePattern(x, W, H, pat, base, acc);
+  if (orig.image) { try { x.globalCompositeOperation = 'multiply'; x.drawImage(orig.image, 0, 0, W, H); } catch (e) {} x.globalCompositeOperation = 'source-over'; }
+  const t = new THREE.CanvasTexture(cv);
+  for (const k of ['flipY', 'wrapS', 'wrapT', 'channel', 'anisotropy']) t[k] = orig[k];
+  t.colorSpace = THREE.SRGBColorSpace; t.offset.copy(orig.offset); t.repeat.copy(orig.repeat); t.center.copy(orig.center); t.rotation = orig.rotation;
+  t.needsUpdate = true; _patCache.set(key, t);
+  return t;
+}
 function makePaddleModel(look) {
   const src = Models.core.paddles.scene.getObjectByName('paddle_' + (look.paddleShape || 'round'));
   const p = src.clone(true);
@@ -34,7 +86,14 @@ function makePaddleModel(look) {
   p.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = true; o.material = o.material.clone();
-    if (o.material.name === 'PaddleFace') o.material.color.set(look.paddleColor);
+    if (o.material.name === 'PaddleFace') {
+      o.material.color.set(look.paddleColor);
+      const pat = look.paddlePattern || 'carbon';
+      if (pat !== 'carbon' && o.material.map) {   // v2.2.1 patterns: painted face colours, the carbon weave multiplied on top
+        const acc = look.paddlePatColor || '#' + trimColor(look.paddleColor).getHexString();
+        o.material.map = paddlePatternTex(pat, look.paddleColor, acc, o.material.map); o.material.color.set(0xffffff);
+      }
+    }
     if (o.material.name === 'PaddleGrip') o.material.color.set(look.gripColor);
     if (o.material.name === 'PaddleAccent') o.material.color.copy(trimColor(look.paddleColor));   // pinstripe, swoosh, collar
   });
@@ -816,6 +875,12 @@ class AthleteRig {
     this.rotWorld(head, up, -st.headYaw * 0.6);
     this.rotWorld(head, right, st.headPitch * 0.45 + (this.style === 'arcade' ? 0.28 : 0));   // arcade: big heads look up, not at their shoes
 
+    if (this.custom) {   // v2.2 imported model: the rig keeps running hidden underneath (custom_model.js)
+      this.model.visible = false;
+      for (const sims of Object.values(this.cloth)) for (const c of sims) c.mesh.visible = false;
+      cmStep(this.custom, state === 'menu' ? 0 : Math.hypot(a.vel.x, a.vel.z), dt);
+      return drawn;
+    }
     this.updateCloth(dt);
     return drawn;
   }

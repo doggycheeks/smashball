@@ -17,6 +17,7 @@ function showScreen(id) {
   if ((id === 'sMulti' || id === 'sPlay') && typeof netServerWake === 'function') netServerWake();   // v2.1: wake the match server early
   // v2.0: the player card sits top right on the main menus
   $('profCard').classList.toggle('on', ['sHome', 'sPlay', 'sQuick', 'sMulti', 'sLocal', 'sPractice', 'sCareer'].includes(id));
+  if (id === 'sLobby' && typeof renderLobby === 'function') renderLobby();
   if (typeof renderProfileCard === 'function') renderProfileCard();
 }
 function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; $('profCard').classList.remove('on'); }
@@ -43,13 +44,14 @@ function tiles(container, opts, get, set) {
   }
   container.appendChild(box);
 }
-function swatches(container, colors, get, set) {
+function swatches(container, colors, get, set, locked) {   // v2.2 locked: [{c, need}] shown greyed with a lock
   const box = document.createElement('div'); box.className = 'swatches';
   const mark = () => [...box.children].forEach(x => x.classList.toggle('on', x.dataset.c === String(get()).toLowerCase()));
   for (const c of colors) {
     const s = document.createElement('div'); s.className = 'sw'; s.style.background = c; s.dataset.c = c.toLowerCase();
     s.onclick = () => { set(c); mark(); }; box.appendChild(s);
   }
+  for (const L of locked || []) { const s = document.createElement('div'); s.className = 'sw locked'; s.style.background = L.c; s.title = 'Locked · ' + L.need; box.appendChild(s); }
   const cu = document.createElement('label'); cu.className = 'sw custom'; cu.title = 'Custom color';
   const inp = document.createElement('input'); inp.type = 'color'; inp.value = get();
   inp.oninput = () => { set(inp.value); mark(); }; cu.appendChild(inp); box.appendChild(cu);
@@ -79,7 +81,7 @@ document.querySelectorAll('[data-seg]').forEach(el => seg(el, OPTS[el.dataset.op
 $('mFriend').addEventListener('click', () => $('friendRow').classList.toggle('hidden'));
 
 // ---------------- Customize screen ----------------
-const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court'};
+const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court', Signature:'full', Personality:'upper', Model:'full'};
 const CATS = {
   Body:L => {
     heading(L.el, 'Body type'); tiles(L.el, OPTS.body, () => L.look.body, v => L.set('body', v));
@@ -92,9 +94,9 @@ const CATS = {
   },
   Outfit:L => {
     heading(L.el, 'Top'); tiles(L.el, OPTS.top, () => L.look.top, v => L.set('top', v));
-    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(typeof careerColors === 'function' ? careerColors('cloth') : []), () => L.look.shirt, v => L.set('shirt', v));
+    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(careerColors('cloth'), packColors(true).map(x => x.c)), () => L.look.shirt, v => L.set('shirt', v), packColors(false));
     heading(L.el, 'Bottom'); tiles(L.el, OPTS.bottom, () => L.look.bottom, v => L.set('bottom', v));
-    heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth, () => L.look.shorts, v => L.set('shorts', v));
+    heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth.concat(packColors(true).map(x => x.c)), () => L.look.shorts, v => L.set('shorts', v), packColors(false));
     heading(L.el, 'Shoes'); tiles(L.el, OPTS.shoes, () => L.look.shoes || 'court', v => L.set('shoes', v));
     heading(L.el, 'Shoe color'); swatches(L.el, PALETTE.cloth, () => L.look.shoeColor, v => L.set('shoeColor', v));
   },
@@ -111,11 +113,98 @@ const CATS = {
   },
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
-    heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle.concat(typeof careerColors === 'function' ? careerColors('paddle') : []), () => L.look.paddleColor, v => L.set('paddleColor', v));
+    heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle.concat(careerColors('paddle'), packColors(true).map(x => x.c)), () => L.look.paddleColor, v => L.set('paddleColor', v), packColors(false));
+    heading(L.el, 'Pattern');   // v2.2.1: little painted previews; the fancier ones unlock by level
+    const box = document.createElement('div'); box.className = 'tiles patTiles'; const lv = levelOf(S.prof.xp).level;
+    const acc = L.look.paddlePatColor || '#' + trimColor(L.look.paddleColor).getHexString();
+    for (const [id, name, need] of PADDLE_PATTERNS) {
+      const b = document.createElement('div'), open = lv >= need;
+      b.className = 'tile' + ((L.look.paddlePattern || 'carbon') === id ? ' on' : '') + (open ? '' : ' locked');
+      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
+      if (id === 'carbon') { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); x.globalAlpha = 0.18; x.fillStyle = '#000'; for (let i = 0; i < 512; i += 16) x.fillRect(0, i, 256, 8); x.globalAlpha = 1; }
+      else paintPaddlePattern(x, 256, 512, id, L.look.paddleColor, acc);
+      b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
+      if (!open) { const s = document.createElement('small'); s.textContent = 'Level ' + need; b.appendChild(s); }
+      b.onclick = () => { if (!open) return; L.set('paddlePattern', id); renderCustom(); };
+      box.appendChild(b);
+    }
+    L.el.appendChild(box);
+    if ((L.look.paddlePattern || 'carbon') !== 'carbon') {
+      heading(L.el, 'Pattern color'); swatches(L.el, ['#111111'].concat(PALETTE.paddle), () => L.look.paddlePatColor || acc, v => { L.set('paddlePatColor', v); renderCustom(); });
+    }
     heading(L.el, 'Grip color'); swatches(L.el, PALETTE.cloth, () => L.look.gripColor, v => L.set('gripColor', v));
   },
   Ball:L => {
     heading(L.el, 'Ball color (used in every match)'); swatches(L.el, PALETTE.ball, () => S.ballColor, v => { S.ballColor = v; save(); refreshPreview(); });
+  },
+  Signature:L => {   // v2.2 the signature move (meter fills from good hits and won points; F arms it)
+    heading(L.el, 'Signature move');
+    const box = document.createElement('div'); box.className = 'tiles sigTiles';
+    for (const [id, sg] of Object.entries(SIGS)) {
+      const t = document.createElement('button'); t.className = 'tile' + ((L.look.sig || 'super') === id ? ' on' : '');
+      t.innerHTML = '<b>' + sg.name + '</b><small>' + sg.desc + '</small>';
+      t.onclick = () => { L.set('sig', id); [...box.children].forEach(x => x.classList.remove('on')); t.classList.add('on'); };
+      box.appendChild(t);
+    }
+    L.el.appendChild(box);
+    const p = document.createElement('p'); p.className = 'sub'; p.style.marginTop = '12px';
+    p.innerHTML = 'Your meter fills from good hits and points you win. When it\'s full, press <kbd>F</kbd> (P2: <kbd>\'</kbd>) to arm it: your next hit is the move.';
+    L.el.appendChild(p);
+  },
+  Personality:L => {   // v2.2 nickname, title, catchphrase, celebration, emotes (all part of the look: online players see them)
+    const text = (label, key, max, ph) => {
+      heading(L.el, label);
+      const i = document.createElement('input'); i.className = 'txtIn'; i.maxLength = max; i.placeholder = ph; i.value = L.look[key] || '';
+      i.addEventListener('keydown', e => e.stopPropagation()); i.oninput = () => { L.look[key] = i.value.trim().slice(0, max); save(); };
+      L.el.appendChild(i);
+    };
+    text('Nickname', 'nick', 16, 'Shown in your walkout intro');
+    heading(L.el, 'Title');
+    const tb = document.createElement('div'); tb.className = 'tiles';
+    for (const [id, name, , need] of TITLES) {
+      const open = titleOpen(id), t = document.createElement('button');
+      t.className = 'tile' + ((L.look.title || 'rookie') === id ? ' on' : '') + (open ? '' : ' locked'); t.innerHTML = (open ? '' : '🔒 ') + name + '<small>' + need + '</small>';
+      t.onclick = () => { if (!open) return; L.set('title', id); [...tb.children].forEach(x => x.classList.remove('on')); t.classList.add('on'); };
+      tb.appendChild(t);
+    }
+    L.el.appendChild(tb);
+    text('Catchphrase', 'phrase', 40, 'Said in your walkout intro');
+    heading(L.el, 'Point celebration'); tiles(L.el, CELEBS.map(c => [c[0], c[1]]), () => L.look.celeb || 'jump', v => L.set('celeb', v));
+    heading(L.el, 'Emotes (keys 1 - 4 between points)');
+    const em = Array.isArray(L.look.emotes) ? L.look.emotes.slice() : ['clap', 'fire', 'oops', 'gg'];
+    for (let k = 0; k < 4; k++) {
+      const row = document.createElement('div'); row.className = 'emoteRow'; row.innerHTML = '<kbd>' + (k + 1) + '</kbd>';
+      for (const [id, txt] of Object.entries(EMOTES)) {
+        const b = document.createElement('button'); b.className = 'emoteBtn' + (em[k] === id ? ' on' : ''); b.textContent = txt;
+        b.onclick = () => { em[k] = id; L.set('emotes', em.slice()); renderCustom(); };
+        row.appendChild(b);
+      }
+      L.el.appendChild(row);
+    }
+  },
+  Model:L => {   // v2.2: import your own .glb (custom_model.js)
+    const p = document.createElement('p'); p.className = 'sub';
+    p.innerHTML = 'Load your own 3D character as a <b>.glb</b> file (glTF binary, e.g. exported from Blender, Mixamo or Ready Player Me). It is sized to your player and stood on the court; clips named <i>idle</i>, <i>walk</i> and <i>run</i> play as you move. It stays in this browser and only you see it: online opponents still see your normal athlete. Swings, reach and the paddle work exactly as before.';
+    L.el.appendChild(p);
+    heading(L.el, 'Model file');
+    const row = document.createElement('div'); row.className = 'chips';
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.glb,model/gltf-binary'; inp.style.display = 'none';
+    const pickB = document.createElement('button'); pickB.className = 'chip on'; pickB.textContent = CustomModel.gltf ? 'Replace model…' : 'Load a .glb…';
+    pickB.onclick = () => inp.click();
+    const st = document.createElement('div'); st.className = 'sub'; st.style.marginTop = '8px';
+    const status = () => { st.innerHTML = CustomModel.err ? '<span style="color:#ff8a7a">' + esc0(CustomModel.err) + '</span>'
+      : CustomModel.gltf ? 'Loaded: <b>' + esc0(CustomModel.name) + '</b> (' + (CustomModel.size / 1048576).toFixed(1) + ' MB, ' + (CustomModel.gltf.animations || []).length + ' clips)' : 'No model loaded: you play as the athlete you design here.'; };
+    inp.onchange = async () => { const f = inp.files[0]; if (!f) return; st.textContent = 'Loading ' + f.name + '…'; await cmLoadFile(f); refreshPreview(); renderCustom(); };
+    row.appendChild(pickB); row.appendChild(inp);
+    if (CustomModel.gltf) { const rm = document.createElement('button'); rm.className = 'chip'; rm.textContent = 'Remove'; rm.onclick = async () => { await cmRemove(); refreshPreview(); renderCustom(); }; row.appendChild(rm); }
+    L.el.appendChild(row); status(); L.el.appendChild(st);
+    if (CustomModel.gltf) {
+      heading(L.el, 'Use it'); tiles(L.el, [['on', 'My model'], ['off', 'The athlete']], () => S.customModel, v => { S.customModel = v; save(); refreshPreview(); });
+      heading(L.el, 'Facing'); tiles(L.el, [['front', 'As exported'], ['back', 'Turned around']], () => S.customYaw, v => { S.customYaw = v; save(); refreshPreview(); });
+      heading(L.el, 'Size'); slider(L.el, 0.5, 1.15, 0.01, () => S.customSize || 1, v => { S.customSize = v; save(); refreshPreview(); }, v => Math.round(v * 100) + '% of your height');
+      const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'Models are always fitted to a person-sized box, so nothing can cover the court. Only you see your model: other players see your normal athlete.'; L.el.appendChild(n);
+    }
+    if (UI.editP2) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'The imported model is for Player 1 only.'; L.el.appendChild(n); }
   },
   Court:L => {   // v1.7.2: moved here from the Play screen, with a live preview of the court
     heading(L.el, 'Court surface (used in every match you host or play vs the AI)');
@@ -156,7 +245,8 @@ function renderSettings() {
   row('Cinematic camera', setChips('cine', OPTS.onoff), 'Serve close-ups and the match-winning replay');
   heading(p, 'Gameplay');
   row('Auto-move to the ball', setChips('autoMove', OPTS.onoff), 'Get close to the ball and your player is pulled onto the right spot (forehand or backhand), so near misses still connect');
-  row('Timing meter', setChips('meter', OPTS.onoff), 'Shows when to swing and how well you hit it');
+  row('Landing marker', setChips('landMark', OPTS.onoff), 'Shows where a ball in the air will bounce');
+  row('Timing guide', setChips('meter', OPTS.onoff), 'The old timing meter: shows when to let go (off: you time it yourself)');
   row('Slow motion when hitting', setChips('focus', OPTS.onoff), 'Time slows as the ball reaches you (vs AI and 2 players)');
   row('Aim (vs AI / online)', setChips('aimMode', OPTS.aimMode), 'Keyboard: hold a direction while hitting (up = deep, down = short)');
   heading(p, 'Sound');
@@ -166,10 +256,66 @@ function renderSettings() {
   row('Effects', vol('volSfx'), 'Paddle hits, bounces, the net, footsteps and the crowd');
   row('Ambience', vol('volAmb'), 'Each map\'s background sound (birds, waves, city, crowd murmur)');
   heading(p, 'Controls');
-  const k = document.createElement('div'); k.className = 'keys'; k.style.marginTop = '6px';
-  k.innerHTML = '<span><kbd>W A S D</kbd> / <kbd>Arrows</kbd></span><span>Move</span><span>Mouse</span><span>Aim</span><span><kbd>Click</kbd> / <kbd>Space</kbd></span><span>Swing / serve</span><span><kbd>Right-click</kbd> / <kbd>Shift</kbd></span><span>Power drive</span><span><kbd>Q</kbd> / <kbd>E</kbd></span><span>Curve left / right</span><span><kbd>Esc</kbd> / <kbd>P</kbd></span><span>Pause</span><span><kbd>H</kbd></span><span>Debug view</span>';
-  p.appendChild(k);
+  // v2.2 rebindable keys: click Change, then press the new key (Esc cancels)
+  const keyName = c => !c ? '-' : ({Space:'Space', Enter:'Enter', ShiftLeft:'L-Shift', ShiftRight:'R-Shift', ControlLeft:'L-Ctrl', ControlRight:'R-Ctrl',
+    AltLeft:'L-Alt', AltRight:'R-Alt', ArrowUp:'↑', ArrowDown:'↓', ArrowLeft:'←', ArrowRight:'→', Comma:',', Period:'.', Quote:"'", Slash:'/', Semicolon:';',
+    BracketLeft:'[', BracketRight:']', Backslash:'\\', Minus:'-', Equal:'=', Backquote:'`', Tab:'Tab'})[c] || c.replace(/^Key|^Digit|^Numpad/, (m) => m === 'Numpad' ? 'Num ' : '');
+  for (const [who, label, k] of [['p1', 'Player 1 (and solo / online)', 0], ['p2', 'Player 2 (same keyboard)', 1]]) {
+    const box = document.createElement('div'); box.className = 'bindBox';
+    box.innerHTML = '<div class="bindHead"><b>' + label + '</b><button class="btn small ghost">Reset</button></div>';
+    box.querySelector('button').onclick = () => { S.keybinds[who] = {}; save(); renderSettings(); };
+    const b = binds(k);
+    for (const [act, txt] of KEY_ACTIONS) {
+      const r = document.createElement('div'); r.className = 'bindRow';
+      r.innerHTML = '<span>' + txt + '</span><kbd>' + keyName(b[act]) + '</kbd>';
+      const btn = document.createElement('button'); btn.className = 'btn small'; btn.textContent = 'Change';
+      btn.onclick = () => { UI.rebind = {who, act}; btn.textContent = 'Press a key…'; btn.classList.add('primary'); };
+      r.appendChild(btn); box.appendChild(r);
+    }
+    p.appendChild(box);
+  }
+  const g = document.createElement('p'); g.className = 'sub';
+  g.innerHTML = '<b>Mouse:</b> aim with the pointer, hold the left button to charge a swing (right button = power drive). The arrow keys always move in solo / online play. ' +
+    '<b>Gamepad:</b> left stick / d-pad move and aim, A = hold to charge, X or RT = power, LB / RB = curve, Y = signature move, Start = pause (pad 1 = Player 1, pad 2 = Player 2).';
+  p.appendChild(g);
+  row('Camera distance', c => { const d = document.createElement('div'); d.style.width = '100%'; c.appendChild(d); slider(d, 0.8, 1.4, 0.01, () => S.camDist || 1, v => { S.camDist = v; save(); }, v => Math.round(v * 100) + '%'); }, 'How far the match camera sits behind you');
+  // v2.2.1 progress backup: a .json file with everything (level, rating, career, look, settings)
+  heading(p, 'Progress');
+  const L0 = levelOf(S.prof.xp);
+  row('Backup', c => {
+    const d = document.createElement('div'); d.className = 'chips'; c.appendChild(d);
+    const dl = document.createElement('button'); dl.className = 'chip on'; dl.textContent = 'Download backup'; d.appendChild(dl);
+    dl.onclick = () => {
+      const blob = new Blob([JSON.stringify({game:'pickleball-3d', v:GAME_VERSION, saved:new Date().toISOString(), S}, null, 1)], {type:'application/json'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pickleball-progress-level' + levelOf(S.prof.xp).level + '.json';
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    };
+    const up = document.createElement('button'); up.className = 'chip'; up.textContent = 'Restore…'; d.appendChild(up);
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.style.display = 'none'; d.appendChild(inp);
+    up.onclick = () => inp.click();
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      let B; try { B = JSON.parse(await f.text()); } catch (e) { alert('That file is not a Pickleball 3D backup.'); return; }
+      if (!B || B.game !== 'pickleball-3d' || !B.S || !B.S.prof) { alert('That file is not a Pickleball 3D backup.'); return; }
+      const Lb = levelOf(B.S.prof.xp || 0), Lc = levelOf(S.prof.xp);
+      if (!confirm('Restore this backup?\n\nBackup: level ' + Lb.level + ', ' + (B.S.prof.played || 0) + ' matches, ' + ((B.S.career || {}).trophies || []).length + ' trophies\nNow: level ' + Lc.level + ', ' + S.prof.played + ' matches, ' + S.career.trophies.length + ' trophies\n\nIt replaces your current progress, look and settings on this computer.')) return;
+      const keepLocal = {quality:S.quality};
+      for (const k of Object.keys(DEF)) if (k in B.S) S[k] = B.S[k];
+      S.prof = Object.assign({}, DEF.prof, B.S.prof); S.career = Object.assign({}, DEF.career, B.S.career || {}); S.p2 = Object.assign({}, P2_DEF, B.S.p2 || {});
+      Object.assign(S, keepLocal);
+      try { localStorage.setItem(PROG_KEY, JSON.stringify({prof:S.prof, career:S.career})); } catch (e) {}   // the safety copy follows the restore
+      save(); renderProfileCard(); renderSettings(); refreshPreview();
+    };
+  }, 'Level ' + L0.level + ' · ' + S.prof.played + ' matches · ' + S.career.trophies.length + ' trophies. Progress is saved on this computer automatically and carries over to every update. Signed in, it is also kept in your account, so it follows you to other computers and the website. A backup file is extra insurance (for example before clearing your browser data).');
 }
+// (captured before the game's own key handling while a binding is being changed)
+addEventListener('keydown', e => {
+  if (!UI.rebind) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const {who, act} = UI.rebind; UI.rebind = null;
+  if (e.code !== 'Escape') { S.keybinds = S.keybinds || {p1:{}, p2:{}}; S.keybinds[who] = Object.assign({}, S.keybinds[who], {[act]:e.code}); save(); }
+  renderSettings();
+}, true);
 
 // ---------------- graphics quality ----------------
 function applyGraphics() {
@@ -200,7 +346,8 @@ const pFloor = new THREE.Mesh(new THREE.CircleGeometry(1.4, 48), new THREE.Shado
 const pCam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
 const pTurn = new THREE.Group(); pScene.add(pTurn);
 const preview = {rig:null, paddle:null, ball:null, ath:null, yaw:Math.PI + 0.45, dragging:false, auto:true, zoom:1, view:'full', cam:null};
-const VIEWS = {full:{y:0.92, d:4.4}, upper:{y:1.25, d:2.4}, head:{y:1.62, d:1.25}, paddle:{y:1.0, d:1.6}, court:{y:0.6, d:10, e:0.42, fixed:true}};
+const _pv = new THREE.Vector3();
+const VIEWS = {full:{y:0.92, d:4.4}, upper:{y:1.25, d:2.4}, head:{y:1.62, d:1.25}, paddle:{y:1.0, d:1.3}, court:{y:0.6, d:10, e:0.42, fixed:true}};
 // Court preview: the real court model in the chosen colours, the player standing on the near baseline
 async function courtPreview(on) {
   if (!on) { if (preview.court) preview.court.visible = false; pFloor.visible = true; pHemi.intensity = 0.55 * Math.PI; pSun.intensity = Math.PI; pScene.environmentIntensity = 0.6; return; }
@@ -242,6 +389,7 @@ function refreshPreview() {
   if (preview.paddle) pTurn.remove(preview.paddle);
   if (preview.ball) pTurn.remove(preview.ball);
   preview.rig = new AthleteRig(look); pTurn.add(preview.rig.root);
+  if (look === S && cmActive()) cmApply(preview.rig, true);
   preview.paddle = makePaddleModel(look); pTurn.add(preview.paddle);
   preview.ball = makeBallModel(S.ballColor); preview.ball.scale.setScalar(1.4); pTurn.add(preview.ball);
   preview.ath = makeAthlete(0, look);
@@ -252,7 +400,10 @@ function renderPreview(dt, now) {
     preview.swayT = (preview.swayT || 0) + dt;
     if (preview.auto) preview.yaw = Math.PI + 0.42 * Math.sin(preview.swayT * 0.35);   // gentle sway, never spins round
     const arc = BODY_STYLE === 'arcade', hgt = (preview.rig.look.height || 1) * (arc ? 0.62 : BODY_S), v = VIEWS[preview.view] || VIEWS.full, d = v.d * preview.zoom * (arc ? 0.66 : 1);
-    const tgt = new THREE.Vector3(0, v.y * hgt, 0);
+    let tgt = new THREE.Vector3(0, v.y * hgt, 0);
+    if (preview.view === 'paddle' && preview.paddle) {   // v2.2.1: the relaxed menu stance holds the paddle low at the side: look at it
+      preview.paddle.getWorldPosition(_pv); _pv.y += 0.12; preview.tgt = preview.tgt || _pv.clone(); preview.tgt.lerp(_pv, Math.min(1, dt * 6)); tgt = preview.tgt.clone();
+    } else preview.tgt = null;
     const yaw = v.fixed ? Math.PI + 0.35 * Math.sin(preview.swayT * 0.25) : preview.yaw;   // court view: a slow drift, ignores drag
     const want = new THREE.Vector3(Math.sin(yaw) * d, tgt.y + 0.12 + d * (v.e ?? 0.05), Math.cos(yaw) * d);
     preview.cam = preview.cam || want.clone(); preview.cam.lerp(want, Math.min(1, dt * 6));
