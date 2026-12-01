@@ -245,9 +245,10 @@ function mmList() {
   const now = Date.now();
   return Object.values(MM.ch.presenceState()).flat()
     .filter(p => p.v === GAME_VERSION && (p.m || 'casual') === MM.mode && !p.busy && !(MM.skip.get(p.id) > now))   // v2.0: ranked pairs with ranked only
-    .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+    // (v2.2 ranked: sorted by rating, so the pairs 1-2, 3-4 ... are the closest ratings)
+    .sort((a, b) => (MM.mode === 'ranked' ? (a.r || 2.5) - (b.r || 2.5) : 0) || a.t - b.t || (a.id < b.id ? -1 : 1));
 }
-async function mmTrack(busy) { if (MM.ch) try { await MM.ch.track({id:MM.me, t:MM.t0, v:GAME_VERSION, m:MM.mode, busy:!!busy, name:cloudName()}); } catch (e) {} }
+async function mmTrack(busy) { if (MM.ch) try { await MM.ch.track({id:MM.me, t:MM.t0, v:GAME_VERSION, m:MM.mode, r:Math.round(S.prof.rating * 100) / 100, busy:!!busy, name:cloudName()}); } catch (e) {} }
 async function mmStart(cb, mode) {   // cb: {status(text, searchers), found()} · mode: 'casual' | 'ranked'
   mmStop();
   MM.mode = mode === 'ranked' ? 'ranked' : 'casual';

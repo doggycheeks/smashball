@@ -177,7 +177,7 @@ function renderLobby() {
     if (!used.includes(s)) return '';
     const id = Lobby.seats[s], p = id >= 0 ? Lobby.people[id] : null, me = id === Lobby.myId && id != null;
     return `<button class="seat${p ? ' taken' : ''}${me ? ' me' : ''}" data-seat="${s}"><span class="sn">${p ? esc0(p.name) + (me ? ' (you)' : '') + (p.host ? ' ★' : '') : 'CPU · ' + lvl}</span>
-      <small>${p ? 'Rating ' + p.rating.toFixed(2) : 'open seat · click to take it'}</small></button>`;
+      <small>${p ? tierOf(p.rating).name + ' · ' + p.rating.toFixed(2) : 'open seat · click to take it'}</small></button>`;
   };
   $('lbTeamA').innerHTML = '<div class="teamHead">Team A</div>' + seatHtml(0) + seatHtml(2);
   $('lbTeamB').innerHTML = '<div class="teamHead">Team B</div>' + seatHtml(1) + seatHtml(3);

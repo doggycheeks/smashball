@@ -182,10 +182,38 @@ function renderSettings() {
   row('Effects', vol('volSfx'), 'Paddle hits, bounces, the net, footsteps and the crowd');
   row('Ambience', vol('volAmb'), 'Each map\'s background sound (birds, waves, city, crowd murmur)');
   heading(p, 'Controls');
-  const k = document.createElement('div'); k.className = 'keys'; k.style.marginTop = '6px';
-  k.innerHTML = '<span><kbd>W A S D</kbd> / <kbd>Arrows</kbd></span><span>Move</span><span>Mouse</span><span>Aim</span><span><kbd>Click</kbd> / <kbd>Space</kbd></span><span>Swing / serve</span><span><kbd>Right-click</kbd> / <kbd>Shift</kbd></span><span>Power drive</span><span><kbd>Q</kbd> / <kbd>E</kbd></span><span>Curve left / right</span><span><kbd>Esc</kbd> / <kbd>P</kbd></span><span>Pause</span><span><kbd>H</kbd></span><span>Debug view</span>';
-  p.appendChild(k);
+  // v2.2 rebindable keys: click Change, then press the new key (Esc cancels)
+  const keyName = c => !c ? '-' : ({Space:'Space', Enter:'Enter', ShiftLeft:'L-Shift', ShiftRight:'R-Shift', ControlLeft:'L-Ctrl', ControlRight:'R-Ctrl',
+    AltLeft:'L-Alt', AltRight:'R-Alt', ArrowUp:'↑', ArrowDown:'↓', ArrowLeft:'←', ArrowRight:'→', Comma:',', Period:'.', Quote:"'", Slash:'/', Semicolon:';',
+    BracketLeft:'[', BracketRight:']', Backslash:'\\', Minus:'-', Equal:'=', Backquote:'`', Tab:'Tab'})[c] || c.replace(/^Key|^Digit|^Numpad/, (m) => m === 'Numpad' ? 'Num ' : '');
+  for (const [who, label, k] of [['p1', 'Player 1 (and solo / online)', 0], ['p2', 'Player 2 (same keyboard)', 1]]) {
+    const box = document.createElement('div'); box.className = 'bindBox';
+    box.innerHTML = '<div class="bindHead"><b>' + label + '</b><button class="btn small ghost">Reset</button></div>';
+    box.querySelector('button').onclick = () => { S.keybinds[who] = {}; save(); renderSettings(); };
+    const b = binds(k);
+    for (const [act, txt] of KEY_ACTIONS) {
+      const r = document.createElement('div'); r.className = 'bindRow';
+      r.innerHTML = '<span>' + txt + '</span><kbd>' + keyName(b[act]) + '</kbd>';
+      const btn = document.createElement('button'); btn.className = 'btn small'; btn.textContent = 'Change';
+      btn.onclick = () => { UI.rebind = {who, act}; btn.textContent = 'Press a key…'; btn.classList.add('primary'); };
+      r.appendChild(btn); box.appendChild(r);
+    }
+    p.appendChild(box);
+  }
+  const g = document.createElement('p'); g.className = 'sub';
+  g.innerHTML = '<b>Mouse:</b> aim with the pointer, hold the left button to charge a swing (right button = power drive). The arrow keys always move in solo / online play. ' +
+    '<b>Gamepad:</b> left stick / d-pad move and aim, A = hold to charge, X or RT = power, LB / RB = curve, Y = signature move, Start = pause (pad 1 = Player 1, pad 2 = Player 2).';
+  p.appendChild(g);
+  row('Camera distance', c => { const d = document.createElement('div'); d.style.width = '100%'; c.appendChild(d); slider(d, 0.8, 1.4, 0.01, () => S.camDist || 1, v => { S.camDist = v; save(); }, v => Math.round(v * 100) + '%'); }, 'How far the match camera sits behind you');
 }
+// (captured before the game's own key handling while a binding is being changed)
+addEventListener('keydown', e => {
+  if (!UI.rebind) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const {who, act} = UI.rebind; UI.rebind = null;
+  if (e.code !== 'Escape') { S.keybinds = S.keybinds || {p1:{}, p2:{}}; S.keybinds[who] = Object.assign({}, S.keybinds[who], {[act]:e.code}); save(); }
+  renderSettings();
+}, true);
 
 // ---------------- graphics quality ----------------
 function applyGraphics() {

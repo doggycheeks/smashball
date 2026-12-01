@@ -7,6 +7,10 @@ const AI_RATING = {easy:2.5, medium:3.25, hard:4.0, legend:4.75};
 const AVATARS = ['🥒', '🏓', '🔥', '⚡', '🐸', '🦊', '🐼', '🦖', '🌵', '🍉', '🍋', '🥑', '👑', '🎯', '🚀', '🦈'];
 const AVATAR_BG = ['#5ec4ad', '#f4c542', '#e76f51', '#7c3aed', '#2563eb', '#ec4899', '#22c55e', '#334155'];
 
+// v2.2 ranked tiers by rating
+const TIERS = [[2.75, 'Bronze', '#d08a4f'], [3.25, 'Silver', '#c9d2de'], [3.75, 'Gold', '#f4c542'], [4.25, 'Platinum', '#5ee0d0'],
+  [4.75, 'Diamond', '#7cc4ff'], [99, 'Champion', '#ff6bd6']];
+function tierOf(r) { const t = TIERS.find(x => r < x[0]); return {name:t[1], col:t[2]}; }
 // XP needed to go from level L to L + 1 (300, 400, 500 ...): level 10 takes ~6.3k XP in all
 const xpStep = L => 300 + 100 * (L - 1);
 function levelOf(xp) {
@@ -41,7 +45,8 @@ function renderProfileCard() {
   const L = levelOf(S.prof.xp);
   $('profAv').textContent = S.avatar || '🥒'; $('profAv').style.background = S.avatarBg || '#5ec4ad';
   $('profName').textContent = profName().toUpperCase();
-  $('profInfo').textContent = 'Level ' + L.level + ' · Rating ' + S.prof.rating.toFixed(2);
+  const T = tierOf(S.prof.rating);
+  $('profInfo').innerHTML = 'Level ' + L.level + ' · <b style="color:' + T.col + '">' + T.name + '</b> · ' + S.prof.rating.toFixed(2);
   $('profBar').style.width = Math.round(L.into / L.need * 100) + '%';
   el.title = L.into + ' / ' + L.need + ' XP to level ' + (L.level + 1);
 }

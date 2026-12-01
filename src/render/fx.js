@@ -89,7 +89,8 @@ function directCamera(cam, view, dt, splitScreen) {
   const a = {pos:{x:ps.reduce((t, p) => t + p.pos.x, 0) / (ps.length || 1) * (team.length > 1 ? 0.6 : 1), z:Math.max(...(team.length ? team : ps).map(p => p.pos.z * s), HL * (team.length > 1 ? 1 : 0)) * s}};
   // gentle follow: drifts with the player sideways and a little toward the net when they move up
   // arcade: the small athletes get a closer, lower camera
-  const arc = BODY_STYLE === 'arcade', back = arc ? 4.3 : 5.4, high = arc ? 2.75 : 3.3;
+  const cd = clamp(S.camDist || 1, 0.75, 1.5);   // (v2.2 Settings -> Camera distance)
+  const arc = BODY_STYLE === 'arcade', back = (arc ? 4.3 : 5.4) * cd, high = (arc ? 2.75 : 3.3) * Math.pow(cd, 0.8);
   const tx = a.pos.x * 0.5, tz = s * (HL + back) + (a.pos.z - s * HL) * 0.3, ty = high + Math.max(0, (s * a.pos.z - HL)) * 0.15;
   cam.userData.base = cam.userData.base || new THREE.Vector3(tx, ty, tz);
   const b = cam.userData.base;

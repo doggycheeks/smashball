@@ -117,6 +117,10 @@
   .seat .sn{font:italic 800 24px/1 var(--head);text-transform:uppercase;color:#9fb0c8} .seat small{color:#7f90aa;font-size:13px}
   .seat.taken{border-style:solid;background:rgba(255,255,255,.08);cursor:default} .seat.taken .sn{color:#f5f7fb}
   .seat.me{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .seat:not(.taken):hover{border-color:var(--accent)}
+  .bindBox{margin:8px 0 14px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid var(--line)}
+  .bindHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px} .bindHead b{font:italic 800 18px var(--head);text-transform:uppercase}
+  .bindRow{display:grid;grid-template-columns:1fr 90px 130px;gap:10px;align-items:center;padding:4px 0;border-top:1px solid rgba(255,255,255,.05);font-size:14px}
+  .bindRow kbd{text-align:center}
   .multiWrap{display:flex;gap:clamp(24px,4vw,64px);width:100%;align-items:flex-start;flex-wrap:wrap}
   .mBoard{flex:1;min-width:300px;max-width:640px;max-height:62vh;overflow:auto} .mBoard h2{margin-bottom:6px}
   .profHead{display:flex;gap:16px;align-items:center;margin-bottom:12px} .profHead .big{font:italic 800 34px/1 var(--head)}

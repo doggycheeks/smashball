@@ -9,16 +9,53 @@ const P2_LOOK = Object.assign({}, AI_LOOK, {shirt:'#e11d48', shorts:'#1f2937', p
 // ---------- input ----------
 const keys = {};
 const mouse = new THREE.Vector2(0, 0.3);
-const KEYMAP = {   // local 2-player (power = hold while pressing swing, curve = hold left / right curve key)
-  0:{up:'KeyW', down:'KeyS', left:'KeyA', right:'KeyD', swing:['Space'], power:['ShiftLeft'], curveL:'KeyQ', curveR:'KeyE', sig:'KeyF'},
-  1:{up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight', swing:['Enter', 'NumpadEnter', 'Slash'], power:['ShiftRight'], curveL:'Comma', curveR:'Period', sig:'Quote'}
+// v2.2 key bindings are settings (Settings -> Controls; S.keybinds.p1 / p2 override these defaults). P1's are also the
+// solo / online keys (the arrow keys always move too there).
+const KEY_DEF = {
+  p1:{up:'KeyW', down:'KeyS', left:'KeyA', right:'KeyD', swing:'Space', power:'ShiftLeft', curveL:'KeyQ', curveR:'KeyE', sig:'KeyF'},
+  p2:{up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight', swing:'Enter', power:'ShiftRight', curveL:'Comma', curveR:'Period', sig:'Quote'}
 };
-const SOLO_KEYS = {power:['ShiftLeft', 'ShiftRight'], curveL:'KeyQ', curveR:'KeyE'};
+const KEY_ACTIONS = [['up', 'Move forward'], ['down', 'Move back'], ['left', 'Move left'], ['right', 'Move right'], ['swing', 'Swing / serve (hold, let go)'],
+  ['power', 'Power drive (hold)'], ['curveL', 'Curve left (hold)'], ['curveR', 'Curve right (hold)'], ['sig', 'Signature move']];
+function binds(k) { const w = k ? 'p2' : 'p1'; return Object.assign({}, KEY_DEF[w], (S.keybinds || {})[w] || {}); }
+function keymapOf(k) {
+  const b = binds(k);
+  return {up:b.up, down:b.down, left:b.left, right:b.right, swing:k ? [b.swing, 'NumpadEnter'] : [b.swing], power:[b.power], curveL:b.curveL, curveR:b.curveR, sig:b.sig};
+}
+const KEYMAP = {get 0() { return keymapOf(0); }, get 1() { return keymapOf(1); }};   // local 2-player
+const SOLO_KEYS = {get power() { return [binds(0).power, 'ShiftRight']; }, get curveL() { return binds(0).curveL; }, get curveR() { return binds(0).curveR; }};
+// v2.2 gamepads (pad k plays local slot k): left stick / d-pad move (and aim while you hit), A = hold to charge, X or RT =
+// power, LB / RB = curve, Y = signature move, Start = pause
+const Pad = [{}, {}];
+function pollPads() {
+  const out = [];
+  let ps = []; try { ps = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; } catch (e) {}
+  for (let k = 0; k < 2; k++) {
+    const p = ps[k], st = Pad[k]; if (!p) { st.connected = false; continue; }
+    st.connected = true;
+    const b = i => !!(p.buttons[i] && p.buttons[i].pressed), lx = p.axes[0] || 0, ly = p.axes[1] || 0, live = Math.hypot(lx, ly) > 0.22;
+    let r = live ? lx : 0, f = live ? -ly : 0;
+    if (b(12)) f = 1; if (b(13)) f = -1; if (b(14)) r = -1; if (b(15)) r = 1;
+    const A = b(0), Y = b(3), St = b(9);
+    st.power = b(2) || b(7); st.curve = (b(5) ? 1 : 0) - (b(4) ? 1 : 0);
+    if (app === 'game') {
+      if (A && !st.a) { chargeStart(k, st.power); if (Charge[k]) Charge[k].pad = true; }
+      if (!A && st.a && Charge[k] && Charge[k].pad) chargeRelease(k);
+      if (Y && !st.y) armSig(k);
+      if (St && !st.start) togglePause();
+    }
+    st.a = A; st.y = Y; st.start = St;
+    if (live || A || r || f) st.usedAt = performance.now();
+    out[k] = {r, f, active:performance.now() - (st.usedAt || -1e9) < 4000};
+  }
+  return out;
+}
 let mouseRight = false;
 // Shot modifiers held right now: {power, curve:-1 left / 0 / +1 right}
 function heldMods(side, forcePower) {
-  const km = Game.mode === 'local' ? KEYMAP[side] : SOLO_KEYS;
-  return {power:!!forcePower || km.power.some(k => keys[k]) || (Game.mode !== 'local' && mouseRight), curve:(keys[km.curveR] ? 1 : 0) - (keys[km.curveL] ? 1 : 0)};
+  const km = Game.mode === 'local' ? KEYMAP[side] : SOLO_KEYS, pd = Pad[side] || {};
+  return {power:!!forcePower || km.power.some(k => keys[k]) || (Game.mode !== 'local' && mouseRight) || !!pd.power,
+    curve:((keys[km.curveR] ? 1 : 0) - (keys[km.curveL] ? 1 : 0)) || pd.curve || 0};
 }
 // v2.2 hold to charge, release to hit. While the swing button is held, Charge[k] fills (game time, so slow motion
 // slows it too); letting go swings with that charge: a tap is a soft touch, a full charge hits hard. On your serve
@@ -57,7 +94,7 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Slash', 'Comma', 'Period'].includes(e.code)) e.preventDefault();
   if (!e.repeat) {
     if (Game.mode === 'local') { for (const s of [0, 1]) { if (KEYMAP[s].swing.includes(e.code)) chargeStart(s); if (KEYMAP[s].sig === e.code) armSig(s); } }
-    else { if (e.code === 'Space') chargeStart(0); if (e.code === 'KeyF') armSig(0); }
+    else { const b = binds(0); if (e.code === b.swing) chargeStart(0); if (e.code === b.sig) armSig(0); }
     if (e.code === 'KeyH') toggleDebug();
   }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) togglePause();
@@ -66,7 +103,7 @@ addEventListener('keyup', e => {
   keys[e.code] = false;
   if (app !== 'game') return;
   if (Game.mode === 'local') { for (const s of [0, 1]) if (KEYMAP[s].swing.includes(e.code)) chargeRelease(s); }
-  else if (e.code === 'Space' && Charge[0] && !Charge[0].mouse) chargeRelease(0);
+  else if (e.code === binds(0).swing && Charge[0] && !Charge[0].mouse && !Charge[0].pad) chargeRelease(0);
 });
 addEventListener('blur', () => { Charge[0] = Charge[1] = null; });   // (a key let go while the window was in the background)
 addEventListener('mousemove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = -(e.clientY / innerHeight) * 2 + 1; });
@@ -106,18 +143,23 @@ function keyAim(side, r, f) {
   return {x, z:s * depth};
 }
 function readInputs() {
+  const pads = pollPads();
   if (Game.mode === 'local') {
     localSides().forEach((idx, k) => {
-      const side = Sim.players[idx].side, {r, f} = dirKeys(KEYMAP[k]), w = toWorld(side, r, f), inp = Sim.inputs[idx];
+      let {r, f} = dirKeys(KEYMAP[k]); const pd = pads[k];
+      if (pd && (pd.r || pd.f)) { r = pd.r; f = pd.f; }
+      const side = Sim.players[idx].side, w = toWorld(side, r, f), inp = Sim.inputs[idx];
       inp.mx = w.mx; inp.mz = w.mz; inp.aim = keyAim(side, r, f); inp.assist = S.autoMove !== 'off';
     });
     return;
   }
-  const idx = localSides()[0], side = Sim.players[idx] ? Sim.players[idx].side : Game.localSide;
-  const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  const idx = localSides()[0], side = Sim.players[idx] ? Sim.players[idx].side : Game.localSide, b = binds(0), pd = pads[0];
+  let r = (keys[b.right] || keys.ArrowRight ? 1 : 0) - (keys[b.left] || keys.ArrowLeft ? 1 : 0);
+  let f = (keys[b.up] || keys.ArrowUp ? 1 : 0) - (keys[b.down] || keys.ArrowDown ? 1 : 0);
+  if (pd && (pd.r || pd.f)) { r = pd.r; f = pd.f; }
   const w = toWorld(side, r, f), inp = Sim.inputs[idx];
-  inp.mx = w.mx; inp.mz = w.mz; inp.aim = S.aimMode === 'keys' ? keyAim(side, r, f) : mouseAim(side);
+  // (a gamepad can't point: while it's in use you aim by holding a direction, like the keyboard aim mode)
+  inp.mx = w.mx; inp.mz = w.mz; inp.aim = S.aimMode === 'keys' || (pd && pd.active) ? keyAim(side, r, f) : mouseAim(side);
   inp.assist = S.autoMove !== 'off';
 }
 
@@ -418,7 +460,7 @@ function gameOver(w) {
     const oppR = Game.mode === 'single' ? AI_RATING[Sim.cfg.diff] || 3 : Net.peerRating || 2.5;
     const r = profileMatchEnd(won, Match.score[mySide], Game.kind, oppR);
     prog += `<div><b>+${r.xp} XP</b>${r.levelUp ? ` · <span class="good">Level up! Level ${r.level}</span>` : ''}</div>`;
-    if (r.rating) { const d = r.rating.to - r.rating.from; prog += `<div>Rating ${r.rating.from.toFixed(2)} → <b>${r.rating.to.toFixed(2)}</b> <span class="${d >= 0 ? 'good' : 'bad'}">(${d >= 0 ? '+' : ''}${d.toFixed(2)})</span></div>`; }
+    if (r.rating) { const d = r.rating.to - r.rating.from, t0 = tierOf(r.rating.from), t1 = tierOf(r.rating.to); prog += `<div>Rating ${r.rating.from.toFixed(2)} → <b>${r.rating.to.toFixed(2)}</b> <span class="${d >= 0 ? 'good' : 'bad'}">(${d >= 0 ? '+' : ''}${d.toFixed(2)})</span>${t0.name !== t1.name ? ` · <b style="color:${t1.col}">${d > 0 ? 'Promoted to' : 'Down to'} ${t1.name}</b>` : ''}</div>`; }
     if (Game.kind === 'career') { const c = careerMatchEnd(won); if (c) { prog += `<div>${c.msg}</div>`; next = c.next; } }
   }
   if (prog) $('resProg').innerHTML = prog;
