@@ -319,6 +319,14 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   settings (not synced).
 - athlete.glb was rebuilt in Blender (new celebration clips) and keeps the v2.1.1 hats / chin: build_character.py
   now writes `asset.extras.patched` after export, so `tools/patch_athlete_glb.py` never applies them twice.
+- v2.2.1: paddle face patterns (`PADDLE_PATTERNS` / `paintPaddlePattern` / `paddlePatternTex` in models.js): painted
+  on a canvas in the face UV space (painter y = 0 = throat; the UV's v runs head -> throat), the original carbon map
+  multiplied over it, cached per pattern + colours; look fields `paddlePattern` / `paddlePatColor` ('' = trimColor).
+  Flames / Lightning / Camo / Galaxy unlock at levels 4 / 5 / 7 / 9. Gold / diamond paddles and VFX are planned
+  later as progression rewards. Custom models: big flat sheets (ground / shadow planes, backdrops) are hidden and left
+  out of the fit, Z-up models are stood up, the size is `S.customSize` (0.5-1.15 x height) and the footprint is capped
+  at `CM_FOOT` (1.1) x height. Each player sees their OWN ball colour online (the guest used to get the host's). The
+  gym's lighting was toned down (it was washed out).
 - sim-test: 42 tests. Its tunnel watchdog checks real net crossings below the tape (live, non-rolling balls in rally /
   serving); the old check flagged steep balls just past the net.
 

@@ -114,6 +114,24 @@ const CATS = {
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
     heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle.concat(careerColors('paddle'), packColors(true).map(x => x.c)), () => L.look.paddleColor, v => L.set('paddleColor', v), packColors(false));
+    heading(L.el, 'Pattern');   // v2.2.1: little painted previews; the fancier ones unlock by level
+    const box = document.createElement('div'); box.className = 'tiles patTiles'; const lv = levelOf(S.prof.xp).level;
+    const acc = L.look.paddlePatColor || '#' + trimColor(L.look.paddleColor).getHexString();
+    for (const [id, name, need] of PADDLE_PATTERNS) {
+      const b = document.createElement('div'), open = lv >= need;
+      b.className = 'tile' + ((L.look.paddlePattern || 'carbon') === id ? ' on' : '') + (open ? '' : ' locked');
+      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
+      if (id === 'carbon') { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); x.globalAlpha = 0.18; x.fillStyle = '#000'; for (let i = 0; i < 512; i += 16) x.fillRect(0, i, 256, 8); x.globalAlpha = 1; }
+      else paintPaddlePattern(x, 256, 512, id, L.look.paddleColor, acc);
+      b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
+      if (!open) { const s = document.createElement('small'); s.textContent = 'Level ' + need; b.appendChild(s); }
+      b.onclick = () => { if (!open) return; L.set('paddlePattern', id); renderCustom(); };
+      box.appendChild(b);
+    }
+    L.el.appendChild(box);
+    if ((L.look.paddlePattern || 'carbon') !== 'carbon') {
+      heading(L.el, 'Pattern color'); swatches(L.el, ['#111111'].concat(PALETTE.paddle), () => L.look.paddlePatColor || acc, v => { L.set('paddlePatColor', v); renderCustom(); });
+    }
     heading(L.el, 'Grip color'); swatches(L.el, PALETTE.cloth, () => L.look.gripColor, v => L.set('gripColor', v));
   },
   Ball:L => {
@@ -183,6 +201,8 @@ const CATS = {
     if (CustomModel.gltf) {
       heading(L.el, 'Use it'); tiles(L.el, [['on', 'My model'], ['off', 'The athlete']], () => S.customModel, v => { S.customModel = v; save(); refreshPreview(); });
       heading(L.el, 'Facing'); tiles(L.el, [['front', 'As exported'], ['back', 'Turned around']], () => S.customYaw, v => { S.customYaw = v; save(); refreshPreview(); });
+      heading(L.el, 'Size'); slider(L.el, 0.5, 1.15, 0.01, () => S.customSize || 1, v => { S.customSize = v; save(); refreshPreview(); }, v => Math.round(v * 100) + '% of your height');
+      const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'Models are always fitted to a person-sized box, so nothing can cover the court. Only you see your model: other players see your normal athlete.'; L.el.appendChild(n);
     }
     if (UI.editP2) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'The imported model is for Player 1 only.'; L.el.appendChild(n); }
   },
@@ -298,7 +318,8 @@ const pFloor = new THREE.Mesh(new THREE.CircleGeometry(1.4, 48), new THREE.Shado
 const pCam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
 const pTurn = new THREE.Group(); pScene.add(pTurn);
 const preview = {rig:null, paddle:null, ball:null, ath:null, yaw:Math.PI + 0.45, dragging:false, auto:true, zoom:1, view:'full', cam:null};
-const VIEWS = {full:{y:0.92, d:4.4}, upper:{y:1.25, d:2.4}, head:{y:1.62, d:1.25}, paddle:{y:1.0, d:1.6}, court:{y:0.6, d:10, e:0.42, fixed:true}};
+const _pv = new THREE.Vector3();
+const VIEWS = {full:{y:0.92, d:4.4}, upper:{y:1.25, d:2.4}, head:{y:1.62, d:1.25}, paddle:{y:1.0, d:1.3}, court:{y:0.6, d:10, e:0.42, fixed:true}};
 // Court preview: the real court model in the chosen colours, the player standing on the near baseline
 async function courtPreview(on) {
   if (!on) { if (preview.court) preview.court.visible = false; pFloor.visible = true; pHemi.intensity = 0.55 * Math.PI; pSun.intensity = Math.PI; pScene.environmentIntensity = 0.6; return; }
@@ -351,7 +372,10 @@ function renderPreview(dt, now) {
     preview.swayT = (preview.swayT || 0) + dt;
     if (preview.auto) preview.yaw = Math.PI + 0.42 * Math.sin(preview.swayT * 0.35);   // gentle sway, never spins round
     const arc = BODY_STYLE === 'arcade', hgt = (preview.rig.look.height || 1) * (arc ? 0.62 : BODY_S), v = VIEWS[preview.view] || VIEWS.full, d = v.d * preview.zoom * (arc ? 0.66 : 1);
-    const tgt = new THREE.Vector3(0, v.y * hgt, 0);
+    let tgt = new THREE.Vector3(0, v.y * hgt, 0);
+    if (preview.view === 'paddle' && preview.paddle) {   // v2.2.1: the relaxed menu stance holds the paddle low at the side: look at it
+      preview.paddle.getWorldPosition(_pv); _pv.y += 0.12; preview.tgt = preview.tgt || _pv.clone(); preview.tgt.lerp(_pv, Math.min(1, dt * 6)); tgt = preview.tgt.clone();
+    } else preview.tgt = null;
     const yaw = v.fixed ? Math.PI + 0.35 * Math.sin(preview.swayT * 0.25) : preview.yaw;   // court view: a slow drift, ignores drag
     const want = new THREE.Vector3(Math.sin(yaw) * d, tgt.y + 0.12 + d * (v.e ?? 0.05), Math.cos(yaw) * d);
     preview.cam = preview.cam || want.clone(); preview.cam.lerp(want, Math.min(1, dt * 6));

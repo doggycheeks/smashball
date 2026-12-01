@@ -6,6 +6,7 @@
 // clips named idle / walk / run, those play by movement speed (otherwise its first clip loops, or it stands still).
 const CustomModel = {gltf:null, name:'', size:0, err:'', mem:null};
 const CM_MAX = 60 * 1024 * 1024;
+const CM_FOOT = 1.1;   // max width / depth as a share of the target height (a T-pose's arm span is about its height)
 
 function cmDB() {
   return new Promise((res, rej) => {
@@ -58,11 +59,22 @@ function cmBuild(rig) {
   const sc = THREE.SkeletonUtils.clone(G.scene);
   sc.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
   sc.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(sc), size = box.getSize(new THREE.Vector3());
+  // v2.2.1: downloaded models often bring a ground / shadow plane or a backdrop: big flat sheets are hidden and left
+  // out of the size fit (otherwise the character shrinks to nothing, or the sheet blankets the court)
+  const parts = []; sc.traverse(o => { if (o.isMesh) { const b = new THREE.Box3().setFromObject(o), z = b.getSize(new THREE.Vector3()); parts.push({o, b, flat:Math.min(z.x, z.y, z.z) < 0.02 * Math.max(z.x, z.y, z.z), big:Math.max(z.x, z.y, z.z)}); } });
+  const solid = parts.filter(p => !p.flat), use = solid.length ? solid : parts;
+  const fit = () => { const b = new THREE.Box3(); for (const p of use) b.union(new THREE.Box3().setFromObject(p.o)); return b; };
+  let box = fit(), size = box.getSize(new THREE.Vector3());
+  for (const p of parts) if (p.flat && solid.length && p.big > 1.2 * Math.max(size.x, size.y, size.z)) p.o.visible = false;
+  // a model exported Z-up (lying on its back): much longer front-to-back than tall or wide -> stand it up
+  if (size.y < 0.45 * size.z && size.x < 0.8 * size.z) { sc.rotation.x = -Math.PI / 2; sc.updateMatrixWorld(true); box = fit(); size = box.getSize(new THREE.Vector3()); }
   if (!(size.y > 1e-4)) return null;
   // the athlete's own height at scale 1 (the rig root carries the height slider / style scale on top)
   if (!rig.baseH) { rig.model.updateMatrixWorld(true); const hb = new THREE.Box3().setFromObject(rig.model); rig.baseH = Math.max(0.5, hb.max.y - Math.max(0, hb.min.y)); }
-  const k = rig.baseH / size.y, c = box.getCenter(new THREE.Vector3());
+  // sized to the athlete's height x the Size slider, but never wider / deeper than CM_FOOT x that height (a wide
+  // model, a cape or a stray ground plane can't blanket the court)
+  const want = rig.baseH * clamp(+S.customSize || 1, 0.5, 1.15);
+  const k = Math.min(want / size.y, want * CM_FOOT / Math.max(size.x, size.z, 1e-4)), c = box.getCenter(new THREE.Vector3());
   sc.position.set(-c.x, -box.min.y, -c.z);
   const holder = new THREE.Group(); holder.add(sc); holder.scale.setScalar(k);
   holder.rotation.y = S.customYaw === 'back' ? 0 : Math.PI;   // glTF characters face +Z, the athlete faces -Z

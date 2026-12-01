@@ -1,6 +1,15 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 
+## 2026-12-01 · v2.2.1 · branch doggycheeks/v2.2-features (PR #1) · paddle patterns, model size limits, ball colour, gym
+What: 13 paddle face patterns (4 unlock by level) with a pattern colour; imported models can't blanket the court
+(flat sheets hidden, footprint capped, Size slider, Z-up models stood up); online each player sees their own ball
+colour (the guest got the host's, so a black ball "didn't load"); gym lighting toned down; the Paddle tab's preview
+camera looks at the paddle (the relaxed menu stance holds it low).
+Files: src/render/models.js, src/render/custom_model.js, src/render/maps.js, src/ui/menu.js, src/settings.js,
+src/cloud.js, src/main.js, index.html, CLAUDE.md
+Don't undo: `setBallColor(S.ballColor)` for every mode (the ball is cosmetic); the gym's lower exposure / bloom.
+
 ## 2026-12-01 · v2.2.0 · branch doggycheeks/v2.2-features (PR #1) · charge hits, 2v2 lobbies, signature moves and more
 What: hold-to-charge hitting (release = swing, forgiving window) + a serve power bar with a green zone; online lobbies
 for up to 4 (any mix of players and CPUs) over the match server; signature moves (Super Strike, Freeze, Feather,
