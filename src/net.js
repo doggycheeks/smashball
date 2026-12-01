@@ -383,7 +383,7 @@ function netHostSnapshot() {
   const b = Sim.ball;
   netSend('state', {k:'st', t:r3(Sim.t), g:Sim.gen, ts:FX.slowmo,
     b:[b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z].map(r3),
-    P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing), d:diveToNet(a.dive)})),
+    P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing), d:diveToNet(a.dive), g:r3(a.sig), a:a.sigArmed ? 1 : 0})),
     m:[Match.state, Match.score[0], Match.score[1], Match.server, Match.serverX, Match.shots, Match.bounces, Match.target, Match.lastHitter,
       Match.serverIdx, Match.serverNum, Match.courtR[0], Match.courtR[1], Match.games[0], Match.games[1], Match.bestOf],   // (v2.2: doubles / best of 3)
     // v1.5.1: kitchen battle state, so the guest gets the quick-time ring and the grade pop-ups too
@@ -391,7 +391,8 @@ function netHostSnapshot() {
 }
 function netHostEvents(events) {
   const out = events.filter(e => e.type === 'serveSetup' || e.type === 'rallyEnd' || e.type === 'gameOver' || e.type === 'netcord' || e.type === 'battle' || e.type === 'hit' || (e.type === 'ball' && (e.e.type === 'bounce' || e.e.type === 'net' || e.e.type === 'tape' || e.e.type === 'wall')))
-    .map(e => e.type === 'hit' ? {type:'hit', side:e.side, idx:e.idx, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level, dive:e.info.dive}} : e);
+    .concat(events.filter(e => e.type === 'sig'))
+    .map(e => e.type === 'hit' ? {type:'hit', side:e.side, idx:e.idx, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level, dive:e.info.dive, sig:e.info.sig, serveZone:e.info.serveZone, charge:e.info.charge}} : e);
   if (out.length) netSend('ctrl', {k:'ev', ev:out});
 }
 function netHostInput(m, idx) {   // guest -> host (v2.2: idx = that guest's player; a 1v1 guest is player 1)
@@ -404,7 +405,8 @@ function netHostInput(m, idx) {   // guest -> host (v2.2: idx = that guest's pla
       Sim.remoteLag = Math.max(0, ...Sim.lagOf.filter(x => x != null));
     }
     if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; inp.posT = Sim.t; }
-  } else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1), charge:m.mods.charge == null ? null : clamp(+m.mods.charge || 0, 0, 1)} : NO_MODS; }
+  } else if (m.k === 'arm') inp.arm = true;   // v2.2 the guest arms its signature move
+  else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1), charge:m.mods.charge == null ? null : clamp(+m.mods.charge || 0, 0, 1)} : NO_MODS; }
 }
 
 // ---------------- guest side ----------------

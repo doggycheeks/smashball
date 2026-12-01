@@ -80,7 +80,7 @@ document.querySelectorAll('[data-seg]').forEach(el => seg(el, OPTS[el.dataset.op
 $('mFriend').addEventListener('click', () => $('friendRow').classList.toggle('hidden'));
 
 // ---------------- Customize screen ----------------
-const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court'};
+const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court', Signature:'full'};
 const CATS = {
   Body:L => {
     heading(L.el, 'Body type'); tiles(L.el, OPTS.body, () => L.look.body, v => L.set('body', v));
@@ -117,6 +117,20 @@ const CATS = {
   },
   Ball:L => {
     heading(L.el, 'Ball color (used in every match)'); swatches(L.el, PALETTE.ball, () => S.ballColor, v => { S.ballColor = v; save(); refreshPreview(); });
+  },
+  Signature:L => {   // v2.2 the signature move (meter fills from good hits and won points; F arms it)
+    heading(L.el, 'Signature move');
+    const box = document.createElement('div'); box.className = 'tiles sigTiles';
+    for (const [id, sg] of Object.entries(SIGS)) {
+      const t = document.createElement('button'); t.className = 'tile' + ((L.look.sig || 'super') === id ? ' on' : '');
+      t.innerHTML = '<b>' + sg.name + '</b><small>' + sg.desc + '</small>';
+      t.onclick = () => { L.set('sig', id); [...box.children].forEach(x => x.classList.remove('on')); t.classList.add('on'); };
+      box.appendChild(t);
+    }
+    L.el.appendChild(box);
+    const p = document.createElement('p'); p.className = 'sub'; p.style.marginTop = '12px';
+    p.innerHTML = 'Your meter fills from good hits and points you win. When it\'s full, press <kbd>F</kbd> (P2: <kbd>\'</kbd>) to arm it: your next hit is the move.';
+    L.el.appendChild(p);
   },
   Court:L => {   // v1.7.2: moved here from the Play screen, with a live preview of the court
     heading(L.el, 'Court surface (used in every match you host or play vs the AI)');
@@ -157,6 +171,7 @@ function renderSettings() {
   row('Cinematic camera', setChips('cine', OPTS.onoff), 'Serve close-ups and the match-winning replay');
   heading(p, 'Gameplay');
   row('Auto-move to the ball', setChips('autoMove', OPTS.onoff), 'Get close to the ball and your player is pulled onto the right spot (forehand or backhand), so near misses still connect');
+  row('Landing marker', setChips('landMark', OPTS.onoff), 'Shows where a ball in the air will bounce');
   row('Timing guide', setChips('meter', OPTS.onoff), 'The old timing meter: shows when to let go (off: you time it yourself)');
   row('Slow motion when hitting', setChips('focus', OPTS.onoff), 'Time slows as the ball reaches you (vs AI and 2 players)');
   row('Aim (vs AI / online)', setChips('aimMode', OPTS.aimMode), 'Keyboard: hold a direction while hitting (up = deep, down = short)');

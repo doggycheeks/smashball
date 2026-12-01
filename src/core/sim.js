@@ -276,6 +276,7 @@ function simTick() {
       if (a.volleyT > 0) { const s = a.side === 0 ? 1 : -1; a.pos.z = s * Math.max(a.pos.z * s, KITCHEN + FOOT_R + 0.03); }
       continue;
     }
+    if (inp.arm) { inp.arm = false; if (a.sig >= 1) a.sigArmed = !a.sigArmed; }   // v2.2 signature move (F)
     if (inp.swing) { inp.swing = false; swingRequest(a, inp.swingT); inp.swingT = null; }
     if (a.dive) { diveStep(a); continue; }
     if (c === 'remote' && inp.pos && !a.frozen) {   // the guest owns its own position (no input lag for them)
@@ -303,6 +304,8 @@ function diveStep(a) {
 // --- ball (one tick of substeps, paddle sweeps, bounces, body hits)
 function simBall() {
   const b = Sim.ball;
+  // v2.2 Freeze (signature move): the ball hangs in the air for a moment, then carries on with the same velocity
+  if (b.freeze && Sim.t >= b.freeze.at) { if (Sim.t < b.freeze.until) return; b.freeze = null; }
   if (Match.state === 'serve') {
     const s = Sim.players[Match.serverIdx];
     b.p = handHoldPos(s, V3(s.pos.x, 0, s.pos.z)); b.v = V3(); b.w = V3();
@@ -436,6 +439,29 @@ function battleShot(a, sw, hit, from, shot, target, recv) {
   return Object.assign(shot, {v:sol.v, w:sol.w, power:clamp(0.75 + 0.05 * Battle.level, 0, 1), target:tgt, battle:g, level:Battle.level, drive:true});
 }
 
+// v2.2 the six signature moves, applied to the shot the hit would have made (same target unless the move has its own)
+function sigShot(a, sw, shot, from, target, id) {
+  const s = a.side === 0 ? -1 : 1, tg = shot.target || target || {x:0, z:s * HL / 2};
+  const spinV = (t, mag) => { const f = vnorm(V3(t.x - from.x, 0, t.z - from.z)); return vscale(V3(f.z, 0, -f.x), mag); };
+  const dist = t => Math.hypot(t.x - from.x, t.z - from.z);
+  let t = {x:tg.x, z:tg.z}, sol = null;
+  // (a really fast ball can only clear the net and still come down in if it's going deep: those moves aim deeper)
+  const deep = () => ({x:clamp(tg.x, -HW + 0.45, HW - 0.45), z:s * clamp(Math.abs(tg.z) + 1.5, KITCHEN + 2.4, HL - 0.6)});
+  if (id === 'super') { t = deep(); sol = solveShot(from, t, clamp(dist(t) / 29, 0.3, 0.6), spinV(t, 170), 0.03); }
+  else if (id === 'thunder') {
+    if (from.y > 1.25 * BODY_S) { t = {x:clamp(tg.x, -HW + 0.4, HW - 0.4), z:s * clamp(Math.abs(tg.z), KITCHEN + 0.9, HL - 1.2)}; sol = solveShot(from, t, clamp(dist(t) / 27, 0.25, 0.55), spinV(t, 90), 0.03); }
+    else { t = deep(); sol = solveShot(from, t, clamp(dist(t) / 21, 0.34, 0.7), spinV(t, 140), 0.05); }
+  }
+  else if (id === 'feather') { t = {x:clamp(tg.x, -HW + 0.5, HW - 0.5), z:s * 0.75}; sol = solveShot(from, t, 1.3, spinV(t, -45), 0.22); }
+  else if (id === 'moon') { t = {x:clamp(tg.x, -HW + 0.5, HW - 0.5), z:s * (HL - 0.45)}; sol = solveShot(from, t, 2.3, spinV(t, 25), 1.6); }
+  else if (id === 'freeze') Sim.ball.freeze = {at:Sim.t + 0.22, until:Sim.t + 0.22 + 0.55};
+  else if (id === 'banana') {   // the normal shot with a far bigger curve toward the open side
+    const side = Math.sign(tg.x || 1), w = vadd(shot.w || V3(), V3(0, -side * (CURVE_SPIN * 1.6), 0));
+    sol = solveShot(from, t, 0.95, w, 0.1); shot.curveDir = V3(side, 0, 0); shot.curve = side;
+  }
+  if (sol) Object.assign(shot, {v:sol.v, w:sol.w, target:t});
+  return Object.assign(shot, {sig:id, power:1});
+}
 function applyHit(a, hit) {
   const sw = a.swing, b = Sim.ball;
   sw.hitDone = true;
@@ -454,10 +480,19 @@ function applyHit(a, hit) {
     Math.abs(a.pos.z) <= BATTLE.zone && Math.abs(recv.pos.z) <= BATTLE.zone;
   if (kitchenVolley) shot = battleShot(a, sw, hit, from, shot, target, recv);
   else if (Battle.active) battleReset();
+  // v2.2 signature move: armed + a full meter -> this hit is the player's move (not in a kitchen battle, not a serve)
+  const sigId = a.sigArmed && a.sig >= 1 && !kitchenVolley && sw.type !== 'serve' && !hit.edge ? ((a.look && a.look.sig) in SIGS ? a.look.sig : 'super') : null;
+  if (sigId) { shot = sigShot(a, sw, shot, from, target, sigId); a.sig = 0; a.sigArmed = false; }
+  else if (Match.state === 'rally' || Match.state === 'serving') {   // the meter fills from good hits
+    const g = isAI ? (DIFF[Sim.cfg.diff].sigGain || 1) : 1;
+    if (!hit.edge && shot.qT >= 0.75) a.sig = Math.min(1, a.sig + SIG_GAIN.perfect * g);
+    else if (!hit.edge && shot.qT >= 0.45) a.sig = Math.min(1, a.sig + SIG_GAIN.good * g);
+  }
   b.v = shot.v; b.w = shot.w; b.rolling = false; b.hitCd = BALL_HIT_CD; b.netCd = 0;
   sw.contact = {t:hit.t, p:from, lx:hit.lx, ly:hit.ly};
   Sim.lastContact = Object.assign({side:a.side, p:from, t:hit.t, faceSide:hit.faceSide}, shot);
   Sim.stats.hits++;
   const legal = rulesOnHit(a, shot);
   emit('hit', {side:a.side, idx:a.idx, legal, info:Sim.lastContact});
+  if (shot.sig) emit('sig', {side:a.side, idx:a.idx, id:shot.sig});
 }

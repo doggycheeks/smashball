@@ -10,8 +10,8 @@ const P2_LOOK = Object.assign({}, AI_LOOK, {shirt:'#e11d48', shorts:'#1f2937', p
 const keys = {};
 const mouse = new THREE.Vector2(0, 0.3);
 const KEYMAP = {   // local 2-player (power = hold while pressing swing, curve = hold left / right curve key)
-  0:{up:'KeyW', down:'KeyS', left:'KeyA', right:'KeyD', swing:['Space', 'KeyF'], power:['ShiftLeft'], curveL:'KeyQ', curveR:'KeyE'},
-  1:{up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight', swing:['Enter', 'NumpadEnter', 'Slash'], power:['ShiftRight'], curveL:'Comma', curveR:'Period'}
+  0:{up:'KeyW', down:'KeyS', left:'KeyA', right:'KeyD', swing:['Space'], power:['ShiftLeft'], curveL:'KeyQ', curveR:'KeyE', sig:'KeyF'},
+  1:{up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight', swing:['Enter', 'NumpadEnter', 'Slash'], power:['ShiftRight'], curveL:'Comma', curveR:'Period', sig:'Quote'}
 };
 const SOLO_KEYS = {power:['ShiftLeft', 'ShiftRight'], curveL:'KeyQ', curveR:'KeyE'};
 let mouseRight = false;
@@ -36,6 +36,12 @@ function chargeRelease(k) {
   const lv = Math.min(c.serve ? 1 : 1, chargeLevel(k)); Charge[k] = null;
   swingPressed(k, c.power, lv);
 }
+// v2.2 arm / disarm the signature move (when its meter is full); the next hit uses it
+function armSig(k) {
+  const idx = localSides()[k], a = Sim.players[idx]; if (!a || a.sig < 1) return;
+  if (Game.mode === 'guest') return netSend('ctrl', {k:'arm'});
+  if (Sim.inputs[idx]) Sim.inputs[idx].arm = true;
+}
 // k: the local player slot (0 = you / P1, 1 = P2 in a local match); v2.0: mapped to a Sim.players index
 function swingPressed(k, forcePower, charge) {
   const mods = heldMods(k, forcePower), idx = localSides()[k];
@@ -50,8 +56,8 @@ addEventListener('keydown', e => {
   if (app !== 'game') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Slash', 'Comma', 'Period'].includes(e.code)) e.preventDefault();
   if (!e.repeat) {
-    if (Game.mode === 'local') { for (const s of [0, 1]) if (KEYMAP[s].swing.includes(e.code)) chargeStart(s); }
-    else if (e.code === 'Space') chargeStart(0);
+    if (Game.mode === 'local') { for (const s of [0, 1]) { if (KEYMAP[s].swing.includes(e.code)) chargeStart(s); if (KEYMAP[s].sig === e.code) armSig(s); } }
+    else { if (e.code === 'Space') chargeStart(0); if (e.code === 'KeyF') armSig(0); }
     if (e.code === 'KeyH') toggleDebug();
   }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) togglePause();
@@ -141,6 +147,11 @@ function handleEvents() {
     else if (e.type === 'ball') { if (e.e.type === 'bounce') fxBounce(e.e.x, e.e.z, e.e.impact); }
     else if (e.type === 'netcord') showMsg('NET CORD', 'still in play', 'info');
     else if (e.type === 'battle') showMsg('KITCHEN BATTLE!', 'swing when the ring closes on the ball', 'info');
+    else if (e.type === 'sig') {   // v2.2 a signature move
+      const sg = SIGS[e.id] || SIGS.super, who = (Game.pnames && Game.pnames[e.idx]) || N(e.side);
+      showMsg(sg.name.toUpperCase() + '!', who, 'serve'); FX.shake = Math.max(FX.shake || 0, 0.02);
+      if (typeof vfxSig === 'function') vfxSig(e.id);
+    }
     else if (e.type === 'gameOver') { FX.slowmo = 1; gameOver(e.winner); }
     else if (e.type === 'serveSetup') {
       const sv = e.server, svi = e.serverIdx ?? sv, mine = Game.mode !== 'local' && localSides().includes(svi);
@@ -196,6 +207,19 @@ function drawFrame(tr, ballPos, dt) {
     const show = idx != null && !!Sim.inputs[idx] && (Match.state === 'rally' || (Match.state === 'serve' && Match.serverIdx === idx));
     markers[k].visible = show;
     if (show) { const aim = Sim.inputs[idx].aim; markers[k].position.set(aim.x, 0.02, aim.z); }
+  }
+  // v2.2 landing marker: the first bounce of the ball in flight (re-predicted every few frames; gone once it bounced)
+  const B = Sim.ball, flying = S.landMark !== 'off' && (Match.state === 'rally' || Match.state === 'serving') && B.active && !B.rolling &&
+    Match.bounces === 0 && Match.lastHitter >= 0 && vlen(B.v) > 1.5 && !(B.freeze && Sim.t < B.freeze.until && Sim.t >= B.freeze.at);
+  if (flying && (HUD.frame % 3 === 0 || !landMark.visible)) {
+    const pr = predictPath(B, 3, 1 / 120, 1), bc = pr.bounces[0];
+    if (bc && !pr.net) { landMark.position.set(bc.x, 0.018, bc.z); landMark.userData.t = Sim.t + bc.t; landMark.visible = true; }
+    else landMark.visible = false;
+  } else if (!flying) landMark.visible = false;
+  if (landMark.visible) {   // shrinks toward the moment it lands, with a gentle pulse
+    const left = Math.max(0, landMark.userData.t - Sim.t), sc = 0.7 + Math.min(1, left / 1.2) * 0.9;
+    landMark.scale.setScalar(sc * (1 + 0.06 * Math.sin(performance.now() / 90)));
+    landMark.userData.ring.material.opacity = 0.55 + 0.4 * (1 - Math.min(1, left / 1.2));
   }
   serveBox.visible = Match.state === 'serve';
   if (serveBox.visible) serveBox.position.set(-Math.sign(Match.serverX) * HW / 2, 0.015, (Match.server === 0 ? -1 : 1) * (HL + KITCHEN) / 2);
@@ -262,6 +286,7 @@ function guestFrame(dt) {
     o.swing = swingFromNet(latest.P[j].s);
     o.dive = diveFromNet(latest.P[j].d) || (o.dive && rt < o.dive.tDone ? o.dive : null);
   }
+  for (let j = 0; j < Sim.players.length; j++) if (latest.P[j]) { Sim.players[j].sig = latest.P[j].g || 0; Sim.players[j].sigArmed = !!latest.P[j].a; }
   // own athlete: local prediction at 120 Hz, adopt host position when it repositions us for a serve
   const me = Sim.players[mi], myIn = Sim.inputs[mi];
   me.swing = swingFromNet(latest.P[mi].s); me.frozen = !!latest.P[mi].f;
@@ -505,7 +530,7 @@ Net.handlers.msg = m => {
   } else if (m.k === 'start' && Net.role === 'guest') startMatch('guest', {cfg:m.cfg, hostLook:m.look, ballColor:m.ball});
   else if (m.k === 'st' && Net.role === 'guest') netGuestSnapshot(m);
   else if (m.k === 'ev' && Net.role === 'guest') { for (const e of m.ev) Sim.events.push(e); }
-  else if ((m.k === 'in' || m.k === 'sw') && Net.role === 'host') netHostInput(m, m._idx != null ? m._idx : 1);
+  else if ((m.k === 'in' || m.k === 'sw' || m.k === 'arm') && Net.role === 'host') netHostInput(m, m._idx != null ? m._idx : 1);
   else if (m.k === 'rematch' && Net.role === 'host') startMatch('host');
 };
 // v1.5.8: short code first; the manual two-code way is behind "Can't connect?"

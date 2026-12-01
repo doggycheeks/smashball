@@ -248,12 +248,13 @@ function sloppyMatch(assist) {
 // ---------- 9. v1.8.9 dives + online lag compensation
 // A ball comes past player `side` at `off` metres to its right (after the bounce), and swing is pressed at the
 // ideal moment (the timing meter's PERFECT). For the online guest the press reaches the host `lag` s later.
-function diveTrial(off, side, lag, mods) {
+function diveTrial(off, side, lag, mods, setup) {
   simInit({diff:'medium', target:11}, LOOK, LOOK, side === 1 ? ['human', 'remote'] : ['human', 'ai']);
   const a = Sim.players[side], s = side === 0 ? 1 : -1, r = rightOf(a);
   a.pos = {x:0, z:s * 5}; a.prev = {x:0, z:s * 5};
   Object.assign(Match, {state:'rally', lastHitter:1 - side, shots:3, bounces:1});
   Sim.remoteLag = lag ? lag + 0.05 : 0;
+  if (setup) setup(a);
   const b = Sim.ball; b.p = V3(r.x * off, 1.0, s * -1); b.v = V3(0, 2.5, s * 11); b.w = V3(); b.active = true; b.hitCd = 0;
   let pressAt = null, sent = false, hit = null, dive = null, maxMove = 0, ended = null;
   for (let k = 0; k < 400 && !hit && !ended; k++) {
@@ -267,7 +268,7 @@ function diveTrial(off, side, lag, mods) {
     simTick();
     if (a.dive) dive = a.dive;
     maxMove = Math.max(maxMove, Math.hypot(a.pos.x, a.pos.z - s * 5));
-    for (const e of Sim.events) { if (e.type === 'hit' && e.side === side) hit = e.info; if (e.type === 'rallyEnd') ended = e; }
+    for (const e of Sim.events) { if (e.type === 'hit' && e.side === side) hit = Object.assign({}, e.info, {v:vcopy(e.info.v)}); if (e.type === 'rallyEnd') ended = e; }
     Sim.events.length = 0;
   }
   return {hit, dive, maxMove, ended, pressed:pressAt != null};
@@ -365,6 +366,39 @@ function doublesMatch(diff, target) {
   const b = Sim.ball; b.p = V3(0, 1.31, 2.7); b.v = V3(0, -0.44, 9); b.w = V3(); b.active = true; b.hitCd = 0;
   const sw = planSwing(a, Sim.t, b, {x:0, z:-4}, 0, NO_MODS, {dive:true, rules:{mustBounce:true}});
   check('a press on the return plans a contact after the bounce, not a volley', !sw.volley, 'type ' + sw.type);
+}
+
+// ---------- 12. every game starts with the serve from the server's right-hand court (singles, doubles, game 2)
+{
+  const onRight = () => { const a = Sim.players[Match.serverIdx], r = rightOf(a); return a.pos.x * r.x + a.pos.z * r.z > 0 && Math.sign(Match.serverX) === Math.sign(a.pos.x); };
+  let ok = true;
+  simInit({diff:'medium', target:11}, LOOK, LOOK, ['ai', 'ai']); ok = ok && onRight();
+  simInit({diff:'medium', target:11}, [LOOK, LOOK, LOOK, LOOK], ['ai', 'ai', 'ai', 'ai']); ok = ok && onRight();
+  simInit({diff:'medium', target:3, bestOf:3}, LOOK, LOOK, ['ai', 'ai']);
+  Match.score = [2, 0]; Match.state = 'rally'; endRallyNow(0, 'T'); Match.timer = 0; rulesTick(0); ok = ok && onRight() && Match.server === 1;
+  simInit({diff:'medium', target:3, bestOf:3}, [LOOK, LOOK, LOOK, LOOK], ['ai', 'ai', 'ai', 'ai']);
+  Match.score = [2, 0]; Match.state = 'rally'; endRallyNow(0, 'T'); Match.timer = 0; rulesTick(0); ok = ok && onRight() && Match.serverNum === 2;
+  check('every game starts with the serve from the right-hand court', ok);
+}
+
+// ---------- 13. v2.2 signature moves: an armed full meter turns the next hit into the move
+{
+  const rows = []; let ok = true;
+  const base = diveTrial(0.7, 0, 0, {power:false, curve:0, charge:1});
+  for (const id of Object.keys(SIGS)) {
+    let pa = null, frozeFor = 0;
+    const r = diveTrial(0.7, 0, 0, {power:false, curve:0, charge:1}, a => { a.look = Object.assign({}, a.look, {sig:id}); a.sig = 1; a.sigArmed = true; pa = a; });
+    if (!r.hit || r.hit.sig !== id || pa.sig !== 0 || pa.sigArmed) ok = false;
+    if (id === 'freeze') {   // the ball must hang in the air for a while after the hit
+      let still = 0, prev = vcopy(Sim.ball.p);
+      for (let k = 0; k < 120; k++) { simTick(); Sim.events.length = 0; if (vlen(vsub(Sim.ball.p, prev)) < 1e-6) still++; prev = vcopy(Sim.ball.p); }
+      frozeFor = still / 120; if (still < 30) ok = false;
+    }
+    rows.push(id + ' ' + (r.hit ? vlen(r.hit.v).toFixed(1) + ' m/s' : 'miss') + (id === 'freeze' ? ' (froze ' + frozeFor.toFixed(2) + ' s)' : ''));
+    if (id === 'super' && !(r.hit && base.hit && vlen(r.hit.v) > vlen(base.hit.v) + 6)) ok = false;
+  }
+  __out('  signature moves (normal hit ' + (base.hit ? vlen(base.hit.v).toFixed(1) : '-') + ' m/s): ' + rows.join(' · '));
+  check('signature moves fire from an armed full meter and empty it', ok);
 }
 
 let aiDives = 0;

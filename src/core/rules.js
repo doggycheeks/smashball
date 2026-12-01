@@ -226,6 +226,8 @@ function endRallyNow(winner, reason, sub) {
   }
   Match.lastReason = reason;
   for (const a of Sim.players) a.frozen = false;
+  for (const a of Sim.players) if (a.side === winner) a.sig = Math.min(1, a.sig + SIG_GAIN.point * (Sim.ctrl[a.idx] === 'ai' ? (DIFF[Sim.cfg.diff].sigGain || 1) : 1));
+  if (Sim.ball) Sim.ball.freeze = null;
   emit('rallyEnd', {winner, reason, sub:sub || '', sideOut, secondServer, final:Match.pendingWinner >= 0, gameWon, games:Match.games.slice()});
   Match.state = 'point'; Match.timer = 2.7;   // ~0.9 s to react, then both walk back to their serve spots
 }

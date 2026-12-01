@@ -65,6 +65,19 @@ function setBodyStyle(name) {
 //   tc:      the ideal press for a dive comes this long before the ball arrives (a dive needs a longer wind-up than a
 //            stroke's 0.2 s: load and push off), and the timing meter shows it
 const DIVE = {tc:0.3, reach:1.3, speed:7, minGain:0.15, maxY:1.25, power:0.6, scatter:1.35, down:0.45, up:0.5};
+// v2.2 signature moves. Each player has a meter (a.sig, 0..1) that fills from good hits (perfect +0.12, good +0.06)
+// and won points (+0.15); when it's full the player can arm the move (F) and the next hit uses it (then it's empty).
+// The move is part of the look (look.sig, chosen in Customize). DIFF.*.sigGain scales an AI's meter, sigUse = the
+// chance it arms a full meter on a swing.
+const SIGS = {
+  super:{name:'Super Strike', desc:'A blistering flat drive, far faster than any normal shot', col:0xff5a1f},
+  freeze:{name:'Freeze', desc:'The ball stops dead in the air for half a second, then carries on', col:0x7fdcff},
+  feather:{name:'Feather Drop', desc:'Floats over the net and dies in the kitchen', col:0xc8ffb0},
+  thunder:{name:'Thunder Smash', desc:'Crushes a high ball into the court (or a heavy topspin drive)', col:0xffe14a},
+  moon:{name:'Moonball', desc:'A sky-high lob that drops onto the baseline', col:0xd0c4ff},
+  banana:{name:'Banana Drive', desc:'Bends far through the air and kicks sideways on the bounce', col:0xffd23f}
+};
+const SIG_GAIN = {perfect:0.12, good:0.06, point:0.15};
 const HIT_GRACE = 0.05;     // hitbox stays live this long after the swing's active window
 const BALL_HIT_CD = 0.15;   // after any contact the ball can't be struck again for this long
 
@@ -75,11 +88,11 @@ const DIFF = {              // AI tuning
   // battle: [min, max] kitchen-battle returns before it cracks · battlePerfect: chance an AI battle return is PERFECT (speeds it up)
   // battleWide: chance an AI battle shot goes wide of your body (toward the sideline) instead of at your hip
   // dive (v1.9.0): chance it dives for a ball it can't reach any other way (same dive rules and weaker hit as players)
-  easy:   {spread:1.3, speed:2.75, react:0.32, timing:0.050, miss:0.06, scatter:1.25, power:0.70, judge:0.9,  dink:0.25, netRush:0.35, attack:0.15, curve:0.04, lunge:1.12, battle:[2, 3], battlePerfect:0.3, battleWide:0.1, dive:0.35},
-  medium: {spread:1.85, speed:3.8, react:0.26, timing:0.030, miss:0.02, scatter:0.85, power:0.85, judge:0.35, dink:0.45, netRush:0.75, attack:0.45, curve:0.10, lunge:1.3, battle:[4, 5], battlePerfect:0.45, battleWide:0.25, dive:0.65},
-  hard:   {spread:2.35, speed:4.3, react:0.21, timing:0.016, miss:0.006, scatter:0.55, power:1.0,  judge:0.08, dink:0.6,  netRush:1.0, attack:0.75, curve:0.16, lunge:1.4, battle:[6, 8], battlePerfect:0.6, battleWide:0.3, dive:0.9},
+  easy:   {spread:1.3, speed:2.75, react:0.32, timing:0.050, miss:0.06, scatter:1.25, power:0.70, judge:0.9,  dink:0.25, netRush:0.35, attack:0.15, curve:0.04, lunge:1.12, battle:[2, 3], battlePerfect:0.3, battleWide:0.1, dive:0.35, sigGain:0.5, sigUse:0.25},
+  medium: {spread:1.85, speed:3.8, react:0.26, timing:0.030, miss:0.02, scatter:0.85, power:0.85, judge:0.35, dink:0.45, netRush:0.75, attack:0.45, curve:0.10, lunge:1.3, battle:[4, 5], battlePerfect:0.45, battleWide:0.25, dive:0.65, sigGain:0.8, sigUse:0.45},
+  hard:   {spread:2.35, speed:4.3, react:0.21, timing:0.016, miss:0.006, scatter:0.55, power:1.0,  judge:0.08, dink:0.6,  netRush:1.0, attack:0.75, curve:0.16, lunge:1.4, battle:[6, 8], battlePerfect:0.6, battleWide:0.3, dive:0.9, sigGain:1, sigUse:0.65},
   // v2.0 Legend: above Hard (shown as Rookie / Amateur / Pro / Legend)
-  legend: {spread:2.55, speed:4.55, react:0.18, timing:0.010, miss:0.003, scatter:0.42, power:1.0,  judge:0.05, dink:0.65, netRush:1.0, attack:0.85, curve:0.2, lunge:1.45, battle:[8, 10], battlePerfect:0.7, battleWide:0.35, dive:0.95}
+  legend: {spread:2.55, speed:4.55, react:0.18, timing:0.010, miss:0.003, scatter:0.42, power:1.0,  judge:0.05, dink:0.65, netRush:1.0, attack:0.85, curve:0.2, lunge:1.45, battle:[8, 10], battlePerfect:0.7, battleWide:0.35, dive:0.95, sigGain:1.2, sigUse:0.85}
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

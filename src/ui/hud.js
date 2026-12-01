@@ -182,6 +182,18 @@ function hudUpdate(dt) {
   }
   hudBattle(dt);
   hudCharge();
+  // v2.2 signature meters (local players)
+  for (const k of [0, 1]) {
+    const el = $('sig' + k), a = Sim.players[localSides()[k]];
+    const show = !!a && Match.state !== 'menu' && !Sim.cfg.tutorial;
+    el.classList.toggle('on', show); if (!show) continue;
+    const sg = SIGS[(a.look && a.look.sig) in SIGS ? a.look.sig : 'super'], full = a.sig >= 1;
+    $('sigName' + k).textContent = sg.name;
+    $('sigFill' + k).style.width = Math.round(Math.min(1, a.sig) * 100) + '%';
+    el.classList.toggle('full', full); el.classList.toggle('armed', !!a.sigArmed);
+    $('sigKey' + k).textContent = a.sigArmed ? 'ARMED · next hit' : full ? 'Press ' + (Game.mode === 'local' ? (k ? "'" : 'F') : 'F') : '';
+    el.style.left = Game.mode === 'local' && k === 1 ? 'auto' : '18px'; el.style.right = Game.mode === 'local' && k === 1 ? '18px' : 'auto';
+  }
   // ---- timing meters
   for (const i of [0, 1]) {
     const el = $('meter' + i), m = HUD.meter[i], a = Sim.players[localSides()[i]];

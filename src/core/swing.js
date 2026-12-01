@@ -60,7 +60,7 @@ const Clock = {tickStart:0, span:0};   // span 0 = one sim tick (online guest us
 
 function makeAthlete(side, look, idx) {   // idx: index in Sim.players (singles: = side; doubles partners are 2 and 3)
   const a = {side, idx:idx == null ? side : idx, facing:side === 0 ? -1 : 1, pos:{x:0, z:0}, prev:{x:0, z:0}, vel:{x:0, z:0},
-    swing:null, swingCd:0, volleyT:0, frozen:false, look:null, dims:null};
+    swing:null, swingCd:0, volleyT:0, frozen:false, look:null, dims:null, sig:0, sigArmed:false};
   setAthleteLook(a, look);
   return a;
 }

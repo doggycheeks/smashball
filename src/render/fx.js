@@ -179,6 +179,12 @@ function vfxOnHit(info) {
   if (perfect) { vfxBurst(p, SHOT_COL.perfect, 24, 5.5, 1.1); vfxRing(p, SHOT_COL.perfect, 1.3, false, 0.42); }
   if (kind === 'smash' || kind === 'drive') FX.shake = Math.max(FX.shake, 0.03 + 0.03 * pw);
 }
+// v2.2 a signature move: a big burst + ring in the move's colour (in every character style), and the trail takes it on
+function vfxSig(id) {
+  const sg = SIGS[id] || SIGS.super, p = Sim.ball.p;
+  vfxBurst(p, sg.col, 60, 7, 1.2); vfxRing(p, sg.col, 1.8, false, 0.5); vfxRing(p, 0xffffff, 1.1, false, 0.35);
+  VFX.trailCol.set(sg.col); VFX.shot = 'drive';
+}
 function vfxOnBounce(x, z, impact) {
   if (!arcadeFx()) return;
   vfxRing({x, y:0, z}, VFX.trailCol.getHex(), 0.25 + Math.min(1, impact / 8) * 0.5, true, 0.45);

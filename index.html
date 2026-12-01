@@ -197,6 +197,15 @@
   .tutHead{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim)}
   .tutDots{display:flex;gap:6px} .tutDots span{width:12px;height:12px;border-radius:50%;border:2px solid var(--good)} .tutDots span.on{background:var(--good)}
   #hud.tut .score{display:none}
+  /* v2.2 signature meter */
+  .sigm{position:absolute;top:84px;width:250px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);opacity:0;transition:opacity .2s}
+  .sigm.on{opacity:1}
+  .sigTop{display:flex;justify-content:space-between;gap:8px;font:italic 800 16px var(--head);text-transform:uppercase;letter-spacing:.4px}
+  .sigKey{font:700 12px var(--head);letter-spacing:1.5px;color:var(--accent)}
+  .sigBar{height:7px;border-radius:4px;background:#0f1622;margin-top:6px;overflow:hidden} .sigBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7c3aed,#f4c542)}
+  .sigm.full{border-color:var(--accent);box-shadow:0 0 14px rgba(244,197,66,.45)} .sigm.armed{border-color:#ff7a3d;box-shadow:0 0 22px rgba(255,122,61,.7);animation:sigPulse .7s infinite alternate}
+  @keyframes sigPulse{from{transform:scale(1)}to{transform:scale(1.04)}}
+  .sigTiles .tile{text-align:left} .sigTiles .tile b{display:block;font:italic 800 18px var(--head);text-transform:uppercase} .sigTiles .tile small{display:block;font-weight:500;color:#9fb0c8;margin-top:4px;font-size:12px}
   /* v2.2 charge bar under the player, serve power bar at the side */
   .chg{position:absolute;width:86px;transform:translateX(-50%);opacity:0;transition:opacity .12s;pointer-events:none}
   .chg.on{opacity:1} .chg:not(.charging) .chgBar{opacity:0}
@@ -257,6 +266,8 @@
   <div class="meter" id="meter0" style="left:50%"><div class="lbl"><span id="mLbl0">Timing</span><span id="mHint0"></span></div><div class="track"><div class="pow" id="mPow0"></div><div class="zone"></div><div class="mark" id="mMark0"></div></div><div class="res" id="mRes0"></div></div>
   <div class="meter" id="meter1" style="left:75%"><div class="lbl"><span id="mLbl1">Timing</span><span id="mHint1"></span></div><div class="track"><div class="pow" id="mPow1"></div><div class="zone"></div><div class="mark" id="mMark1"></div></div><div class="res" id="mRes1"></div></div>
   <div class="shotMode" id="mode0"></div><div class="shotMode" id="mode1"></div>
+  <div class="sigm" id="sig0"><div class="sigTop"><span id="sigName0">Super Strike</span><span class="sigKey" id="sigKey0"></span></div><div class="sigBar"><i id="sigFill0"></i></div></div>
+  <div class="sigm" id="sig1"><div class="sigTop"><span id="sigName1">Super Strike</span><span class="sigKey" id="sigKey1"></span></div><div class="sigBar"><i id="sigFill1"></i></div></div>
   <div class="chg" id="chg0"><div class="chgRes" id="chgRes0"></div><div class="chgBar"><i id="chgFill0"></i></div></div>
   <div class="chg" id="chg1"><div class="chgRes" id="chgRes1"></div><div class="chgBar"><i id="chgFill1"></i></div></div>
   <div class="sbar" id="sbar0"><span class="sbLbl">Serve</span><div class="sbTrack"><div class="sbOver"></div><div class="sbZone"></div><div class="sbFill" id="sbFill0"></div></div></div>
