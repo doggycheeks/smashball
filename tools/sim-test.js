@@ -391,7 +391,7 @@ function doublesMatch(diff, target) {
 {
   const rows = []; let ok = true;
   const base = diveTrial(0.7, 0, 0, {power:false, curve:0, charge:1});
-  for (const id of Object.keys(SIGS)) {
+  for (const id of Object.keys(SIGS).filter(x => x !== 'freeze')) {   // (v2.3.1: Freeze is used at once, test 13b)
     let pa = null, frozeFor = 0;
     const r = diveTrial(0.7, 0, 0, {power:false, curve:0, charge:1}, a => { a.look = Object.assign({}, a.look, {sig:id}); a.sig = 1; a.sigArmed = true; pa = a; });
     if (!r.hit || r.hit.sig !== id || pa.sig !== 0 || pa.sigArmed) ok = false;
@@ -405,6 +405,29 @@ function doublesMatch(diff, target) {
   }
   __out('  signature moves (normal hit ' + (base.hit ? vlen(base.hit.v).toFixed(1) : '-') + ' m/s): ' + rows.join(' · '));
   check('signature moves fire from an armed full meter and empty it', ok);
+}
+
+// ---------- 13b. v2.3.1 Freeze: F stops the ball wherever it is for SIG_FREEZE_T, then it carries on and can be hit
+{
+  simInit({diff:'medium', target:11}, LOOK, LOOK, ['human', 'ai']);
+  const a = Sim.players[0], r = rightOf(a);
+  a.pos = {x:0, z:5}; a.prev = {x:0, z:5};
+  Object.assign(Match, {state:'rally', lastHitter:1, shots:3, bounces:1});
+  a.look = Object.assign({}, a.look, {sig:'freeze'}); a.sig = 1;
+  const b = Sim.ball; b.p = V3(r.x * 0.7, 1.0, -1); b.v = V3(0, 2.5, 11); b.w = V3(); b.active = true; b.hitCd = 0;
+  const v0 = vcopy(b.v); let still = 0, prev = vcopy(b.p), hit = null, pressed = false, sigEv = 0, vAfter = null, sig0 = null;
+  Sim.inputs[0].arm = true;
+  for (let k = 0; k < 420 && !hit; k++) {
+    if (!pressed) { const ch = chooseContact(a, Sim.t, Sim.ball, Match.bounces, {dive:true}); if (ch.tHit != null && ch.tHit <= STROKES.ground.tc + 0.004) { const inp = Sim.inputs[0]; inp.swing = true; inp.swingMods = {power:false, curve:0, charge:1}; pressed = true; } }
+    simTick(); if (k === 0) sig0 = a.sig;
+    if (vlen(vsub(b.p, prev)) < 1e-6) still++; else if (!vAfter) vAfter = vcopy(b.v);
+    prev = vcopy(b.p);
+    for (const e of Sim.events) { if (e.type === 'hit' && e.side === 0) hit = e.info; if (e.type === 'sig' && e.id === 'freeze') sigEv++; }
+    Sim.events.length = 0;
+  }
+  __out('  freeze: ball still ' + (still / 120).toFixed(2) + ' s, meter after ' + sig0 + ', then ' + (hit ? 'hit at ' + vlen(hit.v).toFixed(1) + ' m/s' : 'NO HIT'));
+  check('Freeze stops the ball where it is for a second, then the player still hits it',
+    Math.abs(still / 120 - SIG_FREEZE_T) < 0.06 && sig0 === 0 && sigEv === 1 && !!hit && vAfter && Math.abs(vAfter.z - v0.z) < 0.5);
 }
 
 let aiDives = 0;

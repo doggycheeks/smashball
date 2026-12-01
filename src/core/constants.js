@@ -71,12 +71,13 @@ const DIVE = {tc:0.3, reach:1.3, speed:7, minGain:0.15, maxY:1.25, power:0.6, sc
 // chance it arms a full meter on a swing.
 const SIGS = {
   super:{name:'Super Strike', desc:'A blistering flat drive, far faster than any normal shot', col:0xff5a1f},
-  freeze:{name:'Freeze', desc:'The ball stops dead in the air for half a second, then carries on', col:0x7fdcff},
+  freeze:{name:'Freeze', desc:'Press F any time in a rally: the ball stops dead wherever it is for a second, then carries on', col:0x7fdcff},
   feather:{name:'Feather Drop', desc:'Floats over the net and dies in the kitchen', col:0xc8ffb0},
   thunder:{name:'Thunder Smash', desc:'Crushes a high ball into the court (or a heavy topspin drive)', col:0xffe14a},
   moon:{name:'Moonball', desc:'A sky-high lob that drops onto the baseline', col:0xd0c4ff},
   banana:{name:'Banana Drive', desc:'Bends far through the air and kicks sideways on the bounce', col:0xffd23f}
 };
+const SIG_FREEZE_T = 1.0;   // v2.3.1: how long Freeze holds the ball (used at once with F, wherever the ball is)
 const SIG_GAIN = {perfect:0.12, good:0.06, hit:0.07, point:0.15};   // hit: a player's clean hit (v2.3, no timing grades)
 const HIT_GRACE = 0.05;     // hitbox stays live this long after the swing's active window
 const BALL_HIT_CD = 0.15;   // after any contact the ball can't be struck again for this long
