@@ -230,7 +230,7 @@ function render(alpha, dt) {
 // ---------- online guest: render host snapshots, predict own movement ----------
 function guestSwing(mods) {
   // stamp the press with the host time the guest was looking at (the host back-dates the swing to it)
-  netSend('ctrl', {k:'sw', t:netHostNow() - netInterp(), aim:Sim.inputs[1].aim, mods:mods || NO_MODS});
+  netSend('ctrl', {k:'sw', t:netHostNow() - netInterp(), aim:Sim.inputs[Net.myIdx ?? 1].aim, mods:mods || NO_MODS});
 }
 function guestFrame(dt) {
   const snaps = Net.snaps; if (snaps.length < 2) return;
@@ -240,7 +240,8 @@ function guestFrame(dt) {
   const k = clamp((rt - s0.t) / Math.max(1e-3, s1.t - s0.t), 0, 1.5);
   // match state + swings from the newest snapshot
   const m = latest.m;
-  Object.assign(Match, {state:m[0], server:m[3], serverIdx:m[3], serverNum:1, serverX:m[4], shots:m[5], bounces:m[6], target:m[7]}); Match.score = [m[1], m[2]];
+  Object.assign(Match, {state:m[0], server:m[3], serverIdx:m[9] ?? m[3], serverNum:m[10] ?? 1, serverX:m[4], shots:m[5], bounces:m[6], target:m[7]}); Match.score = [m[1], m[2]];
+  if (m[11] != null) { Match.courtR = [m[11], m[12]]; Match.games = [m[13], m[14]]; Match.bestOf = m[15]; }
   if (m[8] != null) Match.lastHitter = m[8];
   if (latest.bt) {   // kitchen battle (ring + grade pop-ups on the guest's screen)
     const q = latest.bt; Object.assign(Battle, {active:!!q[0], level:q[1], by:q[2]});
@@ -252,18 +253,22 @@ function guestFrame(dt) {
   const sd = Math.max(1e-3, s1.t - s0.t), kk = Math.min(k, 1), k2 = kk * kk, k3 = k2 * kk;
   const hp = (j) => k > 1 ? b(j) : (2 * k3 - 3 * k2 + 1) * s0.b[j] + (k3 - 2 * k2 + kk) * sd * s0.b[j + 3] + (-2 * k3 + 3 * k2) * s1.b[j] + (k3 - k2) * sd * s1.b[j + 3];
   Sim.ball.p = V3(hp(0), Math.max(BALL_R, hp(1)), hp(2)); Sim.ball.v = V3(b(3), b(4), b(5)); Sim.ball.w = V3(s1.b[6], s1.b[7], s1.b[8]);
-  // opponent (host, side 0): interpolated
-  const o = Sim.players[0];
-  o.prev = {x:s0.P[0].x, z:s0.P[0].z}; o.pos = {x:s1.P[0].x, z:s1.P[0].z}; o.vel = {x:s1.P[0].vx, z:s1.P[0].vz};
-  o.swing = swingFromNet(latest.P[0].s);
-  o.dive = diveFromNet(latest.P[0].d) || (o.dive && rt < o.dive.tDone ? o.dive : null);
-  // own athlete (side 1): local prediction at 120 Hz, adopt host position when it repositions us for a serve
-  const me = Sim.players[1];
-  me.swing = swingFromNet(latest.P[1].s); me.frozen = !!latest.P[1].f;
-  if (latest.g !== Net.gen) { Net.gen = latest.g; me.pos = {x:latest.P[1].x, z:latest.P[1].z}; me.vel = {x:0, z:0}; me.dive = null; }
+  // everybody else (the host and, in a lobby, the other players and CPUs): interpolated
+  const mi = Net.myIdx ?? 1;
+  for (let j = 0; j < Sim.players.length; j++) {
+    if (j === mi || !s1.P[j] || !s0.P[j]) continue;
+    const o = Sim.players[j];
+    o.prev = {x:s0.P[j].x, z:s0.P[j].z}; o.pos = {x:s1.P[j].x, z:s1.P[j].z}; o.vel = {x:s1.P[j].vx, z:s1.P[j].vz};
+    o.swing = swingFromNet(latest.P[j].s);
+    o.dive = diveFromNet(latest.P[j].d) || (o.dive && rt < o.dive.tDone ? o.dive : null);
+  }
+  // own athlete: local prediction at 120 Hz, adopt host position when it repositions us for a serve
+  const me = Sim.players[mi], myIn = Sim.inputs[mi];
+  me.swing = swingFromNet(latest.P[mi].s); me.frozen = !!latest.P[mi].f;
+  if (latest.g !== Net.gen) { Net.gen = latest.g; me.pos = {x:latest.P[mi].x, z:latest.P[mi].z}; me.vel = {x:0, z:0}; me.dive = null; }
   // v1.8.9: the host decided this player dives: play the same dive (on the host's clock, like the swing), easing out
   // the small gap between where we stood here and where the host had us
-  const dv = diveFromNet(latest.P[1].d);
+  const dv = diveFromNet(latest.P[mi].d);
   if (dv && (!me.dive || me.dive.ts !== dv.ts)) { const p0 = diveAt(dv, rt); me.dive = dv; me.diveOff = {x:me.pos.x - p0.x, z:me.pos.z - p0.z, t:rt}; }
   Sim.t = rt; guestAcc += dt;
   while (guestAcc >= TICK) {
@@ -273,8 +278,8 @@ function guestFrame(dt) {
       me.vel = {x:(p.x + off.x * k - me.pos.x) / TICK, z:(p.z + off.z * k - me.pos.z) / TICK};
       me.pos = {x:p.x + off.x * k, z:p.z + off.z * k};
       if (rt >= me.dive.tDone) { me.dive = null; me.vel = {x:0, z:0}; }
-    } else driveHuman(me, Sim.inputs[1], TICK);
-    if (tickCount % netEvery() === 0) netSend('state', {k:'in', mx:Sim.inputs[1].mx, mz:Sim.inputs[1].mz, aim:Sim.inputs[1].aim,
+    } else driveHuman(me, myIn, TICK);
+    if (tickCount % netEvery() === 0) netSend('state', {k:'in', mx:myIn.mx, mz:myIn.mz, aim:myIn.aim,
       x:me.pos.x, z:me.pos.z, vx:me.vel.x, vz:me.vel.z, g:Net.gen, lag:Math.round((netInterp() + Net.rtt / 2 + 0.04) * 1000) / 1000});
   }
   me.prev = {x:me.pos.x, z:me.pos.z};
@@ -287,8 +292,8 @@ function guestFrame(dt) {
 const CONTROLS = {
   single:'Move: WASD / Arrow keys (get close and you\'re pulled onto the ball)<br>Aim: mouse (ring on the court)<br>Swing: hold Click or Space to charge, let go as the ball arrives<br>Serve: hold, let go in the green<br>Power drive: Right-click, or hold Shift<br>Curve: hold Q (left) or E (right) as you swing',
   local:'<b>P1 (left)</b>: W A S D move · Space swing · L-Shift power · Q / E curve<br><b>P2 (right)</b>: Arrows move · Enter swing · R-Shift power · , / . curve<br>Hold a direction when you hit to aim:<br>left/right = angle · up = deep · down = short',
-  host:'Move: WASD / Arrow keys<br>Aim: mouse · Swing: Click or Space<br>Power: Right-click / Shift · Curve: Q / E',
-  guest:'Move: WASD / Arrow keys<br>Aim: mouse · Swing: Click or Space<br>Power: Right-click / Shift · Curve: Q / E'
+  host:'Move: WASD / Arrow keys<br>Aim: mouse · Swing: hold Click / Space, let go as the ball arrives<br>Serve: hold, let go in the green<br>Power: Right-click / Shift · Curve: Q / E',
+  guest:'Move: WASD / Arrow keys<br>Aim: mouse · Swing: hold Click / Space, let go as the ball arrives<br>Serve: hold, let go in the green<br>Power: Right-click / Shift · Curve: Q / E'
 };
 // opts (v2.0): format 'singles' | 'doubles', diff, map (venue id or 'random'), bestOf 1 | 3, kind 'casual' | 'ranked' |
 // 'career', career {t, i}, oppNames / oppLooks / partnerName / partnerLook / teamName (career). Online guests get cfg.
@@ -301,13 +306,19 @@ async function startMatch(mode, opts) {
   Game.localSide = mode === 'guest' ? 1 : 0;
   tutorialStop();
   const format = opts.cfg ? (opts.cfg.format || 'singles') : (opts.format || 'singles');
-  const doubles = format === 'doubles' && (mode === 'single' || mode === 'local');
-  Game.kind = opts.kind || (mode === 'host' || mode === 'guest' ? (Net.ranked ? 'ranked' : 'casual') : mode === 'single' ? 'casual' : mode);
-  Game.local = mode === 'guest' ? [1] : mode === 'local' ? (doubles ? [0, 2] : [0, 1]) : [0];
+  const LB = opts.lobby || null;   // v2.2: a lobby match (up to 4 players, seats = player indices)
+  const doubles = format === 'doubles' && (mode === 'single' || mode === 'local' || !!LB);
+  Game.kind = opts.kind || (LB ? 'casual' : mode === 'host' || mode === 'guest' ? (Net.ranked ? 'ranked' : 'casual') : mode === 'single' ? 'casual' : mode);
+  Game.lobby = !!LB;
+  Game.local = LB ? [LB.myIdx] : mode === 'guest' ? [1] : mode === 'local' ? (doubles ? [0, 2] : [0, 1]) : [0];
+  Game.localSide = LB ? LB.myIdx % 2 : Game.localSide;
   const peer = Net.peerName || 'Friend';   // v1.6: online opponents show their account name
   const pool = AI_NAMES.slice().sort(() => Math.random() - 0.5), on = opts.oppNames || [pool[0], pool[1]];
   const partner = opts.partnerName || pool[2];
-  if (doubles) {
+  if (LB) {
+    Game.pnames = LB.pnames.map((n, i) => i === LB.myIdx ? 'You' : n);
+    Game.names = doubles ? [Game.pnames[0] + ' + ' + Game.pnames[2], Game.pnames[1] + ' + ' + Game.pnames[3]] : [Game.pnames[0], Game.pnames[1]];
+  } else if (doubles) {
     Game.pnames = mode === 'local' ? ['P1', on[0], 'P2', on[1]] : ['You', on[0], partner, on[1]];
     Game.names = mode === 'local' ? ['P1 + P2', opts.teamName || on[0] + ' + ' + on[1]] : ['You + ' + partner, opts.teamName || on[0] + ' + ' + on[1]];
   } else {
@@ -330,11 +341,11 @@ async function startMatch(mode, opts) {
   audioAmbience(cfg.map);
   // players: 0 = you (P1), 1 = opponent; doubles adds 2 = your partner (P2 locally), 3 = the second opponent
   const oppLooks = opts.oppLooks || (doubles ? on.map(n => aiLookFor(n, AI_LOOK.shirt, AI_LOOK.shorts)) : [AI_LOOK]);
-  const looks = doubles ? [S, oppLooks[0], mode === 'local' ? S.p2 : (opts.partnerLook || aiLookFor(partner, S.shirt, S.shorts)), oppLooks[1] || oppLooks[0]]
+  const looks = LB ? LB.looks.map((l, i) => i === LB.myIdx ? S : l) : doubles ? [S, oppLooks[0], mode === 'local' ? S.p2 : (opts.partnerLook || aiLookFor(partner, S.shirt, S.shorts)), oppLooks[1] || oppLooks[0]]
     : mode === 'single' || mode === 'tutorial' ? [S, oppLooks[0]] : mode === 'local' ? [S, S.p2] : mode === 'host' ? [S, Net.peerLook || P2_LOOK] : [opts.hostLook || P2_LOOK, S];
   rebuildPlayers(looks);
   setBallColor(mode === 'guest' ? (opts.ballColor || S.ballColor) : S.ballColor);
-  const ctrl = doubles ? (mode === 'local' ? ['human', 'ai', 'human', 'ai'] : ['human', 'ai', 'ai', 'ai'])
+  const ctrl = LB ? LB.ctrl : doubles ? (mode === 'local' ? ['human', 'ai', 'human', 'ai'] : ['human', 'ai', 'ai', 'ai'])
     : {single:['human', 'ai'], local:['human', 'human'], host:['human', 'remote'], guest:['remote', 'human'], tutorial:['human', 'machine']}[mode];
   simInit(cfg, looks, ctrl);
   if (mode === 'guest') { Net.gen = Sim.gen; Net.snaps = []; }
@@ -349,10 +360,11 @@ async function startMatch(mode, opts) {
   else hudHint('<b>Controls</b><br>' + (doubles && mode === 'local' ? CONTROLS.local.replace(' (left)', '').replace(' (right)', '') : CONTROLS[mode]) +
     (doubles ? '<br>Doubles: each of you takes the balls on your half · ' + (mode === 'local' ? 'you two vs the computer team' : 'your partner takes theirs') : '') + '<br>Esc / P: pause · H: debug view', 10);
   app = 'game';
-  if (mode === 'host') netSend('ctrl', {k:'start', cfg, look:S, ball:S.ballColor});
+  if (mode === 'host' && !LB) netSend('ctrl', {k:'start', cfg, look:S, ball:S.ballColor});
   handleEvents();
 }
 function quitToMenu() {
+  if (typeof Lobby !== 'undefined' && Lobby.on) { lobbyLeave(true); }
   if (Net.role) netClose();
   tutorialStop(); audioAmbience(null);
   setBodyStyle(S.style);
@@ -387,7 +399,8 @@ function gameOver(w) {
   if (prog) $('resProg').innerHTML = prog;
   $('resProg').classList.toggle('hidden', !prog);
   Game.careerNext = next;
-  $('rematchBtn').textContent = Game.kind === 'career' ? (won && next ? 'Next match →' : won ? 'Play again' : 'Try again') : 'Rematch';
+  $('rematchBtn').textContent = Game.kind === 'career' ? (won && next ? 'Next match →' : won ? 'Play again' : 'Try again') : Game.lobby ? (Lobby.host ? 'Back to lobby' : 'Waiting for the host…') : 'Rematch';
+  $('rematchBtn').disabled = Game.lobby && !Lobby.host;
   $('results').classList.add('on');
   if (!Game.recorded && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // v1.6: stats + leaderboard (once per match)
   Game.recorded = true;
@@ -405,7 +418,8 @@ $('restartBtn').addEventListener('click', () => { $('pause').classList.remove('o
 $('pauseSettings').addEventListener('click', () => { $('pause').classList.remove('on'); UI.fromPause = true; showScreen('sSettings'); });
 $('quitBtn').addEventListener('click', quitToMenu);
 $('rematchBtn').addEventListener('click', () => {
-  if (Game.mode === 'guest') netSend('ctrl', {k:'rematch'});
+  if (Game.lobby) { if (Lobby.host) lobbyBackToRoom(); }
+  else if (Game.mode === 'guest') netSend('ctrl', {k:'rematch'});
   else if (Game.kind === 'career' && Game.careerNext) careerPlay(...Game.careerNext);
   else startMatch(Game.mode, Game.lastOpts);
 });
@@ -478,7 +492,10 @@ function showOnline(which) {
 }
 Net.handlers.status = t => onlineStatus(t);
 Net.handlers.open = () => { onlineStatus('Connected!'); netSend('ctrl', {k:'hello', look:S, v:GAME_VERSION, name:(typeof cloudName === 'function' && cloudName()) || S.guestName || null, rating:S.prof.rating}); };
-Net.handlers.close = reason => { if (app === 'game') { quitToMenu(); } showOnline('none'); onlineStatus(reason); };
+Net.handlers.close = reason => {
+  if (typeof Lobby !== 'undefined' && (Lobby.on || Lobby.leaving)) return;   // (lobbies report their own way out)
+  if (app === 'game') { quitToMenu(); } showOnline('none'); onlineStatus(reason);
+};
 Net.handlers.msg = m => {
   if (m.k === 'hello') {
     Net.peerLook = m.look; if (m.name) Net.peerName = String(m.name).slice(0, 20);
@@ -488,7 +505,7 @@ Net.handlers.msg = m => {
   } else if (m.k === 'start' && Net.role === 'guest') startMatch('guest', {cfg:m.cfg, hostLook:m.look, ballColor:m.ball});
   else if (m.k === 'st' && Net.role === 'guest') netGuestSnapshot(m);
   else if (m.k === 'ev' && Net.role === 'guest') { for (const e of m.ev) Sim.events.push(e); }
-  else if ((m.k === 'in' || m.k === 'sw') && Net.role === 'host') netHostInput(m);
+  else if ((m.k === 'in' || m.k === 'sw') && Net.role === 'host') netHostInput(m, m._idx != null ? m._idx : 1);
   else if (m.k === 'rematch' && Net.role === 'host') startMatch('host');
 };
 // v1.5.8: short code first; the manual two-code way is behind "Can't connect?"

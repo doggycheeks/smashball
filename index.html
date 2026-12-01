@@ -108,6 +108,15 @@
   .trophies{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:6px 0 14px}
   .trophy{padding:12px;border-radius:12px;background:rgba(255,255,255,.04);opacity:.5;display:flex;flex-direction:column;gap:2px} .trophy.on{opacity:1;border:1px solid rgba(244,197,66,.45)}
   .trophy span{font-size:26px} .trophy b{font:italic 800 17px var(--head);text-transform:uppercase} .trophy small{color:#9fb0c8;font-size:12px}
+  .codein.small{font-size:20px;letter-spacing:4px;width:120px;padding:8px}
+  .lbHead{display:flex;gap:18px;align-items:flex-end} .lbHead .bigcode{text-align:left;padding:4px 0 0;letter-spacing:10px}
+  .teams{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px}
+  .team{flex:1;min-width:260px;max-width:420px;display:flex;flex-direction:column;gap:8px}
+  .teamHead{font:700 15px var(--head);letter-spacing:3px;text-transform:uppercase;color:#9fb0c8}
+  .seat{all:unset;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,.045);border:1px dashed #3a4f78}
+  .seat .sn{font:italic 800 24px/1 var(--head);text-transform:uppercase;color:#9fb0c8} .seat small{color:#7f90aa;font-size:13px}
+  .seat.taken{border-style:solid;background:rgba(255,255,255,.08);cursor:default} .seat.taken .sn{color:#f5f7fb}
+  .seat.me{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .seat:not(.taken):hover{border-color:var(--accent)}
   .multiWrap{display:flex;gap:clamp(24px,4vw,64px);width:100%;align-items:flex-start;flex-wrap:wrap}
   .mBoard{flex:1;min-width:300px;max-width:640px;max-height:62vh;overflow:auto} .mBoard h2{margin-bottom:6px}
   .profHead{display:flex;gap:16px;align-items:center;margin-bottom:12px} .profHead .big{font:italic 800 34px/1 var(--head)}
@@ -297,10 +306,28 @@
     <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Multiplayer</h1>
     <div class="multiWrap"><nav class="bigMenu">
       <button id="mFind"><b>Find an opponent</b><small>Casual online 1v1 · the AI steps in if nobody is around</small></button>
-      <button id="mFriend"><b>Play a friend</b><small>A private online game with a 6-character code</small></button>
+      <button id="mLobby"><b>Lobby · 2v2</b><small>Up to 4 friends: any mix of players and computer teammates</small></button>
+      <div class="subRow hidden" id="lobbyRow"><button class="btn primary" id="lobbyCreate">Create a lobby</button>
+        <input class="codein small" id="lobbyIn" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false"><button class="btn" id="lobbyJoin">Join</button></div>
+      <div class="note hidden" id="lobbyMsg"></div>
+      <button id="mFriend"><b>Play a friend</b><small>A private online 1v1 with a 6-character code</small></button>
       <div class="subRow hidden" id="friendRow"><button class="btn primary" id="hostBtn">Host a game</button><button class="btn" id="joinBtn">Join with a code</button></div>
       <button data-go="sLocal"><b>Local 2 players</b><small>One keyboard: split-screen singles, or doubles as a team</small></button>
     </nav><div class="card mBoard" id="mBoard"></div></div>
+  </div></div>
+  <div class="screen backdrop" id="sLobby"><div class="page">
+    <button class="back" id="lbLeave">← Leave lobby</button><h1 class="pageTitle">Lobby</h1>
+    <div class="lbHead"><div><div class="kicker">Lobby code</div><div class="bigcode" id="lbCode">·····</div></div><button class="btn small" id="lbCopy">Copy code</button></div>
+    <p class="note" id="lbStatus"></p>
+    <div class="teams"><div class="team" id="lbTeamA"></div><div class="team" id="lbTeamB"></div></div>
+    <p class="note" id="lbGuestInfo"></p>
+    <div class="hostOnly">
+      <div class="field"><label>Format</label><div class="seg" id="lbFormat"></div></div>
+      <div class="field"><label>Computer players</label><div class="seg" id="lbDiff"></div></div>
+      <div class="field"><label>Venue</label><div class="seg" id="lbVenue"></div></div>
+      <div class="field"><label>Length</label><div class="seg" id="lbLen"></div></div>
+      <button class="btn primary big" id="lbStart">Start match →</button>
+    </div>
   </div></div>
   <div class="screen backdrop" id="sLocal"><div class="page">
     <button class="back" data-go="sMulti">← Back</button><h1 class="pageTitle">Local 2 players</h1>
@@ -456,5 +483,6 @@
 <script src="src/audio_manifest.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/main.js"></script>
+<script src="src/lobby.js"></script>
 </body>
 </html>

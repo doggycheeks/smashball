@@ -17,6 +17,7 @@ function showScreen(id) {
   if ((id === 'sMulti' || id === 'sPlay') && typeof netServerWake === 'function') netServerWake();   // v2.1: wake the match server early
   // v2.0: the player card sits top right on the main menus
   $('profCard').classList.toggle('on', ['sHome', 'sPlay', 'sQuick', 'sMulti', 'sLocal', 'sPractice', 'sCareer'].includes(id));
+  if (id === 'sLobby' && typeof renderLobby === 'function') renderLobby();
   if (typeof renderProfileCard === 'function') renderProfileCard();
 }
 function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; $('profCard').classList.remove('on'); }

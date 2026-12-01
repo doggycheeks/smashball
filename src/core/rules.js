@@ -191,9 +191,10 @@ function fault(side, reason, sub) { if ((Match.state === 'rally' || Match.state 
 // (sim.js remoteSwing). If it arrives, the rewind clears this; if not, the point is called a moment later.
 function endRally(winner, reason, sub) {
   if (Match.pend) return;
-  const rs = Sim.ctrl.indexOf('remote');
-  if (rs >= 0 && Match.state === 'rally' && Match.lastHitter !== Sim.players[rs].side && Sim.remoteLag > 0 && !Sim.cfg.tutorial) {
-    Match.pend = {winner, reason, sub, at:Sim.t + Sim.remoteLag};
+  // (v2.2: any online player on the side the ball is going to; it waits for the slowest of them)
+  const lag = Math.max(0, ...Sim.players.filter(p => Sim.ctrl[p.idx] === 'remote' && p.side !== Match.lastHitter).map(p => Sim.lagOf[p.idx] ?? Sim.remoteLag));
+  if (lag > 0 && Match.state === 'rally' && !Sim.cfg.tutorial) {
+    Match.pend = {winner, reason, sub, at:Sim.t + lag};
     return;
   }
   endRallyNow(winner, reason, sub);

@@ -275,8 +275,9 @@ function netOpened() {   // the match link is up (match server, direct or throug
   Net.handlers.open && Net.handlers.open();
 }
 function netOnMsg(m) {
-  if (m.k === 'ping') return netSend('ctrl', {k:'pong', c:m.c, t:Sim.t});
-  if (m.k === 'pong') { Net.rtt = Net.rtt * 0.7 + (performance.now() - m.c) / 1000 * 0.3; return; }
+  // (v2.2 lobbies: the host's reply reaches every guest, so it says whose ping it answers)
+  if (m.k === 'ping') return netSend('ctrl', {k:'pong', c:m.c, t:Sim.t, to:m._from});
+  if (m.k === 'pong') { if (m.to != null && Net.myConn != null && m.to !== Net.myConn) return; Net.rtt = Net.rtt * 0.7 + (performance.now() - m.c) / 1000 * 0.3; return; }
   Net.handlers.msg && Net.handlers.msg(m);
 }
 
@@ -383,7 +384,8 @@ function netHostSnapshot() {
   netSend('state', {k:'st', t:r3(Sim.t), g:Sim.gen, ts:FX.slowmo,
     b:[b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z].map(r3),
     P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing), d:diveToNet(a.dive)})),
-    m:[Match.state, Match.score[0], Match.score[1], Match.server, Match.serverX, Match.shots, Match.bounces, Match.target, Match.lastHitter],
+    m:[Match.state, Match.score[0], Match.score[1], Match.server, Match.serverX, Match.shots, Match.bounces, Match.target, Match.lastHitter,
+      Match.serverIdx, Match.serverNum, Match.courtR[0], Match.courtR[1], Match.games[0], Match.games[1], Match.bestOf],   // (v2.2: doubles / best of 3)
     // v1.5.1: kitchen battle state, so the guest gets the quick-time ring and the grade pop-ups too
     bt:[Battle.active ? 1 : 0, Battle.level, Battle.by, Battle.last ? Battle.last.side : -1, Battle.last ? Battle.last.grade : '', Battle.last ? r3(Battle.last.t) : -1]});
 }
@@ -392,11 +394,15 @@ function netHostEvents(events) {
     .map(e => e.type === 'hit' ? {type:'hit', side:e.side, idx:e.idx, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level, dive:e.info.dive}} : e);
   if (out.length) netSend('ctrl', {k:'ev', ev:out});
 }
-function netHostInput(m) {   // guest -> host
-  const inp = Sim.inputs[1];
+function netHostInput(m, idx) {   // guest -> host (v2.2: idx = that guest's player; a 1v1 guest is player 1)
+  const inp = Sim.inputs[idx == null ? 1 : idx];
+  if (!inp || Sim.ctrl[idx == null ? 1 : idx] !== 'remote') return;
   if (m.k === 'in') {
     inp.mx = m.mx; inp.mz = m.mz; inp.aim = m.aim;
-    if (m.lag != null) Sim.remoteLag = clamp(+m.lag || 0, 0, REWIND_MAX - 0.05);   // v1.8.9: how late the guest sees the game
+    if (m.lag != null) {   // v1.8.9: how late the guest sees the game (v2.2: per player; rally ends wait for the slowest)
+      Sim.lagOf[idx == null ? 1 : idx] = clamp(+m.lag || 0, 0, REWIND_MAX - 0.05);
+      Sim.remoteLag = Math.max(0, ...Sim.lagOf.filter(x => x != null));
+    }
     if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; inp.posT = Sim.t; }
   } else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1), charge:m.mods.charge == null ? null : clamp(+m.mods.charge || 0, 0, 1)} : NO_MODS; }
 }

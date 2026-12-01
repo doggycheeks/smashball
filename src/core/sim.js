@@ -11,7 +11,8 @@ const Sim = {
   inputs:[newInput(0), newInput(1)],
   get input() { return this.inputs[0]; },
   lastContact:null, stats:{hits:0, tunnelChecks:0}, gen:0,   // gen: bumps whenever players are repositioned for a serve
-  remoteLag:0   // online host: how far behind the guest sees the game (s); rally ends wait this long for its swing
+  remoteLag:0,  // online host: how far behind the guest sees the game (s); rally ends wait this long for its swing
+  lagOf:[]      // v2.2: per remote player (lobbies)
 };
 
 // v2.0: simInit(cfg, [looks...], [ctrl...]) for any number of players (2 = singles, 4 = doubles: players 0 and 2
@@ -19,7 +20,7 @@ const Sim = {
 function simInit(cfg, look0, look1, ctrl) {
   const looks = Array.isArray(look0) ? look0 : [look0, look1];
   if (Array.isArray(look0)) ctrl = look1;
-  Sim.cfg = cfg; Sim.t = 0; Clock.tickStart = 0; Sim.events = []; Sim.lastContact = null; Sim.remoteLag = 0; Hist.length = 0;
+  Sim.cfg = cfg; Sim.t = 0; Clock.tickStart = 0; Sim.events = []; Sim.lastContact = null; Sim.remoteLag = 0; Sim.lagOf = []; Hist.length = 0;
   Sim.ctrl = looks.map((l, i) => (ctrl && ctrl[i]) || (i % 2 ? 'ai' : 'human'));
   Sim.inputs = looks.map((l, i) => newInput(i % 2));
   Sim.players = looks.map((l, i) => makeAthlete(i % 2, l, i));

@@ -8,6 +8,11 @@ carries the messages between the two players of a match - it doesn't simulate an
       Both players of a pairing connect with the same key (quick match: the two lobby ids; friend game: 'c' + code).
       When the second one arrives both get {"_srv":"open"}; from then on every message is passed to the other one.
       When one leaves, the other gets {"_srv":"left"}. A room holds two players at most.
+  ws(s)://<host>/lobby?k=<code>[&host=1]                                                        (v2.2, 2v2 lobbies)
+      Up to 4 players. The one with host=1 creates the lobby (a code already hosted -> closed 4005; joining a code
+      nobody hosts -> closed 4006). Each player gets {"_srv":"hello","id":n}; the host gets {"_srv":"join","id":n} /
+      {"_srv":"leave","id":n}; if the host leaves everyone gets {"_srv":"left"}. A star: what a guest sends goes to
+      the host only, prefixed "<id>|"; what the host sends goes to every guest unchanged.
   GET /health  ->  ok   (Render's health check; the game also calls it to wake a sleeping free instance early)
 
 Run locally:  pip install -r server/requirements.txt && python3 server/relay.py   (PORT env var, default 8787)
@@ -33,9 +38,69 @@ def health(connection, request):
         resp.headers['Access-Control-Allow-Origin'] = '*'
         resp.headers['Cache-Control'] = 'no-store'
         return resp
-    if path != '/room':
+    if path not in ('/room', '/lobby'):
         return connection.respond(http.HTTPStatus.NOT_FOUND, 'not found\n')
     return None   # -> the WebSocket handshake
+
+
+LOBBIES = {}               # code -> {'host': ws, 'guests': {id: ws}, 'next': n}
+LOBBY_MAX = 4
+
+
+async def lobby(ws, q):
+    code = (q.get('k') or [''])[0]
+    if not KEY_RE.match(code):
+        await ws.close(4001, 'bad code'); return
+    host = (q.get('host') or [''])[0] == '1'
+    L = LOBBIES.get(code)
+    if host:
+        if L is not None:
+            await ws.close(4005, 'code taken'); return
+        if len(LOBBIES) >= MAX_ROOMS:
+            await ws.close(4003, 'server busy'); return
+        L = LOBBIES[code] = {'host': ws, 'guests': {}, 'next': 1}
+        me = 0
+    else:
+        if L is None:
+            await ws.close(4006, 'no lobby'); return
+        if 1 + len(L['guests']) >= LOBBY_MAX:
+            await ws.close(4002, 'lobby full'); return
+        me = L['next']; L['next'] += 1
+        L['guests'][me] = ws
+    try:
+        await ws.send(json.dumps({'_srv': 'hello', 'id': me}))
+        if me:
+            broadcast([L['host']], json.dumps({'_srv': 'join', 'id': me}))
+        t0, n = time.monotonic(), 0
+        async for msg in ws:
+            now = time.monotonic()
+            if now - t0 >= 1:
+                t0, n = now, 0
+            n += 1
+            if n > RATE * 2:
+                continue
+            if me == 0:
+                broadcast(list(L['guests'].values()), msg)            # host -> everyone
+            else:
+                broadcast([L['host']], '%d|%s' % (me, msg if isinstance(msg, str) else msg.decode('utf-8', 'replace')))
+    finally:
+        if me == 0:
+            broadcast(list(L['guests'].values()), LEFT)
+            if LOBBIES.get(code) is L:
+                del LOBBIES[code]
+            for g in list(L['guests'].values()):
+                await g.close(4007, 'host left')
+        else:
+            L['guests'].pop(me, None)
+            if LOBBIES.get(code) is L:
+                broadcast([L['host']], json.dumps({'_srv': 'leave', 'id': me}))
+
+
+async def handler(ws):
+    path = urlparse(ws.request.path)
+    if path.path == '/lobby':
+        return await lobby(ws, parse_qs(path.query))
+    return await room(ws)
 
 
 async def room(ws):
@@ -84,7 +149,7 @@ async def room(ws):
 
 async def main():
     port = int(os.environ.get('PORT', '8787'))
-    async with serve(room, '0.0.0.0', port, process_request=health, max_size=MAX_MSG, ping_interval=20, ping_timeout=20,
+    async with serve(handler, '0.0.0.0', port, process_request=health, max_size=MAX_MSG, ping_interval=20, ping_timeout=20,
                      compression=None) as server:
         print('relay listening on', port, flush=True)
         await server.serve_forever()
