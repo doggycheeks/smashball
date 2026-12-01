@@ -16,8 +16,26 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - **After every change you make:** add an entry at the top of your log: date, version, commit, what changed and why,
   the files, and a "Don't undo" line for anything another Claude might be tempted to change back.
 - **Before you push:** `git pull --rebase` again, re-run `tools/sim-test.js`, bump `src/version.js` from the LATEST
-  version on main (never reuse a number), push. Big changes go on a branch + pull request so the other person sees them.
+  version on main (never reuse a number), push.
+- **Start of every session:** run `tools/team-status.sh`. It lists open pull requests (a DRAFT = the other person is
+  working on it right now), branches, commits you don't have yet, and each log's "Working on:" line. Don't start on
+  something the other person is working on: tell your user and ask.
+- **Say what you're working on, as soon as you start** (this is how the other Claude can tell you're busy):
+  - Big or multi-file work (a new feature, a refactor, anything touching src/core/ or many files): a branch + pull
+    request. `git checkout -b <your-username>/<short-topic>`, commit, `git push -u origin HEAD`, then open it as a
+    DRAFT right away: `gh pr create --draft --title "<topic>" --body "<what / why>"`. Keep pushing to the branch.
+    When it's done: `git pull --rebase origin main` on the branch (fix conflicts by keeping BOTH people's changes
+    unless your user decides otherwise), re-run the tests, `gh pr ready`, and tell your user it's ready. Merge with
+    `gh pr merge --squash --delete-branch` only when your user says so (ideally after the other person had a look),
+    then `git checkout main && git pull`.
+  - Small fixes (one or two files, a few lines): straight to main is fine (pull first), but add a `Working on: ...`
+    line at the top of your log and push it before you start; remove it (and add the finished entry) when done.
+- **Never** force-push main, rewrite its history, or delete the other person's branches.
 - Shared files both Claudes rely on: this CLAUDE.md (keep its sections current), README.md, `changes/`.
+- **The game online:** https://pickleball-3d-bkv1.onrender.com (Render static site, redeploys on every push to main;
+  NOT pickleball-3d.onrender.com, that's someone else's). Match server: wss://pickleball-3d-server.onrender.com
+  (`GAME_SERVER` in src/net.js). Render's dashboard belongs to the repo owner; deploy results show next to each commit
+  on GitHub. If a push breaks the site, fix forward with a new commit.
 
 ## Owner's delivery rules
 - The deliverable is ONE file, `dist/pickleball.html`. Its name never changes. It must work by double-click (no server),

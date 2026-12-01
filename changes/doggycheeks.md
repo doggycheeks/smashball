@@ -1,6 +1,12 @@
 # Change log: doggycheeks
 Last read: (no other logs yet)
 
+## 2026-12-01 · v2.1.0 · website live, team workflow
+What: the site is live at https://pickleball-3d-bkv1.onrender.com (match server wss://pickleball-3d-server.onrender.com,
+tested: a quick match on the live site ran over the server). CLAUDE.md now spells out the branch + draft pull request
+workflow and "Working on:" lines; `tools/team-status.sh` shows what the other person is doing.
+Files: CLAUDE.md, README.md, tools/team-status.sh
+
 ## 2026-11-30 · v2.1.0 · match server, forgot password, online needs an account
 What: online matches now try a Render match server first (server/relay.py, second service in render.yaml), falling
 back to the direct link / Supabase. Forgot-password flow (code or link). Online play requires an account. The

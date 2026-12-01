@@ -3,7 +3,12 @@
 Version: see `src/version.js` (also shown in the main menu).
 
 ## Play
-Double-click `index.html`. It works from `file://` — no server, no installs, fully offline.
+- **Online:** https://pickleball-3d-bkv1.onrender.com (updates itself on every push to `main`).
+- **Offline:** double-click `index.html` (or the one-file build `dist/pickleball.html`). It works from `file://`, no
+  installs. Online matches need an account and an internet connection.
+
+Working on the game with someone else? Read the "Working together" rules at the top of `CLAUDE.md` first.
+(Some sections below predate v2.0; `CLAUDE.md` has the current details.)
 
 ## Game modes
 - **Tutorial** – interactive practice with a ball machine (`src/ui/tutorial.js`): move, time the swing, aim, serve,
