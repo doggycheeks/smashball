@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
+Working on: v2.3 on branch doggycheeks/no-timing-meter (draft PR): removing the timing bar, timing grades and the kitchen-battle ring; hits timed by sight, forgiving. Touches src/core/swing.js, sim.js, ui/hud.js, main.js, index.html.
 
 ## 2026-12-01 · v2.2.2 · branch doggycheeks/v2.2-features (PR #1) · progress survives updates
 What: a second copy of the progress (`PROG_KEY` 'pb3d-progress': prof + career) that wins on load if the main save comes
