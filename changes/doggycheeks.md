@@ -1,6 +1,12 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 
+## 2026-12-01 · v2.4.2 · main · aim onto the lines
+What: the aim's centre can reach the lines (AIM_MARGIN 0 in swing.js `clampAim`); on a serve the centreline / sideline /
+baseline are reachable, the kitchen line isn't (a fault). Owner request.
+Files: src/core/swing.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: AIM_MARGIN 0 (owner wants line shots).
+
 ## 2026-12-01 · v2.4.1 · branch doggycheeks/whatsnew-loading · rulebook serving, update log, fixes
 What: serving back to the official rulebook (owner sent the USA Pickleball 2026 rulebook); kitchen battles off; aim
 clamped to the court / diagonal service box; faster Super Strike; frozen ball can be hit; paddle face without the dark

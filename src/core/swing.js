@@ -52,16 +52,18 @@ const SPEED_CAP = {
 const SERVE_ZONE = [0.55, 0.7];
 const HUMAN_FREE = 0.1;
 // v2.4.1: a player's aim never leaves the court - on the serve it stays inside the diagonal service court (beyond the
-// kitchen). A small margin keeps the normal scatter of a shot from carrying it over a line.
-const AIM_MARGIN = 0.35;
+// kitchen). v2.4.2 (owner): the aim's centre may go right onto the lines (a ball touching a line is in), so you can
+// paint the lines - and take the risk that the shot's small scatter carries it out. On a serve the kitchen line is
+// still off limits (a serve on it is a fault, rulebook 7.E.2); the centreline and the sideline / baseline are in.
+const AIM_MARGIN = 0;
 function clampAim(a, aim, serving) {
   const s = a.side === 0 ? -1 : 1;   // sign of z on the other half
   aim = aim || {x:0, z:s * HL / 2};
   if (serving) {
     const h = -Math.sign(Match.serverX || 1);   // the receiver's service court is diagonally across
-    return {x:h * clamp(aim.x * h, 0.3, HW - AIM_MARGIN), z:s * clamp(aim.z * s, KITCHEN + 0.4, HL - AIM_MARGIN - 0.1)};
+    return {x:h * clamp(aim.x * h, 0, HW - AIM_MARGIN), z:s * clamp(aim.z * s, KITCHEN + 0.03, HL - AIM_MARGIN)};
   }
-  return {x:clamp(aim.x, -HW + AIM_MARGIN, HW - AIM_MARGIN), z:s * clamp(aim.z * s, 0.6, HL - AIM_MARGIN - 0.1)};
+  return {x:clamp(aim.x, -HW + AIM_MARGIN, HW - AIM_MARGIN), z:s * clamp(aim.z * s, 0.3, HL - AIM_MARGIN)};
 }   // v2.3: seconds of 'effective timing' error (0.6 x the press error) that still count as a clean hit
 const CURVE_SPIN = 270;      // rad/s of sidespin for a curve shot (+60 at full power); bows ~0.35-0.5 m mid-flight
 const CURVE_KICK = 55;       // rad/s of corkscrew spin: the ball also kicks toward the curve when it bounces

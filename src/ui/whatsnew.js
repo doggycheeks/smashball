@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.4.2', 'Paint the lines', [
+    'Your aim can now go right up to the lines (a ball that touches a line is in), so you can go for line shots. Close to the line, a shot can still drift out.',
+    'On your serve you can aim onto the sideline, baseline and centreline - but not the kitchen line (a serve on it is a fault).']],
   ['2.4.1', 'Rulebook serving, faster Super Strike, aim stays in', [
     'Serving follows the official USA Pickleball rulebook again: in singles you serve from the right on an even score and from the left on an odd one; in doubles the serving team switches sides after each point it wins, and every game starts "0-0-2".',
     'Your aim stays inside the court, and on your serve it stays inside the diagonal service box you have to hit.',

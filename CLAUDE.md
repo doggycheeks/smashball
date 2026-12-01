@@ -388,7 +388,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   an always-right rule.
 - Kitchen battles are off: `BATTLE.on = false` (sim.js); everything else is still there.
 - Aim clamp (`clampAim` in swing.js, `aimFor` in main.js, enforced again in `applyHit` for players): the aim / ring
-  stays inside the court (AIM_MARGIN 0.35 m), and on your serve inside the diagonal service court beyond the kitchen.
+  stays inside the court, and on your serve inside the diagonal service court beyond the kitchen. v2.4.2: AIM_MARGIN 0 -
+  the aim's centre may sit on the outer edge of the lines (owner: shots onto the line); on a serve not on the kitchen line.
   (A Monte Carlo of 740 random player shots aimed inside the court landed out once - the long balls came from aims
   outside the lines.)
 - Super Strike: ~31 m/s in rallies (spin 520, T = dist / 45); if that path would land out or clip the net it falls
