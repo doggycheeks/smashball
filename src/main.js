@@ -402,7 +402,7 @@ async function startMatch(mode, opts) {
   const LB = opts.lobby || null;   // v2.2: a lobby match (up to 4 players, seats = player indices)
   const doubles = format === 'doubles' && (mode === 'single' || mode === 'local' || !!LB);
   Game.kind = opts.kind || (LB ? 'casual' : mode === 'host' || mode === 'guest' ? (Net.ranked ? 'ranked' : 'casual') : mode === 'single' ? 'casual' : mode);
-  Game.lobby = !!LB;
+  Game.lobby = !!LB; Game.lobbyElos = LB && LB.elos ? LB.elos : null;
   Game.local = LB ? [LB.myIdx] : mode === 'guest' ? [1] : mode === 'local' ? (doubles ? [0, 2] : [0, 1]) : [0];
   Game.localSide = LB ? LB.myIdx % 2 : Game.localSide;
   const peer = Net.peerName || 'Friend';   // v1.6: online opponents show their account name
@@ -546,7 +546,7 @@ function gameOver(w) {
     rows.map(r => `<span>${r[0]}</span><b>${r[1]}</b><b>${r[2]}</b>`).join('') +
     `<span>Rallies · longest</span><b>${st.rallies}</b><b>${st.longest} shots</b>`;
   $('resSub').textContent = (Game.kind === 'career' ? 'Career · ' + (TOURS[Game.lastOpts.career.t] || {}).name + ' · ' + ((TOURS[Game.lastOpts.career.t] || {matches:[]}).matches[Game.lastOpts.career.i] || {}).round
-    : Game.kind === 'ranked' ? (Game.mode === 'single' ? 'Ranked vs CPU' : 'Ranked match') : 'Match over') + (won || Game.mode === 'local' ? ' · great game!' : '');
+    : Game.kind === 'ranked' ? (Game.mode === 'single' ? 'Ranked vs CPU' : isDoubles() ? 'Ranked 2v2' : 'Ranked match') : 'Match over') + (won || Game.mode === 'local' ? ' · great game!' : '');
   // v2.0: XP / level / rating, and the career bracket
   let prog = '', next = null;
   if (!Game.recorded && Game.mode !== 'local' && Game.mode !== 'tutorial') {
@@ -555,8 +555,13 @@ function gameOver(w) {
     const r = profileMatchEnd(won, Match.score[mySide], Game.kind);
     prog += `<div><b>+${r.xp} XP</b>${r.levelUp ? ` · <span class="good">Level up! Level ${r.level}</span>` : ''}</div>`;
     if (Game.kind === 'ranked') {   // v2.5 ELO: the CPU's ELO for its level, an online opponent's from their hello
-      const oppElo = Game.mode === 'single' ? CPU_ELO[Sim.cfg.diff] || 850 : (Net.peerElo != null ? Net.peerElo : ELO_START);
-      prog += rankedMatchEnd(won, oppElo);
+      let oppElo = Game.mode === 'single' ? CPU_ELO[Sim.cfg.diff] || 850 : (Net.peerElo != null ? Net.peerElo : ELO_START), teamElo;
+      const E = Game.lobbyElos;
+      if (Game.lobby && E) {   // v2.6 ranked lobby: the two teams' average ELO (1v1: just the two players)
+        const me = Sim.players[localSides()[0]], avg = side => { const v = Sim.players.filter(p => p.side === side).map(p => E[p.idx] != null ? E[p.idx] : ELO_START); return v.reduce((a, b) => a + b, 0) / v.length; };
+        oppElo = avg(1 - me.side); if (isDoubles()) teamElo = avg(me.side);
+      }
+      prog += rankedMatchEnd(won, oppElo, teamElo);
     }
     if (Game.kind === 'career') { const c = careerMatchEnd(won); if (c) { prog += `<div>${c.msg}</div>`; next = c.next; } }
   }
@@ -775,6 +780,7 @@ requestAnimationFrame(loop);
   setBodyStyle(S.style); applyGraphics(); initPreview();
   showLoading(false);
   app = 'menu'; showScreen('sHome');
+  if (typeof rankedSeasonCheck === 'function' && rankedSeasonCheck()) renderProfileCard();   // v2.6 a new ranked season
   setTimeout(whatsNewMaybe, 600);   // v2.4.1 the update log, once per new version
 })();
 

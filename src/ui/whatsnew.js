@@ -3,6 +3,13 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.6.0', 'Seasons, rank rewards and the crown', [
+    'Ranked seasons: each season is one calendar month. A new season squeezes high ELO back toward 1000 (2100 becomes 1550) and gives you 5 placement games. Your best rank each season is remembered.',
+    'Rank reward paddles: Gold, Platinum, Diamond, Ruby and Champion finishes unlock for good when you reach that rank (Customize -> Paddle, or Ranked -> Rank rewards).',
+    'The Pickle King crown: become the Pickle King once and the crown is yours to wear (Headwear).',
+    'Tilt guard: after 3 ranked losses in a row, losses only cost half until you win again.',
+    'First win of the day: +5 ELO and +100 XP.',
+    'Ranked 2v2: switch an online lobby to Ranked when every seat is a player - each team\'s average ELO counts.']],
   ['2.5.0', 'Ranked: Bronze to Pickle King', [
     'New Ranked screen (Play -> Ranked): climb Bronze, Silver, Gold, Platinum, Diamond, Ruby and Champion with an ELO rating. Everyone starts at 500.',
     'The single highest player at 2000+ ELO is crowned the Pickle King - pass them and the crown is yours.',

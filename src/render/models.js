@@ -33,6 +33,51 @@ const PADDLE_PATTERNS = [['carbon', 'Carbon', 0], ['stripes', 'Stripes', 0], ['s
   ['checker', 'Checker', 0], ['chevron', 'Chevron', 0], ['waves', 'Waves', 0], ['gradient', 'Fade', 0], ['stars', 'Stars', 0],
   ['hex', 'Honeycomb', 0], ['flames', 'Flames', 4], ['lightning', 'Lightning', 5], ['camo', 'Camo', 7], ['galaxy', 'Galaxy', 9]];
 const _patCache = new Map();
+// v2.6 rank reward paddle finishes (unlocked by peak rank, src/core/ranking.js RANK_PADDLES). VFX (shine, smoke) later.
+const PADDLE_FINISH = {
+  gold:     {base:'#d9a930', hi:'#fff1a8', lo:'#8a6212', metal:0.95, rough:0.26, env:1.4, edge:'#7a5a10'},
+  platinum: {base:'#dfe3e8', hi:'#ffffff', lo:'#8f98a4', metal:1.0,  rough:0.2,  env:1.5, edge:'#9aa3ad'},
+  diamond:  {base:'#8fd6ff', hi:'#f2fbff', lo:'#3d8fd1', metal:0.35, rough:0.06, env:1.9, edge:'#cfe9ff', facets:true},
+  ruby:     {base:'#c8103e', hi:'#ff7a96', lo:'#5c0018', metal:0.3,  rough:0.08, env:1.7, edge:'#f4c542', facets:true},
+  champion: {base:'#4b1f8f', hi:'#c9a2ff', lo:'#1d0b3d', metal:0.55, rough:0.22, env:1.5, edge:'#f4c542', laurel:true}};
+function paintPaddleFinish(x, W, H, id) {
+  const F = PADDLE_FINISH[id]; if (!F) return;
+  let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, F.hi); g.addColorStop(0.35, F.base); g.addColorStop(0.7, F.base); g.addColorStop(1, F.lo);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  if (F.facets) {   // gem facets: a fan of light / dark triangles from a few centres
+    for (let i = 0; i < 70; i++) {
+      const cx = rnd() * W, cy = rnd() * H, r = 30 + rnd() * 70, a = rnd() * 6.3;
+      x.globalAlpha = 0.12 + rnd() * 0.22; x.fillStyle = rnd() < 0.5 ? F.hi : F.lo;
+      x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.lineTo(cx + Math.cos(a + 0.9) * r * 0.8, cy + Math.sin(a + 0.9) * r * 0.8); x.closePath(); x.fill();
+    }
+    x.globalAlpha = 0.5; x.strokeStyle = F.hi; x.lineWidth = 1.2;
+    for (let i = 0; i < 26; i++) { x.beginPath(); x.moveTo(rnd() * W, rnd() * H); x.lineTo(rnd() * W, rnd() * H); x.stroke(); }
+  } else {   // brushed metal: fine lengthwise streaks
+    for (let i = 0; i < 260; i++) { x.globalAlpha = 0.05 + rnd() * 0.08; x.fillStyle = rnd() < 0.5 ? F.hi : F.lo; x.fillRect(rnd() * W, 0, 1 + rnd() * 2, H); }
+  }
+  x.globalAlpha = 1;
+  if (F.laurel) {   // champion: a gold laurel wreath around a star
+    x.strokeStyle = '#f4c542'; x.fillStyle = '#f4c542'; x.lineWidth = 6;
+    const cx = W / 2, cy = H * 0.52, R = W * 0.32;
+    for (const sd of [-1, 1]) for (let k = 0; k < 7; k++) {
+      const a = Math.PI / 2 + sd * (0.35 + k * 0.32), px = cx + Math.cos(a) * R, py = cy + Math.sin(a) * R * 1.3;
+      x.beginPath(); x.ellipse(px, py, 7, 15, a + sd * 0.6, 0, 7); x.fill();
+    }
+    x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 16 : 40; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } x.closePath(); x.fill();
+  }
+}
+function paddleFinishTex(id, orig) {
+  const key = 'fin:' + id + orig.uuid;
+  if (_patCache.has(key)) return _patCache.get(key);
+  const W = 256, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  paintPaddleFinish(cv.getContext('2d'), W, H, id);
+  const t = new THREE.CanvasTexture(cv);
+  for (const k of ['flipY', 'wrapS', 'wrapT', 'channel', 'anisotropy']) t[k] = orig[k];
+  t.colorSpace = THREE.SRGBColorSpace; t.offset.copy(orig.offset); t.repeat.copy(orig.repeat); t.center.copy(orig.center); t.rotation = orig.rotation;
+  t.needsUpdate = true; _patCache.set(key, t);
+  return t;
+}
 function paintPaddlePattern(x, W, H, pat, base, acc) {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   x.save(); x.translate(0, H); x.scale(1, -1);   // painter y = 0 is the throat end (the face UV's v runs head -> throat)
@@ -94,13 +139,20 @@ function makePaddleModel(look) {
     if (o.material.name === 'PaddleFace') {
       o.material.color.set(look.paddleColor);
       const pat = look.paddlePattern || 'carbon';
-      if (o.material.map) {   // v2.2.1 patterns (v2.4.1: every face, carbon too, is painted - the baked map had a dark sweep band)
+      const fin = PADDLE_FINISH[look.paddleFinish];
+      if (fin && o.material.map) {   // v2.6 rank reward finish (gold ... champion): its own painted face + metal / gloss
+        o.material.map = paddleFinishTex(look.paddleFinish, o.material.map); o.material.color.set(0xffffff);
+        o.material.roughnessMap = null; o.material.metalnessMap = null;
+        Object.assign(o.material, {metalness:fin.metal, roughness:fin.rough, envMapIntensity:fin.env}); o.material.needsUpdate = true;
+      } else if (o.material.map) {   // v2.2.1 patterns (v2.4.1: every face, carbon too, is painted - the baked map had a dark sweep band)
         const acc = look.paddlePatColor || '#' + trimColor(look.paddleColor).getHexString();
         o.material.map = paddlePatternTex(pat, look.paddleColor, acc, o.material.map); o.material.color.set(0xffffff);
         o.material.roughnessMap = null; o.material.roughness = 0.5; o.material.needsUpdate = true;   // (its roughness map had the band too)
       }
     }
     if (o.material.name === 'PaddleGrip') o.material.color.set(look.gripColor);
+    const fin2 = PADDLE_FINISH[look.paddleFinish];
+    if (fin2 && (o.material.name === 'PaddleGuard' || o.material.name === 'PaddleCap')) { o.material.color.set(fin2.edge); o.material.metalness = 0.85; o.material.roughness = 0.3; o.material.needsUpdate = true; }
     if (o.material.name === 'PaddleAccent') o.material.color.copy(trimColor(look.paddleColor));   // pinstripe, swoosh, collar
     if (/_decal/i.test(o.name) || (o.material.name === 'PaddleAccent' && !/collar/i.test(o.name))) o.visible = false;   // v2.3.1: no white outline / swoosh on the face (owner)
   });
@@ -115,7 +167,7 @@ const OUTFIT_MESHES = {
   top:{tee:'Shirt_tee', polo:'Polo', tank:'Shirt_tank', dress:'Dress', long:'Shirt_long', hoodie:'Hoodie', sweater:'Sweater', jersey:'Jersey'},
   bottom:{shorts:'Shorts', skort:'Skort', bball:'Shorts_bball', sweats:'Sweatpants', joggers:'Joggers'},
   hair:{short:'Hair_short', buzz:'Hair_buzz', ponytail:'Hair_ponytail', bun:'Hair_bun', long:'Hair_long', none:null},
-  headwear:{hat:'Hat', backcap:'Hat', headband:'Headband', visor:'Visor', beanie:'Beanie', bucket:'Bucket', skimask:'SkiMask', none:null},
+  headwear:{hat:'Hat', backcap:'Hat', headband:'Headband', visor:'Visor', beanie:'Beanie', bucket:'Bucket', skimask:'SkiMask', none:null, crown:null},   // (crown: built in code, AthleteRig.buildCrown)
   glasses:{on:'Sunglasses', off:null}, wristbands:{on:'Wristbands', off:null}, chain:{on:'Chain', off:null},
   shoes:{court:'Shoes', runner:'Shoes_runner'}, sleeve:{on:'Sleeve', off:null}, knees:{on:'KneeSleeves', off:null}
 };
@@ -253,7 +305,36 @@ class AthleteRig {
       const top = new THREE.Box3().setFromObject(sk).max.y, hp = this.b.hips.getWorldPosition(new THREE.Vector3()).y;
       this.tuckOff = top - 0.035 - hp; this.tuckPlane = new THREE.Plane();
     }
+    this.buildCrown();
     this.setLook(look);
+  }
+  // v2.6 the Pickle King's crown (headwear 'crown'): a gold band with points and jewels, sized and placed from the cap's
+  // bind-pose bounds, parented to the head bone so it follows every animation. (Shine / VFX later.)
+  buildCrown() {
+    const hat = this.meshes.Hat, head = this.b.head; if (!hat || !head) return;
+    this.model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(hat), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const r = Math.min(size.x, size.z) * 0.43, h = r * 0.62;
+    const gold = new THREE.MeshStandardMaterial({color:0xf4c542, metalness:1, roughness:0.24, envMapIntensity:1.6});
+    const g = new THREE.Group();
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, h * 0.45, 40, 1, true), gold); band.material.side = THREE.DoubleSide; band.position.y = h * 0.22; g.add(band);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 1.05, r * 0.06, 8, 40), gold); rim.rotation.x = Math.PI / 2; g.add(rim);
+    const rim2 = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.045, 8, 40), gold); rim2.rotation.x = Math.PI / 2; rim2.position.y = h * 0.45; g.add(rim2);
+    const jewelCols = [0xe0115f, 0x2ec27e, 0x3b82f6];
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(r * 0.17, h * 0.75, 12), gold);
+      spike.position.set(Math.cos(a) * r * 0.98, h * 0.45 + h * 0.36, Math.sin(a) * r * 0.98); g.add(spike);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(r * 0.075, 12, 8), gold); ball.position.set(spike.position.x, h * 0.45 + h * 0.75, spike.position.z); g.add(ball);
+      const jewel = new THREE.Mesh(new THREE.SphereGeometry(r * 0.09, 14, 10), new THREE.MeshStandardMaterial({color:jewelCols[i % 3], metalness:0.2, roughness:0.08, envMapIntensity:2}));
+      jewel.position.set(Math.cos(a + Math.PI / 8) * r * 1.03, h * 0.22, Math.sin(a + Math.PI / 8) * r * 1.03); jewel.scale.set(1, 1.2, 0.6); jewel.lookAt(0, h * 0.22, 0); g.add(jewel);
+    }
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    // seat it on the crown of the head: a little above where the cap's band sits
+    g.position.set(c.x, box.min.y + size.y * 0.42, c.z);
+    this.model.add(g); g.updateMatrixWorld(true);
+    head.attach(g);   // keeps the world placement, follows the head from now on
+    g.visible = false; this.crown = g;
   }
   updateTuck() {   // the clip plane follows the pelvis (tilts with lunges and dives)
     if (!this.tuckOn) return;
@@ -319,6 +400,7 @@ class AthleteRig {
         c.setLeashScale(c.isTop && look.bottom === 'skort' && name !== 'Dress' ? 0.2 : (CLOTH_LEASH[name] ?? 1));
       }
     }
+    if (this.crown) this.crown.visible = look.headwear === 'crown';   // v2.6 Pickle King crown
     // v2.3.2 a top tucked into a skort is clipped at the skort's waistband (see updateTuck)
     this.tuckOn = !!this.tuckPlane && look.bottom === 'skort' && look.top !== 'dress';
     const topName = OUTFIT_MESHES.top[look.top in OUTFIT_MESHES.top ? look.top : 'tee'];

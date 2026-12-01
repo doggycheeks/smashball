@@ -509,13 +509,13 @@ function renderStats(rows) {
 async function cloudRankedBoard(n) {
   if (!Cloud.sb || !Cloud.user) return [];
   let rows = null;
-  const q = await Cloud.sb.from('profiles').select('username, elo:settings->prof->elo, games:settings->prof->rankedGames')
+  const q = await Cloud.sb.from('profiles').select('username, elo:settings->prof->elo, games:settings->prof->rankedGames, season:settings->prof->season')
     .gt('settings->prof->rankedGames', 0).order('settings->prof->elo', {ascending:false, nullsFirst:false}).limit(n || 50);
-  if (!q.error) rows = q.data.map(r => ({name:r.username, elo:Math.round(+r.elo || 0), games:+r.games || 0}));
+  if (!q.error) rows = q.data.map(r => ({name:r.username, elo:Math.round(+r.elo || 0), games:+r.games || 0, season:r.season || ''}));
   else {   // (fallback: read the profiles and sort here)
     const f = await Cloud.sb.from('profiles').select('username, settings').limit(1000);
     if (f.error) throw f.error;
-    rows = f.data.map(r => { const p = (r.settings || {}).prof || {}; return {name:r.username, elo:Math.round(+p.elo || 0), games:+p.rankedGames || 0}; })
+    rows = f.data.map(r => { const p = (r.settings || {}).prof || {}; return {name:r.username, elo:Math.round(+p.elo || 0), games:+p.rankedGames || 0, season:p.season || ''}; })
       .filter(r => r.games > 0).sort((a, b) => b.elo - a.elo).slice(0, n || 50);
   }
   return rows;

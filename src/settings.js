@@ -2,7 +2,8 @@
 const $ = id => document.getElementById(id);
 const LS_KEY = 'pb3d-settings';
 const LOOK_DEF = {
-  paddleColor:'#e63946', paddleShape:'round', gripColor:'#222222', paddlePattern:'carbon', paddlePatColor:'',   // v2.2.1 face pattern ('' = automatic contrast colour)
+  paddleColor:'#e63946', paddleShape:'round', gripColor:'#222222', paddlePattern:'carbon', paddlePatColor:'', paddleFinish:'',   // (v2.6 paddleFinish: a rank reward, overrides the pattern)
+    // v2.2.1 face pattern ('' = automatic contrast colour)
   shirt:'#2a9d8f', shorts:'#264653', skin:'#c68642', skinT:0.5, height:1, headwear:'hat', headColor:'#ffffff',
   body:'athletic', hair:'short', hairColor:'#3b2a1d', top:'tee', bottom:'shorts', shoeColor:'#f2f2f2',
   glasses:'off', wristbands:'off', chain:'off', shoes:'court', sleeve:'off', knees:'off',
@@ -22,7 +23,8 @@ const DEF = Object.assign({}, LOOK_DEF, {
   // v2.0 quick match setup, profile card, career
   format:'singles', bestOf:'1', venue:'random', localFormat:'singles',
   avatar:'🥒', avatarBg:'#5ec4ad', guestName:'',
-  prof:{xp:0, rating:2.5, played:0, won:0, ranked:0, best:0, elo:500, rankedGames:0, rank:0, shieldGames:0, shieldKind:'', bestElo:500},   // v2.5 ranked ELO (src/core/ranking.js)   // level comes from xp; rating 2.00-8.00 (pickleball style)
+  prof:{xp:0, rating:2.5, played:0, won:0, ranked:0, best:0, elo:500, rankedGames:0, rank:0, shieldGames:0, shieldKind:'', bestElo:500,
+    season:'', seasons:{}, seasonPeak:0, seasonKing:false, wasKing:false, peakRank:0, lossStreak:0, lastWinDay:''},   // v2.6 seasons + rewards   // v2.5 ranked ELO (src/core/ranking.js)   // level comes from xp; rating 2.00-8.00 (pickleball style)
   career:{done:[], trophies:[], cur:null}                         // done: 'tour:match' keys won; trophies: tour ids won
 });
 let S = JSON.parse(JSON.stringify(DEF));

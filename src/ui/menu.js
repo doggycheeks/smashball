@@ -102,7 +102,8 @@ const CATS = {
     heading(L.el, 'Shoe color'); swatches(L.el, PALETTE.cloth, () => L.look.shoeColor, v => L.set('shoeColor', v));
   },
   Headwear:L => {
-    heading(L.el, 'Headwear'); tiles(L.el, OPTS.headwear, () => L.look.headwear, v => L.set('headwear', v));
+    heading(L.el, 'Headwear'); tiles(L.el, OPTS.headwear.concat(S.prof.wasKing && !UI.editP2 ? [['crown', '👑 Pickle King crown']] : []), () => L.look.headwear, v => L.set('headwear', v));
+    if (!S.prof.wasKing) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = '🔒 Pickle King crown: become the Pickle King in ranked (the single top player at 2000+) to unlock it for good.'; L.el.appendChild(n); }
     heading(L.el, 'Color (also wristbands and sleeves)'); swatches(L.el, PALETTE.cloth, () => L.look.headColor, v => L.set('headColor', v));
   },
   Extras:L => {
@@ -115,7 +116,20 @@ const CATS = {
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
     heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle.concat(careerColors('paddle'), packColors(true).map(x => x.c)), () => L.look.paddleColor, v => L.set('paddleColor', v), packColors(false));
-    heading(L.el, 'Pattern');   // v2.2.1: little painted previews; the fancier ones unlock by level
+    heading(L.el, 'Rank finish');   // v2.6 rank rewards (Ranked): unlocked for good by reaching the rank in any season
+    { const box = document.createElement('div'); box.className = 'tiles patTiles'; const peak = S.prof.peakRank | 0;
+      for (const [id, name, need] of [['', 'None', 0]].concat(RANK_PADDLES)) {
+        const open = !id || (rankPaddleOpen(id, peak) && !UI.editP2), b = document.createElement('div');
+        b.className = 'tile' + ((L.look.paddleFinish || '') === id ? ' on' : '') + (open ? '' : ' locked');
+        const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
+        if (id) paintPaddleFinish(x, 256, 512, id); else { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); }
+        b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
+        if (!open) { const s2 = document.createElement('small'); s2.textContent = UI.editP2 ? 'Player 1 only' : 'Reach ' + RANKS[need].name; b.appendChild(s2); }
+        b.onclick = () => { if (!open) return; L.set('paddleFinish', id); renderCustom(); };
+        box.appendChild(b);
+      }
+      L.el.appendChild(box); }
+    heading(L.el, (L.look.paddleFinish ? 'Pattern (hidden while a rank finish is on)' : 'Pattern'));   // v2.2.1: little painted previews; the fancier ones unlock by level
     const box = document.createElement('div'); box.className = 'tiles patTiles'; const lv = levelOf(S.prof.xp).level;
     const acc = L.look.paddlePatColor || '#' + trimColor(L.look.paddleColor).getHexString();
     for (const [id, name, need] of PADDLE_PATTERNS) {
