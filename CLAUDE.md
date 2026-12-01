@@ -460,6 +460,18 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   outward. `Glints`: star Points on the face / crown. Off with `S.rankFx` 'off' (Settings -> Rank effects) or Low quality.
 - Owner: smoke must stay SKINNY (it must not cover the screen) and keep moving. No Blender assets: all procedural.
 
+## v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
+- Name: "DINK! Pickleball" (page title, menu brand, net code error, backup alerts, stadium banner). The backup file's
+  internal id stays `game:'pickleball-3d'` so old backups still restore; the storage keys are unchanged.
+- Menu preview: `menuFlatPaddle()` (menu.js) turns the hand bone by the smallest rotation so the paddle face points up
+  and the handle is level (head turned toward the front) for the keep-ups.
+- Skin under tops: `_HIDE_TOP` on BodyMx (bit per top, OUTFIT_MESHES.top order: tee 1, polo 2, tank 4, dress 8,
+  long 16, hoodie 32, sweater 64, jersey 128), from `blender/top_hide.py` via `tools/patch_athlete_glb.py` (step
+  `hidetop_v251`). models.js discards those skin fragments for the chosen top, like `_HIDE_ARMS` / `_HIDE_LEGS`. Only
+  skin behind the top's surface, >= 4.5 cm from its open edges and above y 1.06 (skort tuck) is hidden. Blender doesn't
+  build this attribute: **after every Blender export of athlete.glb, run `python3 tools/patch_athlete_glb.py`**
+  (`_mark_patched` in build_character.py must NOT list `hidetop_v251`).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

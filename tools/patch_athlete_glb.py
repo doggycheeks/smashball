@@ -11,6 +11,10 @@
    is pulled up and back a little, fading out at the mouth and above the neck (blender/chin_fix.py; build_character.py
    applies the same offset, so a Blender rebuild keeps it).
 
+4. Skin under tops (v2.5.1): a `_HIDE_TOP` bit mask on the body (blender/top_hide.py): for each top, the skin it
+   fully covers, which the game stops drawing (the chest poked through tight tops as skin-coloured specks).
+   build_character.py doesn't make this one: run this tool after every Blender export of athlete.glb.
+
 Each step runs once: the glb records what was applied in asset.extras.patched.
 """
 import os, sys
@@ -21,6 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'blender'))
 from bucket_hat import bucket_hat, baseball_cap  # noqa: E402
 from chin_fix import chin_offset  # noqa: E402
+from top_hide import hide_top_bits, TOP_ORDER  # noqa: E402
 
 PATH = os.path.join(ROOT, 'assets', 'models', 'athlete.glb')
 COMP = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32}
@@ -88,6 +93,29 @@ def patch_cap(G):
     print('cap: %d verts, %d tris' % (len(v), len(t)))
 
 
+TOP_NODES = {'tee': 'Shirt_tee', 'polo': 'Polo', 'tank': 'Shirt_tank', 'dress': 'Dress', 'long': 'Shirt_long',
+             'hoodie': 'Hoodie', 'sweater': 'Sweater', 'jersey': 'Jersey'}   # node names (models.js OUTFIT_MESHES.top)
+
+
+def patch_hide_top(G):
+    p0 = G.mesh('BodyMx').primitives[0]
+    P = G.read(p0.attributes.POSITION).astype(np.float64); NB = G.read(p0.attributes.NORMAL).astype(np.float64)
+    tops = {}
+    for name, node in TOP_NODES.items():
+        nd = next((n for n in G.g.nodes if n.name == node and n.mesh is not None), None)
+        if nd is None: print('  (no node', node, ')'); continue
+        Q, NQ, T = [], [], []
+        for p in G.g.meshes[nd.mesh].primitives:
+            q = G.read(p.attributes.POSITION).astype(np.float64)
+            T.append(G.read(p.indices).reshape(-1, 3).astype(np.int64) + sum(len(x) for x in Q))
+            Q.append(q); NQ.append(G.read(p.attributes.NORMAL).astype(np.float64))
+        tops[name] = (np.concatenate(Q), np.concatenate(NQ), np.concatenate(T))
+    bits = hide_top_bits(P, NB, tops)
+    setattr(p0.attributes, '_HIDE_TOP', G.add(bits.astype(np.float32), 34962))
+    for k, name in enumerate(TOP_ORDER):
+        print('  %-8s hides %5d skin vertices' % (name, int(((bits.astype(np.int64) >> k) & 1).sum())))
+
+
 def smooth_normals(P, tris, N0, mask):
     key = np.round(P / 1e-5).astype(np.int64)
     _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
@@ -120,7 +148,7 @@ def main():
     G = Glb(PATH)
     extras = G.g.asset.extras if isinstance(G.g.asset.extras, dict) else {}
     done = set(extras.get('patched', []))
-    for name, fn in (('bucket_v221', patch_bucket), ('cap_v221', patch_cap), ('chin_v221', patch_chin)):
+    for name, fn in (('bucket_v221', patch_bucket), ('cap_v221', patch_cap), ('chin_v221', patch_chin), ('hidetop_v251', patch_hide_top)):
         if name in done: print(name, 'already applied'); continue
         fn(G); done.add(name)
     extras['patched'] = sorted(done); G.g.asset.extras = extras

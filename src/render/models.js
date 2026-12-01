@@ -412,20 +412,27 @@ class AthleteRig {
     // hide skin that the chosen long garments cover (prevents knees/elbows poking through on bends)
     const hideLegs = (look.bottom === 'sweats' || look.bottom === 'joggers') ? 1 : 0;
     const hideArms = (look.top === 'hoodie' || look.top === 'sweater' || look.top === 'long') ? 1 : 0;
+    // v2.5.1: skin fully under the chosen top (bit per top in `_hide_top`, blender/top_hide.py) isn't drawn either -
+    // the chest poked through tight tops as skin-coloured specks
+    const hideTop = Math.max(0, Object.keys(OUTFIT_MESHES.top).indexOf(look.top in OUTFIT_MESHES.top ? look.top : 'tee'));
     this.model.traverse(o => {
       if (!o.isMesh || o.material.name !== 'Skin' || !o.geometry.attributes._hide_legs) return;
       const m = o.material;
-      m.userData.hide = m.userData.hide || {uHideLegs:{value:0}, uHideArms:{value:0}};
+      m.userData.hide = m.userData.hide || {uHideLegs:{value:0}, uHideArms:{value:0}, uHideTop:{value:-1}};
       m.userData.hide.uHideLegs.value = hideLegs; m.userData.hide.uHideArms.value = hideArms;
+      m.userData.hide.uHideTop.value = o.geometry.attributes._hide_top ? hideTop : -1;
       if (!m.userData.hidePatched) {
         m.userData.hidePatched = true;
         m.onBeforeCompile = sh => {
           Object.assign(sh.uniforms, m.userData.hide);
+          const top = !!o.geometry.attributes._hide_top;   // (an older athlete.glb has no per-top mask)
           sh.vertexShader = 'attribute float _hide_legs; attribute float _hide_arms; uniform float uHideLegs; uniform float uHideArms; varying float vHide;\n' +
-            sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHide = _hide_legs * uHideLegs + _hide_arms * uHideArms;');
+            (top ? 'attribute float _hide_top; uniform float uHideTop;\n' : '') +
+            sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHide = _hide_legs * uHideLegs + _hide_arms * uHideArms;' +
+              (top ? '\n if (uHideTop >= 0.0 && mod(floor((_hide_top + 0.5) / exp2(uHideTop)), 2.0) > 0.5) vHide = 1.0;' : ''));
           sh.fragmentShader = 'varying float vHide;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vHide > 0.5) discard;');
         };
-        m.customProgramCacheKey = () => 'skinhide';
+        m.customProgramCacheKey = () => 'skinhide' + (o.geometry.attributes._hide_top ? 't' : '');
         m.needsUpdate = true;
       }
     });
