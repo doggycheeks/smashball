@@ -191,7 +191,13 @@ function playMatch(diff, timing) {
     }
     Sim.events.length = 0;
     // tunnelling watchdog: ball must never be inside the net plane below the tape
-    const b = Sim.ball; if (Math.abs(b.p.z) < BALL_R * 0.5 && b.p.y < netTopAt(b.p.x) - 0.02 && Math.abs(b.p.x) < HW) tunnel++;
+    // (v2.2: the centre must CROSS the net plane below the tape between two ticks - a steep ball that cleared the tape
+    //  and is dropping just past it is not a tunnel, the old 'near the plane and low' test flagged those)
+    const b = Sim.ball, pb = Sim.prevBall;
+    if (pb && b.active && !b.rolling && !pb.rolling && (Match.state === 'rally' || Match.state === 'serving') && Math.sign(pb.p.z) !== Math.sign(b.p.z) && pb.p.z !== 0) {
+      const f = pb.p.z / (pb.p.z - b.p.z), y = pb.p.y + (b.p.y - pb.p.y) * f, x = pb.p.x + (b.p.x - pb.p.x) * f;
+      if (y < netTopAt(x) - 0.02 && Math.abs(x) < HW) tunnel++;
+    }
   }
   return {score:Match.score.slice(), rallies, avgShots:(shots / Math.max(1, rallies)).toFixed(2), reasons, botHits, aiHits, aiDives, aiDiveHits, minutes:(ticks / 120 / 60).toFixed(1), tunnel, over:Match.state === 'over'};
 }

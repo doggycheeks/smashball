@@ -65,13 +65,19 @@ const Charge = [null, null];
 const servingSlot = k => (Match.state === 'serve' || Match.state === 'serving') && Match.serverIdx === localSides()[k];
 function chargeLevel(k) { const c = Charge[k]; if (!c) return 0; return Math.max(0, Sim.t - c.t0) / (c.serve ? SERVE_FILL : CHARGE_T); }
 function chargeStart(k, forcePower) {
-  if (Charge[k] || app !== 'game' || Game.paused) return;
+  if (Charge[k] || app !== 'game' || Game.paused || Game.intro) return;
   Charge[k] = {t0:Sim.t, power:!!forcePower, serve:servingSlot(k) && Match.state === 'serve'};
 }
 function chargeRelease(k) {
   const c = Charge[k]; if (!c) return;
   const lv = Math.min(c.serve ? 1 : 1, chargeLevel(k)); Charge[k] = null;
   swingPressed(k, c.power, lv);
+}
+// v2.2 emotes (keys 1-4, P2: 7-0) between points
+function emote(k, n) {
+  const idx = localSides()[k]; if (idx == null || Game.intro) return;
+  if (Game.mode === 'guest') return netSend('ctrl', {k:'emote', n});
+  if (Sim.inputs[idx]) Sim.inputs[idx].emote = n;
 }
 // v2.2 arm / disarm the signature move (when its meter is full); the next hit uses it
 function armSig(k) {
@@ -96,6 +102,9 @@ addEventListener('keydown', e => {
     if (Game.mode === 'local') { for (const s of [0, 1]) { if (KEYMAP[s].swing.includes(e.code)) chargeStart(s); if (KEYMAP[s].sig === e.code) armSig(s); } }
     else { const b = binds(0); if (e.code === b.swing) chargeStart(0); if (e.code === b.sig) armSig(0); }
     if (e.code === 'KeyH') toggleDebug();
+    const dn = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code), dn2 = ['Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(e.code);
+    if (dn >= 0) emote(0, dn); else if (dn2 >= 0 && Game.mode === 'local') emote(1, dn2);
+    if (Game.intro && ['Space', 'Enter', 'Escape', 'NumpadEnter'].includes(e.code)) introEnd();
   }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) togglePause();
 });
@@ -108,6 +117,7 @@ addEventListener('keyup', e => {
 addEventListener('blur', () => { Charge[0] = Charge[1] = null; });   // (a key let go while the window was in the background)
 addEventListener('mousemove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = -(e.clientY / innerHeight) * 2 + 1; });
 renderer.domElement.addEventListener('mousedown', e => {
+  if (Game.intro) { introEnd(); return; }
   if (e.button === 2) mouseRight = true;
   if ((e.button === 0 || e.button === 2) && app === 'game' && Game.mode !== 'local') { chargeStart(0, e.button === 2); if (Charge[0]) Charge[0].mouse = e.button + 1; }   // right-click = power swing
 });
@@ -182,6 +192,10 @@ function handleEvents() {
     }
     if (e.type === 'hit') {
       debugOnHit(e.side); if (S.shake !== 'off') fxHit(e.info); hudHitResult(e.idx ?? e.side, e.info);
+      if (localSides().includes(e.idx) && Game.mode !== 'local' && e.info) {   // (v2.2 counters behind the titles)
+        if (!e.info.edge && Math.abs(e.info.dtc || 1) <= 0.05) S.prof.perf = (S.prof.perf || 0) + 1;
+        if (e.info.dive) S.prof.dives = (S.prof.dives || 0) + 1;
+      }
       Sim.players.forEach((p, i) => { if (p.side !== e.side && Visual.rigs[i]) Visual.rigs[i].splitStep(); });
       const st = Game.stats, i = e.side, inf = e.info || {};
       st.hits[i]++; if (!inf.edge && Math.abs(inf.dtc || 1) <= 0.05) st.perfect[i]++; st.best[i] = Math.max(st.best[i], inf.power || 0);
@@ -189,9 +203,14 @@ function handleEvents() {
     else if (e.type === 'ball') { if (e.e.type === 'bounce') fxBounce(e.e.x, e.e.z, e.e.impact); }
     else if (e.type === 'netcord') showMsg('NET CORD', 'still in play', 'info');
     else if (e.type === 'battle') showMsg('KITCHEN BATTLE!', 'swing when the ring closes on the ball', 'info');
+    else if (e.type === 'emote') {   // v2.2 a bubble over the player's head
+      const p = Sim.players[e.idx], em = p && p.look && Array.isArray(p.look.emotes) ? p.look.emotes[e.n] : null;
+      hudEmote(e.idx, EMOTES[em] || EMOTES[['clap', 'fire', 'oops', 'gg'][e.n]] || '👍');
+    }
     else if (e.type === 'sig') {   // v2.2 a signature move
       const sg = SIGS[e.id] || SIGS.super, who = (Game.pnames && Game.pnames[e.idx]) || N(e.side);
       showMsg(sg.name.toUpperCase() + '!', who, 'serve'); FX.shake = Math.max(FX.shake || 0, 0.02);
+      if (localSides().includes(e.idx) && Game.mode !== 'local') S.prof.sigs = (S.prof.sigs || 0) + 1;
       if (typeof vfxSig === 'function') vfxSig(e.id);
     }
     else if (e.type === 'gameOver') { FX.slowmo = 1; gameOver(e.winner); }
@@ -212,7 +231,8 @@ function handleEvents() {
       const res = e.secondServer ? 'Second server' : e.sideOut ? 'Side out · ' + N(w) + ' ' + verb(w, 'serve', 'serves') : 'Point to ' + N(w);
       const kind = Game.mode === 'local' ? 'info' : (w === Game.localSide ? 'good' : 'bad');
       showMsg(e.reason, (e.sub ? e.sub + ' · ' : '') + res, kind);
-      Sim.players.forEach((p, i) => { if (Visual.rigs[i]) Visual.rigs[i].react(p.side === w ? 'celebrate' : 'disappoint'); });
+      // (v2.2 each winner's own celebration, from Customize -> Personality)
+      Sim.players.forEach((p, i) => { if (Visual.rigs[i]) Visual.rigs[i].react(p.side === w ? ((CELEBS.find(c => c[0] === (p.look && p.look.celeb)) || CELEBS[0])[2]) : 'disappoint'); });
       if (e.gameWon >= 0 && !e.final) showMsg('GAME ' + (e.games[0] + e.games[1]) + ' · ' + N(e.gameWon).toUpperCase(), 'Games ' + e.games[0] + '–' + e.games[1] + ' · best of ' + Match.bestOf, kind);
       mapOnPoint(e.final);
       if (e.final) { FX.finale = {winner:w, t:0, a0:w === 1 ? Math.PI * 0.8 : -Math.PI * 0.2}; FX.slowmo = 0.45; showMsg('GAME!', N(w) + ' ' + verb(w, 'win', 'wins') + ' the match', kind); }
@@ -400,7 +420,7 @@ async function startMatch(mode, opts) {
   Game.lastMap = mapId;
   try { await AssetLib.loadMap(mapId in MAPS ? mapId : 'stadium', setLoading); await loadCourtModel(); await loadMapAssets(mapId); }
   catch (err) { setLoading(1, 'Asset error: ' + err.message); console.error(err); return; }
-  const cfg = opts.cfg || {diff:opts.diff || S.diff, target:11,   // v1.7.2: games to 11
+  const cfg = opts.cfg || {diff:[opts.diff, S.diff, 'medium'].find(d => d in DIFF), target:11,   // v1.7.2: games to 11
     bestOf:mode === 'single' || mode === 'local' ? +(opts.bestOf || 1) : 1, format:doubles ? 'doubles' : 'singles', practice:!!opts.practice,
     court:S.court, map:mapId, tutorial:mode === 'tutorial', style:S.style};
   setBodyStyle(cfg.style || S.style);   // before the athletes are built: body proportions, reach and paddle size
@@ -429,11 +449,48 @@ async function startMatch(mode, opts) {
   app = 'game';
   if (mode === 'host' && !LB) netSend('ctrl', {k:'start', cfg, look:S, ball:S.ballColor});
   handleEvents();
+  introStart();
 }
+// ---------- v2.2 walkout intros: each player in turn, close up, doing their celebration, with their card
+function introStart() {
+  Game.intro = null;
+  if (Game.mode === 'tutorial' || Sim.cfg.practice) return;
+  Game.intro = {list:Sim.players.length > 2 ? [0, 2, 1, 3] : [0, 1], i:0, t:0, per:1.9};
+  introShow();
+}
+function introShow() {
+  const I = Game.intro, idx = I.list[I.i], a = Sim.players[idx], look = a.look || {}, mine = localSides().includes(idx);
+  const ai = Sim.ctrl[idx] === 'ai', lvl = (OPTS.diff.find(d => d[0] === Sim.cfg.diff) || [0, ''])[1];
+  const name = (look.nick || '').trim() || (mine ? profName() : (Game.pnames && Game.pnames[idx]) || 'Player');
+  const myTeam = Sim.players[localSides()[0]] && Sim.players[localSides()[0]].side === a.side;
+  $('introKick').textContent = mine ? 'You' : ai ? 'CPU · ' + lvl : myTeam ? 'Your partner' : 'Opponent';
+  $('introName').textContent = name;
+  const tid = mine && !titleOpen(look.title) ? 'rookie' : look.title || 'rookie';
+  $('introTitle').textContent = titleName(tid);
+  let meta = '';
+  if (mine) { const L = levelOf(S.prof.xp), T = tierOf(S.prof.rating); meta = 'Level ' + L.level + ' · ' + T.name + ' · ' + S.prof.rating.toFixed(2); }
+  else if (!ai && Game.mode !== 'local') {
+    const r = Game.lobby && Lobby.people ? (Object.values(Lobby.people).find(p => p.name === (Game.pnames || [])[idx]) || {}).rating : Net.peerRating;
+    if (r) meta = tierOf(r).name + ' · ' + (+r).toFixed(2);
+  }
+  $('introMeta').textContent = meta;
+  $('introPhrase').textContent = look.phrase ? '"' + look.phrase + '"' : '';
+  FX.intro = {idx, t0:performance.now()};
+  const c = CELEBS.find(x => x[0] === look.celeb) || CELEBS[0];
+  if (Visual.rigs[idx]) Visual.rigs[idx].react(c[2]);
+  const el = $('intro'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  $('hint').style.visibility = 'hidden';   // the controls box sits where the intro card is
+}
+function introUpdate(dt) {
+  const I = Game.intro; if (!I) return;
+  I.t += dt;
+  if (I.t >= I.per) { I.i++; I.t = 0; if (I.i >= I.list.length) return introEnd(); introShow(); }
+}
+function introEnd() { Game.intro = null; FX.intro = null; $('intro').classList.remove('on'); $('hint').style.visibility = ''; if (HUD.hintT < 6) HUD.hintT = 6; }
 function quitToMenu() {
   if (typeof Lobby !== 'undefined' && Lobby.on) { lobbyLeave(true); }
   if (Net.role) netClose();
-  tutorialStop(); audioAmbience(null);
+  tutorialStop(); audioAmbience(null); if (Game.intro) introEnd();
   setBodyStyle(S.style);
   app = 'menu'; Match.state = 'menu'; Game.paused = false;
   ['results', 'online', 'pause'].forEach(id => $(id).classList.remove('on'));
@@ -458,6 +515,8 @@ function gameOver(w) {
   let prog = '', next = null;
   if (!Game.recorded && Game.mode !== 'local' && Game.mode !== 'tutorial') {
     const oppR = Game.mode === 'single' ? AI_RATING[Sim.cfg.diff] || 3 : Net.peerRating || 2.5;
+    if (won && isDoubles()) S.prof.dblWins = (S.prof.dblWins || 0) + 1;
+    if (won && Game.mode === 'single' && Sim.cfg.diff === 'legend') S.prof.legendWins = (S.prof.legendWins || 0) + 1;
     const r = profileMatchEnd(won, Match.score[mySide], Game.kind, oppR);
     prog += `<div><b>+${r.xp} XP</b>${r.levelUp ? ` · <span class="good">Level up! Level ${r.level}</span>` : ''}</div>`;
     if (r.rating) { const d = r.rating.to - r.rating.from, t0 = tierOf(r.rating.from), t1 = tierOf(r.rating.to); prog += `<div>Rating ${r.rating.from.toFixed(2)} → <b>${r.rating.to.toFixed(2)}</b> <span class="${d >= 0 ? 'good' : 'bad'}">(${d >= 0 ? '+' : ''}${d.toFixed(2)})</span>${t0.name !== t1.name ? ` · <b style="color:${t1.col}">${d > 0 ? 'Promoted to' : 'Down to'} ${t1.name}</b>` : ''}</div>`; }
@@ -574,7 +633,7 @@ Net.handlers.msg = m => {
   } else if (m.k === 'start' && Net.role === 'guest') startMatch('guest', {cfg:m.cfg, hostLook:m.look, ballColor:m.ball});
   else if (m.k === 'st' && Net.role === 'guest') netGuestSnapshot(m);
   else if (m.k === 'ev' && Net.role === 'guest') { for (const e of m.ev) Sim.events.push(e); }
-  else if ((m.k === 'in' || m.k === 'sw' || m.k === 'arm') && Net.role === 'host') netHostInput(m, m._idx != null ? m._idx : 1);
+  else if ((m.k === 'in' || m.k === 'sw' || m.k === 'arm' || m.k === 'emote') && Net.role === 'host') netHostInput(m, m._idx != null ? m._idx : 1);
   else if (m.k === 'rematch' && Net.role === 'host') startMatch('host');
 };
 // v1.5.8: short code first; the manual two-code way is behind "Can't connect?"
@@ -625,7 +684,9 @@ function loop(now) {
   if (dt > 0) fpsAvg += (1 / dt - fpsAvg) * 0.05;
   if (app !== 'game') { renderPreview(dt, now); audioFrame(0); return; }
   readInputs();
+  if (Game.intro) introUpdate(dt);
   if (Game.mode === 'guest') { handleEvents(); guestFrame(dt); return; }
+  if (Game.intro) { handleEvents(); render(acc / TICK, dt); return; }   // (the walkout intro: the match waits)
   // focus slow-mo: time eases down while a local player's ball is arriving (offline modes only)
   // v1.5.3: a kitchen-battle ball coming at you runs at half speed for its whole flight (the quick-time windows stay
   // the same in game time, so they are twice as long in real time); eased in/out so nothing jumps

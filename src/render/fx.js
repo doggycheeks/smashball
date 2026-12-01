@@ -105,6 +105,15 @@ function directCamera(cam, view, dt, splitScreen) {
     look.lerp(new THREE.Vector3(sv.pos.x, 1.0, sv.pos.z), k * 0.85);
     fov = lerp(50, FX.matchPoint ? 22 : 30, k);
   }
+  // v2.2 walkout intro: in front of the featured player, a slow swing around them
+  if (FX.intro && !splitScreen) {
+    const p = Sim.players[FX.intro.idx];
+    if (p) {
+      const tt = (performance.now() - FX.intro.t0) / 1000, ang = 0.45 - tt * 0.22, d = 2.5 * BODY_S / 0.92;
+      cam.position.set(p.pos.x + Math.sin(ang) * d, 1.3 * BODY_S + 0.15, p.pos.z + p.facing * Math.cos(ang) * d);
+      look = new THREE.Vector3(p.pos.x, 1.05 * BODY_S, p.pos.z); fov = 40;
+    }
+  }
   // finale: slow-motion orbit around the match winner
   if (FX.finale && !splitScreen && S.cine !== 'off') {
     const f = FX.finale, w = Sim.players.find(p => p.side === f.winner && localSides().includes(p.idx)) || Sim.players.find(p => p.side === f.winner);

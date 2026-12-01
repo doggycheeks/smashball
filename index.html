@@ -202,6 +202,24 @@
   .tutHead{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim)}
   .tutDots{display:flex;gap:6px} .tutDots span{width:12px;height:12px;border-radius:50%;border:2px solid var(--good)} .tutDots span.on{background:var(--good)}
   #hud.tut .score{display:none}
+  /* v2.2 emotes, walkout intro, personality */
+  .emo{position:absolute;transform:translate(-50%,-100%);padding:6px 12px;border-radius:14px;background:#fff;color:#0b1426;font:italic 800 20px var(--head);
+    box-shadow:0 4px 14px rgba(0,0,0,.35);opacity:0;transition:opacity .15s;white-space:nowrap;pointer-events:none}
+  .emo.on{opacity:1} .emo::after{content:'';position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border:7px solid transparent;border-top-color:#fff;border-bottom:0}
+  .intro{position:absolute;left:clamp(20px,6vw,90px);bottom:clamp(60px,14vh,150px);max-width:560px;opacity:0;transform:translateX(-30px);transition:opacity .25s,transform .35s;pointer-events:none}
+  .intro.on{opacity:1;transform:none}
+  .introKick{font:700 15px var(--head);letter-spacing:3px;text-transform:uppercase;color:var(--accent)}
+  .introName{font:italic 800 clamp(46px,9vh,88px)/.95 var(--head);text-transform:uppercase;text-shadow:0 4px 18px rgba(0,0,0,.6)}
+  .introTitle{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:8px;background:var(--accent);color:#16130a;font:800 16px var(--head);letter-spacing:2px;text-transform:uppercase}
+  .introMeta{margin-top:8px;font:600 17px var(--font);color:#dbe6f7;text-shadow:0 2px 6px #000}
+  .introPhrase{margin-top:10px;font:italic 600 21px var(--font);color:#fff;text-shadow:0 2px 8px #000}
+  .introSkip{margin-top:14px;font:600 12px var(--font);color:#9fb0c8;letter-spacing:1px;text-transform:uppercase}
+  .txtIn{width:100%;max-width:360px;font-size:15px;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:#0f1622;color:#fff}
+  .tile.locked{opacity:.45;cursor:default} .tile small{display:block;font-weight:500;color:#9fb0c8;font-size:11px;margin-top:3px}
+  .sw.locked{opacity:.3;cursor:not-allowed;position:relative} .sw.locked::after{content:'🔒';position:absolute;inset:0;display:grid;place-items:center;font-size:12px}
+  .emoteRow{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:5px 0} .emoteRow kbd{margin-right:4px}
+  .emoteBtn{all:unset;pointer-events:auto;cursor:pointer;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.06);font-size:15px;border:1px solid transparent}
+  .emoteBtn.on{border-color:var(--accent);background:rgba(244,197,66,.15)}
   /* v2.2 signature meter */
   .sigm{position:absolute;top:84px;width:250px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);opacity:0;transition:opacity .2s}
   .sigm.on{opacity:1}
@@ -273,6 +291,9 @@
   <div class="shotMode" id="mode0"></div><div class="shotMode" id="mode1"></div>
   <div class="sigm" id="sig0"><div class="sigTop"><span id="sigName0">Super Strike</span><span class="sigKey" id="sigKey0"></span></div><div class="sigBar"><i id="sigFill0"></i></div></div>
   <div class="sigm" id="sig1"><div class="sigTop"><span id="sigName1">Super Strike</span><span class="sigKey" id="sigKey1"></span></div><div class="sigBar"><i id="sigFill1"></i></div></div>
+  <div class="emo" id="emo0"></div><div class="emo" id="emo1"></div><div class="emo" id="emo2"></div><div class="emo" id="emo3"></div>
+  <div class="intro" id="intro"><div class="introKick" id="introKick"></div><div class="introName" id="introName"></div><div class="introTitle" id="introTitle"></div>
+    <div class="introMeta" id="introMeta"></div><div class="introPhrase" id="introPhrase"></div><div class="introSkip">Space / click to skip</div></div>
   <div class="chg" id="chg0"><div class="chgRes" id="chgRes0"></div><div class="chgBar"><i id="chgFill0"></i></div></div>
   <div class="chg" id="chg1"><div class="chgRes" id="chgRes1"></div><div class="chgBar"><i id="chgFill1"></i></div></div>
   <div class="sbar" id="sbar0"><span class="sbLbl">Serve</span><div class="sbTrack"><div class="sbOver"></div><div class="sbZone"></div><div class="sbFill" id="sbFill0"></div></div></div>

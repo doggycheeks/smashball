@@ -11,6 +11,28 @@ const AVATAR_BG = ['#5ec4ad', '#f4c542', '#e76f51', '#7c3aed', '#2563eb', '#ec48
 const TIERS = [[2.75, 'Bronze', '#d08a4f'], [3.25, 'Silver', '#c9d2de'], [3.75, 'Gold', '#f4c542'], [4.25, 'Platinum', '#5ee0d0'],
   [4.75, 'Diamond', '#7cc4ff'], [99, 'Champion', '#ff6bd6']];
 function tierOf(r) { const t = TIERS.find(x => r < x[0]); return {name:t[1], col:t[2]}; }
+// v2.2 titles: earned from what you've done (S.prof counters), chosen in Customize -> Personality
+const TITLES = [
+  ['rookie', 'Rookie', () => true, 'Everyone starts here'],
+  ['rallyrat', 'Rally Rat', P => levelOf(P.xp).level >= 3, 'Reach level 3'],
+  ['regular', 'Kitchen Regular', P => P.won >= 5, 'Win 5 matches'],
+  ['sweet', 'Sweet Spot', P => (P.perf || 0) >= 50, 'Hit 50 perfect shots'],
+  ['floor', 'Floor Burner', P => (P.dives || 0) >= 15, 'Make 15 diving hits'],
+  ['sigstar', 'Signature Star', P => (P.sigs || 0) >= 15, 'Use 15 signature moves'],
+  ['duo', 'Doubles Duo', P => (P.dblWins || 0) >= 5, 'Win 5 doubles matches'],
+  ['slayer', 'Legend Slayer', P => (P.legendWins || 0) >= 1, 'Beat a Legend'],
+  ['local', 'Local Legend', () => S.career.trophies.includes('park'), 'Win the Sunnyside Open'],
+  ['gold', 'Gold Standard', P => (P.best || P.rating) >= 3.25, 'Reach Gold'],
+  ['tour', 'Tour Champion', () => S.career.trophies.length >= 5, 'Win every career tour'],
+  ['champ', 'Champion', P => (P.best || P.rating) >= 4.75, 'Reach the Champion tier']];
+const titleName = id => (TITLES.find(t => t[0] === id) || TITLES[0])[1];
+const titleOpen = id => { const t = TITLES.find(x => x[0] === id); return !!t && t[2](S.prof); };
+// v2.2 unlockable colour packs (shirt / shorts / paddle), by level
+const COLOR_PACKS = [
+  {name:'Neon', need:'Level 3', level:3, cols:['#39ff14', '#ff2bd6', '#00f0ff', '#fff01f']},
+  {name:'Pastel', need:'Level 6', level:6, cols:['#ffc8dd', '#bde0fe', '#caffbf', '#ffd6a5']},
+  {name:'Metallic', need:'Level 10', level:10, cols:['#d4af37', '#c9ccd1', '#b87333', '#e5e4e2']}];
+function packColors(open) { const L = levelOf(S.prof.xp).level; return COLOR_PACKS.filter(p => (L >= p.level) === open).flatMap(p => p.cols.map(c => ({c, need:p.name + ' pack: ' + p.need}))); }
 // XP needed to go from level L to L + 1 (300, 400, 500 ...): level 10 takes ~6.3k XP in all
 const xpStep = L => 300 + 100 * (L - 1);
 function levelOf(xp) {

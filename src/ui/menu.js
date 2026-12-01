@@ -44,13 +44,14 @@ function tiles(container, opts, get, set) {
   }
   container.appendChild(box);
 }
-function swatches(container, colors, get, set) {
+function swatches(container, colors, get, set, locked) {   // v2.2 locked: [{c, need}] shown greyed with a lock
   const box = document.createElement('div'); box.className = 'swatches';
   const mark = () => [...box.children].forEach(x => x.classList.toggle('on', x.dataset.c === String(get()).toLowerCase()));
   for (const c of colors) {
     const s = document.createElement('div'); s.className = 'sw'; s.style.background = c; s.dataset.c = c.toLowerCase();
     s.onclick = () => { set(c); mark(); }; box.appendChild(s);
   }
+  for (const L of locked || []) { const s = document.createElement('div'); s.className = 'sw locked'; s.style.background = L.c; s.title = 'Locked · ' + L.need; box.appendChild(s); }
   const cu = document.createElement('label'); cu.className = 'sw custom'; cu.title = 'Custom color';
   const inp = document.createElement('input'); inp.type = 'color'; inp.value = get();
   inp.oninput = () => { set(inp.value); mark(); }; cu.appendChild(inp); box.appendChild(cu);
@@ -80,7 +81,7 @@ document.querySelectorAll('[data-seg]').forEach(el => seg(el, OPTS[el.dataset.op
 $('mFriend').addEventListener('click', () => $('friendRow').classList.toggle('hidden'));
 
 // ---------------- Customize screen ----------------
-const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court', Signature:'full'};
+const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court', Signature:'full', Personality:'upper', Model:'full'};
 const CATS = {
   Body:L => {
     heading(L.el, 'Body type'); tiles(L.el, OPTS.body, () => L.look.body, v => L.set('body', v));
@@ -93,9 +94,9 @@ const CATS = {
   },
   Outfit:L => {
     heading(L.el, 'Top'); tiles(L.el, OPTS.top, () => L.look.top, v => L.set('top', v));
-    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(typeof careerColors === 'function' ? careerColors('cloth') : []), () => L.look.shirt, v => L.set('shirt', v));
+    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(careerColors('cloth'), packColors(true).map(x => x.c)), () => L.look.shirt, v => L.set('shirt', v), packColors(false));
     heading(L.el, 'Bottom'); tiles(L.el, OPTS.bottom, () => L.look.bottom, v => L.set('bottom', v));
-    heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth, () => L.look.shorts, v => L.set('shorts', v));
+    heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth.concat(packColors(true).map(x => x.c)), () => L.look.shorts, v => L.set('shorts', v), packColors(false));
     heading(L.el, 'Shoes'); tiles(L.el, OPTS.shoes, () => L.look.shoes || 'court', v => L.set('shoes', v));
     heading(L.el, 'Shoe color'); swatches(L.el, PALETTE.cloth, () => L.look.shoeColor, v => L.set('shoeColor', v));
   },
@@ -112,7 +113,7 @@ const CATS = {
   },
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
-    heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle.concat(typeof careerColors === 'function' ? careerColors('paddle') : []), () => L.look.paddleColor, v => L.set('paddleColor', v));
+    heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle.concat(careerColors('paddle'), packColors(true).map(x => x.c)), () => L.look.paddleColor, v => L.set('paddleColor', v), packColors(false));
     heading(L.el, 'Grip color'); swatches(L.el, PALETTE.cloth, () => L.look.gripColor, v => L.set('gripColor', v));
   },
   Ball:L => {
@@ -131,6 +132,37 @@ const CATS = {
     const p = document.createElement('p'); p.className = 'sub'; p.style.marginTop = '12px';
     p.innerHTML = 'Your meter fills from good hits and points you win. When it\'s full, press <kbd>F</kbd> (P2: <kbd>\'</kbd>) to arm it: your next hit is the move.';
     L.el.appendChild(p);
+  },
+  Personality:L => {   // v2.2 nickname, title, catchphrase, celebration, emotes (all part of the look: online players see them)
+    const text = (label, key, max, ph) => {
+      heading(L.el, label);
+      const i = document.createElement('input'); i.className = 'txtIn'; i.maxLength = max; i.placeholder = ph; i.value = L.look[key] || '';
+      i.addEventListener('keydown', e => e.stopPropagation()); i.oninput = () => { L.look[key] = i.value.trim().slice(0, max); save(); };
+      L.el.appendChild(i);
+    };
+    text('Nickname', 'nick', 16, 'Shown in your walkout intro');
+    heading(L.el, 'Title');
+    const tb = document.createElement('div'); tb.className = 'tiles';
+    for (const [id, name, , need] of TITLES) {
+      const open = titleOpen(id), t = document.createElement('button');
+      t.className = 'tile' + ((L.look.title || 'rookie') === id ? ' on' : '') + (open ? '' : ' locked'); t.innerHTML = (open ? '' : '🔒 ') + name + '<small>' + need + '</small>';
+      t.onclick = () => { if (!open) return; L.set('title', id); [...tb.children].forEach(x => x.classList.remove('on')); t.classList.add('on'); };
+      tb.appendChild(t);
+    }
+    L.el.appendChild(tb);
+    text('Catchphrase', 'phrase', 40, 'Said in your walkout intro');
+    heading(L.el, 'Point celebration'); tiles(L.el, CELEBS.map(c => [c[0], c[1]]), () => L.look.celeb || 'jump', v => L.set('celeb', v));
+    heading(L.el, 'Emotes (keys 1 - 4 between points)');
+    const em = Array.isArray(L.look.emotes) ? L.look.emotes.slice() : ['clap', 'fire', 'oops', 'gg'];
+    for (let k = 0; k < 4; k++) {
+      const row = document.createElement('div'); row.className = 'emoteRow'; row.innerHTML = '<kbd>' + (k + 1) + '</kbd>';
+      for (const [id, txt] of Object.entries(EMOTES)) {
+        const b = document.createElement('button'); b.className = 'emoteBtn' + (em[k] === id ? ' on' : ''); b.textContent = txt;
+        b.onclick = () => { em[k] = id; L.set('emotes', em.slice()); renderCustom(); };
+        row.appendChild(b);
+      }
+      L.el.appendChild(row);
+    }
   },
   Court:L => {   // v1.7.2: moved here from the Play screen, with a live preview of the court
     heading(L.el, 'Court surface (used in every match you host or play vs the AI)');

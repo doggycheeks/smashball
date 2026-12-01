@@ -391,7 +391,7 @@ function netHostSnapshot() {
 }
 function netHostEvents(events) {
   const out = events.filter(e => e.type === 'serveSetup' || e.type === 'rallyEnd' || e.type === 'gameOver' || e.type === 'netcord' || e.type === 'battle' || e.type === 'hit' || (e.type === 'ball' && (e.e.type === 'bounce' || e.e.type === 'net' || e.e.type === 'tape' || e.e.type === 'wall')))
-    .concat(events.filter(e => e.type === 'sig'))
+    .concat(events.filter(e => e.type === 'sig' || e.type === 'emote'))
     .map(e => e.type === 'hit' ? {type:'hit', side:e.side, idx:e.idx, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level, dive:e.info.dive, sig:e.info.sig, serveZone:e.info.serveZone, charge:e.info.charge}} : e);
   if (out.length) netSend('ctrl', {k:'ev', ev:out});
 }
@@ -406,6 +406,7 @@ function netHostInput(m, idx) {   // guest -> host (v2.2: idx = that guest's pla
     }
     if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; inp.posT = Sim.t; }
   } else if (m.k === 'arm') inp.arm = true;   // v2.2 the guest arms its signature move
+  else if (m.k === 'emote') inp.emote = clamp(m.n | 0, 0, 3);
   else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1), charge:m.mods.charge == null ? null : clamp(+m.mods.charge || 0, 0, 1)} : NO_MODS; }
 }
 

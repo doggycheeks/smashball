@@ -1710,6 +1710,17 @@ import pb_anims
 CONTACT = pb_anims.build_all(rig)
 print('clips:', sorted(a.name for a in bpy.data.actions), 'contact:', CONTACT)
 export_glb('athlete.glb', OUT, quality=82, animations=True)
+# v2.2: this build already contains the v2.2.1 bucket hat, cap and chin (bucket_hat.py / chin_fix.py): record that the
+# way tools/patch_athlete_glb.py does, so running the patch tool on a fresh build can't apply them a second time
+def _mark_patched(path, marks=('bucket_v221', 'cap_v221', 'chin_v221')):
+    import json, struct
+    b = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', b[12:16])[0]
+    j = json.loads(bytes(b[20:20 + n])); ex = j['asset'].setdefault('extras', {})
+    ex['patched'] = sorted(set(ex.get('patched', [])) | set(marks))
+    js = json.dumps(j, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4)
+    out = b[:12] + struct.pack('<I', len(js)) + b'JSON' + js + b[20 + n:]
+    out[8:12] = struct.pack('<I', len(out)); open(path, 'wb').write(out)
+_mark_patched(os.path.join(MODELS, 'athlete.glb'))
 save_blend('athlete.blend')
 
 # ======================================================================= previews

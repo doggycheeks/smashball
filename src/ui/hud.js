@@ -122,6 +122,20 @@ function predictContactTime(a, prevAbs) {   // prevAbs: last predicted contact (
   return best.t - (dive ? DIVE.tc : STROKES[type].tc);   // seconds until the ideal moment to press swing
 }
 
+// ---- v2.2 emote bubbles over players' heads
+HUD.emote = [];
+function hudEmote(idx, txt) { HUD.emote[idx] = {txt, t:2.2}; }
+function hudEmotes() {
+  const vs = typeof views === 'function' ? views() : [], v = vs[0], W = innerWidth, H = innerHeight, rd = HUD.realDt || 0.016;
+  for (let i = 0; i < 4; i++) {
+    const el = $('emo' + i), e = HUD.emote[i], a = Sim.players[i];
+    if (!e || !a || !v || (e.t -= rd) <= 0) { el.classList.remove('on'); continue; }
+    _cv.set(a.pos.x, 1.95 * BODY_S, a.pos.z).project(v.cam);
+    if (_cv.z > 1) { el.classList.remove('on'); continue; }
+    el.textContent = e.txt; el.classList.add('on');
+    el.style.left = (W * v.x + (_cv.x + 1) / 2 * W * v.w) + 'px'; el.style.top = ((1 - _cv.y) / 2 * H) + 'px';
+  }
+}
 // ---- v2.2 charge bar under each local player + the serve power bar at the side of their view
 const _cv = new THREE.Vector3();
 function hudCharge() {
@@ -182,6 +196,7 @@ function hudUpdate(dt) {
   }
   hudBattle(dt);
   hudCharge();
+  hudEmotes();
   // v2.2 signature meters (local players)
   for (const k of [0, 1]) {
     const el = $('sig' + k), a = Sim.players[localSides()[k]];

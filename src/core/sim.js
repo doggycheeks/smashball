@@ -277,6 +277,7 @@ function simTick() {
       continue;
     }
     if (inp.arm) { inp.arm = false; if (a.sig >= 1) a.sigArmed = !a.sigArmed; }   // v2.2 signature move (F)
+    if (inp.emote != null) { if (Match.state !== 'rally' && Match.state !== 'serving') emit('emote', {idx:a.idx, side:a.side, n:inp.emote | 0}); inp.emote = null; }   // v2.2 emotes, between points
     if (inp.swing) { inp.swing = false; swingRequest(a, inp.swingT); inp.swingT = null; }
     if (a.dive) { diveStep(a); continue; }
     if (c === 'remote' && inp.pos && !a.frozen) {   // the guest owns its own position (no input lag for them)

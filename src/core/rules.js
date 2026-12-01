@@ -233,6 +233,7 @@ function endRallyNow(winner, reason, sub) {
   }
   Match.lastReason = reason;
   for (const a of Sim.players) a.frozen = false;
+  for (const a of Sim.players) if (a.side === winner && Sim.ctrl[a.idx] === 'ai' && Math.random() < 0.22) emit('emote', {idx:a.idx, side:a.side, n:Math.floor(Math.random() * 4)});   // (v2.2 CPUs emote now and then)
   for (const a of Sim.players) if (a.side === winner) a.sig = Math.min(1, a.sig + SIG_GAIN.point * (Sim.ctrl[a.idx] === 'ai' ? (DIFF[Sim.cfg.diff].sigGain || 1) : 1));
   if (Sim.ball) Sim.ball.freeze = null;
   emit('rallyEnd', {winner, reason, sub:sub || '', sideOut, secondServer, final:Match.pendingWinner >= 0, gameWon, games:Match.games.slice()});
