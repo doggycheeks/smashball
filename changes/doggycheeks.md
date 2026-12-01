@@ -1,6 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 
+## 2026-12-01 · v2.4.0 · branch doggycheeks/ai-serve-anims · serve always right, smarter AI, animations, clothes
+What: every serve from the right-hand court (owner's house rule, singles + doubles); smarter + quicker AI (shot
+sense `iq`, positioning toward the opponent's contact point; beats the v2.3 AI 22 of 24 games at equal speed);
+turn-and-run triggers after ~0.4 s of sideways running (was practically never); matte clothes; dress + skort and
+long tops + skort no longer show through each other.
+Files: src/core/rules.js, src/core/ai.js, src/core/constants.js, src/render/models.js, src/render/world.js,
+src/ui/menu.js, tools/sim-test.js, CLAUDE.md
+Don't undo: serverInRight() always true (owner asked twice); the AI iq / speeds; SR_AFTER; the skort -> shorts swap
+under a dress and the tuck clip plane; FABRIC_RE matte clothes.
+
 ## 2026-12-01 · v2.3.1 · branch doggycheeks/freeze-anywhere · Freeze anywhere, plain paddle face
 What: Freeze (signature move) now fires at once with F and stops the ball wherever it is for 1 s (it used to freeze
 your own hit). Predictions wait out the freeze; the AI uses it on balls it can't reach. The paddle's white outline +

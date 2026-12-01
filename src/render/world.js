@@ -2,6 +2,7 @@
 // Court, net, athletes, paddles and ball are Blender models (src/render/models.js).
 // Surroundings stay simple until the full map environments (Part 5).
 const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.localClippingEnabled = true;   // v2.3.2: tops tucked into a skort are clipped at its waistband
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;

@@ -18,13 +18,34 @@ function aiServeTarget(a) {
 function aiShotMods(a, d) {
   const AI = aiS(a), p = AI.plan, h = p && p.pt ? p.pt.y : 0.8;
   const high = clamp((h - 0.95 * BODY_S) / 0.5, 0, 1);                       // 0 at waist height .. 1 at shoulder height
-  const power = Math.random() < d.attack * (0.15 + 0.85 * high);
+  // v2.3.2 a smart AI (d.iq) punishes a ball that sits up near the net, and doesn't drive a low ball from deep
+  const nearNet = p && p.pt ? Math.abs(p.pt.z) < KITCHEN + 2 : false, low = h < 0.55 * BODY_S;
+  const want = d.attack * (0.15 + 0.85 * high) * (1 + (d.iq || 0) * (nearNet && high > 0.3 ? 1.2 : 0)) * (low && (d.iq || 0) > 0.5 ? 0.4 : 1);
+  const power = Math.random() < want;
   const curve = Math.random() < d.curve ? (Math.random() < 0.5 ? -1 : 1) : 0;
   return {power, curve};
 }
 function aiRallyTarget(a, opp, mods) {
   const d = DIFF[Sim.cfg.diff], tz = -ownSign(a), oz = Math.abs(opp.pos.z);   // tz: sign of z on the other half
   const oppAtNet = oz < KITCHEN + 1.3, aiAtNet = Math.abs(a.pos.z) < KITCHEN + 1.1;
+  // v2.3.2 shot sense (d.iq = how often it plays the smart shot): open court / wrong-foot, third-shot drops, cross-court dinks
+  const iq = d.iq || 0, smart = Math.random() < iq;
+  const open = -Math.sign(opp.pos.x || (Math.random() < 0.5 ? 1 : -1));             // the side the opponent isn't on
+  const moving = Math.abs(opp.vel.x) > 1.2 ? Math.sign(opp.vel.x) : 0;               // ...or behind a moving opponent
+  if (smart && !isDoubles()) {
+    if (mods && mods.power)   // put it away: at the feet of a net player, else into the open court
+      return oppAtNet ? {x:clamp(opp.pos.x + rand(-0.25, 0.25), -HW + 0.45, HW - 0.45), z:tz * clamp(oz + rand(0.2, 0.9), 1.2, HL - 0.6)}
+        : {x:(moving && Math.random() < 0.5 ? -moving : open) * rand(1.6, Math.min(HW - 0.45, d.spread + 0.2)), z:tz * rand(HL - 2.2, HL - 0.6)};
+    if (!aiAtNet && oppAtNet && Math.random() < 0.55)   // third-shot drop: soft into the kitchen so the net player can't attack it
+      return {x:clamp(opp.pos.x * 0.3 + rand(-0.8, 0.8), -HW + 0.6, HW - 0.6), z:tz * rand(1.0, KITCHEN - 0.3)};
+    if (aiAtNet && oppAtNet && Math.random() < d.dink)  // cross-court dink, away from the opponent
+      return {x:open * rand(0.9, HW - 0.55), z:tz * rand(0.9, KITCHEN - 0.25)};
+    const wide = Math.abs(opp.pos.x) > 1.2;   // already pulled out wide: the whole other side is open
+    if ((aiAtNet || wide) && Math.random() < (wide ? 0.6 : 0.45))   // short angle into the open side: make them run
+      return {x:open * rand(1.7, HW - 0.4), z:tz * rand(KITCHEN + 0.3, KITCHEN + 1.6)};
+    // otherwise deep into the open court (or behind a player already running the other way)
+    return {x:(moving && Math.random() < 0.45 ? -moving : open) * rand(Math.min(1.3, d.spread * 0.7), Math.min(HW - 0.45, d.spread + 0.2)), z:tz * rand(HL - 2.0, HL - 0.7)};
+  }
   if (mods && mods.power)   // drive it at the opponent's feet / hip, or to the open side
     return Math.random() < 0.5 ? {x:clamp(opp.pos.x + rand(-0.4, 0.4), -HW + 0.4, HW - 0.4), z:tz * clamp(oz + rand(-1.2, -0.2), 1.0, HL - 0.5)}
       : {x:-Math.sign(opp.pos.x || 1) * rand(Math.min(1.4, d.spread * 0.75), Math.max(d.spread, 1.6)), z:tz * rand(KITCHEN + 1.0, HL - 0.8)};
@@ -50,7 +71,25 @@ function aiBase(a) {
   // doubles: hold your own half (the one you're on relative to your partner), shading toward the ball
   const pa = isDoubles() ? partnerOf(a) : null;
   if (pa) { const hx = a.pos.x >= pa.pos.x ? 1 : -1; return {x:clamp(hx * 1.35 + Sim.ball.p.x * 0.25, -HW + 0.4, HW - 0.4), z}; }
-  return {x:clamp(Sim.ball.p.x * 0.45, -HW + 0.5, HW - 0.5), z};
+  // v2.3.2 singles: cover the bisector of the opponent's angles. It used to shade toward the ball's CURRENT x - right after
+  // its own hit that's its own side of the court, so a cross-court reply was out of reach. A smart AI (d.iq) reads
+  // where the opponent will contact the ball and shades toward that; at the kitchen line the angles are wider.
+  const out = Match.lastHitter === a.side, bx = out ? lerp(Sim.ball.p.x, aiOppContactX(a), d.iq || 0) : Sim.ball.p.x;
+  return {x:clamp(bx * (Math.abs(z) < KITCHEN + 1 ? 0.36 : 0.46), -HW + 0.5, HW - 0.5), z};
+}
+// where the opponent will most likely hit our last shot (x), from the ball's predicted path; once per shot
+function aiOppContactX(a) {
+  const AI = aiS(a);
+  if (AI.ocShot === Match.shots && AI.ocX != null) return AI.ocX;
+  const opp = oppOf(a), pred = predictPath(Sim.ball, 2.4, 1 / 120, 2);
+  let x = Sim.ball.p.x, best = 1e9;
+  for (const p of pred.pts) {
+    if (Math.sign(p.z) !== Math.sign(opp.pos.z || -ownSign(a)) || p.y < 0.2 || p.y > 1.5) continue;
+    const c = Math.abs(Math.abs(p.z) - Math.abs(opp.pos.z)) + (p.nb >= 2 ? 9 : 0);
+    if (c < best) { best = c; x = p.x; }
+  }
+  AI.ocShot = Match.shots; AI.ocX = clamp(x, -HW - 0.5, HW + 0.5);
+  return AI.ocX;
 }
 
 function aiUpdate(a, opp, dt) {

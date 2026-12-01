@@ -153,6 +153,8 @@ const CHIBI = {spine:1.05, chest:1.1, neck:0.7, head:1.6, 'clavicle.R':1.1, 'cla
   'forearm.R':0.88, 'forearm.L':0.88, 'hand.R':1.3, 'hand.L':1.3, 'grip.R':1.3, 'grip.L':1.3, 'thigh.R':0.78, 'thigh.L':0.78,
   'shin.R':0.78, 'shin.L':0.78, 'foot.R':1.3, 'foot.L':1.3, 'toe.R':1.3, 'toe.L':1.3};
 // where the fist sits on the handle, measured from the face (0.5 = middle; pickleball players hold near the butt)
+const FABRIC_RE = /^(Shirt|Shorts|Trim|Headwear|Wristband|Socks|Shoe|Sleeve|Knee|Dress|Polo)/i;   // v2.3.2 matte clothes
+const SR_AFTER = 0.4;   // v2.3.2: seconds of sideways running before the athlete turns and runs (was 1.0)
 const GRIP_AT = 0.52;   // v1.8.1: the mannequin's fist is ~11 cm wide; at 0.7 the little finger hung off the butt of the handle
 const BONE_NAMES = ['root', 'hips', 'spine', 'chest', 'neck', 'head'].concat(
   ...['R', 'L'].map(s => ['clavicle', 'upperarm', 'forearm', 'hand', 'grip', 'thigh', 'shin', 'foot', 'toe'].map(b => b + '.' + s)));
@@ -172,7 +174,11 @@ class AthleteRig {
     for (const n of BONE_NAMES) this.b[n] = this.model.getObjectByName(bn(n));
     this.meshes = {};
     this.model.traverse(o => {
-      if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; o.material = o.material.clone(); }
+      if (o.isMesh) {
+        o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; o.material = o.material.clone();
+        // v2.3.2: clothes are fully matte (owner: no shine) - no specular highlight, no environment glint
+        if (FABRIC_RE.test(o.material.name)) { o.material.roughness = 1; o.material.metalness = 0; o.material.envMapIntensity = 0.35; o.material.needsUpdate = true; }
+      }
     });
     for (const grp of Object.values(OUTFIT_MESHES)) for (const n of Object.values(grp)) if (n) this.meshes[n] = this.model.getObjectByName(n);
     this.cloth = {};          // mesh name -> [ClothSim] (one per glTF primitive that has free vertices)
@@ -232,14 +238,30 @@ class AthleteRig {
     // "sinking into the floor" / drifting-head glitch).
     this.animBones = []; this.model.traverse(o => { if (o.isBone) this.animBones.push(o); });
     this.animP = this.animBones.map(b => b.position.clone()); this.animQ = this.animBones.map(b => b.quaternion.clone());
+    // v2.3.2 tucked tops: how far above the hips joint the skort's waistband sits (bind pose, model units). A top tucked
+    // into a skort is clipped just below that band so a long hem (jersey, hoodie...) can't poke out through the skort
+    const sk = this.model.getObjectByName('Skort');
+    if (sk) {
+      this.model.updateMatrixWorld(true);
+      const top = new THREE.Box3().setFromObject(sk).max.y, hp = this.b.hips.getWorldPosition(new THREE.Vector3()).y;
+      this.tuckOff = top - 0.035 - hp; this.tuckPlane = new THREE.Plane();
+    }
     this.setLook(look);
+  }
+  updateTuck() {   // the clip plane follows the pelvis (tilts with lunges and dives)
+    if (!this.tuckOn) return;
+    const hp = this.b.hips.getWorldPosition(_v1), sp = this.b.spine.getWorldPosition(_v2), n = _v3.subVectors(sp, hp).normalize();
+    this.tuckPlane.setFromNormalAndCoplanarPoint(n, _v4.copy(hp).addScaledVector(n, this.tuckOff * this.root.scale.x));
   }
 
   setLook(look) {
     this.look = look;
     const show = new Set();
     for (const [slot, opts] of Object.entries(OUTFIT_MESHES)) {
-      const want = look[slot] in opts ? look[slot] : Object.keys(opts)[OFF_BY_DEFAULT[slot] ? 1 : 0];
+      let want = look[slot] in opts ? look[slot] : Object.keys(opts)[OFF_BY_DEFAULT[slot] ? 1 : 0];
+      // v2.3.2 a skort's flared skirt can't sit under a dress's skirt (it showed through as dark patches in almost every
+      // animation): under a dress it is drawn as the tight shorts, same colour - hidden by the skirt either way
+      if (slot === 'bottom' && want === 'skort' && look.top === 'dress') want = 'shorts';
       if (slot === 'hair' && HIDES_HAIR[look.headwear]) continue;
       if (opts[want]) show.add(opts[want]);
     }
@@ -286,9 +308,17 @@ class AthleteRig {
         c.src.visible = !Cloth.enabled; c.mesh.visible = Cloth.enabled; c.ready = false; this.activeCloth.push(c);
         // how far each garment may swing from the body: ribbed hems (sweater, hoodie) hug the hips instead of
         // hanging straight down like a skirt when the athlete leans into the ready stance; tops tuck into a skort
-        c.setLeashScale(c.isTop && look.bottom === 'skort' ? 0.2 : (CLOTH_LEASH[name] ?? 1));
+        c.setLeashScale(c.isTop && look.bottom === 'skort' && name !== 'Dress' ? 0.2 : (CLOTH_LEASH[name] ?? 1));
       }
     }
+    // v2.3.2 a top tucked into a skort is clipped at the skort's waistband (see updateTuck)
+    this.tuckOn = !!this.tuckPlane && look.bottom === 'skort' && look.top !== 'dress';
+    const topName = OUTFIT_MESHES.top[look.top in OUTFIT_MESHES.top ? look.top : 'tee'];
+    for (const n of Object.values(OUTFIT_MESHES.top)) {
+      const obj = n && this.meshes[n]; if (!obj) continue;
+      obj.traverse(o => { if (o.isMesh) { o.material.clippingPlanes = this.tuckOn && n === topName ? [this.tuckPlane] : null; o.material.needsUpdate = true; } });
+    }
+    if (this.tuckOn) this.updateTuck();
     // hide skin that the chosen long garments cover (prevents knees/elbows poking through on bends)
     const hideLegs = (look.bottom === 'sweats' || look.bottom === 'joggers') ? 1 : 0;
     const hideArms = (look.top === 'hoodie' || look.top === 'sweater' || look.top === 'long') ? 1 : 0;
@@ -339,6 +369,12 @@ class AthleteRig {
       // tops drape over whatever is on the legs: below the hip their hem sees a fatter thigh
       const pad = ({sweats:0.058, bball:0.05, joggers:0.036, shorts:0.026, skort:0}[this.look.bottom] || 0) * k;
       if (pad) caps.push({a:th.clone().lerp(kn, 0.35), b:kn, r:0.06 * lk, topPad:pad, topOnly:true});
+      // v2.3.2 a dress's skirt hangs OVER the bottom: hips + upper thigh padded by that garment's bulk (the skort /
+      // shorts showed through the skirt as dark patches in most animations)
+      if (this.look.top === 'dress') {
+        const dp = ({skort:0.075, shorts:0.04, bball:0.06, sweats:0.065, joggers:0.045}[this.look.bottom] || 0.04) * k;
+        caps.push({a:th.clone().addScaledVector(up, 0.06 * k), b:th.clone().lerp(kn, 0.5), r:0.066 * lk, topPad:dp, topOnly:true});
+      }
       caps.push({a:kn, b:kn, r:0.062 * lk});                                  // knee
       caps.push({a:w('shin.' + sd), b:w('foot.' + sd), r:0.045 * lk});
       caps.push({a:w('upperarm.' + sd), b:w('forearm.' + sd), r:0.043 * ak});
@@ -348,6 +384,7 @@ class AthleteRig {
   }
 
   updateCloth(dt) {
+    this.updateTuck();
     if (!Cloth.enabled || !this.activeCloth || !this.activeCloth.length) return;
     const t0 = performance.now();
     this.model.updateMatrixWorld(true);
@@ -591,11 +628,14 @@ class AthleteRig {
     // (crossing the court for it) the athlete turns its hips and runs ('turn_*' -> 'side_run*'); when it stops or
     // changes direction it plants and squares up again ('plant_*'). Shorter moves keep the shuffle / crossover.
     // Judged from the movement itself, so it is the same for the local player, an online opponent and the AI.
-    const incoming = Match.state === 'rally' && Match.lastHitter === 1 - a.side;
-    const sideways = Math.abs(st.lat) > 1.8 && Math.abs(st.lat) > 1.3 * Math.abs(st.fwd);
-    const wantSR = !sw && !dv && play && incoming && sideways, dirS = st.lat >= 0 ? 1 : -1;
+    // v2.3.2: it needed a full second of sideways sprinting toward an incoming ball, which on a 6 m wide court almost
+    // never happened (owner: "the running animations aren't loading"). Now: ~0.4 s of real sideways running at any
+    // point while the ball is live; it stays on while the run continues (a little slower is fine).
+    const live = Match.state === 'rally';
+    const sideways = Math.abs(st.lat) > (st.srOn ? 1.3 : 1.7) && Math.abs(st.lat) > 1.2 * Math.abs(st.fwd);
+    const wantSR = !sw && !dv && play && live && sideways, dirS = st.lat >= 0 ? 1 : -1;
     if (wantSR && dirS === st.srDir) st.srT = (st.srT || 0) + dt; else { st.srT = wantSR ? dt : 0; st.srDir = wantSR ? dirS : 0; }
-    const srOn = (st.srOn && wantSR && dirS === st.srSide) || st.srT > 1.0;
+    const srOn = (st.srOn && wantSR && dirS === st.srSide) || st.srT > SR_AFTER;
     if (srOn && !st.srOn) { st.srSide = st.srDir; st.turnT = 0; st.plantT = null; }
     if (!srOn && st.srOn) { st.turnT = null; st.plantT = sw || dv ? null : 0; st.plantSide = st.srSide; }
     st.srOn = srOn;
