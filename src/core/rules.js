@@ -69,7 +69,7 @@ function startServe(a, aim, mods) {
   a.swing.aimTarget = aim;
   a.swingCd = 0.5;
   Sim.ball.v = V3(); Sim.ball.active = true;
-  emit('swing', {side:a.side, type:'serve', mods:mods || NO_MODS});
+  emit('swing', {side:a.side, stroke:'serve', mods:mods || NO_MODS});
 }
 
 // Called at paddle contact. Returns false if the contact itself is a fault.

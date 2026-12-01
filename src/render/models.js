@@ -64,7 +64,7 @@ const FLATTENS_HAIR = {hat:1, backcap:1, bucket:1, headband:1, visor:1};
 const THICK_TOPS = {hoodie:1, sweater:1, jersey:1};
 const LONG_SLEEVES = {hoodie:1, sweater:1, long:1};
 // contact time of each swing clip (from blender/pb_anims.py); the clip is time-locked to the paddle's contact
-const CLIP_CONTACT = {forehand:0.27, backhand:0.27, overhead:0.3, volley:0.16, dink:0.25, serve:0.32, lunge:0.3, lunge_l:0.3,
+const CLIP_CONTACT = {forehand:0.27, backhand:0.27, overhead:0.3, volley:0.16, dink:0.25, serve:0.32, lunge:0.3, lunge_l:0.3, run_fh:0.27, run_bh:0.27,
   forehand_low:0.27, forehand_high:0.27, backhand_low:0.27, backhand_high:0.27, volley_bh:0.16};
 // Every contact position gets its own blend: low / waist / high variants of the forehand and backhand
 // (weighted by the contact height), plus volleys, dinks, smashes, lunges for wide balls and the serve.
@@ -525,12 +525,47 @@ class AthleteRig {
     const crossName = st.lat >= 0 ? 'crossover' : 'crossover_l';
     const play = state === 'rally' || state === 'serving' || state === 'serve';
     const wBase = 1 - (wFwd + wBack + wSide);
+    const sw = a.swing && !swingOver(a.swing, t) ? a.swing : null;
+
+    // ---------- v1.9.0 turn and run: after more than a second of hard sideways running toward an incoming ball
+    // (crossing the court for it) the athlete turns its hips and runs ('turn_*' -> 'side_run*'); when it stops or
+    // changes direction it plants and squares up again ('plant_*'). Shorter moves keep the shuffle / crossover.
+    // Judged from the movement itself, so it is the same for the local player, an online opponent and the AI.
+    const incoming = Match.state === 'rally' && Match.lastHitter === 1 - a.side;
+    const sideways = Math.abs(st.lat) > 1.8 && Math.abs(st.lat) > 1.3 * Math.abs(st.fwd);
+    const wantSR = !sw && !dv && play && incoming && sideways, dirS = st.lat >= 0 ? 1 : -1;
+    if (wantSR && dirS === st.srDir) st.srT = (st.srT || 0) + dt; else { st.srT = wantSR ? dt : 0; st.srDir = wantSR ? dirS : 0; }
+    const srOn = (st.srOn && wantSR && dirS === st.srSide) || st.srT > 1.0;
+    if (srOn && !st.srOn) { st.srSide = st.srDir; st.turnT = 0; st.plantT = null; }
+    if (!srOn && st.srOn) { st.turnT = null; st.plantT = sw || dv ? null : 0; st.plantSide = st.srSide; }
+    st.srOn = srOn;
+    st.wSR = (st.wSR || 0) + ((srOn ? 1 : 0) - (st.wSR || 0)) * k(srOn ? 7 : 9);
+    let wTurn = 0, wPlant = 0;
+    if (st.turnT != null) { st.turnT += dt; const u = st.turnT / 0.32; if (u < 1) wTurn = 0.85 * Math.sin(Math.PI * u); }
+    if (st.plantT != null) { st.plantT += dt; const u = st.plantT / 0.42; if (u < 1) wPlant = 0.85 * Math.sin(Math.PI * u); else st.plantT = null; }
+    if (sw || dv) { wTurn = 0; wPlant = 0; st.plantT = null; }
+    const wSR = st.wSR * (sw || dv ? 0 : 1), srR = (st.srSide || 1) > 0;
+    // a diagonal run: the turned body follows the actual direction (within ~35 degrees)
+    if (wSR > 0.01 && st.speed > 1) {
+      const hc = (st.srSide || 1) * 82 * Math.PI / 180, hx = fwd.x * Math.cos(hc) + right.x * Math.sin(hc), hz = fwd.z * Math.cos(hc) + right.z * Math.sin(hc);
+      const ux = fwd.x * st.fwd + right.x * st.lat, uz = fwd.z * st.fwd + right.z * st.lat;
+      let dy = Math.atan2(-uz, ux) - Math.atan2(-hz, hx); dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      this.root.rotation.y += clamp(dy, -0.6, 0.6) * wSR;
+    }
 
     // ---------- swing clip, time-locked to the hitbox contact
-    const sw = a.swing && !swingOver(a.swing, t) ? a.swing : null;
+    // v1.9.0: a ground stroke started while running sideways (in the direction of the stroke) uses the stroke-on-
+    // the-run clip, legs still striding; whether it connects or not
+    if (sw && st.swT0 !== sw.t0) {
+      st.swT0 = sw.t0;
+      const base = swingClipName(a, sw), lat = st.lat;
+      st.swRun = /^(forehand|backhand|lunge)/.test(base) && (st.wSR > 0.5 || (Math.abs(lat) > 2.0 && Math.abs(lat) > Math.abs(st.fwd))) &&
+        (sw.side > 0 ? lat > 0 : lat < 0) ? (sw.side > 0 ? 'run_fh' : 'run_bh') : null;
+    }
+    const runSw = sw && st.swRun && this.act[st.swRun] ? st.swRun : null;
     let swMix = [], wSw = 0, swName = null;
     if (sw) {
-      swMix = swingClipMix(sw).filter(([n]) => this.act[n]);
+      swMix = runSw ? [[runSw, 1]] : swingClipMix(sw).filter(([n]) => this.act[n]);
       if (!swMix.length) swMix = [[swingClipName(a, sw), 1]];
       swName = swMix[0][0];
       wSw = smooth01((t - sw.t0) / 0.1) * (1 - smooth01((t - (sw.tEnd + HIT_GRACE)) / RECOVER));
@@ -538,14 +573,20 @@ class AthleteRig {
     // ---------- reaction clip
     if (st.react) { st.reactT += dt; if (st.reactT > 2.1 || play && state !== 'serve' || (st.reactT > 0.5 && st.speed > 0.7)) st.react = null; }
     st.wReact += ((st.react ? 1 : 0) - st.wReact) * k(8);
-    const loco = (1 - wSw) * (1 - st.wReact) * (1 - wDive);
+    const loco0 = (1 - wSw) * (1 - st.wReact) * (1 - wDive), loco = loco0 * (1 - wTurn - wPlant);
     for (const n of Object.keys(this.act)) this.setW(n, 0);
     const serving = state === 'serve' && ctx && ctx.server === a.side;
     const baseName = serving && this.act.serve_wait ? 'serve_wait' : play ? 'ready' : 'idle';
-    this.setW(baseName, wBase * loco); this.setW('run', wRun * loco); this.setW('backpedal', wBack * loco); this.setW('shuffle', wShuf * loco);
-    this.setW('walk', wWalk * loco); this.setW(crossName, wCross * loco);
-    // swinging on the move: the stroke drives the upper body while the legs keep running
-    const mv = sw ? smooth01((st.speed - 0.6) / 1.8) : 0;
+    // (the turned run takes over the sideways share - and, once turned, the whole stride)
+    const srW = wSR * (wSide + wRun + wWalk), keep = 1 - wSR;
+    this.setW(baseName, wBase * loco); this.setW('run', wRun * keep * loco); this.setW('backpedal', wBack * loco); this.setW('shuffle', wShuf * keep * loco);
+    this.setW('walk', wWalk * keep * loco); this.setW(crossName, wCross * keep * loco);
+    this.setW(srR ? 'side_run' : 'side_run_l', srW * loco);
+    if (wTurn > 0) this.setW(srR ? 'turn_r' : 'turn_l', wTurn * loco0);
+    if (wPlant > 0) this.setW((st.plantSide || 1) > 0 ? 'plant_r' : 'plant_l', wPlant * loco0);
+    // swinging on the move: the stroke drives the upper body while the legs keep running (a stroke on the run has
+    // its own legs)
+    const mv = sw && !runSw ? smooth01((st.speed - 0.6) / 1.8) : 0;
     for (const [n, w] of swMix) { this.setW(n, wSw * w * (1 - mv) * (1 - wDive)); this.setW(n + '#up', wSw * w * mv * (1 - wDive)); }
     if (dv) { const dn = dv.side > 0 ? 'dive' : 'dive_l'; if (this.act[dn]) { this.setW(dn, wDive); this.act[dn].time = Math.min(diveT, this.act[dn].getClip().duration - 1e-3); } }
     if (mv > 0) {
@@ -564,7 +605,14 @@ class AthleteRig {
     this.locoT.walk = (this.locoT.walk || 0) + dt * st.speed / 1.45 * dur('walk');     // one walk cycle = 1.45 m
     this.locoT.crossover = (this.locoT.crossover || 0) + dt * st.speed / 2.2 * dur('crossover');
     this.locoT.crossover_l = this.locoT.crossover; this.locoT.serve_wait = this.locoT.idle;
-    for (const n of ['idle', 'ready', 'run', 'backpedal', 'shuffle', 'walk', 'crossover', 'crossover_l', 'serve_wait']) if (this.act[n]) {
+    this.locoT.side_run = (this.locoT.side_run || 0) + dt * st.speed / 2.6 * dur('side_run'); this.locoT.side_run_l = this.locoT.side_run;
+    if (st.turnT != null && st.turnT < dt * 1.5) {   // in phase: the turn clip ends on the run cycle's first frame
+      const D = dur('side_run'), ph = (0.32 - st.turnT) * st.speed / 2.6 * D;
+      this.locoT.side_run = this.locoT.side_run_l = ((D - ph) % D + D) % D;
+    }
+    for (const n of ['turn_r', 'turn_l']) if (this.act[n] && st.turnT != null) this.act[n].time = Math.min(st.turnT, dur(n) - 1e-3);
+    for (const n of ['plant_r', 'plant_l']) if (this.act[n] && st.plantT != null) this.act[n].time = Math.min(st.plantT, dur(n) - 1e-3);
+    for (const n of ['idle', 'ready', 'run', 'backpedal', 'shuffle', 'walk', 'crossover', 'crossover_l', 'serve_wait', 'side_run', 'side_run_l']) if (this.act[n]) {
       this.act[n].time = this.locoT[n] % dur(n);
       if (this.act[n + '#legs']) this.act[n + '#legs'].time = this.act[n].time;
     }
@@ -762,7 +810,7 @@ class AthleteRig {
     const hq = head.getWorldQuaternion(new THREE.Quaternion());
     const hf = new THREE.Vector3(0, 0, 1).applyQuaternion(hq); hf.y = 0; hf.normalize();       // head forward (model faces -Z: bone frame differs, use body)
     const tb = new THREE.Vector3(ballPos.x, ballPos.y, ballPos.z).sub(hp);
-    const yawT = clamp(Math.atan2(tb.dot(right), Math.max(0.1, tb.dot(fwd))), -1.0, 1.0) * (1 - st.wReact) * (play ? 1 : 0.3) * (1 - wDive);
+    const yawT = clamp(Math.atan2(tb.dot(right), Math.max(0.1, tb.dot(fwd))), -1.0, 1.0) * (1 - st.wReact) * (play ? 1 : 0.3) * (1 - wDive) * (1 - 0.6 * wSR);
     const pitchT = clamp(Math.atan2(tb.y, Math.hypot(tb.x, tb.z)), -0.45, 0.4) * (1 - st.wReact) * (play ? 1 : 0.3) * (1 - wDive);
     st.headYaw += (yawT - st.headYaw) * k(10); st.headPitch += (pitchT - st.headPitch) * k(10);
     this.rotWorld(head, up, -st.headYaw * 0.6);

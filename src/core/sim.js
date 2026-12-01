@@ -46,7 +46,7 @@ function startSwing(a, aim, mods, tBody) {
     if (tBody != null && tBody > a.swing.dive.ts) a.swing.dive = makeDive(a, tBody, V3(a.pos.x, 0, a.pos.z), a.swing.C, a.swing.tc);
     a.dive = a.swing.dive;
   }
-  emit('swing', {side:a.side, type:a.swing.type, mods, dive:!!a.dive});
+  emit('swing', {side:a.side, stroke:a.swing.type, mods, dive:!!a.dive});
 }
 
 // ---------- v1.8.9 online lag compensation (host)
@@ -217,6 +217,7 @@ function simTick() {
   for (const a of Sim.players) {
     const c = Sim.ctrl[a.side], inp = Sim.inputs[a.side];
     if (c === 'machine') { a.vel.x = a.vel.z = 0; continue; }   // tutorial: a ball machine, nobody on that side
+    if (c === 'ai' && a.dive) { diveStep(a); continue; }
     if (c === 'ai' && Match.state === 'point') { const wb = walkbackVel(a, TICK); moveAthlete(a, wb.vx, wb.vz, TICK); continue; }
     if (c === 'ai') {
       const goal = aiUpdate(a, Sim.players[1 - a.side], TICK), d = DIFF[Sim.cfg.diff];
@@ -354,8 +355,9 @@ function battleAim(from, opp, s, x, level) {
   return best;
 }
 function battleGrade(sw, hit) {
+  if (sw.dive) return 'bad';                           // a diving return can only pop it up
   if (sw.battleGrade) return sw.battleGrade;           // AI: decided when it swung
-  if (hit.edge || sw.dive) return 'bad';               // (a diving return can only pop it up)
+  if (hit.edge) return 'bad';
   const e = Math.abs(sw.pressErr || 0);               // seconds from the ideal press moment
   return e <= BATTLE.perfect ? 'perfect' : e <= BATTLE.good ? 'good' : 'bad';
 }

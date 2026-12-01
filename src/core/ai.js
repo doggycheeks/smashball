@@ -82,6 +82,7 @@ function aiUpdate(a, opp, dt) {
         const tg = aiRallyTarget(a, opp, mods);
         a.swing = aiSwing(a, t, p, tg, mods) || planSwing(a, t, Sim.ball, tg, Match.bounces, mods);
         a.swing.aiTarget = tg;
+        if (a.swing.dive) a.dive = a.swing.dive;
         // kitchen battle: hold up to a difficulty-based number of returns, then crack (whiff or pop-up)
         // (v1.5.6: also for the shot that STARTS a battle - it was graded on the AI's press timing and popped up)
         if (a.swing.type !== 'overhead' && Math.abs(a.pos.z) <= BATTLE.zone && Math.abs(opp.pos.z) <= BATTLE.zone) {
@@ -91,7 +92,7 @@ function aiUpdate(a, opp, dt) {
         }
         if (AIState.whiff) { const sgn = Math.random() < 0.5 ? -1 : 1; a.swing.C.x += sgn * 0.5; a.swing.C.y += 0.25; a.swing.pressErr = 0.3; }
         a.swingCd = 0.4;
-        emit('swing', {side:1, type:a.swing.type, mods});
+        emit('swing', {side:1, stroke:a.swing.type, mods, dive:!!a.dive});
         AIState.plan.swingAt = Infinity;
       }
     } else if (p && p.leave) goal = {x:a.pos.x, z:a.pos.z};
@@ -110,8 +111,18 @@ function aiSwing(a, t, plan, aim, mods) {
   let pt = null; for (const q of pred.pts) { pt = q; if (q.t >= tRel) break; }
   if (!pt || Match.bounces + pt.nb >= 2) return null;
   const body = bodyAt(a, t), r = rightOf(a), dx = pt.x - body.x, dz = pt.z - body.z, hd = Math.hypot(dx, dz);
-  if (hd > REACH * (DIFF[Sim.cfg.diff].lunge || 1) || pt.y < 0.18 || pt.y > MAX_Y) return null;   // stretch / lunge for it (the rig lunges visually)
-  const C = V3(pt.x, Math.max(pt.y, 0.22), pt.z), volley = Match.bounces + pt.nb === 0 && !Sim.ball.rolling;
+  const volley = Match.bounces + pt.nb === 0 && !Sim.ball.rolling;
+  // v1.9.0: past its stretch it may dive (by difficulty), under the same rules as a player's dive
+  const d = DIFF[Sim.cfg.diff];
+  if (hd > REACH * (d.lunge || 1) && canDiveTo(a, body, pt, hd, volley) && Math.random() < (d.dive || 0)) {
+    const C = V3(pt.x, Math.max(pt.y, 0.15), pt.z);
+    const sw = makeSwing(a, t, volley ? 'volley' : 'ground', dx * r.x + dz * r.z >= -0.08 ? 1 : -1, C, body, aim, volley, tRel, tRel - DIVE.tc);
+    sw.mods = Object.assign({}, mods || NO_MODS, {power:false});
+    sw.dive = makeDive(a, t, body, C, sw.tc);
+    return sw;
+  }
+  if (hd > REACH * (d.lunge || 1) || pt.y < 0.18 || pt.y > MAX_Y) return null;   // stretch / lunge for it (the rig lunges visually)
+  const C = V3(pt.x, Math.max(pt.y, 0.22), pt.z);
   const side = dx * r.x + dz * r.z >= -0.08 ? 1 : -1;
   let type = C.y > OVERHEAD_Y ? 'overhead' : volley ? 'volley' : 'ground';
   if (type === 'ground' && !(mods && mods.power) && Math.abs(body.z) < KITCHEN + 1.0 && Math.abs(aim.z) < KITCHEN + 0.5 && C.y < 1.1 * BODY_S) type = 'dink';
@@ -157,6 +168,8 @@ function aiPlan(a, d) {
   const ch = best || fallback;
   if (!ch) { AIState.plan = null; return; }
   const type = ch.pt.y > OVERHEAD_Y ? 'overhead' : (Match.bounces + ch.pt.nb === 0 ? 'volley' : 'ground');
-  AIState.plan = {leave:false, pt:ch.pt, stand:ch.stand, tHit:t + ch.pt.t, swingAt:Math.min(t + ch.pt.t - STROKES[type].tc + AIState.noise, t + ch.pt.t - 0.07)};
+  // v1.9.0: a ball it can't get to in time: swing (dive) a little earlier, like a player has to
+  const lead = !best && type !== 'overhead' && d.dive ? DIVE.tc : STROKES[type].tc;
+  AIState.plan = {leave:false, pt:ch.pt, stand:ch.stand, tHit:t + ch.pt.t, swingAt:Math.min(t + ch.pt.t - lead + AIState.noise, t + ch.pt.t - 0.07)};
   if (AIState.plan.swingAt < t) AIState.plan.swingAt = t;
 }

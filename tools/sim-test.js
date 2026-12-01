@@ -179,19 +179,21 @@ function playMatch(diff, timing) {
   simInit({diff, target:11}, LOOK, {paddleShape:'elongated'});
   const bot = {timing, groundOnly:true};
   const reasons = {}; let rallies = 0, shots = 0, ticks = 0, botHits = 0, aiHits = 0, tunnel = 0;
+  let aiDives = 0, aiDiveHits = 0;
   while (Match.state !== 'over' && ticks < 120 * 60 * 25) {
     botTick(bot);
     const preState = Match.state;
     simTick(); ticks++;
     for (const e of Sim.events) {
       if (e.type === 'rallyEnd') { rallies++; reasons[e.reason] = (reasons[e.reason] || 0) + 1; shots += Match.shots; }
-      if (e.type === 'hit') { if (e.side === 0) botHits++; else aiHits++; }
+      if (e.type === 'hit') { if (e.side === 0) botHits++; else { aiHits++; if (e.info && e.info.dive) aiDiveHits++; } }
+      if (e.type === 'swing' && e.side === 1 && e.dive) aiDives++;
     }
     Sim.events.length = 0;
     // tunnelling watchdog: ball must never be inside the net plane below the tape
     const b = Sim.ball; if (Math.abs(b.p.z) < BALL_R * 0.5 && b.p.y < netTopAt(b.p.x) - 0.02 && Math.abs(b.p.x) < HW) tunnel++;
   }
-  return {score:Match.score.slice(), rallies, avgShots:(shots / Math.max(1, rallies)).toFixed(2), reasons, botHits, aiHits, minutes:(ticks / 120 / 60).toFixed(1), tunnel, over:Match.state === 'over'};
+  return {score:Match.score.slice(), rallies, avgShots:(shots / Math.max(1, rallies)).toFixed(2), reasons, botHits, aiHits, aiDives, aiDiveHits, minutes:(ticks / 120 / 60).toFixed(1), tunnel, over:Match.state === 'over'};
 }
 // ---------- 7. Magnet auto-move: a player who gets roughly there (0.9 m off) still connects
 function sloppyTick(st, assist) {
@@ -289,10 +291,13 @@ function diveTrial(off, side, lag) {
   check('lag compensation: a guest\'s perfectly timed swing hits even 0.4 s late', lags.every(x => x.hit));
 }
 
+let aiDives = 0;
 for (const diff of ['easy', 'medium', 'hard']) {
   const r = playMatch(diff, 0.03);
+  aiDives += r.aiDives;
   __out('  match vs ' + diff + ': ' + JSON.stringify(r));
   check('match vs ' + diff + ' completes with real rallies', r.over && r.tunnel === 0 && r.avgShots > 2.5, 'avg shots/rally ' + r.avgShots);
 }
+check('the AI dives for balls it cannot otherwise reach', aiDives > 0, aiDives + ' AI dives in 3 matches');
 
 __out('\n' + passed + ' passed, ' + failed + ' failed');

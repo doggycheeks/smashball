@@ -506,6 +506,76 @@ def build_all(rig):
     A.clip('dive', dive_keys(1), contact=0.3, ground=dive_ground)
     A.clip('dive_l', dive_keys(-1), contact=0.3, ground=dive_ground)
 
+    # ------------------------------------------------------------ v1.9.0 turn and run (crossing the court)
+    # After a second of hard sideways running toward a ball the athlete stops shuffling / crossing over, turns its
+    # hips toward where it's going and runs: 'side_run' / 'side_run_l' (the run cycle with the pelvis turned ~82 deg,
+    # the chest and head turned back toward the net), entered through 'turn_r' / 'turn_l' (pivot on the near foot,
+    # cross over, drive) and left through 'plant_r' / 'plant_l' (brake on the outside leg, turn back square).
+    # Arms are never mirrored: the paddle stays in the right hand.
+    ARMS = ('upperarm.R', 'forearm.R', 'upperarm.L', 'forearm.L')
+    def leftward(p, src):   # mirrored body, the source pose's own arms
+        q = mirror_pose(p)
+        for k in ARMS:
+            if k in src: q[k] = src[k]
+        return q
+
+    def side_run_pose(ph):
+        p = run_pose(ph); s = math.sin(ph * 2 * math.pi)
+        p['hips'] = (0, 0, -82 + 7 * s)
+        p['spine'] = (-16, 0, 8 + 4 * s); p['chest'] = (-4, 0, 14 - 13 * s); p['head'] = (12, 0, 34 + 5 * s)
+        return p
+    A.clip('side_run', [(i * 0.66 / 8, side_run_pose(i / 8)) for i in range(9)], loop=True)
+    A.clip('side_run_l', [(i * 0.66 / 8, leftward(side_run_pose(i / 8), side_run_pose(i / 8))) for i in range(9)], loop=True)
+
+    pivot = over(READY, hips=(0, 0, -34), hips_loc=(0.03, 0.0, -0.1), thigh_R=(30, -12, 22), shin_R=(-58, 0, 0), foot_R=(24, 0, 0),
+                 thigh_L=(14, 8, -6), shin_L=(-36, 0, 0), foot_L=(-8, 0, 0), spine=(-15, 0, 10), chest=(-7, 0, 14), head=(10, 0, 24),
+                 upperarm_L=(46, -24, 0), forearm_L=(84, 0, 0))
+    drive = over(READY, hips=(0, 0, -66), hips_loc=(0.0, 0.02, -0.07), thigh_R=(-12, -4, 0), shin_R=(-28, 0, 0), foot_R=(-18, 0, 0),
+                 thigh_L=(56, 4, 0), shin_L=(-92, 0, 0), foot_L=(14, 0, 0), spine=(-18, 0, 6), chest=(-6, 0, 14), head=(14, 0, 30),
+                 upperarm_R=(30, 24, 0), forearm_R=(62, 0, 0), upperarm_L=(58, -20, 0), forearm_L=(90, 0, 0))
+    turn_keys = [(0, READY), (0.1, pivot), (0.2, drive), (0.32, side_run_pose(0))]
+    A.clip('turn_r', turn_keys)
+    A.clip('turn_l', [(t, leftward(p, p)) for t, p in turn_keys])
+
+    brake = over(READY, hips=(0, 0, -48), hips_loc=(0.06, -0.02, -0.15), thigh_R=(40, -24, 14), shin_R=(-72, 0, 0), foot_R=(26, 0, 0),
+                 thigh_L=(22, 14, 8), shin_L=(-44, 0, 0), foot_L=(10, 0, 0), spine=(-18, 0, 10), chest=(-8, 0, 18), head=(12, 0, 26),
+                 upperarm_L=(40, -26, 0), forearm_L=(70, 0, 0))
+    square = over(READY, hips=(0, 0, -14), hips_loc=(0.03, -0.02, -0.11), thigh_R=(30, -14, 6), shin_R=(-56, 0, 0),
+                  thigh_L=(28, 9, 6), shin_L=(-50, 0, 0), spine=(-14, 0, 4), chest=(-7, 0, 6), head=(10, 0, 8))
+    plant_keys = [(0, side_run_pose(0.5)), (0.13, brake), (0.26, square), (0.42, READY)]
+    A.clip('plant_r', plant_keys)
+    A.clip('plant_l', [(t, leftward(p, p)) for t, p in plant_keys])
+
+    # ------------------------------------------------------------ v1.9.0 strokes on the run (contact 0.27)
+    # A forehand hit while running to the right: still striding at the wind-up (shoulders already sideways), plant
+    # the right foot open, hips fire square at contact while the left leg swings through, then the momentum carries
+    # the left leg across and a recovery step brings the athlete back to ready. 'run_bh' is its mirror running left.
+    rf0 = side_run_pose(0)
+    rfwind = over(READY, hips=(0, 0, -68), hips_loc=(0.0, 0.0, -0.06), thigh_L=(45, 3, 0), shin_L=(-62, 0, 0), foot_L=(10, 0, 0),
+                  thigh_R=(-14, -3, 0), shin_R=(-42, 0, 0), foot_R=(-16, 0, 0), spine=(-14, 0, -4), chest=(-8, 0, -16), head=(12, 0, 46),
+                  upperarm_L=(62, -30, 0), forearm_L=(30, 0, 0))
+    rfplant = over(READY, hips=(0, 0, -36), hips_loc=(0.03, 0.02, -0.12), thigh_R=(34, -14, 0), shin_R=(-64, 0, 0), foot_R=(24, 0, 0),
+                   thigh_L=(10, 8, 0), shin_L=(-32, 0, 0), foot_L=(-6, 0, 0), spine=(-15, 0, -8), chest=(-10, 0, -24), head=(14, 0, 36),
+                   upperarm_L=(72, -34, 0), forearm_L=(32, 0, 0))
+    rfhit = over(READY, hips=(0, 0, -14), hips_loc=(0.0, 0.03, -0.11), thigh_R=(24, -12, 0), shin_R=(-54, 0, 0), foot_R=(12, 0, 0),
+                 thigh_L=(32, 10, 0), shin_L=(-72, 0, 0), foot_L=(6, 0, 0), spine=(-15, 0, 4), chest=(-12, 0, 12), head=(14, 0, 14),
+                 upperarm_L=(36, -6, 0), forearm_L=(86, 0, 0))
+    rffin = over(READY, hips=(0, 0, 6), hips_loc=(-0.02, 0.03, -0.09), thigh_L=(50, -10, 0), shin_L=(-60, 0, 0), foot_L=(10, 0, 0),
+                 thigh_R=(2, -10, 0), shin_R=(-30, 0, 0), foot_R=(-20, 0, 0), spine=(-11, 0, 16), chest=(-8, 0, 40), head=(10, 0, -4),
+                 upperarm_L=(14, 16, 0), forearm_L=(112, 0, 0))
+    rfrec = over(READY, hips=(0, 0, -8), hips_loc=(0.0, 0.0, -0.09), thigh_L=(26, 10, 0), shin_L=(-46, 0, 0),
+                 thigh_R=(30, -12, 0), shin_R=(-54, 0, 0), spine=(-12, 0, 8), chest=(-7, 0, 18), head=(10, 0, 4))
+    run_fh = [(0, rf0), (0.1, rfwind), (0.2, rfplant), (0.27, rfhit), (0.36, rffin), (0.5, rfrec), (0.68, hopF), (0.85, READY)]
+    A.clip('run_fh', run_fh, contact=0.27)
+    bh_arms = [{}, {'upperarm.L': (50, -8, 0), 'forearm.L': (80, 0, 0)}, {'upperarm.L': (56, -4, 0), 'forearm.L': (88, 0, 0)},
+               {'upperarm.L': (4, 6, 0), 'forearm.L': (34, 0, 0)}, {'upperarm.L': (-18, 24, 0), 'forearm.L': (26, 0, 0)},
+               {'upperarm.L': (30, -20, 0), 'forearm.L': (60, 0, 0)}, {}, {}]
+    run_bh = []
+    for (t, p), arms in zip(run_fh, bh_arms):
+        q = leftward(p, READY if t > 0 else p)
+        q.update(arms); run_bh.append((t, q))
+    A.clip('run_bh', run_bh, contact=0.27)
+
     # ------------------------------------------------------------ reactions
     pump_up = over(IDLE, hips_loc=(0, 0, 0.0), chest=(8, 0, 0), head=(18, 0, 0), neck=(4, 0, 0),
                    upperarm_L=(150, 15, 0), forearm_L=(70, 0, 0), thigh_L=(30, 6, 0), shin_L=(-50, 0, 0))
