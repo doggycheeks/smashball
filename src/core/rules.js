@@ -51,17 +51,17 @@ function msg(text, sub, kind) { emit('msg', {text, sub:sub || '', kind:kind || '
 
 // x of a team's right / left service court (a side-0 player faces -z, so its right is +x)
 const courtX = (side, right) => (side === 0 ? 1 : -1) * (right ? 1 : -1) * 1.5;
-// v2.3.2 (owner's house rule): EVERY serve is from the server's right-hand court. (Official rules: singles serves from
-// the left on an odd score, and a doubles team swaps courts after each point it wins.) In doubles the server steps
-// into the right court (`serverRight`), so the receiver is always the player in the other team's right court.
-function serverInRight() { return true; }
-function serverRight() { if (isDoubles()) Match.courtR[Match.server] = Match.serverIdx; }
+// v2.4.1: back to the USA Pickleball rulebook (owner's call, rulebook 5.A / 5.B; v2.4.0 had an always-right house rule).
+// Singles: the server serves from the right on an even (or zero) score, from the left on an odd score (5.A.1).
+// Doubles: positions follow the team's score - each team's starting server is on the right when the team's score is
+// even (5.B.3), i.e. the serving team swaps courts after each point it wins; after a side out the player then on the
+// right is the first server (5.B.2); every game starts "0-0-2" (6.B.2). The receiver is the player diagonally opposite.
+function serverInRight() { return isDoubles() ? Match.courtR[Match.server] === Match.serverIdx : Match.score[Match.server] % 2 === 0; }
 // Where every athlete stands for the next serve (from the current server + score), indexed like Sim.players.
-// Singles: the right court (v2.3.2: always). Doubles: everybody in their own court; the server and the
+// Singles: right court when the server's score is even. Doubles: everybody in their own court; the server and the
 // receiver (diagonally across) behind their baselines, the server's partner on the baseline, the receiver's
 // partner up at the kitchen line.
 function servePositions() {
-  serverRight();
   const sv = Match.server, rv = 1 - sv, sg = s => s === 0 ? 1 : -1, inR = serverInRight();
   if (!isDoubles()) {
     const out = [];

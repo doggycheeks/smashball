@@ -41,6 +41,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - The deliverable is ONE file, `dist/pickleball.html`. Its name never changes. It must work by double-click (no server),
   with everything inline. There is no size cap: going over 50 MB is fine (owner, Nov 2026).
 - Bump `src/version.js` on every delivered update. The version shows in the menu.
+- Every delivered update also gets an entry at the top of `WHATS_NEW` in `src/ui/whatsnew.js` (same version, a few short
+  lines written for players): players see it once when they first load the new version (v2.4.1).
 - Every delivered update must say whether `supabase/schema.sql` changed: either "no schema change, nothing to do in
   Supabase", or "re-run supabase/schema.sql in the SQL editor" (plus any other dashboard step). The owner asked to always be told.
 - After each update, run `python3 tools/build.py` and report the size of `pickleball.html` and `pickleball-project.zip`.
@@ -359,10 +361,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - Paddle: the white outline + swoosh decal (`*_decal`, PaddleAccent) is hidden at runtime (owner); the grip collar stays.
 
 ## v2.4.0 (serve always right, smarter AI, turn-and-run, matte clothes, outfit fixes)
-- Owner's house rule: EVERY serve is from the server's right-hand court (`serverInRight()` is always true; in doubles
-  `serverRight()` puts the current server in the right court before each serve, so the receiver is always the other
-  team's right-court player). Official rules differ (singles serves from the left on an odd score; doubles teams swap
-  after a won point) - the owner asked for this twice, don't change it back. sim-test checks every serve after random points.
+- (Replaced in v2.4.1: the owner asked for the official rulebook instead of the always-right house rule.)
 - AI: `DIFF.*.iq` (0.15 / 0.45 / 0.75 / 0.92) = how often it plays the smart shot (`aiRallyTarget`): open court or
   behind a moving opponent, third-shot drops when you're at the net, cross-court dinks, short angles when you're
   pulled wide or it's at the net, put-aways at a net player's feet; `aiShotMods` attacks balls that sit up near the net
@@ -380,6 +379,31 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   waistband by a plane following the pelvis (`tuckPlane` / `updateTuck`, `renderer.localClippingEnabled` on both
   renderers) - the jersey / hoodie / sweater hems poked out through the skort. Hanging long tops OVER the skort was
   tried and was much worse (the two cloths fought).
+
+## v2.4.1 (rulebook serving, update log, fixes)
+- Serving follows the USA Pickleball rulebook (owner sent the 2026 rulebook): singles serves from the right on an even
+  score, left on odd (5.A.1); doubles positions follow the team score, the serving team swaps after a won point, the
+  player on the right after a side out is the first server (5.B.2/5.B.3), games start 0-0-2 (6.B.2). sim-test runs an
+  independent rulebook model over random points (server, server number, court, diagonal receiver). Don't reintroduce
+  an always-right rule.
+- Kitchen battles are off: `BATTLE.on = false` (sim.js); everything else is still there.
+- Aim clamp (`clampAim` in swing.js, `aimFor` in main.js, enforced again in `applyHit` for players): the aim / ring
+  stays inside the court (AIM_MARGIN 0.35 m), and on your serve inside the diagonal service court beyond the kitchen.
+  (A Monte Carlo of 740 random player shots aimed inside the court landed out once - the long balls came from aims
+  outside the lines.)
+- Super Strike: ~31 m/s in rallies (spin 520, T = dist / 45); if that path would land out or clip the net it falls
+  back to slower solutions. Pro / Legend AIs return about half.
+- Freeze: a frozen ball can be hit (`simBall` sweeps paddles against the still ball; a hit ends the freeze).
+  `predictPath` adds `frozen:true` still points for the rest of the freeze; `chooseContact` prefers them (-0.25).
+- Paddle face: every pattern (carbon too) is painted on a canvas with a procedural twill; the baked face map and its
+  roughness map had a dark diagonal sweep band that showed once the decal was gone.
+- Chain: the 'over' morph is 1 on collared tops (0.3 on tank / dress), cloth collision +`CHAIN_PAD` (1.6 cm), and a
+  small polygon offset so it draws on the fabric it lies on.
+- Loading: the new court is compiled + drawn once behind the loading screen (`renderer.compileAsync`, `render(0,0)`,
+  two frames) before it hides - the last match's frozen frame showed while a new map's shaders compiled.
+- Online: the host's match waits (`Game.wait`, `peersWaiting`) until every remote player sends `ready` (after loading
+  + their walkout intro; 45 s timeout); serve input is ignored meanwhile.
+- What's new: `src/ui/whatsnew.js` (`WHATS_NEW`, shown once per version via `S.seenVersion`, version label reopens it).
 
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
@@ -531,6 +555,6 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - **Screens and banners:** these are planes the game draws on (`Jumbotron*`, `Banner*`). `faceCourt()` in
   `src/render/maps.js` turns them toward the court and sets their UVs, so their export orientation doesn't matter.
 - **Simulation:** it runs on a fixed 1/120 s tick. The `src/core/` files have no THREE or DOM dependency and are tested
-  headlessly by `tools/sim-test.js`, which should report 43 passing tests.
+  headlessly by `tools/sim-test.js`, which should report 44 passing tests.
 - **Generated files:** `assets/js/` is generated by the build, and `src/audio_manifest.js` by `tools/make_audio.py`.
   Never edit them by hand.

@@ -58,7 +58,11 @@
   .slider{display:flex;align-items:center;gap:12px}
   .slider input{flex:1;accent-color:var(--accent)}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  .ver{position:absolute;left:18px;bottom:14px;font-size:12px;color:var(--dim)}
+  .ver{position:absolute;left:18px;bottom:14px;font-size:12px;color:var(--dim);cursor:pointer;pointer-events:auto} .ver:hover{color:var(--text);text-decoration:underline}
+  .wnCard{width:min(620px,94vw)!important;max-height:82vh;display:flex;flex-direction:column} #wnList{overflow:auto;margin-top:12px;padding-right:6px}
+  .wnVer{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:10px;background:rgba(255,255,255,.02)} .wnVer.new{border-color:var(--accent);background:rgba(244,197,66,.06)}
+  .wnHead{display:flex;align-items:baseline;gap:10px} .wnHead b{font:italic 800 18px var(--head)} .wnHead span{font-weight:700} .wnHead em{margin-left:auto;font-style:normal;font-size:11px;font-weight:800;color:#111;background:var(--accent);border-radius:6px;padding:2px 6px}
+  .wnVer ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;line-height:1.5;color:#cfd8e6} .wnVer:not(.new) ul{color:var(--dim)}
   /* ---------------- v2.0 menus ---------------- */
   .brand{font:italic 800 clamp(22px,3.4vh,34px)/1 var(--head);letter-spacing:1px;color:#dbe6f7;margin-bottom:clamp(14px,3vh,34px)}
   .brand span{color:var(--accent)}
@@ -427,6 +431,8 @@
 <!-- ======================= OVERLAYS ======================= -->
 <div class="overlay" id="needAcc"><div class="card"><h2 style="margin:0 0 8px">Sign in to play online</h2><div class="sub" id="needAccMsg"></div>
   <div class="row" style="margin-top:16px"><button class="btn primary" id="needAccGo">Sign in / create account</button><button class="btn ghost" id="needAccNo">Not now</button></div></div></div>
+<div class="overlay" id="whatsNew"><div class="card wnCard"><div class="topbar"><h2 style="margin:0">What's new</h2><button class="btn small primary" id="wnClose">Let's play</button></div>
+  <div id="wnList"></div></div></div>
 <div class="overlay" id="profile"><div class="card"><div class="topbar"><h2 style="margin:0">Your profile</h2><button class="btn small ghost" id="profClose">Close</button></div>
   <div class="sub" id="avStats" style="margin:8px 0 14px"></div><h3>Avatar</h3><div id="avPick"></div></div></div>
 <div class="overlay" id="pause"><div class="card"><h2>Paused</h2><div class="sub" id="pauseSub"></div>
@@ -497,6 +503,7 @@
 <script src="src/ui/tutorial.js"></script>
 <script src="src/ui/profile.js"></script>
 <script src="src/ui/career.js"></script>
+<script src="src/ui/whatsnew.js"></script>
 <script src="src/vendor/supabase.js"></script>
 <script src="src/cloud.js"></script>
 <script src="src/net.js"></script>

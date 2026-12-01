@@ -30,7 +30,8 @@ const CLOTH_RIGID = {Hat:1, Visor:1, Headband:1, SkiMask:1, Sunglasses:1, Wristb
 const CLOTH_LEASH = {Polo:0.5, Dress:0.65, Sweater:0.18, Hoodie:0.22, Jersey:0.5, Shirt_tee:0.55, Shirt_long:0.5, Shirt_tank:0.55, Skort:0.6, Beanie:0.3, Bucket:0.5, Sweatpants:0.7, Shorts_bball:0.7};
 const CLOTH_DT = 1 / 60;   // 60 Hz Verlet is plenty for fabric; constraint iterations do the work
 const Cloth = {enabled:true, gravity:9.81, frameMs:0};
-const CLOTH_PIN = 0.006;   // vertices with a smaller leash than this just follow the skin
+const CLOTH_PIN = 0.006;
+const CHAIN_PAD = 0.016;   // v2.4.1: the chain rests on the shirt, not on the skin under it   // vertices with a smaller leash than this just follow the skin
 
 class ClothSim {
   // mesh: THREE.SkinnedMesh (one glTF primitive), root: the athlete root (cloth is written in its local space)
@@ -46,6 +47,7 @@ class ClothSim {
     let top = mesh; while (top.parent && !CLOTH_TOPS[top.name] && top.parent.type !== 'Bone' && top.parent.type !== 'Scene') top = top.parent;
     this.isTop = !!CLOTH_TOPS[mesh.name] || !!CLOTH_TOPS[top.name];
     this.isHair = mesh.name.startsWith('Hair') || (mesh.parent && mesh.parent.name.startsWith('Hair'));
+    this.isChain = mesh.name.startsWith('Chain') || (mesh.parent && mesh.parent.name.startsWith('Chain'));
     const isStrings = mesh.material.name === 'Strings';
     this.P = Object.assign({}, CLOTH_PRESETS[isStrings ? 'strings' : (presetName || 'default')]);
     const g = mesh.geometry, pos = g.attributes.position, n = pos.count;
@@ -222,7 +224,7 @@ class ClothSim {
       if (cp.topOnly && !this.isTop) continue;
       if (cp.hairOnly && !this.isHair) continue;
       const ax = cp.a.x, ay = cp.a.y, az = cp.a.z, bx = cp.b.x - ax, by = cp.b.y - ay, bz = cp.b.z - az;
-      const r = cp.r + (this.isTop ? cp.topPad || 0 : 0), bb = bx * bx + by * by + bz * bz || 1e-9, r2 = r * r;
+      const r = cp.r + (this.isTop ? cp.topPad || 0 : 0) + (this.isChain ? CHAIN_PAD : 0), bb = bx * bx + by * by + bz * bz || 1e-9, r2 = r * r;
       const minx = Math.min(ax, cp.b.x) - r, maxx = Math.max(ax, cp.b.x) + r;
       const miny = Math.min(ay, cp.b.y) - r, maxy = Math.max(ay, cp.b.y) + r;
       const minz = Math.min(az, cp.b.z) - r, maxz = Math.max(az, cp.b.z) + r;

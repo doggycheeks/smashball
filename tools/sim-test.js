@@ -384,20 +384,32 @@ function doublesMatch(diff, target) {
   Match.score = [2, 0]; Match.state = 'rally'; endRallyNow(0, 'T'); Match.timer = 0; rulesTick(0); ok = ok && onRight() && Match.server === 1;
   simInit({diff:'medium', target:3, bestOf:3}, [LOOK, LOOK, LOOK, LOOK], ['ai', 'ai', 'ai', 'ai']);
   Match.score = [2, 0]; Match.state = 'rally'; endRallyNow(0, 'T'); Match.timer = 0; rulesTick(0); ok = ok && onRight() && Match.serverNum === 2;
-  // v2.3.2 house rule: EVERY serve, after any point, is from the server's right-hand court (singles + doubles)
-  let all = 0, bad = 0;
-  for (const looks of [LOOK, [LOOK, LOOK, LOOK, LOOK]]) {
-    const n = Array.isArray(looks) ? 4 : 2;
-    if (n === 4) simInit({diff:'medium', target:11}, looks, Array(4).fill('ai')); else simInit({diff:'medium', target:11}, LOOK, LOOK, ['ai', 'ai']);
-    let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let p = 0; p < 60 && Match.state !== 'over'; p++) {
-      Match.state = 'rally'; endRallyNow(rnd() < 0.5 ? 0 : 1, 'T'); Match.timer = 0; rulesTick(0);
-      if (Match.state === 'serve') { all++; if (!onRight()) bad++; }
+  // v2.4.1 rulebook check (USA Pickleball 5.A / 5.B / 6.B): an independent model of server, server number and courts,
+  // compared with the game after every random point in singles and doubles
+  let all = 0, bad = 0, why = '';
+  for (const n of [2, 4]) {
+    if (n === 4) simInit({diff:'medium', target:11}, [LOOK, LOOK, LOOK, LOOK], Array(4).fill('ai')); else simInit({diff:'medium', target:11}, LOOK, LOOK, ['ai', 'ai']);
+    const M = {server:Match.server, num:n === 4 ? 2 : 1, idx:Match.serverIdx, score:[0, 0], start:[0, 1]};   // start: each team's starting server
+    const rightOfTeam = t => n === 4 ? (M.score[t] % 2 === 0 ? M.start[t] : partnerIdx(M.start[t])) : t;
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let p = 0; p < 70 && Match.state !== 'over'; p++) {
+      const w = rnd() < 0.5 ? 0 : 1;
+      Match.state = 'rally'; endRallyNow(w, 'T'); Match.timer = 0; rulesTick(0);
+      if (w === M.server) M.score[w]++;
+      else if (n === 4 && M.num === 1) { M.num = 2; M.idx = partnerIdx(M.idx); }
+      else { M.server = w; M.num = 1; M.idx = rightOfTeam(w); }
+      if (Match.state !== 'serve') continue;
+      all++;
+      const sv = Sim.players[Match.serverIdx], wantRight = n === 4 ? rightOfTeam(M.server) === M.idx : M.score[M.server] % 2 === 0;
+      const r = rightOf(sv), inRight = sv.pos.x * r.x + sv.pos.z * r.z > 0;
+      const rv = Sim.players.filter(q => q.side !== sv.side).find(q => Math.sign(q.pos.x) === -Math.sign(sv.pos.x) && Math.abs(q.pos.z) > HL);   // diagonal, behind the baseline
+      const ok1 = Match.server === M.server && Match.serverIdx === M.idx && (n === 2 || Match.serverNum === M.num) && inRight === wantRight && !!rv;
+      if (!ok1) { bad++; if (!why) why = (n === 4 ? 'doubles' : 'singles') + ' point ' + p + ': server ' + Match.serverIdx + '/' + M.idx + ' num ' + Match.serverNum + '/' + M.num + ' right ' + inRight + '/' + wantRight + ' receiver ' + (rv ? rv.idx : '-'); }
     }
   }
-  __out('  serves checked after random points: ' + all + ', not from the right: ' + bad);
+  __out('  rulebook serves checked: ' + all + ', wrong: ' + bad + (why ? ' (' + why + ')' : ''));
   ok = ok && all > 30 && bad === 0;
-  check('every serve (after any point) is from the right-hand court', ok);
+  check('serving follows the rulebook: server, server number, court and diagonal receiver after every point', ok);
 }
 
 // ---------- 13. v2.2 signature moves: an armed full meter turns the next hit into the move
@@ -418,6 +430,25 @@ function doublesMatch(diff, target) {
   }
   __out('  signature moves (normal hit ' + (base.hit ? vlen(base.hit.v).toFixed(1) : '-') + ' m/s): ' + rows.join(' · '));
   check('signature moves fire from an armed full meter and empty it', ok);
+}
+
+// ---------- 13c. v2.4.1 a frozen ball can be hit where it hangs
+{
+  simInit({diff:'medium', target:11}, LOOK, LOOK, ['human', 'ai']);
+  const a = Sim.players[0], r = rightOf(a);
+  a.pos = {x:0, z:5}; a.prev = {x:0, z:5};
+  Object.assign(Match, {state:'rally', lastHitter:1, shots:3, bounces:1});
+  const b = Sim.ball; b.p = V3(r.x * 0.72 * BODY_W, 0.9, 4.7); b.v = V3(0, 0.5, 9); b.w = V3(); b.active = true; b.hitCd = 0;
+  b.freeze = {at:Sim.t, until:Sim.t + SIG_FREEZE_T};
+  let pressed = false, hitWhileFrozen = false, hit = null;
+  for (let k = 0; k < 240 && !hit; k++) {
+    if (!pressed) { const ch = chooseContact(a, Sim.t, Sim.ball, Match.bounces, {dive:false}); if (ch.tHit != null && ch.tHit <= STROKES.ground.tc + 0.004) { const inp = Sim.inputs[0]; inp.swing = true; inp.swingMods = {power:false, curve:0, charge:0.8}; pressed = true; } }
+    const frozen = !!(b.freeze && Sim.t < b.freeze.until);
+    simTick();
+    for (const e of Sim.events) if (e.type === 'hit' && e.side === 0) { hit = e.info; hitWhileFrozen = frozen; }
+    Sim.events.length = 0;
+  }
+  check('a frozen ball can be hit where it hangs (and the hit ends the freeze)', !!hit && hitWhileFrozen && !b.freeze && vlen(b.v) > 5, hit ? 'hit at ' + vlen(hit.v).toFixed(1) + ' m/s, while frozen ' + hitWhileFrozen + ', freeze left ' + !!b.freeze + ', pressed ' + pressed : 'no hit');
 }
 
 // ---------- 13b. v2.3.1 Freeze: F stops the ball wherever it is for SIG_FREEZE_T, then it carries on and can be hit
