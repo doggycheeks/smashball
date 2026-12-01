@@ -210,8 +210,8 @@ work in progress.
   (`Net.peerRating`); `Net.ranked` / `Game.kind` ('casual' | 'ranked' | 'career' | 'local' | ...).
 - Hit sound: `paddle_hit` in make_audio.py is a 'thock' (hollow tock ~545 Hz with a pitch drop, woodblock overtones,
   180 Hz thump, soft attack). `make_audio.py --hits` regenerates only the hit WAVs.
-- Schema v2.0: matches.format + 'legend' allowed (schema.sql); cloudRecordMatch retries the old way if the live
-  database doesn't have it yet.
+- Schema v2.0: matches.format + 'legend' allowed (schema.sql); cloudRecordMatch retries the old way if a database
+  doesn't have it yet. Applied to the live project Nov 30 2026 as migration `v2_doubles_legend` (verified).
 
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
