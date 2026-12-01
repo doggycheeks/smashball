@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
+Working on: v2.6 on branch doggycheeks/ranked-seasons (draft PR): ranked seasons, loss-streak protection, daily first-win bonus, rank paddles, Pickle King crown, ranked 2v2 lobbies. Touches src/core/ranking.js, src/ui/ranked.js, src/lobby.js, src/render/models.js, src/main.js.
 
 ## 2026-12-01 · v2.5.0 · branch doggycheeks/elo-ranked · ELO ranked, Bronze to Pickle King
 What: ELO ranked mode (owner spec): src/core/ranking.js (maths + shields, tested), src/ui/ranked.js + the Ranked
