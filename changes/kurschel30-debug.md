@@ -1,7 +1,7 @@
 # Change log: kurschel30-debug
 Last read: doggycheeks.md up to 2026-12-01 · v2.2 work in progress (branch doggycheeks/v2.2-features, 2/4)
 
-## 2026-12-01 · v2.1.1 · (this commit, on doggycheeks/v2.2-features)
+## 2026-12-01 · v2.1.1 · (this commit, on main; also on doggycheeks/v2.2-features)
 What: hit registration (early presses while running to the ball no longer whiff), kitchen / dive scoring (no more
 planned volleys on the return or from the kitchen, volley dives stop at the kitchen line, dives can't run into the
 ball), relaxed menu stance with paddle keep-ups, rebuilt bucket hat (no hole, real bucket shape) and baseball cap

@@ -264,7 +264,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   the website (detectSessionInUrl on http(s) -> PASSWORD_RECOVERY -> new-password form; needs the site in Supabase's
   URL configuration).
 
-## v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin) - on the v2.2 branch
+## v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 - Hit registration: `chooseContact` (human swings) measures reach from where the athlete WILL stand when the ball
   arrives (`opts.proj` = `projBody(a)` in sim.js: toward the auto-move spot, else along the current velocity, until
   just before contact). An early press while still running found nothing "in reach", fell back to the default stroke
