@@ -1,6 +1,13 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 
+## 2026-12-01 · v2.7.0 · branch doggycheeks/rank-vfx · rank smoke effects
+What: thin animated smoke wisps + glints for the rank reward paddles and the Pickle King crown (src/render/rankfx.js),
+in matches and in the Customize preview; Settings -> Rank effects on / off (off on Low graphics). Cosmetic, 60 FPS kept.
+Files: src/render/rankfx.js (new), src/render/world.js, src/render/models.js (crownTips), src/ui/menu.js,
+src/settings.js (rankFx), index.html, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the wisps' thin width (owner asked for skinny smoke that doesn't cover the screen).
+
 ## 2026-12-01 · v2.6.1 · branch doggycheeks/rank-badges · new rank badges
 What: SVG rank badges (src/ui/rankicons.js): medals for Bronze / Silver / Gold, 3D paddle emblems from Platinum up,
 the crown on the Pickle King; the ball's holes are a real even layout. Cosmetic.

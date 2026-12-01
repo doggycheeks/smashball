@@ -447,6 +447,19 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   Bronze / Silver / Gold medals; Platinum hexagon, Diamond gem, Ruby gem, Champion winged shield (paddles drawn by
   `svgPaddle`), Pickle King = shield + crown. `rankBall()` in ranked.js just calls it.
 
+## v2.7.0 (rank VFX: smoke + glints)
+- `src/render/rankfx.js` (loaded after custom_model.js): `rankFxFor(look, parent)` -> `PlayerRankFX` for a look with a
+  `paddleFinish` (RANKFX_STYLE colours per finish) and / or the crown. World: `Visual.fx[i]` (rebuildPlayers, updated
+  in `poseAthlete` after applyPose with the DRAWN paddle `vis` + `a.dims`); Customize: `preview.fx` (menu.js).
+- `SmokeWisp`: a ring of 46 world-space particles (rise `buoy`, curl on a sine-sum flow field `flow()`, damping; young
+  smoke `follow`s the emitter, old smoke stays behind as a trail; a jump >= 0.25 m restarts the wisp) drawn as one
+  thin camera-facing ribbon (side vector in the vertex shader from `cameraPosition`, so any camera / split screen /
+  preview works) + a 3.4x wider faint halo ribbon, smoothed (1-2-1, two passes) and broken up by a scrolling noise
+  texture. Premultiplied blending (ONE, ONE_MINUS_SRC_ALPHA, alpha x 0.45): pure additive went white on the beach.
+  Paddle: 3 wisps whose emitters slide round the rim; crown: 3 wisps from `rig.crownTips` (buildCrown), pushed up +
+  outward. `Glints`: star Points on the face / crown. Off with `S.rankFx` 'off' (Settings -> Rank effects) or Low quality.
+- Owner: smoke must stay SKINNY (it must not cover the screen) and keep moving. No Blender assets: all procedural.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

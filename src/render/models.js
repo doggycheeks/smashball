@@ -320,12 +320,12 @@ class AthleteRig {
     const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, h * 0.45, 40, 1, true), gold); band.material.side = THREE.DoubleSide; band.position.y = h * 0.22; g.add(band);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 1.05, r * 0.06, 8, 40), gold); rim.rotation.x = Math.PI / 2; g.add(rim);
     const rim2 = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.045, 8, 40), gold); rim2.rotation.x = Math.PI / 2; rim2.position.y = h * 0.45; g.add(rim2);
-    const jewelCols = [0xe0115f, 0x2ec27e, 0x3b82f6];
+    const jewelCols = [0xe0115f, 0x2ec27e, 0x3b82f6]; this.crownTips = []; this.crownR = r;   // (v2.7 rank VFX: smoke rises from the points)
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2;
       const spike = new THREE.Mesh(new THREE.ConeGeometry(r * 0.17, h * 0.75, 12), gold);
       spike.position.set(Math.cos(a) * r * 0.98, h * 0.45 + h * 0.36, Math.sin(a) * r * 0.98); g.add(spike);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(r * 0.075, 12, 8), gold); ball.position.set(spike.position.x, h * 0.45 + h * 0.75, spike.position.z); g.add(ball);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(r * 0.075, 12, 8), gold); ball.position.set(spike.position.x, h * 0.45 + h * 0.75, spike.position.z); g.add(ball); this.crownTips.push(ball.position.clone());
       const jewel = new THREE.Mesh(new THREE.SphereGeometry(r * 0.09, 14, 10), new THREE.MeshStandardMaterial({color:jewelCols[i % 3], metalness:0.2, roughness:0.08, envMapIntensity:2}));
       jewel.position.set(Math.cos(a + Math.PI / 8) * r * 1.03, h * 0.22, Math.sin(a + Math.PI / 8) * r * 1.03); jewel.scale.set(1, 1.2, 0.6); jewel.lookAt(0, h * 0.22, 0); g.add(jewel);
     }

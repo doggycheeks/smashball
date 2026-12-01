@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.7.0', 'Rank smoke effects', [
+    'Rank reward paddles now trail thin, curling wisps of smoke in their colour - gold, platinum, diamond, ruby or champion purple and gold - with little sparkles on the face. Swing and the smoke streaks behind the paddle.',
+    'The Pickle King crown smokes too: gold and green wisps drift up from its points.',
+    'The smoke is kept skinny so it never hides the court. Turn it off in Settings -> Rank effects (it is also off on Low graphics).']],
   ['2.6.1', 'New rank badges', [
     'Brand-new rank badges: Bronze, Silver and Gold medals (Gold with laurels), and from Platinum up 3D emblems with paddles - a Platinum plate, a Diamond gem, a Ruby gem with crossed paddles, a winged Champion shield.',
     'The Pickle King badge wears the crown.',
