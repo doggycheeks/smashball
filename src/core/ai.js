@@ -122,11 +122,11 @@ function aiSwing(a, t, plan, aim, mods) {
   const volley = Match.bounces + pt.nb === 0 && !Sim.ball.rolling;
   // v1.9.0: past its stretch it may dive (by difficulty), under the same rules as a player's dive
   const d = DIFF[Sim.cfg.diff];
-  if (hd > REACH * (d.lunge || 1) && canDiveTo(a, body, pt, hd, volley) && Math.random() < (d.dive || 0)) {
+  if (hd > REACH * (d.lunge || 1) && canDiveTo(a, body, pt, hd, volley) && diveClear(a, body, pt, volley, pred) && Math.random() < (d.dive || 0)) {
     const C = V3(pt.x, Math.max(pt.y, 0.15), pt.z);
     const sw = makeSwing(a, t, volley ? 'volley' : 'ground', dx * r.x + dz * r.z >= -0.08 ? 1 : -1, C, body, aim, volley, tRel, tRel - DIVE.tc);
     sw.mods = Object.assign({}, mods || NO_MODS, {power:false});
-    sw.dive = makeDive(a, t, body, C, sw.tc);
+    sw.dive = makeDive(a, t, body, C, sw.tc, volley);
     return sw;
   }
   if (hd > REACH * (d.lunge || 1) || pt.y < 0.18 || pt.y > MAX_Y) return null;   // stretch / lunge for it (the rig lunges visually)

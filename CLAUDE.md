@@ -264,6 +264,24 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   the website (detectSessionInUrl on http(s) -> PASSWORD_RECOVERY -> new-password form; needs the site in Supabase's
   URL configuration).
 
+## v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
+- Hit registration: `chooseContact` (human swings) measures reach from where the athlete WILL stand when the ball
+  arrives (`opts.proj` = `projBody(a)` in sim.js: toward the auto-move spot, else along the current velocity, until
+  just before contact). An early press while still running found nothing "in reach", fell back to the default stroke
+  timing and swung at air: 8-16% of presses made 0.5-0.65 s early whiffed, now ~1%.
+- Illegal contacts: a human press never plans a contact that is itself a fault when a legal one exists
+  (`opts.rules.mustBounce`: no volley on the serve / return; no volley while standing in the kitchen) - a press on the
+  return used to plan a volley (often a dive) and give the point away. Volley dives stop at the kitchen line
+  (`makeDive(..., volley)`), `canDiveTo` only checks where the body is at contact, and `diveClear()` rejects a dive whose
+  body would fly into the ball before the paddle (that lost the point as a BODY HIT). Same rules for the AI's dives.
+- Menu preview: idle stance (`state:'menu'`, paddle simply in the hand) + the ball doing keep-ups on the paddle face.
+  The match-ready crouch's arm IK crossed both arms over the chest out of a rally.
+- Head: `blender/bucket_hat.py` (pure numpy, used by build_character.py AND `tools/patch_athlete_glb.py`) builds the
+  bucket hat (one watertight piece, sloped brim attached at the band) and the baseball cap (brim starts on the crown's
+  edge; the 'backcap' is the same mesh turned round at runtime). `blender/chin_fix.py` shortens the chin. The committed
+  athlete.glb was patched with `python3 tools/patch_athlete_glb.py` (no Blender / Mixamo FBX needed; it records what it
+  applied in asset.extras.patched, so it never applies twice). A full Blender rebuild applies the same three changes.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

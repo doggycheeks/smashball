@@ -259,10 +259,15 @@ function renderPreview(dt, now) {
     pCam.position.copy(preview.cam); pCam.lookAt(tgt);
     Clock.tickStart = 0; Clock.span = 0;
     const pose = readyPose(preview.ath, 0); pose.t = 0;
-    preview.ball.position.set(0.55, 0.45 + Math.abs(Math.sin(now / 400)) * 0.45, -0.35);
-    const lookAt = new THREE.Vector3(0, 1.55, -4);   // the head looks straight ahead, not at the bouncing ball
-    const vis = preview.rig.update(preview.ath, pose, lookAt, dt, false, {state:'rally'});
+    const lookAt = new THREE.Vector3(0, 1.55, -4);   // the head looks straight ahead
+    // v2.2.1: a relaxed stance (the idle clip, the paddle simply in the hand) instead of the match-ready crouch, whose
+    // arm IK crossed both arms over the chest out here; the ball does little keep-ups on the paddle face
+    const vis = preview.rig.update(preview.ath, pose, lookAt, dt, false, {state:'menu'});
     applyPose(preview.paddle, vis);
+    const n = new THREE.Vector3(vis.n.x, vis.n.y, vis.n.z); if (n.y < 0) n.negate();
+    const u = (now / 620) % 1, h = 0.32 * 4 * u * (1 - u);   // a parabola: up, hang, back down onto the face
+    preview.ball.position.set(vis.P.x, vis.P.y, vis.P.z).addScaledVector(n, BALL_R * 1.4 + 0.004);
+    preview.ball.position.y += h;
   }
   pr.render(pScene, pCam);
 }

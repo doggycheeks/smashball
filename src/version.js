@@ -1,3 +1,3 @@
 // Game version, shown in the main menu. Bump on every delivered update.
-const GAME_VERSION = '2.1.0';
-const GAME_BUILD = 'Match server, forgot password, online needs an account';
+const GAME_VERSION = '2.1.1';
+const GAME_BUILD = 'Hit registration, kitchen dive fixes, menu pose, bucket hat, chin';

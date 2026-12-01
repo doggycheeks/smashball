@@ -328,6 +328,37 @@ function doublesMatch(diff, target) {
   check('best of 3 plays on to a second game and ends at two games', Match.state === 'over' && Math.max(...Match.games) === 2 && games.length >= 1);
 }
 
+// ---------- 11. v2.1.1 hit registration: an early press while still running to the ball connects; a press on the
+// return never plans an illegal volley (it used to plan one - often a dive - and lose the point to the two-bounce rule)
+{
+  let hits = 0, tries = 0;
+  for (const start of [-2.4, -2.8, 2.4, 2.8]) for (const early of [0.5, 0.6]) {
+    simInit({diff:'medium', target:11}, LOOK, LOOK);
+    const a = Sim.players[0];
+    a.pos = {x:start, z:5}; a.prev = {x:start, z:5};
+    Object.assign(Match, {state:'rally', lastHitter:1, shots:3, bounces:1});
+    const b = Sim.ball; b.p = V3(0, 1.0, -4); b.v = V3(0, 3.5, 11); b.w = V3(); b.active = true; b.hitCd = 0;
+    const tArr = (5 - -4) / 11, goalX = start < 0 ? -0.75 : 0.75;   // stand an arm's length beside the ball
+    let hit = false, sent = false; tries++;
+    for (let k = 0; k < 300 && !hit; k++) {
+      const inp = Sim.inputs[0], dx = goalX - a.pos.x;
+      inp.mx = Math.abs(dx) > 0.05 ? Math.sign(dx) : 0; inp.mz = 0;
+      if (!sent && Sim.t >= tArr - early) { inp.swing = true; sent = true; }
+      simTick();
+      for (const e of Sim.events) if (e.type === 'hit' && e.side === 0) hit = true;
+      Sim.events.length = 0;
+    }
+    if (hit) hits++;
+  }
+  check('an early press while still running to the ball connects', hits === tries, hits + '/' + tries);
+  simInit({diff:'medium', target:11}, LOOK, LOOK);
+  const a = Sim.players[0]; a.pos = {x:0.7, z:6.3}; a.prev = {x:0.7, z:6.3};
+  Object.assign(Match, {state:'rally', lastHitter:1, shots:1, bounces:0});   // the serve is on its way: it must bounce
+  const b = Sim.ball; b.p = V3(0, 1.31, 2.7); b.v = V3(0, -0.44, 9); b.w = V3(); b.active = true; b.hitCd = 0;
+  const sw = planSwing(a, Sim.t, b, {x:0, z:-4}, 0, NO_MODS, {dive:true, rules:{mustBounce:true}});
+  check('a press on the return plans a contact after the bounce, not a volley', !sw.volley, 'type ' + sw.type);
+}
+
 let aiDives = 0;
 for (const diff of ['easy', 'medium', 'hard']) {
   const r = playMatch(diff, 0.03);
