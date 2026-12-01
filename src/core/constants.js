@@ -77,7 +77,7 @@ const SIGS = {
   moon:{name:'Moonball', desc:'A sky-high lob that drops onto the baseline', col:0xd0c4ff},
   banana:{name:'Banana Drive', desc:'Bends far through the air and kicks sideways on the bounce', col:0xffd23f}
 };
-const SIG_GAIN = {perfect:0.12, good:0.06, point:0.15};
+const SIG_GAIN = {perfect:0.12, good:0.06, hit:0.07, point:0.15};   // hit: a player's clean hit (v2.3, no timing grades)
 const HIT_GRACE = 0.05;     // hitbox stays live this long after the swing's active window
 const BALL_HIT_CD = 0.15;   // after any contact the ball can't be struck again for this long
 

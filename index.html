@@ -174,24 +174,7 @@
   .bigcode{font-size:46px;font-weight:900;letter-spacing:12px;text-align:center;padding:14px 0 6px;font-family:ui-monospace,Menlo,monospace;color:var(--accent)}
   .codein{font-size:30px;font-weight:900;letter-spacing:8px;width:220px;text-align:center;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:#0f1622;color:#fff}
   details.manual{margin-top:16px;opacity:.9} details.manual summary{cursor:pointer;color:var(--dim);font-size:13px}
-  .meter{position:absolute;bottom:22px;width:280px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;opacity:0;transition:opacity .2s}
-  .meter.on{opacity:1}
-  .meter .lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);font-weight:700;letter-spacing:.8px;text-transform:uppercase}
-  .meter .track{position:relative;height:12px;border-radius:6px;background:#0f1622;margin-top:6px;overflow:hidden}
-  .meter .zone{position:absolute;top:0;bottom:0;left:44%;width:12%;background:rgba(94,224,138,.35);border-left:2px solid var(--good);border-right:2px solid var(--good)}
-  .meter .mark{position:absolute;top:-2px;bottom:-2px;width:4px;border-radius:2px;background:#fff;box-shadow:0 0 8px #fff;left:100%}
-  .meter .pow{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent))}
-  .meter .res{font-weight:900;font-size:15px;margin-top:6px;text-align:center;min-height:19px}
   /* v1.5 kitchen battle quick-time ring: the outer ring closes onto the target ring at the moment to swing */
-  .qte{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .08s}
-  .qte.on{opacity:1}
-  .qte .tgt,.qte .mov{position:absolute;border-radius:50%;transform:translate(-50%,-50%);box-sizing:border-box}
-  .qte .tgt{width:24px;height:24px;border:3px solid rgba(255,255,255,.95);box-shadow:0 0 10px rgba(255,255,255,.7)}
-  .qte .mov{border:4px solid var(--accent);box-shadow:0 0 14px var(--accent)}
-  .qte.now .tgt{border-color:var(--good);box-shadow:0 0 22px var(--good),inset 0 0 14px var(--good)}
-  .qte.now .mov{border-color:var(--good);box-shadow:0 0 20px var(--good)}
-  .qte .lvl{position:absolute;transform:translate(-50%,-150%);top:-28px;white-space:nowrap;font-weight:900;font-size:13px;letter-spacing:1px;color:#fff;text-shadow:0 2px 6px #000}
-  .qte .grade{position:absolute;transform:translate(-50%,0);top:30px;white-space:nowrap;font-weight:900;font-size:20px;text-shadow:0 2px 8px #000}
   #tutPanel{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:min(560px,94vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;
     padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.35);pointer-events:auto;display:none}
   #tutPanel.on{display:block}
@@ -285,10 +268,6 @@
     <div class="sw2" id="c1"></div>
   </div>
   <div id="callout"><div class="big" id="coBig"></div><div class="small" id="coSmall"></div></div>
-  <div class="qte" id="qte0"><div class="mov" id="qMov0"></div><div class="tgt" id="qTgt0"></div><div class="lvl" id="qLvl0"></div><div class="grade" id="qGr0"></div></div>
-  <div class="qte" id="qte1"><div class="mov" id="qMov1"></div><div class="tgt" id="qTgt1"></div><div class="lvl" id="qLvl1"></div><div class="grade" id="qGr1"></div></div>
-  <div class="meter" id="meter0" style="left:50%"><div class="lbl"><span id="mLbl0">Timing</span><span id="mHint0"></span></div><div class="track"><div class="pow" id="mPow0"></div><div class="zone"></div><div class="mark" id="mMark0"></div></div><div class="res" id="mRes0"></div></div>
-  <div class="meter" id="meter1" style="left:75%"><div class="lbl"><span id="mLbl1">Timing</span><span id="mHint1"></span></div><div class="track"><div class="pow" id="mPow1"></div><div class="zone"></div><div class="mark" id="mMark1"></div></div><div class="res" id="mRes1"></div></div>
   <div class="shotMode" id="mode0"></div><div class="shotMode" id="mode1"></div>
   <div class="sigm" id="sig0"><div class="sigTop"><span id="sigName0">Super Strike</span><span class="sigKey" id="sigKey0"></span></div><div class="sigBar"><i id="sigFill0"></i></div></div>
   <div class="sigm" id="sig1"><div class="sigTop"><span id="sigName1">Super Strike</span><span class="sigKey" id="sigKey1"></span></div><div class="sigBar"><i id="sigFill1"></i></div></div>
@@ -424,7 +403,7 @@
       <b>Kitchen (non-volley zone)</b>: you can't volley while standing in it or touching its line, or let momentum carry you in after a volley.<br>
       <b>Lines</b>: a ball touching a line is IN, except a serve touching the kitchen line. <b>Double bounce</b>: if the ball bounces twice on your side, you lose the rally.</p>
       <h3>Hitting</h3>
-      <p>Move so the ball comes to your side at a comfortable height. <b>Hold</b> <kbd>Space</kbd> or the mouse button to charge (the bar under your player) and <b>let go just before the ball reaches you</b>: the release is the swing, so you time it yourself (it's forgiving). A tap is a soft touch, a full charge hits hard; good timing and the paddle's sweet spot add accuracy. <b>Serving:</b> hold to fill the serve bar on the side of the screen and let go in the green zone for a perfect serve; overcharging into the red makes it fast but wild. (Settings → Timing guide brings back the old timing meter.)</p>
+      <p>Move so the ball comes to your side at a comfortable height. <b>Hold</b> <kbd>Space</kbd> or the mouse button to charge (the bar under your player) and <b>let go just before the ball reaches you</b>: the release is the swing, so you time it yourself by watching the ball (there's no timing bar, and it's forgiving). A tap is a soft touch, a full charge hits hard; meeting the ball on the paddle's sweet spot adds accuracy. <b>Serving:</b> hold to fill the serve bar on the side of the screen and let go in the green zone for a perfect serve; overcharging into the red makes it fast but wild.</p>
       <h3>Power and curve</h3>
       <p><b>Power drive</b>: hold <kbd>Shift</kbd> or use <b>right-click</b> to swing. The ball goes much faster and flatter with heavy topspin, but the timing window is tighter and mistimed drives fly long. Use it on balls that sit up high.<br>
       <b>Curve</b>: hold <kbd>Q</kbd> (curve left) or <kbd>E</kbd> (curve right) as you swing. Sidespin bends the ball through the air toward your target and makes it kick sideways when it bounces.</p>

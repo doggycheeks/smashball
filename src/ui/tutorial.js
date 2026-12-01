@@ -181,7 +181,7 @@ function freeRender() {
   const F = TUT.free;
   $('tutStep').textContent = 'Free practice'; $('tutTitle').textContent = 'Ball machine';
   $('tutText').innerHTML = '<div class="row quizA">' + FREE_FEEDS.map(([k, l]) => '<button class="btn small' + (k === F.kind ? ' primary' : '') + '" data-f="' + k + '">' + l + '</button>').join('') + '</div>' +
-    '<div style="margin-top:8px">' + (F.kind === 'serve' ? 'Serves in: <b>' + F.ins + '</b>' : 'Hits: <b>' + F.hits + '</b> · in: <b>' + F.ins + '</b> · perfect: <b>' + F.perfect + '</b>') + '</div>';
+    '<div style="margin-top:8px">' + (F.kind === 'serve' ? 'Serves in: <b>' + F.ins + '</b>' : 'Hits: <b>' + F.hits + '</b> · in: <b>' + F.ins + '</b> · sweet spot: <b>' + F.perfect + '</b>') + '</div>';
   for (const b of $('tutText').querySelectorAll('button')) b.onclick = () => { F.kind = b.dataset.f; F.hits = F.ins = F.perfect = 0; freeEnter(); };
   $('tutDots').innerHTML = ''; $('tutSkip').style.display = 'none'; $('tutPlay').style.display = 'none';
   $('tutExit').textContent = 'Exit practice';
@@ -247,7 +247,7 @@ function tutorialEvent(e) {
   if (!TUT.on || TUT.advance > 0) return;
   if (TUT.free) {
     const F = TUT.free;
-    if (e.type === 'hit' && e.side === 0) { F.hits++; if (!(e.info || {}).edge && Math.abs((e.info || {}).dtc || 1) <= 0.05) F.perfect++; freeRender(); }
+    if (e.type === 'hit' && e.side === 0) { F.hits++; if (!(e.info || {}).edge && (e.info || {}).sweet >= 0.85 && (e.info || {}).qT >= 0.9) F.perfect++; freeRender(); }
     else if (e.type === 'in' && Match.lastHitter === 0) { F.ins++; freeRender(); }
     else if (e.type === 'drillReady') TUT.wait = Math.max(TUT.wait, 0.4);
     return;

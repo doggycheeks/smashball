@@ -193,7 +193,7 @@ function handleEvents() {
     if (e.type === 'hit') {
       debugOnHit(e.side); if (S.shake !== 'off') fxHit(e.info); hudHitResult(e.idx ?? e.side, e.info);
       if (localSides().includes(e.idx) && Game.mode !== 'local' && e.info) {   // (v2.2 counters behind the titles)
-        if (!e.info.edge && Math.abs(e.info.dtc || 1) <= 0.05) S.prof.perf = (S.prof.perf || 0) + 1;
+        if (!e.info.edge && e.info.sweet >= 0.85 && e.info.qT >= 0.9) S.prof.perf = (S.prof.perf || 0) + 1;   // v2.3: sweet-spot hits (no timing grades)
         if (e.info.dive) S.prof.dives = (S.prof.dives || 0) + 1;
       }
       Sim.players.forEach((p, i) => { if (p.side !== e.side && Visual.rigs[i]) Visual.rigs[i].splitStep(); });

@@ -16,7 +16,7 @@ const P2_DEF = Object.assign({}, LOOK_DEF, {shirt:'#e11d48', shorts:'#1f2937', p
 const DEF = Object.assign({}, LOOK_DEF, {
   ballColor:'#f4d35e', court:'bluegreen', map:'random', diff:'medium', target:'11',
   // settings
-  quality:'high', style:'realistic', styleV18:0, autoMove:'on', physics:'on', trail:'on', shake:'on', cine:'on', meter:'off', meterV22:0, landMark:'on', camDist:1, keybinds:{p1:{}, p2:{}}, customModel:'on', customYaw:'front', customSize:1, aimMode:'mouse', focus:'on',
+  quality:'high', style:'realistic', styleV18:0, autoMove:'on', physics:'on', trail:'on', shake:'on', cine:'on', landMark:'on', camDist:1, keybinds:{p1:{}, p2:{}}, customModel:'on', customYaw:'front', customSize:1, aimMode:'mouse', focus:'on',
   volMaster:0.8, volMusic:0.5, volSfx:0.9, volAmb:0.7, musicTrack:'auto',
   p2:P2_DEF,
   // v2.0 quick match setup, profile card, career
@@ -32,7 +32,7 @@ try {
 } catch (e) {}
 if (!S.mapRandomV155) { S.map = 'random'; S.mapRandomV155 = 1; }   // v1.5.5: maps are random by default now (one-time switch; pick one to pin it)
 if (!S.styleV18) { S.style = 'realistic'; S.styleV18 = 1; }
-if (!S.meterV22) { S.meter = 'off'; S.meterV22 = 1; }   // v2.2: you time the charged hit yourself (the old meter is an option)
+delete S.meter; delete S.meterV22;   // v2.3: the timing meter is gone (you time the release by sight)
 if (!S.guestName) S.guestName = 'ROOKIE' + (100 + Math.floor(Math.random() * 900));   // the profile name until you sign in
 S.prof = Object.assign({}, DEF.prof, S.prof || {}); S.career = Object.assign({}, DEF.career, S.career || {});   // v1.8: realistic proportions are the default now (one-time switch; Arcade stays in Settings)
 // v2.2.1 progress safety net: a second copy of the progress (level / rating / counters, career) under its own key.

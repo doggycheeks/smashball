@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
-Working on: v2.3 on branch doggycheeks/no-timing-meter (draft PR): removing the timing bar, timing grades and the kitchen-battle ring; hits timed by sight, forgiving. Touches src/core/swing.js, sim.js, ui/hud.js, main.js, index.html.
+
+## 2026-12-01 · v2.3.0 · branch doggycheeks/no-timing-meter (PR #2) · no timing meter, hits timed by sight
+What: the owner asked to remove the timing bar and timing mechanic completely. Gone: the meter, PERFECT / GOOD / EARLY /
+LATE grades, the kitchen-battle ring, the 'Timing guide' setting. A player's release is forgiving (`HUMAN_FREE` in
+swing.js); battles and the signature meter no longer depend on precise timing for players.
+Files: src/core/swing.js, src/core/sim.js, src/core/constants.js, src/ui/hud.js, src/ui/menu.js, src/ui/tutorial.js,
+src/ui/profile.js, src/settings.js, src/main.js, index.html, CLAUDE.md
+Don't undo: the meter / ring removal (owner's decision); the forgiving player window; the contact prediction in
+hud.js still drives the slow motion, keep it.
 
 ## 2026-12-01 · v2.2.2 · branch doggycheeks/v2.2-features (PR #1) · progress survives updates
 What: a second copy of the progress (`PROG_KEY` 'pb3d-progress': prof + career) that wins on load if the main save comes

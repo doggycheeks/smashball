@@ -1,6 +1,6 @@
-// ======================= HUD: scoreboard, callouts, timing / power meter =======================
-// The timing meter runs on GAME time (Sim.t), not wall-clock time: in slow motion the marker slows down with the
-// ball instead of racing ahead and snapping back at every re-prediction. The drawn marker is also smoothed.
+// ======================= HUD: scoreboard, callouts, charge bars =======================
+// v2.3: no timing meter and no timing grades: players time the release by sight. HUD.meter[k] only keeps the
+// contact-time prediction for local slot k (game time, Sim.t), which drives the focus / kitchen-battle slow motion.
 const HUD = {coT:0, hintT:0, chg:[{resT:0, res:null}, {resT:0, res:null}], meter:[{pred:null, predSim:0, disp:null, res:null, resT:0}, {pred:null, predSim:0, disp:null, res:null, resT:0}], frame:0};
 function meterTime(m) { return m.pred == null ? null : m.pred - (Sim.t - m.predSim); }
 
@@ -8,11 +8,7 @@ function hudShow(on) {
   $('hud').classList.toggle('hidden', !on);
   if (on) {
     const sides = localSides();
-    for (const i of [0, 1]) {   // meter i = local player slot i
-      $('meter' + i).style.left = Game.mode === 'local' ? (i === 0 ? '25%' : '75%') : '50%';
-      $('meter' + i).dataset.use = sides[i] != null ? '1' : '0';
-      $('mLbl' + i).textContent = Game.mode === 'local' ? (i === 0 ? 'P1 timing' : 'P2 timing') : 'Timing';
-    }
+    for (const i of [0, 1]) HUD.meter[i].use = sides[i] != null;   // slot i = local player slot i
     $('ping').classList.toggle('hidden', !(Game.mode === 'host' || Game.mode === 'guest'));
   }
 }
@@ -29,72 +25,22 @@ function callout(big, small, kind) {
 }
 function hudHint(html, secs) { $('hint').innerHTML = html; $('hint').style.opacity = 1; HUD.hintT = secs || 9; }
 
-// After a local player's hit: grade the timing and show the power.
+// After a local player's hit: a short pop-up over the charge bar (what kind of shot, how hard). v2.3: no timing grade.
 function hudHitResult(idx, info) {
   const k = localSides().indexOf(idx);
   if (!info || k < 0) return;
-  const m = HUD.meter[k], ms = Math.round((info.dtc || 0) * 1000);
-  let txt, col;
+  let txt = '', col = '#ffffff';
   if (info.edge) { txt = 'FRAME HIT'; col = 'var(--bad)'; }
-  else if (Math.abs(ms) <= 50) { txt = 'PERFECT'; col = 'var(--good)'; }   // (v2.2: forgiving - you time it yourself)
-  else if (Math.abs(ms) <= 110) { txt = 'GOOD · ' + Math.abs(ms) + ' ms ' + (ms < 0 ? 'early' : 'late'); col = '#cfe8ff'; }
-  else { txt = (ms < 0 ? 'EARLY · ' : 'LATE · ') + Math.abs(ms) + ' ms'; col = 'var(--accent)'; }
-  if (info.battle) { txt = info.battle === 'perfect' ? 'PERFECT · SPEED UP' : info.battle === 'good' ? 'GOOD · BLOCKED' : 'POPPED UP'; col = info.battle === 'perfect' ? 'var(--good)' : info.battle === 'good' ? '#cfe8ff' : 'var(--bad)'; }
-  else if (!info.edge && (info.drive || info.curve)) txt = (info.drive ? 'DRIVE · ' : '') + (info.curve ? (info.curve < 0 ? '↶ CURVE · ' : 'CURVE ↷ · ') : '') + txt;
-  if (info.dive) txt = 'DIVE · ' + txt;
-  if (info.serveZone) { txt = info.serveZone === 'perfect' ? 'PERFECT SERVE' : info.serveZone === 'weak' ? 'SOFT SERVE' : 'OVERCHARGED'; col = info.serveZone === 'perfect' ? 'var(--good)' : info.serveZone === 'weak' ? '#cfe8ff' : 'var(--bad)'; }
-  m.res = {txt, col, power:info.power || 0, sweet:info.sweet}; m.resT = 1.6;
-  // v2.2: the result also pops up over the charge bar under the player
-  const c = HUD.chg[k]; c.res = {txt:txt.replace(/ · \d+ ms (early|late)/, '') + ' · ' + Math.round((info.power || 0) * 100) + '%', col}; c.resT = 1.4;
-}
-
-// v1.5 kitchen battle ring. Uses the same prediction as the timing meter (seconds to the ideal press): the outer
-// ring shrinks onto the target ring exactly then. PERFECT speeds the next ball up, GOOD holds it, a miss pops up.
-const _qv = new THREE.Vector3(), _qv2 = new THREE.Vector3();
-function hudBattle(dt) {
-  const vs = typeof views === 'function' ? views() : [];
-  for (const i of [0, 1]) {
-    const pi = localSides()[i], pa = Sim.players[pi], el = $('qte' + i), m = HUD.meter[i], v = vs.find(x => (x.ks || []).includes(i));
-    if (!v || !pa) { el.classList.remove('on'); continue; }   // not a player on this screen
-    const ps = pa.side;
-    m.qGradeT = Math.max(0, (m.qGradeT || 0) - (HUD.realDt || dt));
-    const L = Battle.last;
-    if (L && L.side === ps && L.t !== m.qSeen) {   // this side just hit a battle ball: show its grade
-      m.qSeen = L.t; m.qGradeT = 0.9;
-      $('qGr' + i).textContent = L.grade === 'perfect' ? 'PERFECT! SPEED UP' : L.grade === 'good' ? 'GOOD' : 'POPPED UP';
-      $('qGr' + i).style.color = L.grade === 'perfect' ? 'var(--good)' : L.grade === 'good' ? '#cfe8ff' : 'var(--bad)';
-    }
-    const incoming = Battle.active && Battle.by === 1 - ps && Match.state === 'rally' && v && m.pred != null;
-    let tp = incoming ? meterTime(m) : null;
-    // follow game time exactly and blend re-prediction corrections in (raw re-predictions every few frames made the
-    // ring twitch); only a new ball snaps
-    if (tp != null) {
-      const adv = m.qLast != null ? Sim.t - m.qLast : 0; m.qLast = Sim.t;
-      if (m.qDisp == null || Math.abs(tp - m.qDisp) > 0.3) m.qDisp = tp;
-      else { m.qDisp -= adv; m.qDisp += (tp - m.qDisp) * Math.min(1, (HUD.realDt || 0.016) * 7); }
-      tp = m.qDisp;
-    } else { m.qLast = null; m.qDisp = null; }
-    const ring = tp != null && tp < 0.9 && tp > -0.12 && !(pa.swing && !pa.swing.hitDone && pa.swing.t0 > (Battle.last ? Battle.last.t : 0));
-    const show = ring || m.qGradeT > 0;
-    el.classList.toggle('on', !!show);
-    if (!show || !v) continue;
-    const W = innerWidth, H = innerHeight;
-    // the ball's own size on screen: the target ring hugs the ball, and the closing ring lands ON the ball outline
-    // exactly at the moment to swing (it used to stop at a fixed 64 px ring, well outside a small, distant ball)
-    _qv2.setFromMatrixColumn(v.cam.matrixWorld, 0).multiplyScalar(BALL_R).add(ballRoot.position).project(v.cam);
-    _qv.copy(ballRoot.position).project(v.cam);
-    const px = (_qv.x + 1) / 2 * W * v.w, py = (1 - _qv.y) / 2 * H;
-    const rb = Math.hypot(((_qv2.x + 1) / 2 * W * v.w) - px, ((1 - _qv2.y) / 2 * H) - py);
-    const d0 = Math.max(16, 2 * rb + 10);                       // target ring: just around the ball
-    el.style.left = (W * v.x + px) + 'px'; el.style.top = py + 'px';
-    const r = ring ? d0 + Math.max(0, tp) * 420 : d0;
-    $('qTgt' + i).style.width = $('qTgt' + i).style.height = d0 + 'px';
-    $('qMov' + i).style.width = $('qMov' + i).style.height = r + 'px';
-    $('qMov' + i).style.opacity = ring ? 1 : 0;
-    el.classList.toggle('now', ring && Math.abs(tp) <= BATTLE.perfect);
-    $('qLvl' + i).textContent = Battle.active ? 'KITCHEN BATTLE' + (Battle.level ? '  ·  SPEED ' + (Battle.level + 1) : '') : '';
-    if (ring) $('qGr' + i).textContent = m.qGradeT > 0 ? $('qGr' + i).textContent : '';
+  else {
+    const tags = [];
+    if (info.dive) tags.push('DIVE');
+    if (info.drive) tags.push('DRIVE');
+    if (info.curve) tags.push(info.curve < 0 ? '↶ CURVE' : 'CURVE ↷');
+    if (info.sweet >= 0.85 && info.qT >= 0.9) { tags.push('SWEET SPOT'); col = 'var(--good)'; }
+    txt = tags.join(' · ');
   }
+  if (info.serveZone) { txt = info.serveZone === 'perfect' ? 'PERFECT SERVE' : info.serveZone === 'weak' ? 'SOFT SERVE' : 'OVERCHARGED'; col = info.serveZone === 'perfect' ? 'var(--good)' : info.serveZone === 'weak' ? '#cfe8ff' : 'var(--bad)'; }
+  const c = HUD.chg[k]; c.res = {txt:(txt ? txt + ' · ' : '') + Math.round((info.power || 0) * 100) + '%', col}; c.resT = 1.4;
 }
 
 // Predict when the incoming ball reaches this athlete's best contact point.
@@ -194,7 +140,6 @@ function hudUpdate(dt) {
     el.classList.toggle('on', !!txt);
     el.style.left = Game.mode === 'local' ? (i === 0 ? '25%' : '75%') : '50%';
   }
-  hudBattle(dt);
   hudCharge();
   hudEmotes();
   // v2.2 signature meters (local players)
@@ -209,35 +154,13 @@ function hudUpdate(dt) {
     $('sigKey' + k).textContent = a.sigArmed ? 'ARMED · next hit' : full ? 'Press ' + (Game.mode === 'local' ? (k ? "'" : 'F') : 'F') : '';
     el.style.left = Game.mode === 'local' && k === 1 ? 'auto' : '18px'; el.style.right = Game.mode === 'local' && k === 1 ? '18px' : 'auto';
   }
-  // ---- timing meters
+  // ---- contact-time prediction per local slot (no meter on screen since v2.3: it drives the slow motion)
   for (const i of [0, 1]) {
-    const el = $('meter' + i), m = HUD.meter[i], a = Sim.players[localSides()[i]];
-    if (el.dataset.use !== '1' || !a) { el.classList.remove('on'); m.pred = null; continue; }
+    const m = HUD.meter[i], a = Sim.players[localSides()[i]];
+    if (!m.use || !a) { m.pred = null; continue; }
     // (doubles: only for the balls that are yours to take)
     const incoming = Match.state === 'rally' && Match.lastHitter === 1 - a.side && (!isDoubles() || teamTaker(a.side) === a.idx);
     if (incoming && (HUD.frame % 4 === 0 || m.pred == null)) { m.pred = predictContactTime(a, m.pred == null ? null : m.contactAbs); m.predSim = Sim.t; m.contactAbs = HUD.lastContactAbs; m.reach = HUD.lastReach; }
-    if (!incoming) { m.pred = null; m.disp = null; m.contactAbs = null; }
-    if (S.meter === 'off') { el.classList.remove('on'); continue; }   // prediction still drives the slow motion
-    let tp = null;
-    if (incoming && m.pred != null) tp = meterTime(m);
-    if (a.swing && !a.swing.hitDone && incoming) tp = null;   // already swinging: freeze until the result
-    if (tp != null) {   // ease re-predictions in instead of jumping (a big change, e.g. a new ball, snaps)
-      // follow game time exactly, and blend a re-prediction's correction in over ~0.15 s (only a new ball snaps)
-      const adv = m.lastSim != null ? Sim.t - m.lastSim : 0; m.lastSim = Sim.t;
-      if (m.disp == null || Math.abs(tp - m.disp) > 0.6) m.disp = tp;
-      else { m.disp -= adv; m.disp += (tp - m.disp) * Math.min(1, (HUD.realDt || 0.016) * 7); }
-      tp = m.disp;
-    } else { m.lastSim = null; m.disp = null; }
-    if (m.resT > 0) m.resT -= dt;
-    if (tp != null && tp < 1.2) m.resT = 0;   // the next ball is coming: the last shot's result gives way to the timing marker
-    const showRes = m.resT > 0 && m.res;
-    const show = showRes || (tp != null && tp < 1.2 && tp > -0.25);
-    el.classList.toggle('on', show);
-    $('mMark' + i).style.left = tp != null ? clamp(50 + tp * 83, 0, 100) + '%' : '50%';
-    $('mMark' + i).style.opacity = tp != null ? (m.reach === 'far' ? 0.35 : 1) : 0;
-    $('mHint' + i).textContent = tp != null ? (m.reach === 'far' ? 'too far' : Math.abs(tp) < 0.07 ? (m.reach === 'dive' ? 'DIVE!' : 'SWING!') : tp > 0 ? 'wait…' : 'late') : '';
-    $('mPow' + i).style.width = showRes ? Math.round(m.res.power * 100) + '%' : '0%';
-    $('mRes' + i).textContent = showRes ? m.res.txt + (m.res.edge ? '' : '  ·  power ' + Math.round(m.res.power * 100) + '%') : '';
-    $('mRes' + i).style.color = showRes ? m.res.col : '';
+    if (!incoming) { m.pred = null; m.contactAbs = null; }
   }
 }

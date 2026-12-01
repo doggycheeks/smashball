@@ -381,7 +381,7 @@ function bodyCollide(b) {
 // player's body, and every PERFECT return makes the next one faster. The receiver's timing grade decides the
 // counter (humans: the shrinking ring = the press timing; the AI: a difficulty-based crack point). A badly
 // timed return pops up. Any bounce, net, wall or rally end ends the battle.
-const BATTLE = {zone:KITCHEN + 1.5, arrive0:0.55, decay:0.925, arriveMin:0.38, maxLevel:6, perfect:0.045, good:0.10};
+const BATTLE = {zone:KITCHEN + 1.5, arrive0:0.55, decay:0.925, arriveMin:0.38, maxLevel:6, perfect:0.13, good:0.28};   // v2.3: player grades by sight, forgiving (was 0.045 / 0.10 with the ring)
 const Battle = {active:false, level:0, by:-1, aiReturns:0, aiLimit:0, last:null};
 function battleReset() { Object.assign(Battle, {active:false, level:0, by:-1, aiReturns:0}); }
 // seconds from the hit until the ball reaches the other player (level 0: 0.55 s .. level 6: 0.38 s)
@@ -486,7 +486,8 @@ function applyHit(a, hit) {
   if (sigId) { shot = sigShot(a, sw, shot, from, target, sigId); a.sig = 0; a.sigArmed = false; }
   else if (Match.state === 'rally' || Match.state === 'serving') {   // the meter fills from good hits
     const g = isAI ? (DIFF[Sim.cfg.diff].sigGain || 1) : 1;
-    if (!hit.edge && shot.qT >= 0.75) a.sig = Math.min(1, a.sig + SIG_GAIN.perfect * g);
+    if (!isAI) { if (!hit.edge && shot.qT >= 0.6) a.sig = Math.min(1, a.sig + SIG_GAIN.hit); }   // v2.3: every clean hit
+    else if (!hit.edge && shot.qT >= 0.75) a.sig = Math.min(1, a.sig + SIG_GAIN.perfect * g);
     else if (!hit.edge && shot.qT >= 0.45) a.sig = Math.min(1, a.sig + SIG_GAIN.good * g);
   }
   b.v = shot.v; b.w = shot.w; b.rolling = false; b.hitCd = BALL_HIT_CD; b.netCd = 0;

@@ -16,7 +16,7 @@ const TITLES = [
   ['rookie', 'Rookie', () => true, 'Everyone starts here'],
   ['rallyrat', 'Rally Rat', P => levelOf(P.xp).level >= 3, 'Reach level 3'],
   ['regular', 'Kitchen Regular', P => P.won >= 5, 'Win 5 matches'],
-  ['sweet', 'Sweet Spot', P => (P.perf || 0) >= 50, 'Hit 50 perfect shots'],
+  ['sweet', 'Sweet Spot', P => (P.perf || 0) >= 50, 'Hit 50 sweet-spot shots'],
   ['floor', 'Floor Burner', P => (P.dives || 0) >= 15, 'Make 15 diving hits'],
   ['sigstar', 'Signature Star', P => (P.sigs || 0) >= 15, 'Use 15 signature moves'],
   ['duo', 'Doubles Duo', P => (P.dblWins || 0) >= 5, 'Win 5 doubles matches'],
