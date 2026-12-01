@@ -156,7 +156,7 @@ function renderSettings() {
   row('Cinematic camera', setChips('cine', OPTS.onoff), 'Serve close-ups and the match-winning replay');
   heading(p, 'Gameplay');
   row('Auto-move to the ball', setChips('autoMove', OPTS.onoff), 'Get close to the ball and your player is pulled onto the right spot (forehand or backhand), so near misses still connect');
-  row('Timing meter', setChips('meter', OPTS.onoff), 'Shows when to swing and how well you hit it');
+  row('Timing guide', setChips('meter', OPTS.onoff), 'The old timing meter: shows when to let go (off: you time it yourself)');
   row('Slow motion when hitting', setChips('focus', OPTS.onoff), 'Time slows as the ball reaches you (vs AI and 2 players)');
   row('Aim (vs AI / online)', setChips('aimMode', OPTS.aimMode), 'Keyboard: hold a direction while hitting (up = deep, down = short)');
   heading(p, 'Sound');

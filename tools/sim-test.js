@@ -248,7 +248,7 @@ function sloppyMatch(assist) {
 // ---------- 9. v1.8.9 dives + online lag compensation
 // A ball comes past player `side` at `off` metres to its right (after the bounce), and swing is pressed at the
 // ideal moment (the timing meter's PERFECT). For the online guest the press reaches the host `lag` s later.
-function diveTrial(off, side, lag) {
+function diveTrial(off, side, lag, mods) {
   simInit({diff:'medium', target:11}, LOOK, LOOK, side === 1 ? ['human', 'remote'] : ['human', 'ai']);
   const a = Sim.players[side], s = side === 0 ? 1 : -1, r = rightOf(a);
   a.pos = {x:0, z:s * 5}; a.prev = {x:0, z:s * 5};
@@ -262,7 +262,7 @@ function diveTrial(off, side, lag) {
       if (ch.tHit != null && ch.tHit <= (ch.dive ? DIVE.tc : STROKES.ground.tc) + 0.004) pressAt = Sim.t;
     }
     if (pressAt != null && !sent && Sim.t >= pressAt + (lag || 0) - 1e-9) {
-      const inp = Sim.inputs[side]; inp.swing = true; inp.swingT = lag ? pressAt : null; sent = true;
+      const inp = Sim.inputs[side]; inp.swing = true; inp.swingT = lag ? pressAt : null; if (mods) inp.swingMods = mods; sent = true;
     }
     simTick();
     if (a.dive) dive = a.dive;
@@ -326,6 +326,14 @@ function doublesMatch(diff, target) {
   while (Match.state !== 'over' && ticks < 120 * 60 * 30) { simTick(); ticks++; for (const e of Sim.events) if (e.type === 'gameStart') games.push(e.games.join('-')); Sim.events.length = 0; }
   __out('  best of 3 (games to 3): ' + Match.games.join('-') + (games.length ? ', game starts after ' + games.join(', ') : ''));
   check('best of 3 plays on to a second game and ends at two games', Match.state === 'over' && Math.max(...Match.games) === 2 && games.length >= 1);
+}
+
+// ---------- 11. v2.2 hold-to-charge: a tap is soft, a full charge is hard (same timing)
+{
+  const tap = diveTrial(0.75, 0, 0, {power:false, curve:0, charge:0.1}), full = diveTrial(0.75, 0, 0, {power:false, curve:0, charge:1});
+  const sp = r => r.hit ? vlen(r.hit.v).toFixed(1) : 'miss';
+  __out('  charge: tap power ' + (tap.hit ? tap.hit.power.toFixed(2) : '-') + ' (' + sp(tap) + ' m/s) · full ' + (full.hit ? full.hit.power.toFixed(2) : '-') + ' (' + sp(full) + ' m/s)');
+  check('a full charge hits harder than a tap', tap.hit && full.hit && full.hit.power > tap.hit.power + 0.4 && vlen(full.hit.v) > vlen(tap.hit.v));
 }
 
 let aiDives = 0;

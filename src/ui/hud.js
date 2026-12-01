@@ -1,7 +1,7 @@
 // ======================= HUD: scoreboard, callouts, timing / power meter =======================
 // The timing meter runs on GAME time (Sim.t), not wall-clock time: in slow motion the marker slows down with the
 // ball instead of racing ahead and snapping back at every re-prediction. The drawn marker is also smoothed.
-const HUD = {coT:0, hintT:0, meter:[{pred:null, predSim:0, disp:null, res:null, resT:0}, {pred:null, predSim:0, disp:null, res:null, resT:0}], frame:0};
+const HUD = {coT:0, hintT:0, chg:[{resT:0, res:null}, {resT:0, res:null}], meter:[{pred:null, predSim:0, disp:null, res:null, resT:0}, {pred:null, predSim:0, disp:null, res:null, resT:0}], frame:0};
 function meterTime(m) { return m.pred == null ? null : m.pred - (Sim.t - m.predSim); }
 
 function hudShow(on) {
@@ -36,13 +36,16 @@ function hudHitResult(idx, info) {
   const m = HUD.meter[k], ms = Math.round((info.dtc || 0) * 1000);
   let txt, col;
   if (info.edge) { txt = 'FRAME HIT'; col = 'var(--bad)'; }
-  else if (Math.abs(ms) <= 25) { txt = 'PERFECT'; col = 'var(--good)'; }
-  else if (Math.abs(ms) <= 60) { txt = 'GOOD · ' + Math.abs(ms) + ' ms ' + (ms < 0 ? 'early' : 'late'); col = '#cfe8ff'; }
+  else if (Math.abs(ms) <= 50) { txt = 'PERFECT'; col = 'var(--good)'; }   // (v2.2: forgiving - you time it yourself)
+  else if (Math.abs(ms) <= 110) { txt = 'GOOD · ' + Math.abs(ms) + ' ms ' + (ms < 0 ? 'early' : 'late'); col = '#cfe8ff'; }
   else { txt = (ms < 0 ? 'EARLY · ' : 'LATE · ') + Math.abs(ms) + ' ms'; col = 'var(--accent)'; }
   if (info.battle) { txt = info.battle === 'perfect' ? 'PERFECT · SPEED UP' : info.battle === 'good' ? 'GOOD · BLOCKED' : 'POPPED UP'; col = info.battle === 'perfect' ? 'var(--good)' : info.battle === 'good' ? '#cfe8ff' : 'var(--bad)'; }
   else if (!info.edge && (info.drive || info.curve)) txt = (info.drive ? 'DRIVE · ' : '') + (info.curve ? (info.curve < 0 ? '↶ CURVE · ' : 'CURVE ↷ · ') : '') + txt;
   if (info.dive) txt = 'DIVE · ' + txt;
+  if (info.serveZone) { txt = info.serveZone === 'perfect' ? 'PERFECT SERVE' : info.serveZone === 'weak' ? 'SOFT SERVE' : 'OVERCHARGED'; col = info.serveZone === 'perfect' ? 'var(--good)' : info.serveZone === 'weak' ? '#cfe8ff' : 'var(--bad)'; }
   m.res = {txt, col, power:info.power || 0, sweet:info.sweet}; m.resT = 1.6;
+  // v2.2: the result also pops up over the charge bar under the player
+  const c = HUD.chg[k]; c.res = {txt:txt.replace(/ · \d+ ms (early|late)/, '') + ' · ' + Math.round((info.power || 0) * 100) + '%', col}; c.resT = 1.4;
 }
 
 // v1.5 kitchen battle ring. Uses the same prediction as the timing meter (seconds to the ideal press): the outer
@@ -119,6 +122,34 @@ function predictContactTime(a, prevAbs) {   // prevAbs: last predicted contact (
   return best.t - (dive ? DIVE.tc : STROKES[type].tc);   // seconds until the ideal moment to press swing
 }
 
+// ---- v2.2 charge bar under each local player + the serve power bar at the side of their view
+const _cv = new THREE.Vector3();
+function hudCharge() {
+  const vs = typeof views === 'function' ? views() : [], W = innerWidth, H = innerHeight, rd = HUD.realDt || 0.016;
+  for (const k of [0, 1]) {
+    const el = $('chg' + k), idx = localSides()[k], a = Sim.players[idx], v = vs.find(x => (x.ks || []).includes(k)), c = HUD.chg[k];
+    if (c.resT > 0) c.resT -= rd;
+    const ch = typeof Charge !== 'undefined' ? Charge[k] : null;
+    const show = a && v && Match.state !== 'over' && ((ch && !ch.serve) || c.resT > 0);
+    el.classList.toggle('on', !!show);
+    if (show) {
+      _cv.set(a.pos.x, 0, a.pos.z).project(v.cam);
+      el.style.left = (W * v.x + (_cv.x + 1) / 2 * W * v.w) + 'px'; el.style.top = ((1 - _cv.y) / 2 * H + 12) + 'px';
+      const lv = ch && !ch.serve ? Math.min(1, chargeLevel(k)) : 0;
+      $('chgFill' + k).style.width = Math.round(lv * 100) + '%'; el.classList.toggle('full', lv >= 1);
+      el.classList.toggle('charging', !!(ch && !ch.serve));
+      $('chgRes' + k).textContent = c.resT > 0 && c.res ? c.res.txt : ''; $('chgRes' + k).style.color = c.res ? c.res.col : '';
+    }
+    const sb = $('sbar' + k), sv = a && v && Match.state === 'serve' && Match.serverIdx === idx;
+    sb.classList.toggle('on', !!sv);
+    if (sv) {
+      const lv = ch && ch.serve ? Math.min(1, chargeLevel(k)) : 0;
+      $('sbFill' + k).style.height = (lv * 100) + '%';
+      sb.classList.toggle('green', lv >= SERVE_ZONE[0] && lv <= SERVE_ZONE[1]); sb.classList.toggle('red', lv > SERVE_ZONE[1]);
+      sb.style.left = (v.w < 1 || k === 0 ? W * (v.x + v.w) - 64 : 34) + 'px';
+    }
+  }
+}
 function hudUpdate(dt) {
   const now = performance.now(); HUD.realDt = HUD.lastNow ? Math.min(0.1, (now - HUD.lastNow) / 1000) : 0.016; HUD.lastNow = now;
   if ($('hud').classList.contains('hidden')) return;
@@ -150,6 +181,7 @@ function hudUpdate(dt) {
     el.style.left = Game.mode === 'local' ? (i === 0 ? '25%' : '75%') : '50%';
   }
   hudBattle(dt);
+  hudCharge();
   // ---- timing meters
   for (const i of [0, 1]) {
     const el = $('meter' + i), m = HUD.meter[i], a = Sim.players[localSides()[i]];

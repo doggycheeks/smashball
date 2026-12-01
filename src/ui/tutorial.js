@@ -20,11 +20,11 @@ const FEEDS = {
 const TUT_STEPS = [
   {id:'move', title:'Move around', need:3, text:'Use <kbd>W A S D</kbd> or the <kbd>arrow keys</kbd> to run. Step into each <b>glowing ring</b>. (In rallies, once you get <b>close</b> to the ball your player is pulled onto the right spot.)'},
   {id:'hit', title:'Hit the ball', need:3, feed:'ground', pos:{x:0, z:HL - 0.8},
-    text:'The machine sends you a ball. Move toward it; when you are close, your player <b>slides into position by themselves</b>. Then the timing: press <kbd>Space</kbd> or <b>click</b> when the white marker on the <b>timing meter</b> reaches the green zone. Get 3 back over the net.'},
+    text:'The machine sends you a ball. Move toward it; when you are close, your player <b>slides into position by themselves</b>. Then the hit: <b>hold</b> <kbd>Space</kbd> (or the mouse button) to charge, and <b>let go just before the ball reaches you</b>. A short tap is a soft shot, a full charge (the bar under you) hits hard. Get 3 back over the net.'},
   {id:'aim', title:'Aim your shot', need:3, feed:'ground', zone:'deep', pos:{x:0, z:HL - 0.8},
     text:'Move the <b>mouse</b>: the yellow ring on the far court is where your shot goes. Put the ring inside the <b>highlighted box</b> and land 3 shots there.'},
   {id:'serve', title:'Serve', need:2, serve:true,
-    text:'Serves are <b>underhand</b> and go <b>diagonally</b>, past the kitchen, into the highlighted box. Aim the ring into the box, then click to drop the ball and swing. Land 2 serves.'},
+    text:'Serves are <b>underhand</b> and go <b>diagonally</b>, past the kitchen, into the highlighted box. Aim the ring into the box, then <b>hold</b> to fill the serve bar on the side and <b>let go in the green</b> zone (a little above the middle). Land 2 serves.'},
   {id:'return', title:'The two-bounce rule', need:2, feed:'deep', shots:2, pos:{x:0.6, z:HL - 0.2},
     text:'The serve and the return of serve must <b>bounce before they are hit</b>. Pretend this ball is a serve: <b>let it bounce</b>, then return it. Do it twice.'},
   {id:'dink', title:'Dinks at the kitchen', need:3, feed:'dink', zone:'kitchen', pos:{x:0.3, z:KITCHEN + 0.35},
@@ -139,7 +139,7 @@ function tutEnterStep(i) {
   if (st.id === 'move') tutPlaceRing();
   TUT.machine.visible = !!st.feed;
   if (st.feed) { const F = FEEDS[st.feed]; TUT.machine.position.set(0, 0, F.fromZ - 0.25); TUT.machine.rotation.y = 0; }
-  if (st.serve) { Match.score = [0, 0]; Match.server = 0; setupServe(); }
+  if (st.serve) { Match.score = [0, 0]; Match.server = 0; Match.serverIdx = 0; setupServe(); }
   if (st.id === 'done') { try { S.tutDone = true; save(); } catch (e) {} }
   tutRender('');
 }
@@ -207,7 +207,7 @@ function tutorialEvent(e) {
     if (st.zone && !tutInZone(c.x, c.z)) return tutFail(st.zone === 'kitchen' ? 'In, but not in the kitchen. Aim the ring closer to the net for a dink.' : 'In, but outside the box. Move the ring into the green box.');
     tutSuccess(st.id === 'power' ? 'Boom! ' + Math.round((h.power || 0) * 100) + '% power.' : st.id === 'curve' ? (h.curve < 0 ? 'Curved left!' : 'Curved right!') : st.id === 'dink' ? 'Lovely dink!' : st.id === 'volley' ? 'Clean volley!' : 'Nice shot!');
   } else if (e.type === 'rallyEnd') {
-    if (st.serve) { if (e.winner !== 0) tutFail(e.reason === 'MISSED SERVE' ? 'Missed: click again, the swing meets the dropped ball by itself.' : (e.sub || e.reason) + '. Aim the ring into the diagonal box past the kitchen.'); return; }
+    if (st.serve) { if (e.winner !== 0) tutFail(e.reason === 'MISSED SERVE' ? 'Missed: hold, then let go in the green - the swing meets the dropped ball by itself.' : (e.sub || e.reason) + '. Aim the ring into the diagonal box past the kitchen.'); return; }
     if (!at || at.resolved) return;
     at.resolved = true;
     if (e.winner === 0 && !at.hit) { TUT.wait = 0.3; return; }    // the machine's feed went out: just feed again
@@ -216,8 +216,8 @@ function tutorialEvent(e) {
     if (R === 'KITCHEN VIOLATION') return tutFail('Kitchen violation: keep your feet <b>behind the kitchen line</b> when you volley.');
     if (R === 'NET') return tutFail('Into the net. Swing a touch earlier, or aim the ring deeper.');
     if (R === 'OUT') return tutFail('Out (' + (e.sub || '') + '). Keep the ring inside the lines.');
-    if (!at.swung) return tutFail('You didn\'t swing! Press <kbd>Space</kbd> / click when the marker reaches the green zone.');
-    if (!at.hit) return tutFail('Missed! Let the ball come to your <b>right side</b>, about an arm\'s length away, and time it with the meter.');
+    if (!at.swung) return tutFail('You didn\'t swing! Hold <kbd>Space</kbd> / the mouse button and let go just before the ball reaches you.');
+    if (!at.hit) return tutFail('Missed! Let the ball come to your <b>right side</b>, about an arm\'s length away, and let go of the button just before it gets there.');
     tutFail('Missed it.');
   } else if (e.type === 'drillReady') {
     if (st.feed) TUT.wait = Math.max(TUT.wait, 0.5);

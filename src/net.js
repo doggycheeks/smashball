@@ -398,7 +398,7 @@ function netHostInput(m) {   // guest -> host
     inp.mx = m.mx; inp.mz = m.mz; inp.aim = m.aim;
     if (m.lag != null) Sim.remoteLag = clamp(+m.lag || 0, 0, REWIND_MAX - 0.05);   // v1.8.9: how late the guest sees the game
     if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; inp.posT = Sim.t; }
-  } else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1)} : NO_MODS; }
+  } else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1), charge:m.mods.charge == null ? null : clamp(+m.mods.charge || 0, 0, 1)} : NO_MODS; }
 }
 
 // ---------------- guest side ----------------

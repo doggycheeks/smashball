@@ -20,9 +20,26 @@ function heldMods(side, forcePower) {
   const km = Game.mode === 'local' ? KEYMAP[side] : SOLO_KEYS;
   return {power:!!forcePower || km.power.some(k => keys[k]) || (Game.mode !== 'local' && mouseRight), curve:(keys[km.curveR] ? 1 : 0) - (keys[km.curveL] ? 1 : 0)};
 }
+// v2.2 hold to charge, release to hit. While the swing button is held, Charge[k] fills (game time, so slow motion
+// slows it too); letting go swings with that charge: a tap is a soft touch, a full charge hits hard. On your serve
+// the side bar fills instead (SERVE_FILL to the top; the green zone SERVE_ZONE is the perfect serve).
+const CHARGE_T = 0.7, SERVE_FILL = 1.2;
+const Charge = [null, null];
+const servingSlot = k => (Match.state === 'serve' || Match.state === 'serving') && Match.serverIdx === localSides()[k];
+function chargeLevel(k) { const c = Charge[k]; if (!c) return 0; return Math.max(0, Sim.t - c.t0) / (c.serve ? SERVE_FILL : CHARGE_T); }
+function chargeStart(k, forcePower) {
+  if (Charge[k] || app !== 'game' || Game.paused) return;
+  Charge[k] = {t0:Sim.t, power:!!forcePower, serve:servingSlot(k) && Match.state === 'serve'};
+}
+function chargeRelease(k) {
+  const c = Charge[k]; if (!c) return;
+  const lv = Math.min(c.serve ? 1 : 1, chargeLevel(k)); Charge[k] = null;
+  swingPressed(k, c.power, lv);
+}
 // k: the local player slot (0 = you / P1, 1 = P2 in a local match); v2.0: mapped to a Sim.players index
-function swingPressed(k, forcePower) {
+function swingPressed(k, forcePower, charge) {
   const mods = heldMods(k, forcePower), idx = localSides()[k];
+  mods.charge = clamp(charge == null ? 0.75 : charge, 0, 1);
   if (typeof tutorialOnSwing === 'function') tutorialOnSwing(k, mods);
   if (Game.mode === 'guest') return guestSwing(mods);
   if (idx == null || !Sim.inputs[idx]) return;
@@ -33,19 +50,28 @@ addEventListener('keydown', e => {
   if (app !== 'game') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Slash', 'Comma', 'Period'].includes(e.code)) e.preventDefault();
   if (!e.repeat) {
-    if (Game.mode === 'local') { for (const s of [0, 1]) if (KEYMAP[s].swing.includes(e.code)) swingPressed(s); }
-    else if (e.code === 'Space') swingPressed(0);
+    if (Game.mode === 'local') { for (const s of [0, 1]) if (KEYMAP[s].swing.includes(e.code)) chargeStart(s); }
+    else if (e.code === 'Space') chargeStart(0);
     if (e.code === 'KeyH') toggleDebug();
   }
   if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) togglePause();
 });
-addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if (app !== 'game') return;
+  if (Game.mode === 'local') { for (const s of [0, 1]) if (KEYMAP[s].swing.includes(e.code)) chargeRelease(s); }
+  else if (e.code === 'Space' && Charge[0] && !Charge[0].mouse) chargeRelease(0);
+});
+addEventListener('blur', () => { Charge[0] = Charge[1] = null; });   // (a key let go while the window was in the background)
 addEventListener('mousemove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = -(e.clientY / innerHeight) * 2 + 1; });
 renderer.domElement.addEventListener('mousedown', e => {
   if (e.button === 2) mouseRight = true;
-  if ((e.button === 0 || e.button === 2) && app === 'game' && Game.mode !== 'local') swingPressed(0, e.button === 2);   // right-click = power swing
+  if ((e.button === 0 || e.button === 2) && app === 'game' && Game.mode !== 'local') { chargeStart(0, e.button === 2); if (Charge[0]) Charge[0].mouse = e.button + 1; }   // right-click = power swing
 });
-addEventListener('mouseup', e => { if (e.button === 2) mouseRight = false; });
+addEventListener('mouseup', e => {
+  if (e.button === 2) mouseRight = false;
+  if (Charge[0] && Charge[0].mouse === e.button + 1) chargeRelease(0);
+});
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
 const cams = [camera, new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 300)];
@@ -110,7 +136,7 @@ function handleEvents() {
       debugOnHit(e.side); if (S.shake !== 'off') fxHit(e.info); hudHitResult(e.idx ?? e.side, e.info);
       Sim.players.forEach((p, i) => { if (p.side !== e.side && Visual.rigs[i]) Visual.rigs[i].splitStep(); });
       const st = Game.stats, i = e.side, inf = e.info || {};
-      st.hits[i]++; if (!inf.edge && Math.abs(inf.dtc || 1) <= 0.025) st.perfect[i]++; st.best[i] = Math.max(st.best[i], inf.power || 0);
+      st.hits[i]++; if (!inf.edge && Math.abs(inf.dtc || 1) <= 0.05) st.perfect[i]++; st.best[i] = Math.max(st.best[i], inf.power || 0);
     }
     else if (e.type === 'ball') { if (e.e.type === 'bounce') fxBounce(e.e.x, e.e.z, e.e.impact); }
     else if (e.type === 'netcord') showMsg('NET CORD', 'still in play', 'info');
@@ -259,7 +285,7 @@ function guestFrame(dt) {
 
 // ---------- flow ----------
 const CONTROLS = {
-  single:'Move: WASD / Arrow keys (get close and you\'re pulled onto the ball)<br>Aim: mouse (ring on the court)<br>Swing / Serve: Click or Space<br>Power drive: Right-click, or hold Shift<br>Curve: hold Q (left) or E (right) as you swing<br>Time it: press when the meter marker hits green',
+  single:'Move: WASD / Arrow keys (get close and you\'re pulled onto the ball)<br>Aim: mouse (ring on the court)<br>Swing: hold Click or Space to charge, let go as the ball arrives<br>Serve: hold, let go in the green<br>Power drive: Right-click, or hold Shift<br>Curve: hold Q (left) or E (right) as you swing',
   local:'<b>P1 (left)</b>: W A S D move · Space swing · L-Shift power · Q / E curve<br><b>P2 (right)</b>: Arrows move · Enter swing · R-Shift power · , / . curve<br>Hold a direction when you hit to aim:<br>left/right = angle · up = deep · down = short',
   host:'Move: WASD / Arrow keys<br>Aim: mouse · Swing: Click or Space<br>Power: Right-click / Shift · Curve: Q / E',
   guest:'Move: WASD / Arrow keys<br>Aim: mouse · Swing: Click or Space<br>Power: Right-click / Shift · Curve: Q / E'

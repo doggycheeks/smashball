@@ -188,6 +188,22 @@
   .tutHead{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim)}
   .tutDots{display:flex;gap:6px} .tutDots span{width:12px;height:12px;border-radius:50%;border:2px solid var(--good)} .tutDots span.on{background:var(--good)}
   #hud.tut .score{display:none}
+  /* v2.2 charge bar under the player, serve power bar at the side */
+  .chg{position:absolute;width:86px;transform:translateX(-50%);opacity:0;transition:opacity .12s;pointer-events:none}
+  .chg.on{opacity:1} .chg:not(.charging) .chgBar{opacity:0}
+  .chgBar{height:9px;border-radius:6px;background:rgba(8,14,26,.78);border:1px solid rgba(255,255,255,.35);overflow:hidden;transition:opacity .2s}
+  .chgBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5ee08a,#f4c542 62%,#ff7a3d)}
+  .chg.full .chgBar{box-shadow:0 0 12px #f4c542;border-color:#f4c542}
+  .chgRes{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);white-space:nowrap;font:italic 800 19px var(--head);letter-spacing:.4px;text-shadow:0 2px 6px rgba(0,0,0,.9)}
+  .sbar{position:absolute;top:50%;transform:translateY(-50%);width:30px;height:min(330px,46vh);opacity:0;transition:opacity .2s;pointer-events:none}
+  .sbar.on{opacity:1}
+  .sbLbl{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font:700 13px var(--head);letter-spacing:2.5px;text-transform:uppercase;color:#dbe6f7;text-shadow:0 1px 4px #000}
+  .sbTrack{position:relative;height:100%;border-radius:15px;background:rgba(8,14,26,.82);border:2px solid rgba(255,255,255,.35);overflow:hidden}
+  .sbOver{position:absolute;left:0;right:0;top:0;height:30%;background:rgba(255,107,107,.2)}
+  .sbZone{position:absolute;left:0;right:0;bottom:55%;height:15%;background:rgba(94,224,138,.45);border-top:2px solid #5ee08a;border-bottom:2px solid #5ee08a}
+  .sbFill{position:absolute;left:4px;right:4px;bottom:3px;height:0;border-radius:10px;background:linear-gradient(0deg,#9fb0c8,#ffffff);opacity:.9}
+  .sbar.green .sbFill{background:linear-gradient(0deg,#3fcf74,#c8ffd9)} .sbar.green .sbTrack{box-shadow:0 0 16px #5ee08a}
+  .sbar.red .sbFill{background:linear-gradient(0deg,#ff5a5a,#ffc0c0)}
   .shotMode{position:absolute;bottom:112px;transform:translateX(-50%);font-weight:900;font-size:13px;letter-spacing:1.2px;padding:5px 12px;border-radius:999px;
     background:var(--accent);color:#16130a;opacity:0;transition:opacity .12s;white-space:nowrap}
   .shotMode.on{opacity:1}
@@ -232,6 +248,10 @@
   <div class="meter" id="meter0" style="left:50%"><div class="lbl"><span id="mLbl0">Timing</span><span id="mHint0"></span></div><div class="track"><div class="pow" id="mPow0"></div><div class="zone"></div><div class="mark" id="mMark0"></div></div><div class="res" id="mRes0"></div></div>
   <div class="meter" id="meter1" style="left:75%"><div class="lbl"><span id="mLbl1">Timing</span><span id="mHint1"></span></div><div class="track"><div class="pow" id="mPow1"></div><div class="zone"></div><div class="mark" id="mMark1"></div></div><div class="res" id="mRes1"></div></div>
   <div class="shotMode" id="mode0"></div><div class="shotMode" id="mode1"></div>
+  <div class="chg" id="chg0"><div class="chgRes" id="chgRes0"></div><div class="chgBar"><i id="chgFill0"></i></div></div>
+  <div class="chg" id="chg1"><div class="chgRes" id="chgRes1"></div><div class="chgBar"><i id="chgFill1"></i></div></div>
+  <div class="sbar" id="sbar0"><span class="sbLbl">Serve</span><div class="sbTrack"><div class="sbOver"></div><div class="sbZone"></div><div class="sbFill" id="sbFill0"></div></div></div>
+  <div class="sbar" id="sbar1"><span class="sbLbl">Serve</span><div class="sbTrack"><div class="sbOver"></div><div class="sbZone"></div><div class="sbFill" id="sbFill1"></div></div></div>
   <div id="tutPanel"><div class="tutHead"><span id="tutStep"></span><span class="tutDots" id="tutDots"></span></div>
     <h2 id="tutTitle"></h2><div id="tutText"></div><div id="tutFb"></div>
     <div class="row" style="margin-top:10px"><button class="btn small primary" id="tutPlay">Play vs AI →</button><button class="btn small" id="tutSkip">Skip step</button><button class="btn small ghost" id="tutExit">Exit tutorial</button></div></div>
@@ -337,7 +357,7 @@
       <b>Kitchen (non-volley zone)</b>: you can't volley while standing in it or touching its line, or let momentum carry you in after a volley.<br>
       <b>Lines</b>: a ball touching a line is IN, except a serve touching the kitchen line. <b>Double bounce</b>: if the ball bounces twice on your side, you lose the rally.</p>
       <h3>Hitting</h3>
-      <p>Move so the ball comes to your side at a comfortable height, then swing about <b>0.2 s before it reaches you</b>. The timing meter shows the moment: press when the marker hits the green zone. Good timing and the paddle's sweet spot give power and accuracy; early pulls the ball across your body, late pushes it wide, and edge hits pop up. High balls become smashes; aim into the kitchen from near the net and you play a soft dink.</p>
+      <p>Move so the ball comes to your side at a comfortable height. <b>Hold</b> <kbd>Space</kbd> or the mouse button to charge (the bar under your player) and <b>let go just before the ball reaches you</b>: the release is the swing, so you time it yourself (it's forgiving). A tap is a soft touch, a full charge hits hard; good timing and the paddle's sweet spot add accuracy. <b>Serving:</b> hold to fill the serve bar on the side of the screen and let go in the green zone for a perfect serve; overcharging into the red makes it fast but wild. (Settings → Timing guide brings back the old timing meter.)</p>
       <h3>Power and curve</h3>
       <p><b>Power drive</b>: hold <kbd>Shift</kbd> or use <b>right-click</b> to swing. The ball goes much faster and flatter with heavy topspin, but the timing window is tighter and mistimed drives fly long. Use it on balls that sit up high.<br>
       <b>Curve</b>: hold <kbd>Q</kbd> (curve left) or <kbd>E</kbd> (curve right) as you swing. Sidespin bends the ball through the air toward your target and makes it kick sideways when it bounces.</p>
