@@ -170,49 +170,91 @@ const swingActive = (sw, t) => sw && !sw.hitDone && t >= sw.tw && t <= sw.tEnd +
 const swingOver = (sw, t) => !sw || t > sw.tEnd + HIT_GRACE + RECOVER;
 
 // Pick the most comfortable contact point on the ball's predicted path.
-function chooseContact(a, t0, ball, bouncesSoFar) {
-  const body = bodyAt(a, t0), f = fwdOf(a), r = rightOf(a);
+// v1.8.9 opts.dive (human swings): a ball out of reach that a dive can still get to becomes a dive (see DIVE).
+// A point is diveable if it is at most DIVE.reach x BODY_W past REACH, low enough, the body can cover the distance
+// before the ball gets there (launch speed DIVE.speed), and (for a volley) the dive doesn't end in the kitchen.
+// In-reach contacts always cost less, so a dive only happens when nothing comfortable is left.
+function diveReach() { return REACH + DIVE.reach * BODY_W; }
+function canDiveTo(a, body, pt, hd, volley) {
+  const D = hd - REACH;
+  if (hd > diveReach() || pt.y < 0.12 || pt.y > DIVE.maxY * BODY_S) return false;
+  if (1.5 * D > DIVE.speed * Math.max(0, pt.t - 0.03)) return false;   // the body can't get there in time
+  if (volley) {   // a volley dive that slides into the kitchen would be a fault: don't
+    const ez = body.z + (pt.z - body.z) / hd * (D + 0.3);
+    if (Math.abs(ez) - FOOT_R <= KITCHEN + 0.05) return false;
+  }
+  return true;
+}
+function chooseContact(a, t0, ball, bouncesSoFar, opts) {
+  const body = bodyAt(a, t0), f = fwdOf(a), r = rightOf(a), canDive = !!(opts && opts.dive), STR = REACH + DIVE.minGain;
   const pred = predictPath(ball, 0.8, 1 / 240, 3);
-  let best = null, bc = 1e9;
+  let best = null, bc = 1e9, bestDive = false;
   for (let i = 0; i < pred.pts.length; i += 2) {
     const pt = pred.pts[i];
     if (pt.t < 0.05) continue;
     const dx = pt.x - body.x, dz = pt.z - body.z;
     const lat = dx * r.x + dz * r.z, fw = dx * f.x + dz * f.z, hd = Math.hypot(lat, fw);
-    let c = Math.abs(hd - 0.72 * BODY_W) + Math.max(0, 0.05 - fw) * 2.5 + Math.abs(pt.t - 0.2) * 0.12;
+    let c = Math.abs(hd - 0.72 * BODY_W) + Math.max(0, 0.05 - fw) * 2.5 + Math.abs(pt.t - 0.2) * 0.12, dive = false;
+    if (hd > STR && canDive && bouncesSoFar + pt.nb < 2 && canDiveTo(a, body, pt, hd, bouncesSoFar + pt.nb === 0)) {
+      dive = true; c = 1.0 + (hd - REACH) * 0.6 + Math.abs(pt.t - 0.25) * 0.12;
+    }
     if (pt.y < 0.12) c += 4; else if (pt.y < 0.3) c += (0.3 - pt.y) * 2;
     if (pt.y > MAX_Y) c += 4; else if (pt.y > COMFY_Y) c += (pt.y - COMFY_Y) * 0.5;
-    if (hd > REACH) c += 3 + (hd - REACH) * 2;
+    if (!dive && hd > STR) c += 3 + (hd - REACH) * 2;
+    else if (!dive && hd > REACH) c += (hd - REACH) * 2;   // a stretch
     if (bouncesSoFar + pt.nb >= 2) c += 6;
-    if (c < bc) { bc = c; best = pt; }
+    if (c < bc) { bc = c; best = pt; bestDive = dive; }
   }
   let C, nb = 0, tHit = null;
   if (best) { C = V3(best.x, best.y, best.z); nb = best.nb; if (bc < 2.5) tHit = best.t; }
   else C = vadd(body, vadd(vadd(vscale(f, 0.5 * BODY_W), vscale(r, 0.6 * BODY_W)), V3(0, 0.9 * BODY_S, 0)));
-  // Can't reach further than the arm + paddle allow: the swing goes to full stretch.
+  const dive = bestDive && tHit != null;
+  // Can't reach further than the arm + paddle (+ a stretch) allow: the swing goes to full stretch. A dive takes the
+  // body to the ball instead.
   const dx = C.x - body.x, dz = C.z - body.z, hd = Math.hypot(dx, dz);
-  if (hd > REACH) { C.x = body.x + dx / hd * REACH; C.z = body.z + dz / hd * REACH; }
-  C.y = clamp(C.y, 0.22, MAX_Y);   // lower than this the athlete physically can't get the paddle there
+  if (!dive && hd > STR) { C.x = body.x + dx / hd * STR; C.z = body.z + dz / hd * STR; }
+  C.y = clamp(C.y, dive ? 0.15 : 0.22, MAX_Y);   // lower than this the athlete physically can't get the paddle there
   const lat = (C.x - body.x) * r.x + (C.z - body.z) * r.z;
-  return {C, nb, side:lat >= -0.08 ? 1 : -1, body, tHit};
+  return {C, nb, side:lat >= -0.08 ? 1 : -1, body, tHit, dive};
+}
+// v1.8.9: the body's path through a dive. The athlete pushes off at ts, flies toward the ball (accelerating:
+// 1.5u^2 - 0.5u^3 reaches the contact spot at tB with its top speed), slides to a stop (tl), stays down (tu) and is
+// back up at tDone. Positions are clamped to where an athlete may stand. side: +1 = to its right (the 'dive' clip).
+function makeDive(a, ts, body, C, tc) {
+  const dx = C.x - body.x, dz = C.z - body.z, hd = Math.hypot(dx, dz) || 1, ux = dx / hd, uz = dz / hd;
+  const D = Math.max(0, hd - REACH * 0.97), tB = Math.max(tc, ts + 0.12), T1 = tB - ts;
+  const vC = Math.max(1, 1.5 * D / T1), Ts = clamp(2 * clamp(0.1 + 0.035 * vC, 0.15, 0.35) / vC, 0.12, 0.4), slide = vC * Ts / 2;
+  const cl = (x, z) => { const s = a.side === 0 ? 1 : -1; return {x:clamp(x, -HW - 1.5, HW + 1.5), z:s * clamp(z * s, 0.35, HL + 4)}; };
+  const P1 = cl(body.x + ux * D, body.z + uz * D), P2 = cl(P1.x + ux * slide, P1.z + uz * slide), r = rightOf(a);
+  const tl = tB + Ts, tu = tl + DIVE.down;
+  return {ts, tB, tl, tu, tDone:tu + DIVE.up, x0:body.x, z0:body.z, x1:P1.x, z1:P1.z, x2:P2.x, z2:P2.z, ux, uz,
+    side:ux * r.x + uz * r.z >= 0 ? 1 : -1};
+}
+function diveAt(dv, t) {
+  if (t <= dv.ts) return {x:dv.x0, z:dv.z0};
+  if (t < dv.tB) { const u = (t - dv.ts) / (dv.tB - dv.ts), k = 1.5 * u * u - 0.5 * u * u * u; return {x:lerp(dv.x0, dv.x1, k), z:lerp(dv.z0, dv.z1, k)}; }
+  if (t < dv.tl) { const u = (t - dv.tB) / (dv.tl - dv.tB), k = 2 * u - u * u; return {x:lerp(dv.x1, dv.x2, k), z:lerp(dv.z1, dv.z2, k)}; }
+  return {x:dv.x2, z:dv.z2};
 }
 
 // aim: {x,z} target on the opponent's court at swing start (re-read at contact for the human).
-function planSwing(a, t0, ball, aim, bouncesSoFar, mods) {
-  const ch = chooseContact(a, t0, ball, bouncesSoFar);
+function planSwing(a, t0, ball, aim, bouncesSoFar, mods, opts) {
+  const ch = chooseContact(a, t0, ball, bouncesSoFar, opts);
+  if (ch.dive) mods = Object.assign({}, mods || NO_MODS, {power:false});   // no power drive at full stretch in the air
   let type = 'ground';
   const volley = bouncesSoFar + ch.nb === 0 && !ball.rolling;
   if (ch.C.y > OVERHEAD_Y) type = 'overhead';
   else if (volley) type = 'volley';
-  else if (!(mods && mods.power) && Math.abs(ch.body.z) < KITCHEN + 1.0 && Math.abs(aim.z) < KITCHEN + 0.5 && ch.C.y < 1.1 * BODY_S) type = 'dink';
+  else if (!ch.dive && !(mods && mods.power) && Math.abs(ch.body.z) < KITCHEN + 1.0 && Math.abs(aim.z) < KITCHEN + 0.5 && ch.C.y < 1.1 * BODY_S) type = 'dink';
   // Adaptive timing: the swing is fitted to when the ball actually arrives at the contact point, so a
   // press anywhere from ~0.5 s early to just before arrival still meets the ball. How far the press was
   // from the ideal moment (STROKES[type].tc before arrival) sets power and accuracy instead.
   const st = STROKES[type];
   const tcRel = ch.tHit != null ? clamp(ch.tHit, 0.05, 0.6) : st.tc;
-  const pressErr = ch.tHit != null ? ch.tHit - st.tc : 0;          // >0 pressed early, <0 pressed late
+  const pressErr = ch.tHit != null ? ch.tHit - (ch.dive ? DIVE.tc : st.tc) : 0;   // >0 pressed early, <0 pressed late
   const sw = makeSwing(a, t0, type, ch.side, ch.C, ch.body, aim, volley, tcRel, pressErr);
   sw.mods = mods || NO_MODS;
+  if (ch.dive) sw.dive = makeDive(a, t0, ch.body, ch.C, sw.tc);
   return sw;
 }
 function planServe(a, t0, aim, mods) {
@@ -275,6 +317,8 @@ function contactShot(a, sw, hit, from, target, skill) {
   // A mistimed shot is softer, but it no longer collapses into a floating lob (floor raised in v0.8).
   let power = clamp((0.42 + 0.58 * qT * (0.6 + 0.4 * sweet)) * skill.power, 0.15, 1);
   if (sw.type === 'serve') power = clamp(0.55 + 0.45 * qT * sweet, 0.3, 1) * skill.power;
+  // v1.8.9: a diving hit is weaker (slower, shorter, a little less accurate), however well it's timed
+  if (sw.dive) { power = clamp(power * DIVE.power, 0.15, DIVE.power); info.dive = true; }
   // early pulls across the body, late pushes it wide; off-centre contact twists the face
   // v1.8: for a human the error is small - a mistimed shot still goes roughly where you aimed (it used to swing off
   // by up to ~30 deg and scatter metres), it's just softer / shorter. (The AI keeps its difficulty-based errors.)
@@ -287,7 +331,7 @@ function contactShot(a, sw, hit, from, target, skill) {
   else if (sw.type === 'dink' && !pw) dist *= lerp(0.85, 1.05, sweet);
   else if (sw.type === 'serve') dist *= lerp(0.9, 1.0, power);
   if (pw) dist *= 1 + (1 - qT) * 0.08;                                 // a mistimed drive sails long
-  const sig = human ? (0.1 + (1 - qT) * 0.3 + (1 - sweet) * 0.15 + (hit.edge ? 0.35 : 0)) * (pw ? 1.25 : 1)
+  const sig = human ? (0.1 + (1 - qT) * 0.3 + (1 - sweet) * 0.15 + (hit.edge ? 0.35 : 0)) * (pw ? 1.25 : 1) * (sw.dive ? DIVE.scatter : 1)
     : skill.scatter * (0.2 + (1 - qT) * 0.9 + (1 - sweet) * 0.5) * (pw ? 1.45 : 1) * (cv ? 1.15 : 1);
   if (human && hit.edge) { power *= 0.6; dist *= 0.85; }   // off the frame: a weak ball, but still your direction
   const tgt = {x:from.x + dir.x * dist + gauss() * sig * 0.6, z:from.z + dir.z * dist + gauss() * sig};

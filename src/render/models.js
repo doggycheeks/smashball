@@ -84,6 +84,10 @@ function swingClipName(a, sw) {
   if (Math.abs(lat) > 0.98 * BODY_W) return lat > 0 ? 'lunge' : 'lunge_l';
   return sw.side > 0 ? 'forehand' : 'backhand';
 }
+// v1.8.9: joints checked against the court while diving, with roughly how much body is around each (m, standard body)
+const DIVE_FLESH = [['head', 0.1], ['chest', 0.11], ['spine', 0.11], ['hips', 0.1], ['upperarm.R', 0.05], ['upperarm.L', 0.05],
+  ['forearm.R', 0.04], ['forearm.L', 0.04], ['hand.R', 0.03], ['hand.L', 0.03], ['thigh.R', 0.07], ['thigh.L', 0.07],
+  ['shin.R', 0.05], ['shin.L', 0.05], ['foot.R', 0.04], ['foot.L', 0.04], ['toe.R', 0.02], ['toe.L', 0.02]];
 // arcade proportions: each bone's scale relative to the body root (local scale = this / parent's)
 const CHIBI = {spine:1.05, chest:1.1, neck:0.7, head:1.6, 'clavicle.R':1.1, 'clavicle.L':1.1, 'upperarm.R':0.88, 'upperarm.L':0.88,
   'forearm.R':0.88, 'forearm.L':0.88, 'hand.R':1.3, 'hand.L':1.3, 'grip.R':1.3, 'grip.L':1.3, 'thigh.R':0.78, 'thigh.L':0.78,
@@ -490,6 +494,23 @@ class AthleteRig {
     this.root.position.set(body.x, jumpY, body.z);
     this.root.rotation.y = a.facing > 0 ? Math.PI : 0;
     const k = x => Math.min(1, dt * x);
+    // ---------- v1.8.9 dive: the 'dive' / 'dive_l' clip plays on the dive's own timeline (push-off .. contact warped
+    // like a swing, then slide, lie, get up); the body turns so its diving side faces along the dive
+    if (a.dive) st.dv = a.dive;
+    const dv = st.dv && t < st.dv.tDone + 0.25 ? st.dv : (st.dv = null);
+    const wDive = dv ? smooth01((t - dv.ts) / 0.06) * (1 - smooth01((t - dv.tDone) / 0.25)) : 0;
+    let diveT = 0;
+    if (dv) {
+      diveT = t < dv.tB ? 0.3 * clamp((t - dv.ts) / Math.max(0.05, dv.tB - dv.ts), 0, 1)
+        : t < dv.tl ? 0.3 + 0.25 * (t - dv.tB) / Math.max(0.05, dv.tl - dv.tB)
+        : t < dv.tu ? 0.55 + 0.45 * (t - dv.tl) / Math.max(0.05, dv.tu - dv.tl)
+        : Math.min(1.5, 1.0 + 0.5 * (t - dv.tu) / Math.max(0.05, dv.tDone - dv.tu));
+      const sx = -a.facing * dv.side;   // world x of the diving side
+      let yaw = Math.atan2(-dv.uz, dv.ux) - Math.atan2(0, sx);
+      yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      const wy = smooth01((t - dv.ts) / 0.12) * (1 - smooth01((t - dv.tu) / Math.max(0.05, dv.tDone - dv.tu)));
+      this.root.rotation.y += clamp(yaw, -1.1, 1.1) * wy * wDive;
+    }
     this.root.scale.setScalar((this.look.height || 1) * this.styleScale);
 
     // ---------- locomotion blend from the athlete's real velocity (relative to where it faces)
@@ -517,7 +538,7 @@ class AthleteRig {
     // ---------- reaction clip
     if (st.react) { st.reactT += dt; if (st.reactT > 2.1 || play && state !== 'serve' || (st.reactT > 0.5 && st.speed > 0.7)) st.react = null; }
     st.wReact += ((st.react ? 1 : 0) - st.wReact) * k(8);
-    const loco = (1 - wSw) * (1 - st.wReact);
+    const loco = (1 - wSw) * (1 - st.wReact) * (1 - wDive);
     for (const n of Object.keys(this.act)) this.setW(n, 0);
     const serving = state === 'serve' && ctx && ctx.server === a.side;
     const baseName = serving && this.act.serve_wait ? 'serve_wait' : play ? 'ready' : 'idle';
@@ -525,14 +546,15 @@ class AthleteRig {
     this.setW('walk', wWalk * loco); this.setW(crossName, wCross * loco);
     // swinging on the move: the stroke drives the upper body while the legs keep running
     const mv = sw ? smooth01((st.speed - 0.6) / 1.8) : 0;
-    for (const [n, w] of swMix) { this.setW(n, wSw * w * (1 - mv)); this.setW(n + '#up', wSw * w * mv); }
+    for (const [n, w] of swMix) { this.setW(n, wSw * w * (1 - mv) * (1 - wDive)); this.setW(n + '#up', wSw * w * mv * (1 - wDive)); }
+    if (dv) { const dn = dv.side > 0 ? 'dive' : 'dive_l'; if (this.act[dn]) { this.setW(dn, wDive); this.act[dn].time = Math.min(diveT, this.act[dn].getClip().duration - 1e-3); } }
     if (mv > 0) {
-      const wl = wSw * mv * (1 - st.wReact);
+      const wl = wSw * mv * (1 - st.wReact) * (1 - wDive);
       this.setW('ready#legs', wl * wBase); this.setW('run#legs', wl * (wRun + wWalk)); this.setW('backpedal#legs', wl * wBack); this.setW('shuffle#legs', wl * wSide);
     }
     if (st.reactName && st.reactName !== st.react) this.setW(st.reactName, 0);
     if (st.react) st.reactName = st.react;
-    if (st.reactName) this.setW(st.reactName, st.wReact);
+    if (st.reactName) this.setW(st.reactName, st.wReact * (1 - wDive));
     // times
     const dur = n => this.act[n] ? this.act[n].getClip().duration : 1;
     this.locoT.idle += dt; this.locoT.ready += dt;
@@ -561,6 +583,13 @@ class AthleteRig {
     this.mixer.update(0);
     for (let i = 0; i < B.length; i++) { this.animP[i].copy(B[i].position); this.animQ[i].copy(B[i].quaternion); }
     this.model.updateMatrixWorld(true);
+    // v1.8.9: a diving body never sinks into the court (the clips are grounded for the standard body; arcade
+    // proportions and body types differ a little): lift the root by however far the lowest joint + its flesh is under
+    if (wDive > 0.01) {
+      const ks = this.root.scale.x; let lo = 9;
+      for (const [n, r] of DIVE_FLESH) { const b = this.b[n]; if (b) lo = Math.min(lo, b.getWorldPosition(_v4).y - r * ks); }
+      if (lo < 0) { this.root.position.y -= lo * wDive; this.model.updateMatrixWorld(true); }
+    }
 
     // ---------- weight: lean into acceleration, back when braking, bank into turns (smoothed)
     if (dt > 0) {
@@ -569,7 +598,7 @@ class AthleteRig {
       st.leanF += (clamp(aF * 0.011, -0.2, 0.22) - (st.leanF || 0)) * k(7); st.leanL += (clamp(aL * 0.009, -0.16, 0.16) - (st.leanL || 0)) * k(7);
     }
     st.leanF = st.leanF || 0; st.leanL = st.leanL || 0;
-    if (Math.abs(st.leanF) + Math.abs(st.leanL) > 0.004 && wSw < 0.9) {
+    if (Math.abs(st.leanF) + Math.abs(st.leanL) > 0.004 && wSw < 0.9 && wDive < 0.02) {
       const kk = 1 - wSw;   // a swing owns the torso
       this.rotWorld(this.b.spine, right, -st.leanF * kk); this.rotWorld(this.b.spine, fwd, st.leanL * kk);
       this.model.updateMatrixWorld(true);
@@ -583,8 +612,10 @@ class AthleteRig {
     // while sprinting with no swing it follows the hand, so the arms pump naturally. A new swing pulls it
     // back onto the hitbox well before contact (fully there 60% of the way into the wind-up).
     const runK = sw ? 0 : smooth01((st.speed - 1.8) / 1.6);
-    st.ik += ((sw ? 1 : play ? 1 - 0.85 * runK : 0) - st.ik) * k(sw ? 22 : 6);
-    if (sw) st.ik = Math.max(st.ik, smooth01((t - sw.t0) / Math.max(0.04, (sw.tc - sw.t0) * 0.6)));
+    // (a dive: the paddle leaves the hitbox once the stroke is over and stays in the hand on the way down and up)
+    const diving = dv && wDive > 0.02 && !(sw && t <= sw.tEnd + HIT_GRACE);
+    st.ik += ((diving ? 0 : sw ? 1 : play ? 1 - 0.85 * runK : 0) - st.ik) * k(diving ? 8 : sw ? 22 : 6);
+    if (sw && !diving) st.ik = Math.max(st.ik, smooth01((t - sw.t0) / Math.max(0.04, (sw.tc - sw.t0) * 0.6)));
     // v1.5.5: backhands use the paddle's other face by turning the TARGET half a turn about the handle (the paddle is
     // symmetric), so paddle and hand roll over together during the wind-up (forearm rotation). The grip itself never
     // turns any more: the hand used to spin 180 degrees around the handle (up to 42 deg/frame) on every backhand.
@@ -610,12 +641,12 @@ class AthleteRig {
     let hop = 0, land = 0;
     if (st.split > 0) {
       st.split -= dt; const u = 1 - st.split / 0.34;
-      if (sw || !play) st.split = 0;
+      if (sw || !play || dv) st.split = 0;
       else if (u < 0.45) hop = 0.04 * Math.sin(Math.PI * u / 0.45) * this.root.scale.x;
       else land = 0.05 * Math.sin(Math.PI * (u - 0.45) / 0.55);
     }
     st.reachLow = st.reachLow || 0;
-    st.crouch += (Math.max(lowBall * 0.12, clamp((0.6 - vis.P.y) / 0.4, 0, 1) * 0.1 * st.ik, st.reachLow) - st.crouch) * k(10);
+    st.crouch += (Math.max(lowBall * 0.12, clamp((0.6 - vis.P.y) / 0.4, 0, 1) * 0.1 * st.ik, st.reachLow) * (1 - wDive) - st.crouch) * k(10);
     if (hop > 0) { const hips = this.b.hips, hw = hips.getWorldPosition(new THREE.Vector3()); hw.y += hop; hips.parent.worldToLocal(hw); hips.position.copy(hw); this.model.updateMatrixWorld(true); }
     else if (st.crouch + land > 0.004) {
       const hips = this.b.hips, hw = hips.getWorldPosition(new THREE.Vector3()); hw.y -= st.crouch + land;
@@ -670,7 +701,7 @@ class AthleteRig {
 
     // ---------- left arm: second hand on the paddle in the ready stance
     st.ballHand = (st.ballHand || 0) + ((serving && !sw ? 1 : 0) - (st.ballHand || 0)) * k(10);
-    const wL = play && !sw && !serving ? wBase * (1 - st.wReact) : 0;
+    const wL = play && !sw && !serving ? wBase * (1 - st.wReact) * (1 - wDive) : 0;
     st.leftIK += (wL - st.leftIK) * k(8);
     if (st.ballHand > 0.02) {   // palm under the ball until the drop
       const tgt = new THREE.Vector3(ballPos.x, ballPos.y - 0.055 * this.root.scale.x, ballPos.z);
@@ -731,8 +762,8 @@ class AthleteRig {
     const hq = head.getWorldQuaternion(new THREE.Quaternion());
     const hf = new THREE.Vector3(0, 0, 1).applyQuaternion(hq); hf.y = 0; hf.normalize();       // head forward (model faces -Z: bone frame differs, use body)
     const tb = new THREE.Vector3(ballPos.x, ballPos.y, ballPos.z).sub(hp);
-    const yawT = clamp(Math.atan2(tb.dot(right), Math.max(0.1, tb.dot(fwd))), -1.0, 1.0) * (1 - st.wReact) * (play ? 1 : 0.3);
-    const pitchT = clamp(Math.atan2(tb.y, Math.hypot(tb.x, tb.z)), -0.45, 0.4) * (1 - st.wReact) * (play ? 1 : 0.3);
+    const yawT = clamp(Math.atan2(tb.dot(right), Math.max(0.1, tb.dot(fwd))), -1.0, 1.0) * (1 - st.wReact) * (play ? 1 : 0.3) * (1 - wDive);
+    const pitchT = clamp(Math.atan2(tb.y, Math.hypot(tb.x, tb.z)), -0.45, 0.4) * (1 - st.wReact) * (play ? 1 : 0.3) * (1 - wDive);
     st.headYaw += (yawT - st.headYaw) * k(10); st.headPitch += (pitchT - st.headPitch) * k(10);
     this.rotWorld(head, up, -st.headYaw * 0.6);
     this.rotWorld(head, right, st.headPitch * 0.45 + (this.style === 'arcade' ? 0.28 : 0));   // arcade: big heads look up, not at their shoes

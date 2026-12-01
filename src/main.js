@@ -220,16 +220,26 @@ function guestFrame(dt) {
   const o = Sim.players[0];
   o.prev = {x:s0.P[0].x, z:s0.P[0].z}; o.pos = {x:s1.P[0].x, z:s1.P[0].z}; o.vel = {x:s1.P[0].vx, z:s1.P[0].vz};
   o.swing = swingFromNet(latest.P[0].s);
+  o.dive = diveFromNet(latest.P[0].d) || (o.dive && rt < o.dive.tDone ? o.dive : null);
   // own athlete (side 1): local prediction at 120 Hz, adopt host position when it repositions us for a serve
   const me = Sim.players[1];
   me.swing = swingFromNet(latest.P[1].s); me.frozen = !!latest.P[1].f;
-  if (latest.g !== Net.gen) { Net.gen = latest.g; me.pos = {x:latest.P[1].x, z:latest.P[1].z}; me.vel = {x:0, z:0}; }
+  if (latest.g !== Net.gen) { Net.gen = latest.g; me.pos = {x:latest.P[1].x, z:latest.P[1].z}; me.vel = {x:0, z:0}; me.dive = null; }
+  // v1.8.9: the host decided this player dives: play the same dive (on the host's clock, like the swing), easing out
+  // the small gap between where we stood here and where the host had us
+  const dv = diveFromNet(latest.P[1].d);
+  if (dv && (!me.dive || me.dive.ts !== dv.ts)) { const p0 = diveAt(dv, rt); me.dive = dv; me.diveOff = {x:me.pos.x - p0.x, z:me.pos.z - p0.z, t:rt}; }
   Sim.t = rt; guestAcc += dt;
   while (guestAcc >= TICK) {
     guestAcc -= TICK; tickCount++;
-    driveHuman(me, Sim.inputs[1], TICK);
+    if (me.dive) {
+      const p = diveAt(me.dive, rt), off = me.diveOff, k = 1 - smooth01((rt - off.t) / 0.25);
+      me.vel = {x:(p.x + off.x * k - me.pos.x) / TICK, z:(p.z + off.z * k - me.pos.z) / TICK};
+      me.pos = {x:p.x + off.x * k, z:p.z + off.z * k};
+      if (rt >= me.dive.tDone) { me.dive = null; me.vel = {x:0, z:0}; }
+    } else driveHuman(me, Sim.inputs[1], TICK);
     if (tickCount % netEvery() === 0) netSend('state', {k:'in', mx:Sim.inputs[1].mx, mz:Sim.inputs[1].mz, aim:Sim.inputs[1].aim,
-      x:me.pos.x, z:me.pos.z, vx:me.vel.x, vz:me.vel.z, g:Net.gen});
+      x:me.pos.x, z:me.pos.z, vx:me.vel.x, vz:me.vel.z, g:Net.gen, lag:Math.round((netInterp() + Net.rtt / 2 + 0.04) * 1000) / 1000});
   }
   me.prev = {x:me.pos.x, z:me.pos.z};
   Clock.tickStart = s0.t; Clock.span = Math.max(1e-3, s1.t - s0.t);

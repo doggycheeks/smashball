@@ -292,24 +292,29 @@ function swingFromNet(o) {
   return {type:o.ty, side:o.sd, C:V3(o.C[0], o.C[1], o.C[2]), aimH:V3(o.A[0], 0, o.A[1]), right:V3(o.R[0], 0, o.R[1]),
     body0:V3(o.B[0], 0, o.B[1]), t0:o.t[0], tw:o.t[1], tc:o.t[2], tEnd:o.t[3], hitDone:!!o.h, volley:false, contact:null};
 }
+// v1.8.9 dives travel with the snapshot (the guest plays the same dive: its own, or the host's)
+const DIVE_KEYS = ['ts', 'tB', 'tl', 'tu', 'tDone', 'x0', 'z0', 'x1', 'z1', 'x2', 'z2', 'ux', 'uz', 'side'];
+function diveToNet(dv) { return dv ? DIVE_KEYS.map(k => r3(dv[k])) : null; }
+function diveFromNet(o) { if (!o) return null; const dv = {}; DIVE_KEYS.forEach((k, i) => { dv[k] = o[i]; }); return dv; }
 function netHostSnapshot() {
   const b = Sim.ball;
   netSend('state', {k:'st', t:r3(Sim.t), g:Sim.gen, ts:FX.slowmo,
     b:[b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z].map(r3),
-    P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing)})),
+    P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing), d:diveToNet(a.dive)})),
     m:[Match.state, Match.score[0], Match.score[1], Match.server, Match.serverX, Match.shots, Match.bounces, Match.target, Match.lastHitter],
     // v1.5.1: kitchen battle state, so the guest gets the quick-time ring and the grade pop-ups too
     bt:[Battle.active ? 1 : 0, Battle.level, Battle.by, Battle.last ? Battle.last.side : -1, Battle.last ? Battle.last.grade : '', Battle.last ? r3(Battle.last.t) : -1]});
 }
 function netHostEvents(events) {
   const out = events.filter(e => e.type === 'serveSetup' || e.type === 'rallyEnd' || e.type === 'gameOver' || e.type === 'netcord' || e.type === 'battle' || e.type === 'hit' || (e.type === 'ball' && (e.e.type === 'bounce' || e.e.type === 'net' || e.e.type === 'tape' || e.e.type === 'wall')))
-    .map(e => e.type === 'hit' ? {type:'hit', side:e.side, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level}} : e);
+    .map(e => e.type === 'hit' ? {type:'hit', side:e.side, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level, dive:e.info.dive}} : e);
   if (out.length) netSend('ctrl', {k:'ev', ev:out});
 }
 function netHostInput(m) {   // guest -> host
   const inp = Sim.inputs[1];
   if (m.k === 'in') {
     inp.mx = m.mx; inp.mz = m.mz; inp.aim = m.aim;
+    if (m.lag != null) Sim.remoteLag = clamp(+m.lag || 0, 0, REWIND_MAX - 0.05);   // v1.8.9: how late the guest sees the game
     if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; inp.posT = Sim.t; }
   } else if (m.k === 'sw') { inp.aim = m.aim || inp.aim; inp.swing = true; inp.swingT = m.t; inp.swingMods = m.mods ? {power:!!m.mods.power, curve:clamp(m.mods.curve | 0, -1, 1)} : NO_MODS; }
 }

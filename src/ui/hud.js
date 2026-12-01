@@ -38,6 +38,7 @@ function hudHitResult(side, info) {
   else { txt = (ms < 0 ? 'EARLY · ' : 'LATE · ') + Math.abs(ms) + ' ms'; col = 'var(--accent)'; }
   if (info.battle) { txt = info.battle === 'perfect' ? 'PERFECT · SPEED UP' : info.battle === 'good' ? 'GOOD · BLOCKED' : 'POPPED UP'; col = info.battle === 'perfect' ? 'var(--good)' : info.battle === 'good' ? '#cfe8ff' : 'var(--bad)'; }
   else if (!info.edge && (info.drive || info.curve)) txt = (info.drive ? 'DRIVE · ' : '') + (info.curve ? (info.curve < 0 ? '↶ CURVE · ' : 'CURVE ↷ · ') : '') + txt;
+  if (info.dive) txt = 'DIVE · ' + txt;
   m.res = {txt, col, power:info.power || 0, sweet:info.sweet}; m.resT = 1.6;
 }
 
@@ -103,10 +104,15 @@ function predictContactTime(a, prevAbs) {   // prevAbs: last predicted contact (
     if (prevAbs != null) c += Math.abs(Sim.t + pt.t - prevAbs) * 2.5;
     if (c < bc) { bc = c; best = pt; }
   }
-  if (!best || bc > 1.6) return null;
+  if (!best || bc > 1.6) { HUD.lastReach = null; return null; }
   const type = best.y > OVERHEAD_Y ? 'overhead' : (Match.bounces + best.nb === 0 ? 'volley' : 'ground');
   HUD.lastContactAbs = Sim.t + best.t;
-  return best.t - STROKES[type].tc;   // seconds until the ideal moment to press swing
+  // v1.8.9: how far the ball passes: in reach, a dive (pressed a little earlier: DIVE.tc), or out of range. The meter
+  // used to show the timing for every ball, so a "perfect" press at a ball nobody could reach was a whiff.
+  const hd = Math.hypot(best.x - a.pos.x, best.z - a.pos.z);
+  const dive = hd > REACH + DIVE.minGain;
+  HUD.lastReach = hd > diveReach() ? 'far' : dive ? 'dive' : null;
+  return best.t - (dive ? DIVE.tc : STROKES[type].tc);   // seconds until the ideal moment to press swing
 }
 
 function hudUpdate(dt) {
@@ -143,7 +149,7 @@ function hudUpdate(dt) {
     if (el.dataset.use !== '1') { el.classList.remove('on'); m.pred = null; continue; }
     const a = Sim.players[i];
     const incoming = Match.state === 'rally' && Match.lastHitter === 1 - i;
-    if (incoming && (HUD.frame % 4 === 0 || m.pred == null)) { m.pred = predictContactTime(a, m.pred == null ? null : m.contactAbs); m.predSim = Sim.t; m.contactAbs = HUD.lastContactAbs; }
+    if (incoming && (HUD.frame % 4 === 0 || m.pred == null)) { m.pred = predictContactTime(a, m.pred == null ? null : m.contactAbs); m.predSim = Sim.t; m.contactAbs = HUD.lastContactAbs; m.reach = HUD.lastReach; }
     if (!incoming) { m.pred = null; m.disp = null; m.contactAbs = null; }
     if (S.meter === 'off') { el.classList.remove('on'); continue; }   // prediction still drives the slow motion
     let tp = null;
@@ -162,8 +168,8 @@ function hudUpdate(dt) {
     const show = showRes || (tp != null && tp < 1.2 && tp > -0.25);
     el.classList.toggle('on', show);
     $('mMark' + i).style.left = tp != null ? clamp(50 + tp * 83, 0, 100) + '%' : '50%';
-    $('mMark' + i).style.opacity = tp != null ? 1 : 0;
-    $('mHint' + i).textContent = tp != null ? (Math.abs(tp) < 0.07 ? 'SWING!' : tp > 0 ? 'wait…' : 'late') : '';
+    $('mMark' + i).style.opacity = tp != null ? (m.reach === 'far' ? 0.35 : 1) : 0;
+    $('mHint' + i).textContent = tp != null ? (m.reach === 'far' ? 'too far' : Math.abs(tp) < 0.07 ? (m.reach === 'dive' ? 'DIVE!' : 'SWING!') : tp > 0 ? 'wait…' : 'late') : '';
     $('mPow' + i).style.width = showRes ? Math.round(m.res.power * 100) + '%' : '0%';
     $('mRes' + i).textContent = showRes ? m.res.txt + (m.res.edge ? '' : '  ·  power ' + Math.round(m.res.power * 100) + '%') : '';
     $('mRes' + i).style.color = showRes ? m.res.col : '';

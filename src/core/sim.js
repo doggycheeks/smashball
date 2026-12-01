@@ -10,11 +10,12 @@ const Sim = {
   ctrl:['human', 'ai'],
   inputs:[newInput(0), newInput(1)],
   get input() { return this.inputs[0]; },
-  lastContact:null, stats:{hits:0, tunnelChecks:0}, gen:0   // gen: bumps whenever players are repositioned for a serve
+  lastContact:null, stats:{hits:0, tunnelChecks:0}, gen:0,   // gen: bumps whenever players are repositioned for a serve
+  remoteLag:0   // online host: how far behind the guest sees the game (s); rally ends wait this long for its swing
 };
 
 function simInit(cfg, look0, look1, ctrl) {
-  Sim.cfg = cfg; Sim.t = 0; Clock.tickStart = 0; Sim.events = []; Sim.lastContact = null;
+  Sim.cfg = cfg; Sim.t = 0; Clock.tickStart = 0; Sim.events = []; Sim.lastContact = null; Sim.remoteLag = 0; Hist.length = 0;
   Sim.ctrl = ctrl || ['human', 'ai'];
   Sim.inputs = [newInput(0), newInput(1)];
   Sim.players = [makeAthlete(0, look0), makeAthlete(1, look1)];
@@ -28,11 +29,67 @@ function swingRequest(a, t0) {
   const inp = Sim.inputs[a.side], mods = inp.swingMods || NO_MODS;
   inp.swingMods = null;
   if (Match.state === 'serve') { if (Match.server === a.side) startServe(a, inp.aim, mods); return; }
-  if (a.swingCd > 0 || a.frozen) return;
-  t0 = t0 == null ? Sim.t : clamp(t0, Sim.t - 0.16, Sim.t);
-  a.swing = planSwing(a, t0, Sim.ball, inp.aim, Match.bounces, mods);
+  if (a.frozen || a.dive) return;
+  // v1.8.9: a press is only ignored while a stroke is live (or right after a hit). It used to be ignored for 0.42 s
+  // after ANY press, so a press that missed (too early / no ball in reach) ate the well-timed press that followed.
+  const sw = a.swing;
+  if (sw && !sw.hitDone && Sim.t >= sw.tw && Sim.t <= sw.tEnd + HIT_GRACE) return;
+  if (sw && sw.hitDone && a.swingCd > 0) return;
+  // online guest: its press was made looking at the game `lag` seconds ago - replay from there (lag compensation)
+  if (Sim.ctrl[a.side] === 'remote' && t0 != null && t0 < Sim.t - 1e-6 && remoteSwing(a, t0, inp.aim, mods)) return;
+  startSwing(a, inp.aim, mods);
+}
+function startSwing(a, aim, mods, tBody) {
+  a.swing = planSwing(a, Sim.t, Sim.ball, aim, Match.bounces, mods, {dive:true});
   a.swingCd = 0.42;
-  emit('swing', {side:a.side, type:a.swing.type, mods});
+  if (a.swing.dive) {   // (a replayed dive starts its body motion now, not in the past)
+    if (tBody != null && tBody > a.swing.dive.ts) a.swing.dive = makeDive(a, tBody, V3(a.pos.x, 0, a.pos.z), a.swing.C, a.swing.tc);
+    a.dive = a.swing.dive;
+  }
+  emit('swing', {side:a.side, type:a.swing.type, mods, dive:!!a.dive});
+}
+
+// ---------- v1.8.9 online lag compensation (host)
+// The guest sees the ball `lag` seconds late (render delay + half the ping: 0.1 s direct, 0.2-0.45 s through the
+// Supabase relay), so a perfectly timed press reaches the host after the ball has already gone past the guest.
+// The host keeps 0.6 s of ball / rules history: a guest swing is planned at the moment the guest pressed (the ball
+// as they saw it), and the ball is re-simulated from there to now with that swing in play. A rally end that the
+// guest could still prevent waits remoteLag seconds first (rules.js), so a rewind never takes back a called point.
+// (Before v1.8.9 the press time was clamped to 0.16 s back and the contact time was taken from the ball's
+// CURRENT position, so the paddle reached the contact spot one lag-time before the ball: a whiff.)
+const Hist = [], REWIND_MAX = 0.5;
+function histPush() {
+  if (!Sim.ctrl.includes('remote')) return;
+  Hist.push({t:Sim.t, ball:cloneBall(Sim.ball), match:Object.assign({}, Match, {score:Match.score.slice(), pend:Match.pend && Object.assign({}, Match.pend)}),
+    battle:Object.assign({}, Battle), pl:Sim.players.map(a => [a.volleyT, a.frozen])});
+  if (Hist.length > 72) Hist.shift();
+}
+function remoteSwing(a, t0, aim, mods) {
+  let i = Hist.length - 1;
+  while (i >= 0 && Hist[i].t > t0 + 1e-6) i--;
+  if (i < 0 || Sim.t - Hist[i].t > REWIND_MAX) return false;
+  const H = Hist[i];
+  if (H.match.state !== 'rally' || Match.state !== 'rally') return false;      // never re-open a called point
+  if (Sim.lastContact && Sim.lastContact.t >= H.t) return false;              // somebody hit it since then
+  const tNow = Sim.t, events = Sim.events, n = Math.round((tNow - H.t) / TICK);
+  copyBallInto(Sim.ball, H.ball);
+  Object.assign(Match, H.match, {score:H.match.score.slice(), pend:H.match.pend && Object.assign({}, H.match.pend)});
+  Object.assign(Battle, H.battle);
+  Sim.players.forEach((p, k) => { p.volleyT = H.pl[k][0]; p.frozen = H.pl[k][1]; });
+  Hist.length = i; Sim.t = H.t; Sim.events = [];
+  Clock.tickStart = Sim.t;
+  startSwing(a, aim, mods, tNow);
+  const sw0 = Sim.events.splice(0);
+  for (let k = 0; k < n; k++) {
+    histPush(); Clock.tickStart = Sim.t; Sim.prevBall = cloneBall(Sim.ball);
+    simBall(); Sim.t += TICK; rulesTick(TICK);
+  }
+  Sim.t = tNow; Clock.tickStart = Sim.t;
+  // events before the guest's hit already happened once (sounds, bounces): only what follows the hit is new
+  const rep = Sim.events, h = rep.findIndex(e => e.type === 'hit');
+  Sim.events = events; Sim.events.push(...sw0);
+  if (h >= 0) Sim.events.push(...rep.slice(h));
+  return true;
 }
 
 // Accelerate toward a desired velocity; AI passes a goal point, the human a direction.
@@ -152,9 +209,9 @@ function assistPlan(a) {
 }
 
 function simTick() {
-  const b = Sim.ball;
+  histPush();
   Clock.tickStart = Sim.t;
-  Sim.prevBall = cloneBall(b);
+  Sim.prevBall = cloneBall(Sim.ball);
   for (const a of Sim.players) { a.prev = {x:a.pos.x, z:a.pos.z}; a.swingCd -= TICK; }
 
   for (const a of Sim.players) {
@@ -171,6 +228,7 @@ function simTick() {
       continue;
     }
     if (inp.swing) { inp.swing = false; swingRequest(a, inp.swingT); inp.swingT = null; }
+    if (a.dive) { diveStep(a); continue; }
     if (c === 'remote' && inp.pos && !a.frozen) {   // the guest owns its own position (no input lag for them)
       // v1.8.8: its reports come 15-60 times a second (fewer through Supabase): carry it on at its reported speed
       // between reports (up to 0.25 s) and glide onto the reported spot, instead of jumping there in steps
@@ -183,8 +241,19 @@ function simTick() {
     } else driveHuman(a, inp, TICK);
   }
   for (const a of Sim.players) if (a.swing && swingOver(a.swing, Sim.t)) a.swing = null;
-
-  // --- ball
+  simBall();
+  Sim.t += TICK;
+  rulesTick(TICK);
+}
+// v1.8.9: a diving athlete follows the dive (no steering) until it is back on its feet
+function diveStep(a) {
+  const p = diveAt(a.dive, Sim.t + TICK);
+  a.vel.x = (p.x - a.pos.x) / TICK; a.vel.z = (p.z - a.pos.z) / TICK; a.pos.x = p.x; a.pos.z = p.z;
+  if (Sim.t + TICK >= a.dive.tDone) { a.dive = null; a.vel.x = a.vel.z = 0; }
+}
+// --- ball (one tick of substeps, paddle sweeps, bounces, body hits)
+function simBall() {
+  const b = Sim.ball;
   if (Match.state === 'serve') {
     const s = Sim.players[Match.server];
     b.p = handHoldPos(s, V3(s.pos.x, 0, s.pos.z)); b.v = V3(); b.w = V3();
@@ -194,7 +263,7 @@ function simTick() {
       const before = cloneBall(b), ev = [];
       ballSubstep(b, SUB_DT, ev);
       let hit = null, who = null;
-      const live = Match.state === 'rally' || Match.state === 'serving';
+      const live = (Match.state === 'rally' || Match.state === 'serving') && !Match.pend;
       if (live && before.hitCd <= 0) {
         for (const a of Sim.players) {
           if (!a.swing || Match.lastHitter === a.side) continue;
@@ -215,8 +284,6 @@ function simTick() {
       bodyCollide(b);
     }
   }
-  Sim.t += TICK;
-  rulesTick(TICK);
 }
 
 // ---------- v1.8 the ball can't pass through a player
@@ -232,7 +299,8 @@ function bodyCollide(b) {
   for (const a of Sim.players) {
     if (Sim.ctrl[a.side] === 'machine') continue;
     if (live && a.side === Match.lastHitter && Match.sinceHit < 0.35) continue;
-    const top = cap.top * BODY_S * ((a.look && a.look.height) || 1), cy = clamp(b.p.y, 0.12, top - cap.r);
+    const down = a.dive && Sim.t > a.dive.tB - 0.05;   // a diving player is (nearly) lying on the court
+    const top = down ? 0.5 : cap.top * BODY_S * ((a.look && a.look.height) || 1), cy = clamp(b.p.y, 0.12, top - cap.r);
     const dx = b.p.x - a.pos.x, dy = b.p.y - cy, dz = b.p.z - a.pos.z, d = Math.hypot(dx, dy, dz), R = cap.r + BALL_R;
     if (d >= R || d < 1e-6) continue;
     // mid-swing (contact due within 0.1 s) and the ball reaches the body first: it's blocked - a hit off the
@@ -287,7 +355,7 @@ function battleAim(from, opp, s, x, level) {
 }
 function battleGrade(sw, hit) {
   if (sw.battleGrade) return sw.battleGrade;           // AI: decided when it swung
-  if (hit.edge) return 'bad';
+  if (hit.edge || sw.dive) return 'bad';               // (a diving return can only pop it up)
   const e = Math.abs(sw.pressErr || 0);               // seconds from the ideal press moment
   return e <= BATTLE.perfect ? 'perfect' : e <= BATTLE.good ? 'good' : 'bad';
 }

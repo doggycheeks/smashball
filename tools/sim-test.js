@@ -216,7 +216,10 @@ function sloppyMatch(assist) {
   return {hits, rallies, avg:shots / Math.max(1, rallies), perRally:hits / Math.max(1, rallies)};
 }
 {
+  // (v1.8.9: dives off for this one - a player 0.9 m off the ball now dives for it, which is not what's measured here)
+  const dr = DIVE.reach; DIVE.reach = 0;
   const on = sloppyMatch(true), off = sloppyMatch(false);
+  DIVE.reach = dr;
   __out('  roughly-positioned player: with magnet ' + on.perRally.toFixed(2) + ' hits/rally (avg ' + on.avg.toFixed(1) + ' shots), without ' + off.perRally.toFixed(2));
   check('magnet auto-move rescues roughly-right positioning', on.perRally > off.perRally * 1.3 && on.avg > 2.5);
 }
@@ -238,6 +241,52 @@ function sloppyMatch(assist) {
   setBodyStyle('realistic');
   __out('  arcade matches (3): ' + rallies + ' rallies, ' + hits + ' hits, avg ' + (shots / Math.max(1, rallies)).toFixed(2) + ' shots/rally');
   check('arcade-style match completes with real rallies', allOver && shots / Math.max(1, rallies) > 2.5);
+}
+
+// ---------- 9. v1.8.9 dives + online lag compensation
+// A ball comes past player `side` at `off` metres to its right (after the bounce), and swing is pressed at the
+// ideal moment (the timing meter's PERFECT). For the online guest the press reaches the host `lag` s later.
+function diveTrial(off, side, lag) {
+  simInit({diff:'medium', target:11}, LOOK, LOOK, side === 1 ? ['human', 'remote'] : ['human', 'ai']);
+  const a = Sim.players[side], s = side === 0 ? 1 : -1, r = rightOf(a);
+  a.pos = {x:0, z:s * 5}; a.prev = {x:0, z:s * 5};
+  Object.assign(Match, {state:'rally', lastHitter:1 - side, shots:3, bounces:1});
+  Sim.remoteLag = lag ? lag + 0.05 : 0;
+  const b = Sim.ball; b.p = V3(r.x * off, 1.0, s * -1); b.v = V3(0, 2.5, s * 11); b.w = V3(); b.active = true; b.hitCd = 0;
+  let pressAt = null, sent = false, hit = null, dive = null, maxMove = 0, ended = null;
+  for (let k = 0; k < 400 && !hit && !ended; k++) {
+    if (pressAt == null) {
+      const ch = chooseContact(a, Sim.t, Sim.ball, Match.bounces, {dive:true});
+      if (ch.tHit != null && ch.tHit <= (ch.dive ? DIVE.tc : STROKES.ground.tc) + 0.004) pressAt = Sim.t;
+    }
+    if (pressAt != null && !sent && Sim.t >= pressAt + (lag || 0) - 1e-9) {
+      const inp = Sim.inputs[side]; inp.swing = true; inp.swingT = lag ? pressAt : null; sent = true;
+    }
+    simTick();
+    if (a.dive) dive = a.dive;
+    maxMove = Math.max(maxMove, Math.hypot(a.pos.x, a.pos.z - s * 5));
+    for (const e of Sim.events) { if (e.type === 'hit' && e.side === side) hit = e.info; if (e.type === 'rallyEnd') ended = e; }
+    Sim.events.length = 0;
+  }
+  return {hit, dive, maxMove, ended, pressed:pressAt != null};
+}
+{
+  const reach = diveReach(), rows = [];
+  let ok = true;
+  for (const off of [0.75, 1.5, 1.9, 2.1, 2.6]) {
+    const r = diveTrial(off, 0, 0);
+    rows.push(off + ' m: ' + (r.hit ? 'hit' + (r.hit.dive ? ' (dive, power ' + r.hit.power.toFixed(2) + ')' : ' (power ' + r.hit.power.toFixed(2) + ')') : 'miss') + (r.dive ? ', moved ' + r.maxMove.toFixed(2) + ' m' : ''));
+    const inRange = off <= reach - 0.12;
+    if (inRange && !r.hit) ok = false;
+    if (off > reach + 0.15 && r.hit) ok = false;
+    if (r.hit && off > REACH + DIVE.minGain + 0.05 && !(r.hit.dive && r.hit.power <= DIVE.power + 1e-9)) ok = false;
+    if (r.dive && r.maxMove > DIVE.reach * BODY_W + 0.45) ok = false;
+  }
+  __out('  dives (reach ' + REACH.toFixed(2) + ' m, dive reach ' + reach.toFixed(2) + ' m): ' + rows.join(' · '));
+  check('a perfectly timed swing at a wide ball dives, hits weaker, and dives only so far', ok);
+  const lags = [0.1, 0.25, 0.4].map(L => { const r = diveTrial(0.7, 1, L); return {L, hit:!!r.hit, ended:r.ended && r.ended.reason}; });
+  __out('  online guest, perfect press arriving late: ' + lags.map(x => x.L + ' s ' + (x.hit ? 'hit' : 'MISS (' + x.ended + ')')).join(' · '));
+  check('lag compensation: a guest\'s perfectly timed swing hits even 0.4 s late', lags.every(x => x.hit));
 }
 
 for (const diff of ['easy', 'medium', 'hard']) {

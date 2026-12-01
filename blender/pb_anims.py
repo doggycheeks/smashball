@@ -29,6 +29,10 @@ IDLE = {'hips_loc': (0, 0, -0.02),
         'upperarm.R': (18, 22, 0), 'forearm.R': (42, 0, 0), 'upperarm.L': (12, -24, 0), 'forearm.L': (30, 0, 0)}
 
 
+def smooth01_py(t):
+    t = min(1.0, max(0.0, t)); return t * t * (3 - 2 * t)
+
+
 def mix(a, b, k):
     """Blend two pose dicts."""
     out = {}
@@ -187,16 +191,57 @@ class Animator:
             out[c] = tuple(comps)
         return out
 
-    def clip(self, name, keys, loop=False, contact=None):
+    def min_z(self, pose):
+        """lowest point of the (un-morphed) body + shoes in this pose, metres above the court"""
+        import numpy as np
+        self.apply(pose)
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        lo = 9.0
+        for nm in ('Body', 'Shoes'):
+            ob = bpy.data.objects.get(nm)
+            if not ob: continue
+            ev = ob.evaluated_get(dg); me = ev.to_mesh()
+            co = np.empty(len(me.vertices) * 3, dtype=np.float32); me.vertices.foreach_get('co', co)
+            co = co.reshape(-1, 3); M = np.array(ob.matrix_world)
+            z = co @ M[2, :3] + M[2, 3]
+            lo = min(lo, float(z.min()))
+            ev.to_mesh_clear()
+        return lo
+
+    def fit_ground(self, name, poses, ground):
+        """v1.8.9: shift the pelvis per frame so nothing goes below the court, and (weight ground(t)) so the body
+        rests ON it - posing a lying body by hand always left it floating or sunk a few cm"""
+        keys = {}
+        for nm in ('Body', 'Shoes'):   # measure the base shape (the saved file has every body morph at 1.0)
+            ob = bpy.data.objects.get(nm)
+            if ob and ob.data.shape_keys:
+                for kb in ob.data.shape_keys.key_blocks[1:]:
+                    keys[(nm, kb.name)] = kb.value; kb.value = 0.0
+        n = len(poses); need = []; lift = []
+        for f, p in enumerate(poses):
+            d = -self.min_z(p); w = ground(f / FPS)
+            need.append(max(d, 0.0)); lift.append(w * d + (1 - w) * max(d, 0.0))
+        sm = [sum(lift[min(n - 1, max(0, j))] * k for j, k in zip(range(i - 2, i + 3), (1, 2, 3, 2, 1))) / 9 for i in range(n)]
+        for i, p in enumerate(poses):
+            l = max(sm[i], need[i])
+            x, y, z = p.get('hips_loc', (0, 0, 0)); p['hips_loc'] = (x, y, z + l)
+        for (nm, kn), v in keys.items():
+            bpy.data.objects[nm].data.shape_keys.key_blocks[kn].value = v
+        print('  %s: pelvis fitted to the court, lift %.3f .. %.3f m' % (name, min(lift), max(lift)))
+
+    def clip(self, name, keys, loop=False, contact=None, ground=None):
         """keys: [(time_seconds, pose_dict), ...]. v1.2: baked per frame (monotone cubic between the authored
         poses, exact quaternions, no per-component quaternion interpolation) with an anti-clipping pass."""
         act = bpy.data.actions.new(name)
-        self.rig.animation_data.action = act
+        self.rig.animation_data.action = None
         nf = round(keys[-1][0] * FPS)
         poses = [self.sample(keys, f / FPS, loop) for f in range(nf + 1)]
         if loop: poses[-1] = dict(poses[0])
         fixed = self.clear_torso(poses, loop)
         if fixed: print('  %s: arms pushed clear of the torso on %d frame(s)' % (name, fixed))
+        if ground: self.fit_ground(name, poses, ground)
+        self.rig.animation_data.action = act
         prev = {}
         for f, pose in enumerate(poses):
             self.apply(pose)
@@ -412,6 +457,54 @@ def build_all(rig):
     A.clip('lunge', [(0, READY), (0.18, lunge), (0.3, over(lunge, chest=(-10, 6, 8))), (0.6, lunge), (1.0, READY)], contact=0.3)
     A.clip('lunge_l', [(0, READY), (0.18, mirror_pose(lunge)), (0.3, mirror_pose(over(lunge, chest=(-10, 6, 8)))),
                        (0.6, mirror_pose(lunge)), (1.0, READY)], contact=0.3)
+
+    # ------------------------------------------------------------ v1.8.9 dives
+    # A layout dive for a ball out of reach: load onto the near leg (0.12), push off and fly nearly flat with the
+    # paddle arm reaching (contact 0.3), land on the side and slide (0.55), stay down (to 1.0), roll back onto the
+    # knees and stand up (1.5). 'dive' goes to the athlete's right (forehand), 'dive_l' to the left (backhand).
+    # In game the sim slides the body (root) along the dive; the clip keeps the pelvis over the root, so it rolls,
+    # drops and rises. The paddle arm is IK-driven until the swing ends, then follows these keys.
+    # The pelvis height is fitted per frame so the body lies ON the court (see Animator.clip ground=).
+    def dive_keys(s):
+        M = (lambda p: p) if s > 0 else mirror_pose   # applied once, after every pose is built
+        load = (over(READY, hips_loc=(0.10, 0.0, -0.17), hips=(0, 8, 0), spine=(-20, 10, -10), chest=(-8, 6, -12),
+                      thigh_R=(42, -34, 0), shin_R=(-78, 0, 0), foot_R=(32, 0, 0), thigh_L=(14, 22, 0), shin_L=(-34, 0, 0),
+                      foot_L=(12, 0, 0), head=(16, -10, 12)))
+        fly = (over(READY, hips_loc=(0.0, 0.0, -0.50), hips=(-8, 62, 0), spine=(-6, 8, 0), chest=(-4, 6, 0), neck=(4, -10, 0),
+                     head=(12, -34, 0), thigh_R=(4, -6, 0), shin_R=(-12, 0, 0), foot_R=(-25, 0, 0),
+                     thigh_L=(-8, 16, 0), shin_L=(-22, 0, 0), foot_L=(-25, 0, 0)))
+        down = (over(fly, hips_loc=(0.0, 0.0, -0.80), hips=(-12, 80, 0), spine=(-4, 6, 0), chest=(-2, 4, 0), neck=(6, -14, 0),
+                      head=(16, -44, 0), thigh_R=(14, -4, 0), shin_R=(-32, 0, 0), thigh_L=(6, 10, 0), shin_L=(-40, 0, 0),
+                      foot_R=(-10, 0, 0), foot_L=(-10, 0, 0)))
+        rest = (over(down, head=(22, -40, 0), neck=(8, -12, 0), thigh_R=(22, -4, 0), shin_R=(-48, 0, 0)))
+        push = (over(READY, hips_loc=(0.0, 0.02, -0.62), hips=(-14, 46, 0), spine=(-14, 6, 0), chest=(-8, 4, 0), head=(18, -20, 0),
+                      thigh_R=(78, -8, 0), shin_R=(-125, 0, 0), foot_R=(30, 0, 0), thigh_L=(64, 16, 0), shin_L=(-112, 0, 0),
+                      foot_L=(28, 0, 0)))
+        kneel = (over(READY, hips_loc=(0.0, 0.0, -0.34), hips=(-6, 12, 0), spine=(-18, 4, 0), chest=(-8, 2, 0), head=(12, -6, 0),
+                       thigh_R=(60, -10, 0), shin_R=(-100, 0, 0), foot_R=(34, 0, 0), thigh_L=(50, 10, 0), shin_L=(-88, 0, 0),
+                       foot_L=(30, 0, 0)))
+        # arms (the paddle stays in the right hand, so they are not mirrored): the paddle arm reaches past the head
+        # toward the ball, the free arm reaches for the court to break the fall
+        if s > 0:
+            arms = {'load': {'upperarm.R': (40, -30, 0), 'forearm.R': (40, 0, 0), 'upperarm.L': (30, 30, 0), 'forearm.L': (50, 0, 0)},
+                    'fly': {'upperarm.R': (30, -118, 0), 'forearm.R': (14, 0, 0), 'upperarm.L': (62, -6, 0), 'forearm.L': (40, 0, 0)},
+                    'down': {'upperarm.R': (26, -124, 0), 'forearm.R': (16, 0, 0), 'upperarm.L': (70, -14, 0), 'forearm.L': (64, 0, 0)},
+                    'push': {'upperarm.R': (50, -40, 0), 'forearm.R': (50, 0, 0), 'upperarm.L': (56, -16, 0), 'forearm.L': (20, 0, 0)},
+                    'kneel': {'upperarm.R': (40, 0, 0), 'forearm.R': (60, 0, 0), 'upperarm.L': (34, -14, 0), 'forearm.L': (40, 0, 0)}}
+        else:
+            arms = {'load': {'upperarm.R': (52, 20, 0), 'forearm.R': (70, 0, 0), 'upperarm.L': (30, -40, 0), 'forearm.L': (40, 0, 0)},
+                    'fly': {'upperarm.R': (128, 12, 0), 'forearm.R': (16, 0, 0), 'upperarm.L': (30, 100, 0), 'forearm.L': (14, 0, 0)},
+                    'down': {'upperarm.R': (138, 8, 0), 'forearm.R': (20, 0, 0), 'upperarm.L': (26, 124, 0), 'forearm.L': (16, 0, 0)},
+                    'push': {'upperarm.R': (50, 30, 0), 'forearm.R': (60, 0, 0), 'upperarm.L': (56, 30, 0), 'forearm.L': (20, 0, 0)},
+                    'kneel': {'upperarm.R': (40, 22, 0), 'forearm.R': (62, 0, 0), 'upperarm.L': (34, -10, 0), 'forearm.L': (40, 0, 0)}}
+        load, fly, down, rest, push, kneel = (M(p) for p in (load, fly, down, rest, push, kneel))
+        load.update(arms['load']); fly.update(arms['fly']); down.update(arms['down']); rest.update(arms['down'])
+        push.update(arms['push']); kneel.update(arms['kneel'])
+        return [(0, READY), (0.12, load), (0.3, fly), (0.42, down), (0.55, down), (1.0, rest), (1.18, push), (1.34, kneel), (1.5, READY)]
+    # ground window: from touchdown (0.4) to the push-up (1.12) the body rests on the court
+    dive_ground = lambda t: smooth01_py((t - 0.36) / 0.06) * (1 - smooth01_py((t - 1.1) / 0.12))
+    A.clip('dive', dive_keys(1), contact=0.3, ground=dive_ground)
+    A.clip('dive_l', dive_keys(-1), contact=0.3, ground=dive_ground)
 
     # ------------------------------------------------------------ reactions
     pump_up = over(IDLE, hips_loc=(0, 0, 0.0), chest=(8, 0, 0), head=(18, 0, 0), neck=(4, 0, 0),

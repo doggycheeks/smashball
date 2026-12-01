@@ -5,11 +5,12 @@ const NAME = ['You', 'AI'];
 const Match = {
   state:'menu', score:[0, 0], server:0, serverX:1.5, target:11,
   lastHitter:-1, shots:0, bounces:0, timer:0, pendingWinner:-1, sinceHit:0,
-  lastCall:null, lastReason:''
+  lastCall:null, lastReason:'',
+  pend:null   // v1.8.9 online: a rally end waiting for the guest's (lagging) swing: {winner, reason, sub, at}
 };
 
 function matchReset(target) {
-  Object.assign(Match, {score:[0, 0], server:0, target, pendingWinner:-1, lastCall:null});
+  Object.assign(Match, {score:[0, 0], server:0, target, pendingWinner:-1, lastCall:null, pend:null});
 }
 
 // Line calls. A ball touching any part of a line is IN, except the non-volley line on a
@@ -50,8 +51,8 @@ function setupServe() {
   Match.serverX = (Match.server === 0 ? 1 : -1) * (even ? 1 : -1) * 1.5;
   const sp = servePositions();
   Sim.players[0].pos = {...sp[0]}; Sim.players[1].pos = {...sp[1]};   // (they've usually walked there already)
-  for (const p of Sim.players) { p.prev = {x:p.pos.x, z:p.pos.z}; p.vel = {x:0, z:0}; p.swing = null; p.volleyT = 0; p.frozen = false; }
-  Object.assign(Match, {lastHitter:-1, shots:0, bounces:0, sinceHit:0});
+  for (const p of Sim.players) { p.prev = {x:p.pos.x, z:p.pos.z}; p.vel = {x:0, z:0}; p.swing = null; p.dive = null; p.volleyT = 0; p.frozen = false; }
+  Object.assign(Match, {lastHitter:-1, shots:0, bounces:0, sinceHit:0, pend:null});
   const b = Sim.ball;
   b.v = V3(); b.w = V3(); b.rolling = false; b.active = true; b.hitCd = 0; b.netCd = 0;
   b.p = handHoldPos(Sim.players[Match.server], V3(Sim.players[Match.server].pos.x, 0, Sim.players[Match.server].pos.z));
@@ -92,6 +93,7 @@ function rulesOnHit(a, info) {
 
 function rulesOnBall(e) {
   if (e.type === 'bounce' || e.type === 'net' || e.type === 'wall') battleReset();
+  if (Match.pend) return;   // the rally's result is already decided (waiting for the online guest)
   if (e.type === 'tape') { if (Match.state === 'rally' || Match.state === 'serving') emit('netcord', {}); return; }
   if (Match.state === 'serving') { // dropped ball touched the court before the paddle
     if (e.type === 'bounce') fault(Match.server, 'MISSED SERVE');
@@ -124,7 +126,8 @@ function rulesOnBall(e) {
 }
 
 function rulesTick(dt) {
-  if (Match.state === 'rally') {
+  if (Match.pend && Sim.t >= Match.pend.at) { const p = Match.pend; Match.pend = null; endRallyNow(p.winner, p.reason, p.sub); return; }
+  if (Match.state === 'rally' && !Match.pend) {
     Match.sinceHit += dt;
     for (const a of Sim.players) {
       if (a.volleyT > 0) {
@@ -148,10 +151,22 @@ function rulesTick(dt) {
 }
 
 // `side` committed a fault -> the other side wins the rally.
-function fault(side, reason, sub) { if (Match.state === 'rally' || Match.state === 'serving') endRally(1 - side, reason, sub); }
+function fault(side, reason, sub) { if ((Match.state === 'rally' || Match.state === 'serving') && !Match.pend) endRally(1 - side, reason, sub); }
 
-// Side-out scoring: only the server scores; if the receiver wins, the serve changes hands.
+// v1.8.9 online host: while the ball is on its way to the guest, a rally end is held back for as long as the guest
+// lags behind (Sim.remoteLag), because its swing - pressed in time on ITS screen - may still arrive and be replayed
+// (sim.js remoteSwing). If it arrives, the rewind clears this; if not, the point is called a moment later.
 function endRally(winner, reason, sub) {
+  if (Match.pend) return;
+  const rs = Sim.ctrl.indexOf('remote');
+  if (rs >= 0 && Match.state === 'rally' && Match.lastHitter !== rs && Sim.remoteLag > 0 && !Sim.cfg.tutorial) {
+    Match.pend = {winner, reason, sub, at:Sim.t + Sim.remoteLag};
+    return;
+  }
+  endRallyNow(winner, reason, sub);
+}
+// Side-out scoring: only the server scores; if the receiver wins, the serve changes hands.
+function endRallyNow(winner, reason, sub) {
   if (Sim.cfg.tutorial) {   // practice: no score, no serve rotation; the tutorial reads the result
     for (const a of Sim.players) a.frozen = false;
     emit('rallyEnd', {winner, reason, sub:sub || '', sideOut:false, final:false, tutorial:true});

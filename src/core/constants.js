@@ -55,6 +55,16 @@ function setBodyStyle(name) {
   BODY_S = st.s; BODY_W = st.w; REACH = 1.1 * BODY_W; OVERHEAD_Y = st.over; MAX_Y = st.maxY; COMFY_Y = st.comfy;
   PADDLE_SCALE = st.paddle;
 }
+// v1.8.9 dives: a human swing at a ball out of reach becomes a layout dive (players only; the AI keeps its lunge).
+//   reach:   how much further than REACH a dive gets the paddle (x BODY_W: ~1.2 m for a 164 cm athlete), so the
+//            longest dive puts the paddle ~2.2 m from where the player stood
+//   speed:   top launch speed of the body (m/s): a late press can't dive far (the body has no time to get there)
+//   minGain: closer than REACH + this is a stretch, not a dive
+//   power:   how much of the shot's power a diving hit keeps; scatter: extra spread on it
+//   down / up: seconds lying on the court after the slide / getting back up
+//   tc:      the ideal press for a dive comes this long before the ball arrives (a dive needs a longer wind-up than a
+//            stroke's 0.2 s: load and push off), and the timing meter shows it
+const DIVE = {tc:0.3, reach:1.3, speed:7, minGain:0.15, maxY:1.25, power:0.6, scatter:1.35, down:0.45, up:0.5};
 const HIT_GRACE = 0.05;     // hitbox stays live this long after the swing's active window
 const BALL_HIT_CD = 0.15;   // after any contact the ball can't be struck again for this long
 

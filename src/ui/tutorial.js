@@ -131,7 +131,7 @@ function tutorialStop() {
 function tutEnterStep(i) {
   TUT.step = i; TUT.count = 0; TUT.attempt = null; TUT.wait = 0.9; TUT.zoneSide = 0;
   const st = TUT_STEPS[i], a = Sim.players[0];
-  if (st.pos) { a.pos = {...st.pos}; a.prev = {...st.pos}; a.vel = {x:0, z:0}; }
+  if (st.pos) { a.pos = {...st.pos}; a.prev = {...st.pos}; a.vel = {x:0, z:0}; a.dive = null; }
   Sim.ball.active = false; Sim.ball.p = V3(0, -1, -HL); Sim.ball.v = V3(); a.swing = null; a.frozen = false;
   Match.state = 'drill';
   tutSetZone(st.zone || null);
