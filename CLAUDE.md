@@ -131,9 +131,9 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   the kitchen line (not overheads, not in the tutorial) starts / continues a battle: the shot is re-aimed at the other
   player's hip and its arrival time follows `battleArrive(level)` (0.55 s -> 0.38 s). `battleAim` tries several
   landing depths because a fast ball from below net height can only clear the net if it lands deep.
-- Grade = the press timing (`sw.pressErr`): PERFECT <= 45 ms -> level + 1, GOOD <= 100 ms -> same, else a pop-up that
+- (v2.3: players' grades are now forgiving, PERFECT <= 130 ms / GOOD <= 280 ms, and there is no ring.) Grade = the press timing (`sw.pressErr`): PERFECT <= 45 ms -> level + 1, GOOD <= 100 ms -> same, else a pop-up that
   ends the battle. The AI's grade is set in `aiUpdate` (`DIFF.*.battle` crack point, `battlePerfect`).
-- HUD: `hudBattle()` draws the shrinking ring from the timing-meter prediction; the target ring is the ball's own
+- (Removed in v2.3.) HUD: `hudBattle()` drew the shrinking ring from the timing-meter prediction; the target ring is the ball's own
   projected size (+10 px), so the closing ring lands on the ball at the moment to swing (smoothed like the meter).
   A battle ball coming at a local player runs at `BATTLE_SLOW` (0.5, main.js) until just after the swing moment, in
   offline modes, whatever the focus setting (windows: Perfect ~±90 ms, Good ~±200 ms real time). The host sends `Battle` (+ `Match.lastHitter`) in each snapshot (`bt`), so the guest gets the ring.
@@ -192,7 +192,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   1.8 m arcade; low enough; 1.5 x distance <= DIVE.speed x time left; a volley dive may not slide into the kitchen).
   In-reach points always cost less. `makeDive` / `diveAt` (swing.js) = the body's path (push-off -> contact at top
   speed -> slide -> down `DIVE.down` -> up `DIVE.up`); `a.dive` drives the athlete in `diveStep` (no steering, no
-  swings). The ideal press for a dive is `DIVE.tc` (0.3 s) before contact (the meter shows it: "DIVE!" / "too far").
+  swings). The ideal press for a dive is `DIVE.tc` (0.3 s) before contact (the v2.2 meter showed it; gone since v2.3).
   A diving hit keeps `DIVE.power` (0.6) of its power, more scatter, no power drive, and a dive in a kitchen battle
   is a pop-up. Clips `dive` / `dive_l` (pb_anims.py, contact 0.3, landed 0.55, down to 1.0, up at 1.5); the pelvis
   height is fitted per frame from the evaluated Body + Shoes mesh (`Animator.clip(ground=)`, `fit_ground`). The rig
@@ -292,7 +292,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   player times it; the bar under the player fills over `CHARGE_T` (0.7 s) and `mods.charge` scales the power
   (0.28 + 0.72 x charge). Humans get a forgiving timing window (`qT` 0.22, power 0.16; PERFECT <= 50 ms, GOOD <= 110 ms).
   Serves fill a side bar over `SERVE_FILL` (1.2 s); the green `SERVE_ZONE` [0.55, 0.7] (swing.js) is a perfect serve,
-  past it fast but wild. The old timing meter is Settings -> Timing guide (`S.meter`, default 'off' via `meterV22`).
+  past it fast but wild. (The timing meter that v2.2 kept as an option was removed in v2.3.)
 - Online lobbies for up to 4 (src/lobby.js): the match server's `/lobby?k=CODE[&host=1]` is a star (host -> all guests,
   guest -> host prefixed `id|`, `_srv` hello / join / leave / left). Seats 0..3 (idx 0, 2 = team 0); empty seats are
   CPUs; `lobbyStart` builds cfg / looks / names / ctrl and calls `startMatch('host', {cfg, lobby})`. Every remote
@@ -334,6 +334,19 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   gym's lighting was toned down (it was washed out).
 - sim-test: 42 tests. Its tunnel watchdog checks real net crossings below the tape (live, non-rolling balls in rally /
   serving); the old check flagged steep balls just past the net.
+
+## v2.3 (no timing meter: hits timed by sight)
+- Owner's call: no timing bar, no timing mechanic. The meter, the PERFECT / GOOD / EARLY / LATE grades and the
+  kitchen-battle ring are gone (HTML, CSS, `hudBattle`, the 'Timing guide' setting; `S.meter` / `meterV22` are deleted
+  from old saves). Don't bring them back.
+- A player's release is graded forgivingly (`contactShot`, `HUMAN_FREE` 0.1 in swing.js): effective timing error up to
+  0.1 s (0.07 for a drive) is a clean hit, then quality fades over 0.26 s (0.2) and never drops below 0.35. Bot test
+  with random release errors of +-0.25 s: every reachable ball a clean hit; only releases after the ball passed whiff.
+  The AI keeps its own windows.
+- Kitchen battles for players: PERFECT <= 0.13 s, GOOD <= 0.28 s (`BATTLE.perfect` / `good`; the AI's grades are rolled).
+- Signature meter for players: +`SIG_GAIN.hit` (0.07) per clean hit (qT >= 0.6, no frame hit). The 'Sweet Spot' title and
+  the free-practice counter count sweet-spot hits (sweet >= 0.85, qT >= 0.9). Hit pop-ups over the charge bar show the
+  shot (DIVE / DRIVE / CURVE / SWEET SPOT / FRAME HIT, serve-bar result) and power, never timing.
 
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
@@ -465,7 +478,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - **Paddle drawing:** the hitbox paddle follows the swing path; the DRAWN paddle is `AthleteRig.update()`'s return value,
   taken from the hand after IK (the body lunges/hops/crouches toward an out-of-reach paddle first). Never draw the
   hitbox pose directly or the paddle floats out of the hand. Paddle size = `PADDLE_SCALE` (per style) x height slider.
-- **Timing meter** runs on game time (`Sim.t`), not `performance.now()`, so slow motion doesn't make it jitter.
+- **Contact prediction** (`HUD.meter[k].pred`, `meterTime`) runs on game time (`Sim.t`); since v2.3 it is not drawn, it only drives the focus / kitchen-battle slow motion.
 - **Hidden screens/overlays** are only faded out. `.btn` sets `pointer-events:auto`, so index.html has a rule that
   turns clicks off for everything inside `.screen:not(.on)` / `.overlay:not(.on)`. Keep it, or invisible buttons
   (pause → Restart / Quit) catch clicks during play.

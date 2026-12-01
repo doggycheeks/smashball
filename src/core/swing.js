@@ -50,6 +50,7 @@ const SPEED_CAP = {
 // v2.2 serve power bar (a player's serve: hold to fill, let go): the green zone is the perfect serve; below it the serve
 // is softer, above it (overcharged) it's hard but wild and tends to go long
 const SERVE_ZONE = [0.55, 0.7];
+const HUMAN_FREE = 0.1;   // v2.3: seconds of 'effective timing' error (0.6 x the press error) that still count as a clean hit
 const CURVE_SPIN = 270;      // rad/s of sidespin for a curve shot (+60 at full power); bows ~0.35-0.5 m mid-flight
 const CURVE_KICK = 55;       // rad/s of corkscrew spin: the ball also kicks toward the curve when it bounces
 const NO_MODS = {power:false, curve:0};
@@ -336,8 +337,10 @@ function contactShot(a, sw, hit, from, target, skill) {
   // effective timing: how far the press was from ideal (early press = negative) + contact offset
   const dtc = clamp(-(sw.pressErr || 0), -0.35, 0.35) * 0.6 + (hit.t - sw.tc);
   const human0 = !!skill.human, ch = human0 ? mods.charge : null;
-  // a power drive has a tighter window; v2.2: a player's window is wider (you time the release yourself, no meter)
-  const qT = clamp(1 - Math.abs(dtc) / (human0 ? (pw ? 0.16 : 0.22) : (pw ? 0.11 : 0.15)), 0, 1);
+  // a power drive has a tighter window. v2.3: there is no timing meter, a player times the release by sight, so a
+  // release within ~HUMAN_FREE of the ideal moment is a clean hit and later / earlier ones fade gently (never below 0.35)
+  const qT = human0 ? clamp(1 - Math.max(0, Math.abs(dtc) - HUMAN_FREE * (pw ? 0.7 : 1)) / (pw ? 0.2 : 0.26), 0.35, 1)
+    : clamp(1 - Math.abs(dtc) / (pw ? 0.11 : 0.15), 0, 1);
   const sweet = clamp(1 - Math.hypot(hit.lx / d.a, (hit.ly - SWEET_Y * d.b) / d.b), 0, 1);
   const pose = pathPose(a, sw, hit.t);
   const info = {type:sw.type, dtc, qT, sweet, edge:hit.edge, lx:hit.lx, ly:hit.ly, drive:pw, curve:cv};
