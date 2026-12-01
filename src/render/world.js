@@ -66,9 +66,11 @@ const serveBox = new THREE.Mesh(new THREE.BoxGeometry(HW - 0.05, 0.003, HL - KIT
   new THREE.MeshBasicMaterial({color:0xffee55, transparent:true, opacity:0.22, depthWrite:false}));
 scene.add(serveBox);
 
-const Visual = {rigs:[null, null], paddles:[null, null]};
+const Visual = {rigs:[null, null], paddles:[null, null], fx:[]};
 function rebuildPlayers(looks) {   // one rig + paddle per player (2 singles, 4 doubles)
   for (let i = 0; i < Visual.rigs.length; i++) { if (Visual.rigs[i]) scene.remove(Visual.rigs[i].root); if (Visual.paddles[i]) scene.remove(Visual.paddles[i]); }
+  for (const f of Visual.fx) if (f) f.dispose();
+  Visual.fx = looks.map(l => rankFxFor(l, scene));   // v2.7 smoke + glints for rank paddles / the crown
   Visual.rigs.length = looks.length; Visual.paddles.length = looks.length;
   for (let i = 0; i < looks.length; i++) {
     Visual.rigs[i] = new AthleteRig(looks[i]); scene.add(Visual.rigs[i].root);
@@ -81,4 +83,5 @@ function poseAthlete(i, a, tr, ballPos, dt) {
   const backhand = !!(a.swing && a.swing.side < 0 && !swingOver(a.swing, tr));
   const vis = Visual.rigs[i].update(a, pose, ballPos, dt, backhand, {state:Match.state, server:Match.serverIdx});
   applyPose(Visual.paddles[i], vis);
+  if (Visual.fx[i]) Visual.fx[i].update(dt, vis, a.dims, Visual.rigs[i]);
 }

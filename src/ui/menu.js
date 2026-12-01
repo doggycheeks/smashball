@@ -254,6 +254,7 @@ function renderSettings() {
   heading(p, 'Graphics');
   row('Character style', setChips('style', OPTS.style, v => { if (app !== 'game') { setBodyStyle(v); refreshPreview(); } }), 'Arcade: short, stubby players with big paddles, jump shots and extra hit effects · Realistic: life-size players (changes apply from the next match)');
   row('Quality', setChips('quality', OPTS.quality, () => applyGraphics()), 'Low: no shadows, 1x resolution · Ultra: sharpest shadows, full resolution');
+  row('Rank effects', setChips('rankFx', OPTS.onoff), 'Smoke wisps and glints on rank reward paddles and the Pickle King crown (off on Low quality)');
   row('Cloth &amp; hair physics', setChips('physics', OPTS.onoff, v => { Cloth.enabled = v === 'on'; refreshAllRigs(); }));
   row('Ball trail', setChips('trail', OPTS.onoff));
   row('Camera shake', setChips('shake', OPTS.onoff));
@@ -403,11 +404,13 @@ function refreshPreview() {
   if (preview.rig) pTurn.remove(preview.rig.root);
   if (preview.paddle) pTurn.remove(preview.paddle);
   if (preview.ball) pTurn.remove(preview.ball);
+  if (preview.fx) preview.fx.dispose();
   preview.rig = new AthleteRig(look); pTurn.add(preview.rig.root);
   if (look === S && cmActive()) cmApply(preview.rig, true);
   preview.paddle = makePaddleModel(look); pTurn.add(preview.paddle);
   preview.ball = makeBallModel(S.ballColor); preview.ball.scale.setScalar(1.4); pTurn.add(preview.ball);
   preview.ath = makeAthlete(0, look);
+  preview.fx = rankFxFor(look, pTurn);   // v2.7 rank paddle / crown effects in the preview too
 }
 function renderPreview(dt, now) {
   if (!UI.screen || !['sHome', 'sCustom'].includes(UI.screen)) return;
@@ -430,6 +433,7 @@ function renderPreview(dt, now) {
     // arm IK crossed both arms over the chest out here; the ball does little keep-ups on the paddle face
     const vis = preview.rig.update(preview.ath, pose, lookAt, dt, false, {state:'menu'});
     applyPose(preview.paddle, vis);
+    if (preview.fx) preview.fx.update(dt, vis, preview.ath.dims, preview.rig);
     const n = new THREE.Vector3(vis.n.x, vis.n.y, vis.n.z); if (n.y < 0) n.negate();
     const u = (now / 620) % 1, h = 0.32 * 4 * u * (1 - u);   // a parabola: up, hang, back down onto the face
     preview.ball.position.set(vis.P.x, vis.P.y, vis.P.z).addScaledVector(n, BALL_R * 1.4 + 0.004);
