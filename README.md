@@ -39,7 +39,8 @@ Working on the game with someone else? Read the "Working together" rules at the 
 ## Characters and clothing
 Stylized sporty athletes (`blender/build_character.py`, 4 body types): real fingers, a face with eyelids, irises and
 lips, styled hair. Tops: tee, polo, tank, athletic dress, long sleeve, hoodie, crewneck, jersey; bottoms: shorts, skort,
-basketball shorts, sweatpants, joggers; seven shoe models (court and runner in the athlete; Hi-Top, Skate, Pro Court,
+basketball shorts, sweatpants, joggers (+ v2.11 bike shorts, board shorts, capris, leggings, track pants in
+`assets/models/bottoms.glb`); seven shoe models (court and runner in the athlete; Hi-Top, Skate, Pro Court,
 Slip-On and Chunky Trainer from `blender/build_shoes.py` -> `assets/models/shoes.glb`) with a colour per part (upper,
 accent, sole, laces) and finishes; 22 top designs drawn by a shader (`TOP_DESIGNS` in `src/render/models.js`); extras:
 sunglasses, wristbands, chain, compression sleeve, knee sleeves. Collars, cuffs, waistbands and side stripes get an

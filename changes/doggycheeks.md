@@ -1,6 +1,15 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.11.0 · PR · more bottoms, leg designs
+What: owner: more bottoms; the top patterns on bottoms were glitched (cut off). Five new bottoms from build_character.py
+(PB_EXTRA_BOTTOMS=1 -> assets/models/bottoms.glb, bound at runtime), and a separate set of 15 bottom / sock designs laid
+out round each leg (shader branch uDesign > 100). 8 new pack items.
+Files: blender/build_character.py, assets/models/bottoms.glb, assets/maps.json, src/render/models.js,
+src/render/cosmetics.js, src/settings.js, src/ui/menu.js, src/ui/packs.js, src/core/packs.js, src/ui/whatsnew.js,
+src/version.js, CLAUDE.md, README.md
+Don't undo: bottoms.glb as a separate file (athlete.glb untouched), BOTTOM_DESIGNS for legs (owner).
+
 ## 2026-12-02 · v2.10.1 · PR · stronger curves at full charge
 What: owner: curves didn't work at full charge. The faster ball hid the fixed bend / bounce kick; curve sidespin and
 corkscrew now scale with the shot's power (more on drives). New sim-test 11c (53 tests).
