@@ -608,6 +608,16 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - Gold designs ignore the design colour: shader col = vec3(0.95, 0.6, 0.12) for top 'gold' and bottom 'goldpipe'; their
   colour pickers are hidden.
 
+## v2.11.2
+- Necklace path (`cosNecklace`): back and sides rest on the shoulders just outside the neck (`ray.down`: rays cast down
+  at radius neck + 1.2 cm from below the head, kept within N.y -5..+3 cm); behind the neck (|a| > 1.9) the shoulders'
+  height is kept and the chain wraps the neck there (the back is near-vertical: down rays slid to the shoulder blades);
+  only |a| < 0.95 drops onto the chest (horizontal first-layer rays). Skin weights only from neck / chest / spine points
+  (arm / clavicle ones made pearls drip at the shoulders).
+- Effects showcase (menu.js `previewShow` / `previewShowcase` / `previewShowStop`): fx.js pools move into the preview
+  scene (`fxSetHost`, `fxClearAll`, FX.cam = pCam); `fxTrailStep`, `fxPuffStep`, `cosWinFxAt(x, z, style, small)`,
+  `cosWalkEmit` were split out so the preview can drive them. Stopped on leaving the tab / screen / hideScreens.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

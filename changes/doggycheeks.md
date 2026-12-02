@@ -1,6 +1,13 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.11.2 · PR · necklaces on the neck, effect showcases
+What: owner: chains still bugged (across the back / shoulders); show the chosen effect in action. Necklace path rests on
+the neck base (down rays at the sides, wrap at the back, drop only at the front), skinned from neck/chest/spine only.
+Effects tab plays a showcase (trail ball pass, point-win, walkout) in the preview; fx.js pools can move hosts.
+Files: src/render/cosmetics.js, src/render/fx.js, src/ui/menu.js, src/ui/packs.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the neck-base necklace path, the effect showcase (owner).
+
 ## 2026-12-02 · v2.11.1 · PR · sock previews, always-gold designs
 What: owner: sock design tiles showed trousers (and six previews were blank: dangling else in paintBottomThumb); gold
 designs took the design colour. Sock-shaped previews, braced branches, gold forced in the shader, pickers hidden.

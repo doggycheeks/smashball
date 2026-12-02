@@ -5,7 +5,7 @@ $('version').textContent = 'v' + GAME_VERSION + ' · ' + GAME_BUILD;
 const UI = {screen:null, prev:'sHome', editP2:false, cat:'Body', fromPause:false};
 function showScreen(id) {
   if (UI.screen && UI.screen !== id) UI.prev = UI.screen;
-  if (id !== 'sCustom') UI.tryOn = null;   // (v2.8 a try-on only lasts while you're in Customize)
+  if (id !== 'sCustom') { UI.tryOn = null; if (typeof previewShowStop === 'function') previewShowStop(); }   // (v2.8 a try-on only lasts while you're in Customize)
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   UI.screen = id;
   if (id === 'sHome') { UI.editP2 = false; mountPreview('homeStage', 'full'); refreshPreview(); }
@@ -24,7 +24,7 @@ function showScreen(id) {
   if (id !== 'sFriends' && typeof Friends !== 'undefined') Friends.msg = '';
   if (typeof renderProfileCard === 'function') renderProfileCard();
 }
-function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; $('profCard').classList.remove('on'); }
+function hideScreens() { if (typeof previewShowStop === 'function') previewShowStop(); document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; $('profCard').classList.remove('on'); }
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showScreen(b.dataset.go)));
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => {
   if (UI.fromPause) { UI.fromPause = false; hideScreens(); $('pause').classList.add('on'); } else showScreen(UI.prev || 'sHome');
@@ -151,6 +151,8 @@ const CATS = {
     heading(L.el, 'Ball trail'); note('Colours the ball\'s trail after your hits (Settings → Ball trail must be on).'); itemTiles(L.el, 'trail', COS_LISTS.trail, L, 'ballTrail');
     heading(L.el, 'Point-win effect'); note('Plays where you stand when your side wins a point.'); itemTiles(L.el, 'winfx', COS_LISTS.winfx, L, 'winFx');
     heading(L.el, 'Walkout effect'); note('Surrounds you in your walkout before every match.'); itemTiles(L.el, 'walkfx', COS_LISTS.walkfx, L, 'walkFx');
+    note('Click an effect to see it in action in the preview.');
+    if (!preview.show) previewShow('trail', L.look.ballTrail || 'ice');   // (v2.11.2 a first showcase when you open the tab)
   },
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
@@ -502,12 +504,49 @@ function renderPreview(dt, now) {
     vis = menuFlatPaddle(preview.rig, preview.ath, vis);
     applyPose(preview.paddle, vis);
     if (preview.fx) preview.fx.update(dt, vis, preview.ath.dims, preview.rig);
+    if (preview.show) { if (UI.screen !== 'sCustom' || UI.cat !== 'Effects') previewShowStop(); else previewShowcase(dt); }   // v2.11.2
     const n = new THREE.Vector3(vis.n.x, vis.n.y, vis.n.z); if (n.y < 0) n.negate();
     const u = (now / 620) % 1, h = 0.32 * 4 * u * (1 - u);   // a parabola: up, hang, back down onto the face
     preview.ball.position.set(vis.P.x, vis.P.y, vis.P.z).addScaledVector(n, BALL_R * 1.4 + 0.004);
     preview.ball.position.y += h;
   }
   pr.render(pScene, pCam);
+}
+
+// v2.11.2 the Effects tab plays a little scene for the chosen effect: a ball flying past with the trail, the point-win
+// effect going off round your player (celebrating), or your walkout with its effect. The effect pools (fx.js) move into
+// the preview scene meanwhile (fxSetHost) and back when you leave.
+const celebClip = look => (CELEBS.find(c => c[0] === look.celeb) || CELEBS[0])[2];
+function previewShow(kind, style) {
+  preview.show = {kind, style, t:0, next:0};
+  fxSetHost(pScene); fxClearAll(); FX.cam = pCam;
+  preview.view = 'full'; preview.zoom = kind === 'trail' ? 1.4 : 1.15; preview.cam = null;
+}
+function previewShowStop() {
+  if (!preview.show) return;
+  preview.show = null; fxClearAll(); fxSetHost(scene); FX.cam = null;
+  if (preview.sball) { pScene.remove(preview.sball); preview.sball = null; }
+  if (preview.ball) preview.ball.visible = true;
+  preview.zoom = 1;
+}
+const _shv = new THREE.Vector3();
+function previewShowcase(dt) {
+  const P = preview.show, look = preview.rig.look; P.t += dt;
+  if (P.kind === 'trail') {
+    if (!preview.sball) { preview.sball = makeBallModel(S.ballColor); preview.sball.scale.setScalar(1.5); pScene.add(preview.sball); }
+    if (preview.ball) preview.ball.visible = false;
+    const T = 1.15, k = (P.t % (2 * T)) / T, dir = k < 1 ? 1 : -1, u = k < 1 ? k : k - 1;
+    if (u < 0.04) FX.trail.length = 0;   // (a fresh pass each way)
+    _shv.set(dir * (-2.6 + 5.2 * u), 0.35 + 1.4 * 4 * u * (1 - u), -1.1);
+    preview.sball.position.copy(_shv); preview.sball.rotation.x += dt * 14;
+    fxTrailStep(dt, _shv, 14, P.style, true, true);
+  } else if (P.kind === 'winfx') {
+    if (P.t >= P.next) { P.next = P.t + 2.6; if (P.style) cosWinFxAt(0, 0, P.style, true); preview.rig.react(celebClip(look)); }
+  } else if (P.kind === 'walkfx') {
+    if (P.style) cosWalkEmit(dt, P.style, {x:0, z:0}, look.shirt);
+    if (P.t >= P.next) { P.next = P.t + 2.2; preview.rig.react(celebClip(look)); }
+  }
+  fxPuffStep(dt); vfxUpdate(dt, preview.sball ? preview.sball.position : _shv.set(0, -9, 0));
 }
 
 // v2.5.1: in the menu the paddle is held FLAT (face up) for the keep-ups: the wrist turns the paddle, by the smallest
