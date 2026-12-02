@@ -28,7 +28,7 @@ function rankedSeasonCheck() {
       const before = rankedRecord(P);
       P.seasons = Object.assign({}, P.seasons, {[P.season]:{elo:before.elo, rank:before.rank, peak:P.seasonPeak != null ? P.seasonPeak : before.rank, games:before.rankedGames, king:!!P.seasonKing}});
       Object.assign(P, seasonReset(before));
-      Ranked.seasonNote = `A new season has started: ${seasonName(now)}! Your ranked ELO was squeezed toward 1000 - ${SEASON_PLACEMENT} placement games to climb back.`;
+      Ranked.seasonNote = `A new season has started: ${seasonName(now)}! Your ranked ELO was squeezed toward ${SEASON_PIVOT} - ${SEASON_PLACEMENT} placement games to climb back.`;
     }
     P.season = now; P.seasonPeak = rankedRecord(P).rank; P.seasonKing = false; P.lossStreak = 0;
     changed = true;
@@ -84,7 +84,7 @@ function renderRanked() {
     (mode === '2v2' ? 'Your 2v2 rank is separate from 1v1. In 2v2 each team\'s average ELO counts and both teammates move the same. The 2v2 queue finds up to 3 other players; if fewer are around, computer players fill the empty seats. ' : '') +
     `Win to gain ELO, lose to drop it - beating a higher-rated opponent is worth more. You're only demoted once you're <b>${DEMOTE_BUFFER}</b> below your rank, and a promotion gives you a <b>${PROMO_SHIELD}-game shield</b>.`;
   // the ladder, top to bottom
-  const rows = [{r:PICKLE_KING, range:'#1 ' + mode + ' player, 2000+', king:true}].concat(RANKS.slice().reverse().map((r, j) => {
+  const rows = [{r:PICKLE_KING, range:'#1 ' + mode + ' player, Platinum+', king:true}].concat(RANKS.slice().reverse().map((r, j) => {
     const i = RANKS.length - 1 - j, up = RANKS[i + 1];
     return {r, i, range:up ? r.min + '–' + (up.min - 1) : r.min + '+'};
   }));
@@ -118,7 +118,7 @@ function renderRankedKing() {
   const mode = RK.mode, K = Ranked.king[mode];
   $('rkKing').innerHTML = `<div class="kingHead">${rankBall(PICKLE_KING, 58, true)}<div><div class="rkKick">The Pickle King · ${mode}</div>` +
     (K ? `<div class="kingName">${esc0(K.name)}${K.me ? ' <span class="good">(you!)</span>' : ''}</div><div class="dim">${K.elo} ELO</div>`
-       : `<div class="kingName dim">Unclaimed</div><div class="dim">${Ranked.loading ? 'Checking the ladder…' : 'The top ' + mode + ' player at 2000+ takes the crown.'}</div>`) + '</div></div>';
+       : `<div class="kingName dim">Unclaimed</div><div class="dim">${Ranked.loading ? 'Checking the ladder…' : 'The top ' + mode + ' player at Platinum or above takes the crown.'}</div>`) + '</div></div>';
 }
 function renderRankedBoard() {
   const el = $('rkBoard'), mode = RK.mode, B = Ranked.board[mode], h3 = '<h3>Top players · ' + rkModeName(mode) + '</h3>';

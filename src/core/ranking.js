@@ -3,28 +3,32 @@
 // Everyone starts at 500 ELO (floor 0). A player record is {elo, rankedGames, rank, shieldGames} (rank = index into
 // RANKS). Rank isn't simply getRank(elo): the demotion buffer and the shields keep a player in a rank for a while.
 const ELO_START = 500;
+// v2.12.2 (owner: ranking up took too long) every rank needs 1/4 less ELO than before (Silver was 1000, Gold 1200,
+// Platinum 1400, Diamond 1600, Ruby 1800, Champion 2000); players kept their ELO, so many moved up (rankedRecord).
 const RANKS = [   // [id, name, lower bound, colour]
   {id:'bronze',   name:'Bronze',   min:0,    col:'#cd8a4b'},
-  {id:'silver',   name:'Silver',   min:1000, col:'#c4ccd8'},
-  {id:'gold',     name:'Gold',     min:1200, col:'#f4c542'},
-  {id:'platinum', name:'Platinum', min:1400, col:'#5ee0d0'},
-  {id:'diamond',  name:'Diamond',  min:1600, col:'#7cc4ff'},
-  {id:'ruby',     name:'Ruby',     min:1800, col:'#ff3d6e'},
-  {id:'champion', name:'Champion', min:2000, col:'#b77bff'}];
-// Pickle King is not an ELO band: a title for the single highest player, who must also be 2000+ (see getPickleKing)
-const PICKLE_KING = {id:'king', name:'Pickle King', min:2000, col:'#9be15d'};
+  {id:'silver',   name:'Silver',   min:750,  col:'#c4ccd8'},
+  {id:'gold',     name:'Gold',     min:900,  col:'#f4c542'},
+  {id:'platinum', name:'Platinum', min:1050, col:'#5ee0d0'},
+  {id:'diamond',  name:'Diamond',  min:1200, col:'#7cc4ff'},
+  {id:'ruby',     name:'Ruby',     min:1350, col:'#ff3d6e'},
+  {id:'champion', name:'Champion', min:1500, col:'#b77bff'}];
+// Pickle King is not an ELO band: a title for the single highest player, who must be Platinum or above (v2.12.2 owner;
+// it was 2000+), see getPickleKing
+const PICKLE_KING = {id:'king', name:'Pickle King', min:RANKS[3].min, col:'#9be15d'};
 const DEMOTE_BUFFER = 25, PROMO_SHIELD = 3, PLACEMENT_GAMES = 10;
 // CPU opponents in ranked: an ELO per difficulty (the CPU is picked to suit your ELO, see rankedCpuDiff)
-const CPU_ELO = {easy:450, medium:850, hard:1250, legend:1650};
+const CPU_ELO = {easy:340, medium:640, hard:940, legend:1240};   // (v2.12.2 x0.75 with the ranks)
 
 function rankIndexOf(elo) { let i = 0; while (i + 1 < RANKS.length && elo >= RANKS[i + 1].min) i++; return i; }
 function getRank(elo) { return RANKS[rankIndexOf(elo)]; }
 // chance of winning, 0..1 (400 points apart = 10:1)
 function calcExpected(myElo, oppElo) { return 1 / (1 + Math.pow(10, (oppElo - myElo) / 400)); }
-function kFactor(p) { return (p.rankedGames || 0) < PLACEMENT_GAMES ? 40 : p.elo >= 2000 ? 16 : 24; }
+function kFactor(p) { return (p.rankedGames || 0) < PLACEMENT_GAMES ? 40 : p.elo >= RANKS[6].min ? 16 : 24; }   // (K 16 at Champion)
 function rankedRecord(p) {   // fills in a missing / old record
   const elo = Math.max(0, Math.round(p && p.elo != null ? +p.elo : ELO_START)), games = (p && p.rankedGames) | 0;
-  const r = {elo, rankedGames:games, rank:p && p.rank != null ? clampRank(p.rank) : rankIndexOf(elo), shieldGames:(p && p.shieldGames) | 0};
+  // (v2.12.2 a saved rank below what the ELO now reaches moves up: the ranks were lowered)
+  const r = {elo, rankedGames:games, rank:p && p.rank != null ? Math.max(clampRank(p.rank), rankIndexOf(elo)) : rankIndexOf(elo), shieldGames:(p && p.shieldGames) | 0};
   if (games < PLACEMENT_GAMES) {   // v2.8 placement: what's been played so far (a save from before v2.8 starts from its ELO)
     const pl = p && p.place;
     r.place = pl && pl.prior != null ? {prior:+pl.prior, w:+pl.w || PLACE_PRIOR_W, n:pl.n | 0, won:pl.won | 0, opp:+pl.opp || 0}
@@ -37,7 +41,7 @@ function rankedRecord(p) {   // fills in a missing / old record
 // ELO + 400 x (wins - losses) / games) blended with where you started (new player: 500 counting as PLACE_PRIOR_W games;
 // a new season: your squeezed ELO counting as SEASON_PLACEMENT games), never above PLACE_MAX (Ruby and up are earned).
 // Ranked vs CPU picks a CPU a step above your estimate during placement (PLACE_TEST) so a strong player can climb.
-const PLACE_PRIOR_W = 2, PLACE_MAX = 1799, PLACE_TEST = 350;
+const PLACE_PRIOR_W = 2, PLACE_MAX = RANKS[5].min - 1, PLACE_TEST = 260;   // (v2.12.2: 1349 / 260, were 1799 / 350)
 function placementEstimate(pl) {
   if (!pl) return null;
   if (!pl.n) return Math.round(pl.prior);
@@ -82,7 +86,7 @@ function applyMatchResult(p, o) {
   } else if (elo < RANKS[rank].min) {
     if (shield > 0) { elo = RANKS[rank].min; shielded = true; }                // shield: no drop below the rank
     else if (rank > 0 && elo <= RANKS[rank].min - DEMOTE_BUFFER) {             // demotion (Bronze never demotes)
-      elo = RANKS[rank].min - DEMOTE_BUFFER;                                    // soft landing (Gold -> Silver: 1175)
+      elo = RANKS[rank].min - DEMOTE_BUFFER;                                    // soft landing (Gold -> Silver: 875)
       rank -= 1; shield = 1; demoted = true;
     }
   }
@@ -91,7 +95,7 @@ function applyMatchResult(p, o) {
   return {player, before:p.elo, after:elo, delta:elo - p.elo, expected, K, promoted, demoted, shielded, streakGuard, bonus,
     rankBefore:RANKS[p.rank], rankAfter:RANKS[rank], placement:false};
 }
-// players: [{name, elo}] -> the single highest player if they're 2000+, else null (ties: the first name alphabetically)
+// players: [{name, elo}] -> the single highest player if they're Platinum or above, else null (ties: the first name alphabetically)
 function getPickleKing(players) {
   let best = null;
   for (const q of players || []) {
@@ -100,15 +104,15 @@ function getPickleKing(players) {
   }
   return best;
 }
-// ---- v2.6 seasons: one calendar month (UTC). A new season squeezes the ELO above 1000 halfway down (2100 -> 1550,
-// 1400 -> 1200; under 1000 nothing changes), gives SEASON_PLACEMENT placement games (K 40) and clears the shields.
-const SEASON_SQUEEZE = 0.5, SEASON_PLACEMENT = 5;
+// ---- v2.6 seasons: one calendar month (UTC). A new season squeezes the ELO above SEASON_PIVOT halfway down (v2.12.2
+// pivot 750, was 1000: 1550 -> 1150, 1050 -> 900; under 750 nothing changes), gives SEASON_PLACEMENT placement games (K 40) and clears the shields.
+const SEASON_SQUEEZE = 0.5, SEASON_PLACEMENT = 5, SEASON_PIVOT = 750;
 function seasonId(d) { d = d || new Date(); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }
 function seasonName(id) { const [y, m] = String(id).split('-').map(Number); return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1] + ' ' + y; }
 function seasonEnds(d) { d = d || new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); }
 function seasonReset(p) {
   p = rankedRecord(p);
-  const elo = p.elo > 1000 ? Math.round(1000 + (p.elo - 1000) * SEASON_SQUEEZE) : p.elo;
+  const elo = p.elo > SEASON_PIVOT ? Math.round(SEASON_PIVOT + (p.elo - SEASON_PIVOT) * SEASON_SQUEEZE) : p.elo;
   const games = p.rankedGames > 0 ? Math.min(p.rankedGames, PLACEMENT_GAMES - SEASON_PLACEMENT) : 0;
   return {elo, rankedGames:games, rank:rankIndexOf(elo), shieldGames:0,
     place:{prior:elo, w:games > 0 ? SEASON_PLACEMENT : PLACE_PRIOR_W, n:0, won:0, opp:0}};   // (v2.8 placement starts from the squeezed ELO)
@@ -118,4 +122,4 @@ const RANK_PADDLES = [['gold', 'Gold', 2], ['platinum', 'Platinum', 3], ['diamon
 function rankPaddleOpen(id, peakRank) { const r = RANK_PADDLES.find(x => x[0] === id); return !!r && (peakRank | 0) >= r[2]; }
 
 // the CPU difficulty that suits a player's ELO in ranked vs CPU (v2.8 placement: pass rankedStrength + PLACE_TEST)
-function rankedCpuDiff(elo) { return elo < 800 ? 'easy' : elo < 1200 ? 'medium' : elo < 1600 ? 'hard' : 'legend'; }
+function rankedCpuDiff(elo) { return elo < 600 ? 'easy' : elo < 900 ? 'medium' : elo < 1200 ? 'hard' : 'legend'; }   // (v2.12.2 x0.75)

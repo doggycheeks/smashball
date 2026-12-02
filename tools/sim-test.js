@@ -492,41 +492,43 @@ function doublesMatch(diff, target) {
 {
   const r = (o, won, opp, extra) => applyMatchResult(o, Object.assign({won, oppElo:opp}, extra || {}));
   const fresh = rankedRecord(null), out = [];
-  // v2.8 placement: the ELO doesn't move for 10 games, then it's set from them (performance + the 500 start, max 1799)
+  // v2.8 placement: the ELO doesn't move for 10 games, then it's set from them (performance + the 500 start, max 1349)
+  // (v2.12.2 every rank needs 1/4 less ELO: Silver 750, Gold 900, Platinum 1050, Diamond 1200, Ruby 1350, Champion 1500)
   const a = r(fresh, true, 500);
   out.push(['new player starts 500 Bronze; a placement win moves nothing', fresh.elo === 500 && fresh.rank === 0 && a.after === 500 && a.delta === 0 && a.placement && a.player.place.n === 1]);
   let pw = fresh, pl = fresh, pm = fresh, last = null;
-  for (let i = 0; i < 10; i++) { pw = r(pw, true, 1250).player; pl = r(pl, false, 850).player; last = r(pm, i % 2 === 0, 850); pm = last.player; }
-  out.push(['placement sets the ELO at the end: 10 wins vs 1250 -> Gold+, 10 losses vs 850 -> Bronze, 5/5 -> between',
-    pw.rankedGames === 10 && !pw.place && pw.elo > 1400 && pw.elo <= 1799 && pl.elo < 500 && pm.elo > pl.elo && pm.elo < pw.elo && last.placed && pw.rank === rankIndexOf(pw.elo)]);
-  out.push(['during placement you play at your estimate', rankedStrength(r(fresh, true, 1250).player) > 500 && rankedStrength({elo:1500, rankedGames:20}) === 1500]);
-  const b = r({elo:1500, rankedGames:20, rank:3, shieldGames:0}, true, 1500);
+  for (let i = 0; i < 10; i++) { pw = r(pw, true, 940).player; pl = r(pl, false, 640).player; last = r(pm, i % 2 === 0, 640); pm = last.player; }
+  out.push(['placement sets the ELO at the end: 10 wins vs 940 -> Platinum+, 10 losses vs 640 -> Bronze, 5/5 -> between',
+    pw.rankedGames === 10 && !pw.place && pw.elo >= 1050 && pw.elo <= 1349 && pl.elo < 500 && pm.elo > pl.elo && pm.elo < pw.elo && last.placed && pw.rank === rankIndexOf(pw.elo)]);
+  out.push(['during placement you play at your estimate', rankedStrength(r(fresh, true, 940).player) > 500 && rankedStrength({elo:1100, rankedGames:20}) === 1100]);
+  const b = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, true, 1100);
   out.push(['K 24 after placement', b.K === 24 && b.delta === 12]);
-  const c = r({elo:2100, rankedGames:30, rank:6, shieldGames:0}, false, 2100);
-  out.push(['K 16 at 2000+', c.K === 16 && c.delta === -8]);
-  const d = r({elo:10, rankedGames:13, rank:0, shieldGames:0}, false, 900);
+  const c = r({elo:1600, rankedGames:30, rank:6, shieldGames:0}, false, 1600);
+  out.push(['K 16 at Champion (1500+)', c.K === 16 && c.delta === -8]);
+  const d = r({elo:10, rankedGames:13, rank:0, shieldGames:0}, false, 700);
   out.push(['ELO never below 0, Bronze never demoted', d.after >= 0 && d.player.rank === 0 && !d.demoted]);
-  const e = r({elo:1190, rankedGames:12, rank:1, shieldGames:0}, true, 1400);   // Silver -> Gold
+  const e = r({elo:890, rankedGames:12, rank:1, shieldGames:0}, true, 1050);   // Silver -> Gold
   out.push(['promotion sets a 3-game shield', e.promoted && e.player.rank === 2 && e.player.shieldGames === 3]);
-  const f = r(e.player, false, 2000);                             // shielded loss: stays at 1200 and Gold
-  out.push(['shield: no drop below the rank, counts down', !f.demoted && f.player.rank === 2 && f.after >= 1200 && f.player.shieldGames === 2]);
-  const g = r({elo:1210, rankedGames:12, rank:2, shieldGames:0}, false, 1210);  // 1198: inside the 25-point buffer
-  out.push(['demotion buffer: 1198 is still Gold', !g.demoted && g.player.rank === 2 && g.after === 1198]);
-  const h = r({elo:1180, rankedGames:12, rank:2, shieldGames:0}, false, 1180);  // 1168 -> demoted, lands at 1175
-  out.push(['soft landing: Gold -> Silver at 1175 with a 1-game shield', h.demoted && h.player.rank === 1 && h.after === 1175 && h.player.shieldGames === 1]);
-  const dbl = r({elo:1000, rankedGames:12, rank:1, shieldGames:0}, true, 1000, {teamElo:1000});
-  const dbl2 = r({elo:1100, rankedGames:12, rank:1, shieldGames:0}, true, 1000, {teamElo:1000});
+  const f = r(e.player, false, 1500);                             // shielded loss: stays at 900 and Gold
+  out.push(['shield: no drop below the rank, counts down', !f.demoted && f.player.rank === 2 && f.after >= 900 && f.player.shieldGames === 2]);
+  const g = r({elo:910, rankedGames:12, rank:2, shieldGames:0}, false, 910);  // 898: inside the 25-point buffer
+  out.push(['demotion buffer: 898 is still Gold', !g.demoted && g.player.rank === 2 && g.after === 898]);
+  const h = r({elo:880, rankedGames:12, rank:2, shieldGames:0}, false, 880);  // 868 -> demoted, lands at 875
+  out.push(['soft landing: Gold -> Silver at 875 with a 1-game shield', h.demoted && h.player.rank === 1 && h.after === 875 && h.player.shieldGames === 1]);
+  const dbl = r({elo:1000, rankedGames:12, rank:2, shieldGames:0}, true, 1000, {teamElo:1000});
+  const dbl2 = r({elo:1100, rankedGames:12, rank:3, shieldGames:0}, true, 1000, {teamElo:1000});
   out.push(['doubles: team averages decide the change, both teammates get it', dbl.delta === dbl2.delta && dbl.delta === 12]);
-  const king = getPickleKing([{name:'a', elo:1990}, {name:'b', elo:2050}, {name:'c', elo:2010}]), none = getPickleKing([{name:'x', elo:1999}]);
-  out.push(['Pickle King: the single top player at 2000+', king && king.name === 'b' && none === null]);
-  out.push(['ranks: 999 Bronze, 1000 Silver, 1999 Ruby, 2000 Champion', getRank(999).id === 'bronze' && getRank(1000).id === 'silver' && getRank(1999).id === 'ruby' && getRank(2000).id === 'champion']);
+  const king = getPickleKing([{name:'a', elo:1040}, {name:'b', elo:1300}, {name:'c', elo:1100}]), none = getPickleKing([{name:'x', elo:1049}]);
+  out.push(['Pickle King: the single top player, Platinum (1050) or above', king && king.name === 'b' && none === null]);
+  out.push(['ranks: 749 Bronze, 750 Silver, 1050 Platinum, 1499 Ruby, 1500 Champion', getRank(749).id === 'bronze' && getRank(750).id === 'silver' && getRank(1050).id === 'platinum' && getRank(1499).id === 'ruby' && getRank(1500).id === 'champion']);
+  out.push(['an old save keeps its ELO and moves up to the rank it now reaches (Silver at 1100 -> Platinum)', rankedRecord({elo:1100, rankedGames:30, rank:1}).rank === 3 && rankedRecord({elo:890, rankedGames:30, rank:2}).rank === 2]);
   // v2.6: loss-streak guard, first-win bonus, seasons, rank paddles
-  const sg = r({elo:1500, rankedGames:20, rank:3, shieldGames:0}, false, 1500, {lossStreak:3});
+  const sg = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, false, 1100, {lossStreak:3});
   out.push(['after 3 losses in a row a loss costs half', sg.streakGuard && sg.delta === -6]);
-  const fw = r({elo:1500, rankedGames:20, rank:3, shieldGames:0}, true, 1500, {firstWinToday:true});
+  const fw = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, true, 1100, {firstWinToday:true});
   out.push(['first win of the day: +5 on top', fw.bonus === 5 && fw.delta === 17]);
-  const s1 = seasonReset({elo:2100, rankedGames:40, rank:6, shieldGames:2}), s2 = seasonReset({elo:900, rankedGames:30, rank:0, shieldGames:0});
-  out.push(['season reset: 2100 -> 1550 Platinum, 900 stays, 5 placement games', s1.elo === 1550 && s1.rank === 3 && s1.shieldGames === 0 && s1.rankedGames === 5 && s2.elo === 900 && s1.place && s1.place.prior === 1550 && inPlacement(s1)]);
+  const s1 = seasonReset({elo:1550, rankedGames:40, rank:6, shieldGames:2}), s2 = seasonReset({elo:700, rankedGames:30, rank:0, shieldGames:0});
+  out.push(['season reset: 1550 -> 1150 Platinum, 700 stays, 5 placement games', s1.elo === 1150 && s1.rank === 3 && s1.shieldGames === 0 && s1.rankedGames === 5 && s2.elo === 700 && s1.place && s1.place.prior === 1150 && inPlacement(s1)]);
   out.push(['season ids are calendar months', seasonId(new Date(Date.UTC(2026, 11, 31, 23))) === '2026-12' && seasonId(new Date(Date.UTC(2027, 0, 1))) === '2027-01' && seasonEnds(new Date(Date.UTC(2026, 11, 5))).getUTCMonth() === 0]);
   out.push(['rank paddles unlock with the peak rank', rankPaddleOpen('gold', 2) && !rankPaddleOpen('ruby', 4) && rankPaddleOpen('champion', 6)]);
   const bad = out.filter(x => !x[1]).map(x => x[0]);
@@ -629,7 +631,8 @@ check('the AI dives for balls it cannot otherwise reach', aiDives > 0, aiDives +
   let n = 0, outs = 0;
   for (let i = 0; i < 40; i++) { const r = curveShot(1, i % 2 === 1, {x:(rnd() * 2 - 1) * HW * 0.85, z:-(KITCHEN + 0.6 + rnd() * (HL - KITCHEN - 1.2))}); if (!r || !r.land) continue; n++; if (r.land.net || Math.abs(r.land.x) > HW + BALL_R || Math.abs(r.land.z) > HL + BALL_R) outs++; }
   __out('  curve bow: soft ' + soft.bow.toFixed(2) + ' m · full charge ' + full.bow.toFixed(2) + ' m · full-charge drive ' + drive.bow.toFixed(2) + ' m · full-charge curves in: ' + (n - outs) + '/' + n);
-  check('a full-charge curve bends at least as much as a soft one (drives too) and lands in', full.bow >= soft.bow && drive.bow >= 0.45 && outs <= 2);
+  // (v2.12.2 owner: curves bent too much - a full-charge bow of ~0.57 m is now ~0.35 m; it must still show, not run away)
+  check('a full-charge curve bends at least as much as a soft one (drives too), not too much, and lands in', full.bow >= soft.bow && drive.bow >= 0.25 && full.bow <= 0.45 && outs <= 2);
 }
 
 // ---------- 15. v2.9 ranked packs: earning (8 wins at Gold+), guarantees, odds, no duplicates while new items are left

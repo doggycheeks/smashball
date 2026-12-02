@@ -3,6 +3,11 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.12.2', 'Faster ranking, softer curves, steady dives', [
+    'Ranking up is faster: every rank needs a quarter less ELO - Silver 750, Gold 900, Platinum 1050, Diamond 1200, Ruby 1350, Champion 1500. You keep your ELO, so you may already be a rank higher.',
+    'The Pickle King is now the single top player who is Platinum or above.',
+    'Curve shots bend less (about 35 cm instead of almost 60 at full charge). The Banana signature move still curves big.',
+    'Dives move at one steady speed instead of speeding up and flying at the ball.']],
   ['2.12.1', 'Effects shown on a court', [
     'Customize → Effects now turns the preview into a court: ball trails follow your serve over the net, point-win effects go off as you celebrate on court, and walkout effects come with you as you walk out onto the court.',
     'Every effect you click starts its own scene on a fresh court, so nothing from the last one is left over.']],

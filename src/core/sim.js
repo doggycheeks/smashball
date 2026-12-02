@@ -510,7 +510,7 @@ function sigShot(a, sw, shot, from, target, id) {
   else if (id === 'feather') { t = {x:clamp(tg.x, -HW + 0.5, HW - 0.5), z:s * 0.75}; sol = solveShot(from, t, 1.3, spinV(t, -45), 0.22); }
   else if (id === 'moon') { t = {x:clamp(tg.x, -HW + 0.5, HW - 0.5), z:s * (HL - 0.45)}; sol = solveShot(from, t, 2.3, spinV(t, 25), 1.6); }
   else if (id === 'banana') {   // the normal shot with a far bigger curve toward the open side
-    const side = Math.sign(tg.x || 1), w = vadd(shot.w || V3(), V3(0, -side * (CURVE_SPIN * 1.6), 0));
+    const side = Math.sign(tg.x || 1), w = vadd(shot.w || V3(), V3(0, -side * 432, 0));   // (432 = the old 270 x 1.6: the Banana keeps its big curve)
     sol = solveShot(from, t, 0.95, w, 0.1); shot.curveDir = V3(side, 0, 0); shot.curve = side;
   }
   if (sol) Object.assign(shot, {v:sol.v, w:sol.w, target:t});
