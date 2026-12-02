@@ -436,13 +436,19 @@ function doublesMatch(diff, target) {
 {
   const r = (o, won, opp, extra) => applyMatchResult(o, Object.assign({won, oppElo:opp}, extra || {}));
   const fresh = rankedRecord(null), out = [];
-  const a = r(fresh, true, 500);                                  // placement: K 40, even match -> +20
-  out.push(['new player starts 500 Bronze, even win +20', fresh.elo === 500 && fresh.rank === 0 && a.after === 520 && a.K === 40]);
+  // v2.8 placement: the ELO doesn't move for 10 games, then it's set from them (performance + the 500 start, max 1799)
+  const a = r(fresh, true, 500);
+  out.push(['new player starts 500 Bronze; a placement win moves nothing', fresh.elo === 500 && fresh.rank === 0 && a.after === 500 && a.delta === 0 && a.placement && a.player.place.n === 1]);
+  let pw = fresh, pl = fresh, pm = fresh, last = null;
+  for (let i = 0; i < 10; i++) { pw = r(pw, true, 1250).player; pl = r(pl, false, 850).player; last = r(pm, i % 2 === 0, 850); pm = last.player; }
+  out.push(['placement sets the ELO at the end: 10 wins vs 1250 -> Gold+, 10 losses vs 850 -> Bronze, 5/5 -> between',
+    pw.rankedGames === 10 && !pw.place && pw.elo > 1400 && pw.elo <= 1799 && pl.elo < 500 && pm.elo > pl.elo && pm.elo < pw.elo && last.placed && pw.rank === rankIndexOf(pw.elo)]);
+  out.push(['during placement you play at your estimate', rankedStrength(r(fresh, true, 1250).player) > 500 && rankedStrength({elo:1500, rankedGames:20}) === 1500]);
   const b = r({elo:1500, rankedGames:20, rank:3, shieldGames:0}, true, 1500);
   out.push(['K 24 after placement', b.K === 24 && b.delta === 12]);
   const c = r({elo:2100, rankedGames:30, rank:6, shieldGames:0}, false, 2100);
   out.push(['K 16 at 2000+', c.K === 16 && c.delta === -8]);
-  const d = r({elo:10, rankedGames:3, rank:0, shieldGames:0}, false, 900);
+  const d = r({elo:10, rankedGames:13, rank:0, shieldGames:0}, false, 900);
   out.push(['ELO never below 0, Bronze never demoted', d.after >= 0 && d.player.rank === 0 && !d.demoted]);
   const e = r({elo:1190, rankedGames:12, rank:1, shieldGames:0}, true, 1400);   // Silver -> Gold
   out.push(['promotion sets a 3-game shield', e.promoted && e.player.rank === 2 && e.player.shieldGames === 3]);
@@ -464,12 +470,29 @@ function doublesMatch(diff, target) {
   const fw = r({elo:1500, rankedGames:20, rank:3, shieldGames:0}, true, 1500, {firstWinToday:true});
   out.push(['first win of the day: +5 on top', fw.bonus === 5 && fw.delta === 17]);
   const s1 = seasonReset({elo:2100, rankedGames:40, rank:6, shieldGames:2}), s2 = seasonReset({elo:900, rankedGames:30, rank:0, shieldGames:0});
-  out.push(['season reset: 2100 -> 1550 Platinum, 900 stays, 5 placement games', s1.elo === 1550 && s1.rank === 3 && s1.shieldGames === 0 && s1.rankedGames === 5 && s2.elo === 900 && kFactor(s1) === 40]);
+  out.push(['season reset: 2100 -> 1550 Platinum, 900 stays, 5 placement games', s1.elo === 1550 && s1.rank === 3 && s1.shieldGames === 0 && s1.rankedGames === 5 && s2.elo === 900 && s1.place && s1.place.prior === 1550 && inPlacement(s1)]);
   out.push(['season ids are calendar months', seasonId(new Date(Date.UTC(2026, 11, 31, 23))) === '2026-12' && seasonId(new Date(Date.UTC(2027, 0, 1))) === '2027-01' && seasonEnds(new Date(Date.UTC(2026, 11, 5))).getUTCMonth() === 0]);
   out.push(['rank paddles unlock with the peak rank', rankPaddleOpen('gold', 2) && !rankPaddleOpen('ruby', 4) && rankPaddleOpen('champion', 6)]);
   const bad = out.filter(x => !x[1]).map(x => x[0]);
   __out('  ranked: ' + out.length + ' rules checked' + (bad.length ? ', failing: ' + bad.join(' | ') : ''));
   check('ranked ELO rules (K, doubles, floor, promotion shield, demotion buffer, soft landing, Pickle King)', !bad.length);
+}
+
+// ---------- 13d. v2.8 Super Strike laser: fast, straight, always lands in the court (any contact, any aim)
+{
+  let bad = 0, n = 0, minV = 99, maxBend = 0;
+  for (let i = 0; i < 400; i++) {
+    const s = i % 2 ? 1 : -1, from = V3((Math.random() * 2 - 1) * (HW + 0.5), 0.25 + Math.random() * 1.6, -s * (0.5 + Math.random() * (HL + 1)));
+    const aim = {x:(Math.random() * 2 - 1) * (HW + 3), z:s * (Math.random() * (HL + 4) - 1)};
+    const t = {x:clamp(aim.x, -HW + 0.45, HW - 0.45), z:s * clamp(Math.abs(aim.z), KITCHEN + 0.8, HL - 0.45)};
+    const L = sigLaser(from, t, s), b = makeBall(); b.p = vcopy(from); b.v = vcopy(L.v); b.laser = L.laser;
+    const pr = predictPath(b, 2, 1 / 240, 1), bn = pr.bounces[0]; n++;
+    minV = Math.min(minV, Math.hypot(L.v.x, L.v.z));
+    if (L.laser.g2 === 0) { const mid = pr.pts[Math.floor(pr.pts.length / 3)]; if (mid) maxBend = Math.max(maxBend, Math.abs(mid.vy - L.v.y)); }
+    if (pr.net || !bn || Math.abs(bn.x) > HW || Math.abs(bn.z) > HL || Math.sign(bn.z) !== s || Math.hypot(bn.x - t.x, bn.z - t.z) > 0.3) bad++;
+  }
+  __out('  super strike laser: ' + (n - bad) + '/' + n + ' land on target in the court, horizontal speed >= ' + minV.toFixed(1) + ' m/s, straight-line bend ' + maxBend.toFixed(3));
+  check('Super Strike flies straight and fast and always lands in the court', bad === 0 && minV >= 28 && maxBend < 1e-6);
 }
 
 // ---------- 13c. v2.4.1 a frozen ball can be hit where it hangs

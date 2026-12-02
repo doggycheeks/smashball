@@ -104,11 +104,12 @@ function cloudErr(e) {
 async function cloudOnUser(user) {
   const was = Cloud.user && Cloud.user.id;
   Cloud.user = user; Cloud.statsCache = null; Cloud.boardCache = null;
-  if (!user) { Cloud.profile = null; cloudRefreshUI(); return; }
+  if (!user) { Cloud.profile = null; if (typeof friendsPresenceStart === 'function') friendsPresenceStart(); cloudRefreshUI(); return; }
   if (was === user.id && Cloud.profile) { cloudRefreshUI(); return; }   // token refresh etc.
   const {data, error} = await Cloud.sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (error) { Cloud.msg = cloudErr(error); cloudRefreshUI(); return; }
   Cloud.profile = data;
+  if (typeof friendsPresenceStart === 'function') friendsPresenceStart();   // v2.8 friends: who's online (switches from the guest key)
   if (data && data.look && Object.keys(data.look).length) cloudApplyProfile(data);   // the cloud copy wins on sign-in
   else if (data) cloudSaveNow();                                                       // first sign-in: upload this computer's look
   cloudRefreshUI();
@@ -248,10 +249,10 @@ function mmList() {
     // (v2.2 ranked: sorted by rating, so the pairs 1-2, 3-4 ... are the closest ratings)
     .sort((a, b) => (MM.mode === 'ranked' ? (a.r || 500) - (b.r || 500) : 0) || a.t - b.t || (a.id < b.id ? -1 : 1));   // (v2.5: ranked pairs players of similar ELO)
 }
-async function mmTrack(busy) { if (MM.ch) try { await MM.ch.track({id:MM.me, t:MM.t0, v:GAME_VERSION, m:MM.mode, r:rankedRecord(S.prof).elo, busy:!!busy, name:cloudName()}); } catch (e) {} }
-async function mmStart(cb, mode) {   // cb: {status(text, searchers), found()} Â· mode: 'casual' | 'ranked'
+async function mmTrack(busy) { if (MM.ch) try { await MM.ch.track({id:MM.me, t:MM.t0, v:GAME_VERSION, m:MM.mode, r:rankedStrength(MM.mode === 'ranked2' ? rkObj('2v2') : S.prof), busy:!!busy, name:cloudName()}); } catch (e) {} }
+async function mmStart(cb, mode) {   // cb: {status(text, searchers), found()} Â· mode: 'casual' | 'ranked' | 'ranked2' (v2.8)
   mmStop();
-  MM.mode = mode === 'ranked' ? 'ranked' : 'casual';
+  MM.mode = mode === 'ranked' || mode === 'ranked2' ? mode : 'casual';
   if (!Cloud.sb) throw new Error('offline');
   MM.me = crypto.randomUUID ? crypto.randomUUID() : 'p' + Math.random().toString(36).slice(2);
   MM.t0 = Date.now(); MM.state = 'searching'; MM.cb = cb; MM.skip.clear();
@@ -268,6 +269,10 @@ async function mmStart(cb, mode) {   // cb: {status(text, searchers), found()} Â
     if (MM.state === 'searching' && !Net.pc) { MM.partner = p.from; mmHost({id:p.from, name:p.name}); }
     else if (MM.state === 'hosting' && MM.partner === p.from && !Net.open && !Net.srv) netServerTry(mmKey(p.from), (NET_SERVER_WAIT + 1) * 1000);
   });
+  ch.on('broadcast', {event:'r2go'}, m => {   // v2.8 ranked 2v2: the queue's captain put us in a group
+    const p = m.payload || {}; if (MM.mode !== 'ranked2' || MM.state !== 'searching' || p.v !== GAME_VERSION || !(p.ids || []).includes(MM.me)) return;
+    r2Go(p.code, false, p.ids.length);
+  });
   ch.on('broadcast', {event:'ice'}, m => {   // trickled network candidates from the partner
     const p = m.payload || {}; if (p.to !== MM.me || !p.c) return;
     if (MM.addIce && p.from === MM.partner) MM.addIce(p.c); else MM.earlyIce.push(p);
@@ -275,9 +280,31 @@ async function mmStart(cb, mode) {   // cb: {status(text, searchers), found()} Â
   await cloudSubscribe(ch);
   if (MM.ch !== ch) return;   // cancelled meanwhile
   await mmTrack(false);
+  if (MM.mode === 'ranked2') { clearInterval(MM.r2T); MM.r2T = setInterval(r2Pair, 1000); }   // (waiting time matters, not only presence changes)
+}
+// ---- v2.8 ranked 2v2 queue. Searchers in mode 'ranked2' are sorted by (t, id); only the first (the captain) decides:
+// 4 searchers -> a full match; after R2_FILL s, 2 or 3 -> a match with computer players in the empty seats. The
+// captain broadcasts 'r2go' {ids, code}; everyone in it leaves the queue and meets in a match-server lobby (code)
+// that the captain hosts, seats by ELO and starts (src/lobby.js lobbyAuto*). Nobody else after MM_WAIT: 2v2 vs CPU.
+const R2_FILL = 15;
+function r2Pair() {
+  if (!MM.ch || MM.mode !== 'ranked2' || MM.state !== 'searching') return;
+  const list = mmList();
+  if (!list.length || list[0].id !== MM.me) return;
+  const waited = (Date.now() - MM.t0) / 1000;
+  const grp = list.length >= 4 ? list.slice(0, 4) : list.length >= 2 && waited >= R2_FILL ? list.slice() : null;
+  if (!grp) return;
+  const code = 'Q' + Math.random().toString(36).slice(2, 10).toUpperCase();
+  MM.ch.send({type:'broadcast', event:'r2go', payload:{ids:grp.map(p => p.id), code, from:MM.me, v:GAME_VERSION}});
+  r2Go(code, true, grp.length);
+}
+function r2Go(code, host, n) {
+  MM.state = 'grouping'; mmTrack(true);
+  MM.cb && MM.cb.found && MM.cb.found();
+  setTimeout(() => { mmStop(); lobbyAutoOpen(code, host, n); }, host ? 300 : 1200);   // (the captain's lobby must exist before the others knock)
 }
 function mmStop() {
-  clearTimeout(MM.attemptT); clearTimeout(MM.p2pT);
+  clearTimeout(MM.attemptT); clearTimeout(MM.p2pT); clearInterval(MM.r2T);
   const ch = MM.ch; MM.ch = null; MM.state = 'idle'; MM.onAnswer = null; MM.addIce = null; MM.earlyIce = [];
   if (ch) { try { ch.untrack(); } catch (e) {} Cloud.sb.removeChannel(ch); }
 }
@@ -286,6 +313,7 @@ function mmPair() {
   const list = mmList(), i = list.findIndex(p => p.id === MM.me);
   MM.count = list.length;
   MM.cb && MM.cb.status && MM.cb.status(null, Math.max(1, list.length));
+  if (MM.mode === 'ranked2') return r2Pair();
   if (MM.state !== 'searching' || i < 0) return;
   const partner = list[i % 2 === 0 ? i + 1 : i - 1];
   if (!partner) return;
@@ -506,16 +534,17 @@ function renderStats(rows) {
 // v2.1: the leaderboard is shown on the Multiplayer screen
 // v2.5 ranked board: everyone's synced ELO (profiles.settings.prof), highest first. Signed-in players may read
 // profiles (RLS policy "Signed-in players can see usernames"), so no extra table or function is needed.
-async function cloudRankedBoard(n) {
+async function cloudRankedBoard(n, mode) {   // v2.8 mode '2v2' reads the separate 2v2 record (settings.prof.r2)
   if (!Cloud.sb || !Cloud.user) return [];
   let rows = null;
-  const q = await Cloud.sb.from('profiles').select('username, elo:settings->prof->elo, games:settings->prof->rankedGames, season:settings->prof->season')
-    .gt('settings->prof->rankedGames', 0).order('settings->prof->elo', {ascending:false, nullsFirst:false}).limit(n || 50);
+  const P = mode === '2v2' ? 'settings->prof->r2->' : 'settings->prof->';
+  const q = await Cloud.sb.from('profiles').select('username, elo:' + P + 'elo, games:' + P + 'rankedGames, season:' + P + 'season')
+    .gt(P + 'rankedGames', 0).order(P + 'elo', {ascending:false, nullsFirst:false}).limit(n || 50);
   if (!q.error) rows = q.data.map(r => ({name:r.username, elo:Math.round(+r.elo || 0), games:+r.games || 0, season:r.season || ''}));
   else {   // (fallback: read the profiles and sort here)
     const f = await Cloud.sb.from('profiles').select('username, settings').limit(1000);
     if (f.error) throw f.error;
-    rows = f.data.map(r => { const p = (r.settings || {}).prof || {}; return {name:r.username, elo:Math.round(+p.elo || 0), games:+p.rankedGames || 0, season:p.season || ''}; })
+    rows = f.data.map(r => { const p0 = (r.settings || {}).prof || {}, p = mode === '2v2' ? p0.r2 || {} : p0; return {name:r.username, elo:Math.round(+p.elo || 0), games:+p.rankedGames || 0, season:p.season || ''}; })
       .filter(r => r.games > 0).sort((a, b) => b.elo - a.elo).slice(0, n || 50);
   }
   return rows;

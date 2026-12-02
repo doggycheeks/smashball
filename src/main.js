@@ -65,7 +65,7 @@ const Charge = [null, null];
 const servingSlot = k => (Match.state === 'serve' || Match.state === 'serving') && Match.serverIdx === localSides()[k];
 function chargeLevel(k) { const c = Charge[k]; if (!c) return 0; return Math.max(0, Sim.t - c.t0) / (c.serve ? SERVE_FILL : CHARGE_T); }
 function chargeStart(k, forcePower) {
-  if (Charge[k] || app !== 'game' || Game.paused || Game.intro || (Game.wait && Game.wait.size)) return;   // (v2.4.1: not while a player is still loading)
+  if (Charge[k] || app !== 'game' || Game.paused || Game.intro || (Game.wait && Game.wait.size) || Game.mode === 'watch') return;   // (v2.8 spectators don't play)   // (v2.4.1: not while a player is still loading)
   Charge[k] = {t0:Sim.t, power:!!forcePower, serve:servingSlot(k) && Match.state === 'serve'};
 }
 function chargeRelease(k) {
@@ -75,18 +75,19 @@ function chargeRelease(k) {
 }
 // v2.2 emotes (keys 1-4, P2: 7-0) between points
 function emote(k, n) {
-  const idx = localSides()[k]; if (idx == null || Game.intro) return;
+  const idx = localSides()[k]; if (idx == null || Game.intro || Game.mode === 'watch') return;
   if (Game.mode === 'guest') return netSend('ctrl', {k:'emote', n});
   if (Sim.inputs[idx]) Sim.inputs[idx].emote = n;
 }
 // v2.2 arm / disarm the signature move (when its meter is full); the next hit uses it
 function armSig(k) {
-  const idx = localSides()[k], a = Sim.players[idx]; if (!a || a.sig < 1) return;
+  const idx = localSides()[k], a = Sim.players[idx]; if (!a || a.sig < 1 || Game.mode === 'watch') return;
   if (Game.mode === 'guest') return netSend('ctrl', {k:'arm'});
   if (Sim.inputs[idx]) Sim.inputs[idx].arm = true;
 }
 // k: the local player slot (0 = you / P1, 1 = P2 in a local match); v2.0: mapped to a Sim.players index
 function swingPressed(k, forcePower, charge) {
+  if (Game.mode === 'watch') return;
   const mods = heldMods(k, forcePower), idx = localSides()[k];
   mods.charge = clamp(charge == null ? 0.75 : charge, 0, 1);
   if (typeof tutorialOnSwing === 'function') tutorialOnSwing(k, mods);
@@ -159,6 +160,7 @@ function keyAim(side, r, f) {
   return {x, z:s * depth};
 }
 function readInputs() {
+  if (Game.mode === 'watch') return;   // (v2.8 spectating)
   const pads = pollPads();
   if (Game.mode === 'local') {
     localSides().forEach((idx, k) => {
@@ -185,6 +187,7 @@ const N = i => Game.names[i];
 const verb = (i, a, b) => (Game.names[i] === 'You' ? a : b);
 function handleEvents() {
   if (Game.mode === 'host') netHostEvents(Sim.events);
+  if (typeof watchEvents === 'function' && Watch.viewers.size) watchEvents(Sim.events);   // (v2.8 to spectators)
   for (const e of Sim.events) {
     audioOnEvent(e);
     if (e.type === 'hit') vfxOnHit(e.info);
@@ -198,7 +201,7 @@ function handleEvents() {
     }
     if (e.type === 'hit') {
       debugOnHit(e.side); if (S.shake !== 'off') fxHit(e.info); hudHitResult(e.idx ?? e.side, e.info);
-      if (localSides().includes(e.idx) && Game.mode !== 'local' && e.info) {   // (v2.2 counters behind the titles)
+      if (localSides().includes(e.idx) && Game.mode !== 'local' && Game.mode !== 'watch' && e.info) {   // (v2.2 counters behind the titles)
         if (!e.info.edge && e.info.sweet >= 0.85 && e.info.qT >= 0.9) S.prof.perf = (S.prof.perf || 0) + 1;   // v2.3: sweet-spot hits (no timing grades)
         if (e.info.dive) S.prof.dives = (S.prof.dives || 0) + 1;
       }
@@ -216,17 +219,18 @@ function handleEvents() {
     else if (e.type === 'sig') {   // v2.2 a signature move
       const sg = SIGS[e.id] || SIGS.super, who = (Game.pnames && Game.pnames[e.idx]) || N(e.side);
       showMsg(sg.name.toUpperCase() + '!', who, 'serve'); FX.shake = Math.max(FX.shake || 0, 0.02);
-      if (localSides().includes(e.idx) && Game.mode !== 'local') S.prof.sigs = (S.prof.sigs || 0) + 1;
+      if (localSides().includes(e.idx) && Game.mode !== 'local' && Game.mode !== 'watch') S.prof.sigs = (S.prof.sigs || 0) + 1;
       if (typeof vfxSig === 'function') vfxSig(e.id);
     }
     else if (e.type === 'gameOver') { FX.slowmo = 1; gameOver(e.winner); }
     else if (e.type === 'serveSetup') {
-      const sv = e.server, svi = e.serverIdx ?? sv, mine = Game.mode !== 'local' && localSides().includes(svi);
-      const partner = !mine && Game.mode !== 'local' && Sim.players[localSides()[0]] && Sim.players[localSides()[0]].side === sv;
+      const sv = e.server, svi = e.serverIdx ?? sv, mine = Game.mode !== 'local' && Game.mode !== 'watch' && localSides().includes(svi);
+      const partner = !mine && Game.mode !== 'local' && Game.mode !== 'watch' && Sim.players[localSides()[0]] && Sim.players[localSides()[0]].side === sv;
       const hint = Game.mode === 'local' ? (sv === 0 ? 'P1: aim with W A S D · Space to serve' : 'P2: aim with the arrows · Enter to serve')
         : mine ? 'Aim at the highlighted box · click to serve' : '';
       const t = Match.target, mp = Match.score[sv] >= t - 1 && Match.score[sv] - Match.score[1 - sv] >= 1;
-      FX.matchPoint = mp; FX.serveCam = mp ? 2.0 : 1.3; FX.finale = null; FX.slowmo = 1;
+      // v2.8: no serve close-up at all (owner: zooming in on the server got in the way of aiming the serve)
+      FX.matchPoint = mp; FX.serveCam = 0; FX.finale = null; FX.slowmo = 1;
       const who = (Game.pnames && Game.pnames[svi]) || N(sv);
       showMsg(mp ? (Match.games[sv] === Math.ceil((Match.bestOf || 1) / 2) - 1 ? 'MATCH POINT' : 'GAME POINT') : mine ? 'YOUR SERVE' : partner ? 'PARTNER SERVES' : who.toUpperCase() + ' TO SERVE',
         mp ? (mine ? 'Your serve' : who + ' serving') : (isDoubles() ? (Match.serverNum === 1 ? 'First server' : 'Second server') + (hint ? ' · ' + hint : '') : hint), 'serve');
@@ -272,7 +276,7 @@ function drawFrame(tr, ballPos, dt) {
 
   for (let k = 0; k < 2; k++) {   // aim rings for players controlled on this machine
     const idx = localSides()[k];
-    const show = idx != null && !!Sim.inputs[idx] && (Match.state === 'rally' || (Match.state === 'serve' && Match.serverIdx === idx));
+    const show = idx != null && Game.mode !== 'watch' && !!Sim.inputs[idx] && (Match.state === 'rally' || (Match.state === 'serve' && Match.serverIdx === idx));
     markers[k].visible = show;
     if (show) { const aim = Sim.inputs[idx].aim; markers[k].position.set(aim.x, 0.02, aim.z); }
   }
@@ -345,8 +349,9 @@ function guestFrame(dt) {
   const sd = Math.max(1e-3, s1.t - s0.t), kk = Math.min(k, 1), k2 = kk * kk, k3 = k2 * kk;
   const hp = (j) => k > 1 ? b(j) : (2 * k3 - 3 * k2 + 1) * s0.b[j] + (k3 - 2 * k2 + kk) * sd * s0.b[j + 3] + (-2 * k3 + 3 * k2) * s1.b[j] + (k3 - k2) * sd * s1.b[j + 3];
   Sim.ball.p = V3(hp(0), Math.max(BALL_R, hp(1)), hp(2)); Sim.ball.v = V3(b(3), b(4), b(5)); Sim.ball.w = V3(s1.b[6], s1.b[7], s1.b[8]);
+  Sim.ball.laser = s1.lz ? {s:s1.lz[0], g1:s1.lz[1], g2:s1.lz[2]} : null;
   // everybody else (the host and, in a lobby, the other players and CPUs): interpolated
-  const mi = Net.myIdx ?? 1;
+  const watching = Game.mode === 'watch', mi = watching ? -1 : Net.myIdx ?? 1;   // (v2.8 a spectator: everybody interpolated)
   for (let j = 0; j < Sim.players.length; j++) {
     if (j === mi || !s1.P[j] || !s0.P[j]) continue;
     const o = Sim.players[j];
@@ -355,6 +360,10 @@ function guestFrame(dt) {
     o.dive = diveFromNet(latest.P[j].d) || (o.dive && rt < o.dive.tDone ? o.dive : null);
   }
   for (let j = 0; j < Sim.players.length; j++) if (latest.P[j]) { Sim.players[j].sig = latest.P[j].g || 0; Sim.players[j].sigArmed = !!latest.P[j].a; }
+  if (watching) {
+    Sim.t = rt; Clock.tickStart = s0.t; Clock.span = Math.max(1e-3, s1.t - s0.t);
+    _bp.set(Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z); drawFrame(rt, _bp, dt); return;
+  }
   // own athlete: local prediction at 120 Hz, adopt host position when it repositions us for a serve
   const me = Sim.players[mi], myIn = Sim.inputs[mi];
   me.swing = swingFromNet(latest.P[mi].s); me.frozen = !!latest.P[mi].f;
@@ -400,15 +409,17 @@ async function startMatch(mode, opts) {
   tutorialStop();
   const format = opts.cfg ? (opts.cfg.format || 'singles') : (opts.format || 'singles');
   const LB = opts.lobby || null;   // v2.2: a lobby match (up to 4 players, seats = player indices)
-  const doubles = format === 'doubles' && (mode === 'single' || mode === 'local' || !!LB);
-  Game.kind = opts.kind || (LB ? 'casual' : mode === 'host' || mode === 'guest' ? (Net.ranked ? 'ranked' : 'casual') : mode === 'single' ? 'casual' : mode);
+  const W = mode === 'watch' ? opts.watch : null;   // v2.8 spectating: {cfg, looks, names, pnames, idx, who} from the watched player
+  const doubles = format === 'doubles' && (mode === 'single' || mode === 'local' || mode === 'watch' || !!LB);
+  Game.kind = W ? 'watch' : opts.kind || (LB ? 'casual' : mode === 'host' || mode === 'guest' ? (Net.ranked ? 'ranked' : 'casual') : mode === 'single' ? 'casual' : mode);
   Game.lobby = !!LB; Game.lobbyElos = LB && LB.elos ? LB.elos : null;
-  Game.local = LB ? [LB.myIdx] : mode === 'guest' ? [1] : mode === 'local' ? (doubles ? [0, 2] : [0, 1]) : [0];
-  Game.localSide = LB ? LB.myIdx % 2 : Game.localSide;
+  Game.local = W ? [W.idx | 0] : LB ? [LB.myIdx] : mode === 'guest' ? [1] : mode === 'local' ? (doubles ? [0, 2] : [0, 1]) : [0];
+  Game.localSide = W ? (W.idx | 0) % 2 : LB ? LB.myIdx % 2 : Game.localSide;
   const peer = Net.peerName || 'Friend';   // v1.6: online opponents show their account name
   const pool = AI_NAMES.slice().sort(() => Math.random() - 0.5), on = opts.oppNames || [pool[0], pool[1]];
   const partner = opts.partnerName || pool[2];
-  if (LB) {
+  if (W) { Game.names = W.names.slice(); Game.pnames = (W.pnames || W.names).slice(); }
+  else if (LB) {
     Game.pnames = LB.pnames.map((n, i) => i === LB.myIdx ? 'You' : n);
     Game.names = doubles ? [Game.pnames[0] + ' + ' + Game.pnames[2], Game.pnames[1] + ' + ' + Game.pnames[3]] : [Game.pnames[0], Game.pnames[1]];
   } else if (doubles) {
@@ -435,17 +446,17 @@ async function startMatch(mode, opts) {
   audioAmbience(cfg.map);
   // players: 0 = you (P1), 1 = opponent; doubles adds 2 = your partner (P2 locally), 3 = the second opponent
   const oppLooks = opts.oppLooks || (doubles ? on.map(n => aiLookFor(n, AI_LOOK.shirt, AI_LOOK.shorts)) : [AI_LOOK]);
-  const looks = LB ? LB.looks.map((l, i) => i === LB.myIdx ? S : l) : doubles ? [S, oppLooks[0], mode === 'local' ? S.p2 : (opts.partnerLook || aiLookFor(partner, S.shirt, S.shorts)), oppLooks[1] || oppLooks[0]]
+  const looks = W ? W.looks.map(l => Object.assign({}, LOOK_DEF, l)) : LB ? LB.looks.map((l, i) => i === LB.myIdx ? S : l) : doubles ? [S, oppLooks[0], mode === 'local' ? S.p2 : (opts.partnerLook || aiLookFor(partner, S.shirt, S.shorts)), oppLooks[1] || oppLooks[0]]
     : mode === 'single' || mode === 'tutorial' ? [S, oppLooks[0]] : mode === 'local' ? [S, S.p2] : mode === 'host' ? [S, Net.peerLook || P2_LOOK] : [opts.hostLook || P2_LOOK, S];
   rebuildPlayers(looks);
   if (cmActive()) looks.forEach((l, i) => { if (l === S) cmApply(Visual.rigs[i], true); });   // v2.2 imported model: only you, only here
   setBallColor(S.ballColor);   // v2.2.1: cosmetic, so everyone sees their OWN ball colour (the guest used to get the host's)
-  const ctrl = LB ? LB.ctrl : doubles ? (mode === 'local' ? ['human', 'ai', 'human', 'ai'] : ['human', 'ai', 'ai', 'ai'])
+  const ctrl = W ? looks.map(() => 'remote') : LB ? LB.ctrl : doubles ? (mode === 'local' ? ['human', 'ai', 'human', 'ai'] : ['human', 'ai', 'ai', 'ai'])
     : {single:['human', 'ai'], local:['human', 'human'], host:['human', 'remote'], guest:['remote', 'human'], tutorial:['human', 'machine']}[mode];
   simInit(cfg, looks, ctrl);
-  if (mode === 'guest') { Net.gen = Sim.gen; Net.snaps = []; }
+  if (mode === 'guest' || mode === 'watch') { Net.gen = Sim.gen; Net.snaps = []; }
   acc = 0; guestAcc = 0; tickCount = 0; Debug.trail.length = 0;
-  Game.startedAt = performance.now(); Game.recorded = false;
+  Game.startedAt = performance.now(); Game.recorded = mode === 'watch';   // (spectating records nothing)
   Game.stats = {rallies:0, longest:0, hits:[0, 0], perfect:[0, 0], best:[0, 0], faults:[0, 0], winners:[0, 0]};
   Object.assign(FX, {finale:null, slowmo:1, shake:0, serveCam:0, trail:[]}); for (const c of cams) c.userData.base = null;
   // v2.4.1: draw the new court once BEHIND the loading screen before showing it. The first frame of a new map compiles
@@ -459,6 +470,7 @@ async function startMatch(mode, opts) {
   hideScreens(); ['results', 'online', 'pause', 'callout'].forEach(id => $(id).classList.remove('on')); HUD.coT = 0;
   Game.paused = false; applyGraphics(); hudShow(true);
   if (mode === 'tutorial') { Sim.events.length = 0; tutorialStart(); }
+  else if (W) hudHint('<b>Spectating ' + esc0(W.who || 'a friend') + '</b><br>' + esc0(Game.names[0]) + ' vs ' + esc0(Game.names[1]) + '<br>Esc: menu (Quit stops watching)', 8);
   else hudHint('<b>Controls</b><br>' + (doubles && mode === 'local' ? CONTROLS.local.replace(' (left)', '').replace(' (right)', '') : CONTROLS[mode]) +
     (doubles ? '<br>Doubles: each of you takes the balls on your half · ' + (mode === 'local' ? 'you two vs the computer team' : 'your partner takes theirs') : '') + '<br>Esc / P: pause · H: debug view', 10);
   app = 'game';
@@ -470,6 +482,7 @@ async function startMatch(mode, opts) {
   handleEvents();
   introStart();
   if (!Game.intro) guestReady();
+  if (typeof watchHostStart === 'function') { watchHostStart(); friendsTrack(); }   // v2.8: friends can watch, presence says we're playing
 }
 const PEER_WAIT_MS = 45000;
 function guestReady() {   // this machine is in the match (loaded + intro done): tell the host
@@ -490,7 +503,7 @@ function peersWaiting() {   // host: true while a remote player is still loading
 // ---------- v2.2 walkout intros: each player in turn, close up, doing their celebration, with their card
 function introStart() {
   Game.intro = null;
-  if (Game.mode === 'tutorial' || Sim.cfg.practice) return;
+  if (Game.mode === 'tutorial' || Game.mode === 'watch' || Sim.cfg.practice) return;
   Game.intro = {list:Sim.players.length > 2 ? [0, 2, 1, 3] : [0, 1], i:0, t:0, per:1.9};
   introShow();
 }
@@ -504,9 +517,9 @@ function introShow() {
   const tid = mine && !titleOpen(look.title) ? 'rookie' : look.title || 'rookie';
   $('introTitle').textContent = titleName(tid);
   let meta = '';
-  if (mine) { const L = levelOf(S.prof.xp), rec = rankedRecord(S.prof); meta = 'Level ' + L.level + ' · ' + rankLabel(rec) + ' · ' + rec.elo + ' ELO'; }
+  if (mine) { const L = levelOf(S.prof.xp), md = matchRankMode(), rec = myRanked(md); meta = 'Level ' + L.level + ' · ' + rankLabel(rec, md) + ' · ' + rec.elo + ' ELO' + (md === '2v2' ? ' (2v2)' : ''); }
   else if (!ai && Game.mode !== 'local') {
-    const e = Game.lobby && Lobby.people ? (Object.values(Lobby.people).find(p => p.name === (Game.pnames || [])[idx]) || {}).elo : Net.peerElo;
+    const pp = Game.lobby && Lobby.people ? Object.values(Lobby.people).find(p => p.name === (Game.pnames || [])[idx]) || {} : null, e = pp ? (isDoubles() && pp.elo2 != null ? pp.elo2 : pp.elo) : Net.peerElo;
     if (e != null) meta = getRank(e).name + ' · ' + e + ' ELO';
   }
   $('introMeta').textContent = meta;
@@ -524,6 +537,8 @@ function introUpdate(dt) {
 }
 function introEnd() { Game.intro = null; FX.intro = null; $('intro').classList.remove('on'); $('hint').style.visibility = ''; if (HUD.hintT < 6) HUD.hintT = 6; guestReady(); }
 function quitToMenu() {
+  const watching = Game.mode === 'watch';
+  if (typeof watchHostStop === 'function') { watchHostStop(); spectateStop(); }   // (v2.8)
   if (typeof Lobby !== 'undefined' && Lobby.on) { lobbyLeave(true); }
   if (Net.role) netClose();
   tutorialStop(); audioAmbience(null); if (Game.intro) introEnd();
@@ -532,11 +547,14 @@ function quitToMenu() {
   ['results', 'online', 'pause'].forEach(id => $(id).classList.remove('on'));
   hudShow(false);
   if (Debug.on) toggleDebug();
-  showScreen('sHome');
+  showScreen(watching ? 'sFriends' : 'sHome');
+  if (typeof friendsTrack === 'function') friendsTrack();
 }
 function gameOver(w) {
   const who = Game.names[w], mySide = Sim.players[localSides()[0]] ? Sim.players[localSides()[0]].side : 0, won = w === mySide;
-  $('resTitle').textContent = Game.mode === 'local' ? who + ' win' + (isDoubles() ? '!' : 's!') : won ? 'You win!' : who + (isDoubles() ? ' win' : ' wins');
+  const watching = Game.mode === 'watch';   // (v2.8 a spectator: just the result)
+  $('rematchBtn').style.display = watching ? 'none' : '';
+  $('resTitle').textContent = Game.mode === 'local' || watching ? who + ' win' + (isDoubles() ? '!' : 's!') : won ? 'You win!' : who + (isDoubles() ? ' win' : ' wins');
   $('resScore').textContent = Game.names[0] + ' ' + Match.score[0] + ' – ' + Match.score[1] + ' ' + Game.names[1] + (Match.bestOf > 1 ? '  (games ' + Match.games[0] + '–' + Match.games[1] + ')' : '');
   const st = Game.stats, N0 = Game.names[0], N1 = Game.names[1];
   const rows = [['Hits', st.hits[0], st.hits[1]], ['Perfect timing', st.perfect[0], st.perfect[1]],
@@ -545,7 +563,7 @@ function gameOver(w) {
   $('resStats').innerHTML = `<span class="h"></span><span class="h">${N0}</span><span class="h">${N1}</span>` +
     rows.map(r => `<span>${r[0]}</span><b>${r[1]}</b><b>${r[2]}</b>`).join('') +
     `<span>Rallies · longest</span><b>${st.rallies}</b><b>${st.longest} shots</b>`;
-  $('resSub').textContent = (Game.kind === 'career' ? 'Career · ' + (TOURS[Game.lastOpts.career.t] || {}).name + ' · ' + ((TOURS[Game.lastOpts.career.t] || {matches:[]}).matches[Game.lastOpts.career.i] || {}).round
+  $('resSub').textContent = watching ? 'Spectating · stay here to watch their next match' : (Game.kind === 'career' ? 'Career · ' + (TOURS[Game.lastOpts.career.t] || {}).name + ' · ' + ((TOURS[Game.lastOpts.career.t] || {matches:[]}).matches[Game.lastOpts.career.i] || {}).round
     : Game.kind === 'ranked' ? (Game.mode === 'single' ? 'Ranked vs CPU' : isDoubles() ? 'Ranked 2v2' : 'Ranked match') : 'Match over') + (won || Game.mode === 'local' ? ' · great game!' : '');
   // v2.0: XP / level / rating, and the career bracket
   let prog = '', next = null;
@@ -568,8 +586,8 @@ function gameOver(w) {
   if (prog) $('resProg').innerHTML = prog;
   $('resProg').classList.toggle('hidden', !prog);
   Game.careerNext = next;
-  $('rematchBtn').textContent = Game.kind === 'career' ? (won && next ? 'Next match →' : won ? 'Play again' : 'Try again') : Game.lobby ? (Lobby.host ? 'Back to lobby' : 'Waiting for the host…') : 'Rematch';
-  $('rematchBtn').disabled = Game.lobby && !Lobby.host;
+  $('rematchBtn').textContent = Game.kind === 'career' ? (won && next ? 'Next match →' : won ? 'Play again' : 'Try again') : Game.lobby ? (Lobby.auto ? 'Queue again' : Lobby.host ? 'Back to lobby' : 'Waiting for the host…') : 'Rematch';
+  $('rematchBtn').disabled = Game.lobby && !Lobby.host && !Lobby.auto;
   $('results').classList.add('on');
   if (!Game.recorded && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // v1.6: stats + leaderboard (once per match)
   Game.recorded = true;
@@ -583,14 +601,15 @@ function togglePause() {
   $('pauseSub').textContent = Game.paused ? '' : 'Online matches keep running while this menu is open.';
 }
 $('resumeBtn').addEventListener('click', togglePause);
-$('restartBtn').addEventListener('click', () => { $('pause').classList.remove('on'); if (Game.mode !== 'guest') startMatch(Game.mode, Game.lastOpts); });
+$('restartBtn').addEventListener('click', () => { $('pause').classList.remove('on'); if (Game.mode !== 'guest' && Game.mode !== 'watch') startMatch(Game.mode, Game.lastOpts); });
 $('pauseSettings').addEventListener('click', () => { $('pause').classList.remove('on'); UI.fromPause = true; showScreen('sSettings'); });
 $('quitBtn').addEventListener('click', quitToMenu);
 $('rematchBtn').addEventListener('click', () => {
-  if (Game.lobby) { if (Lobby.host) lobbyBackToRoom(); }
+  if (Game.lobby && Lobby.auto) { quitToMenu(); quickMatch('ranked2'); }   // (v2.8 the 2v2 queue: queue again)
+  else if (Game.lobby) { if (Lobby.host) lobbyBackToRoom(); }
   else if (Game.mode === 'guest') netSend('ctrl', {k:'rematch'});
   else if (Game.kind === 'career' && Game.careerNext) careerPlay(...Game.careerNext);
-  else if (Game.kind === 'ranked' && Game.mode === 'single') startRankedCpu();
+  else if (Game.kind === 'ranked' && Game.mode === 'single') startRankedCpu(matchRankMode());
   else startMatch(Game.mode, Game.lastOpts);
 });
 $('resMenuBtn').addEventListener('click', quitToMenu);
@@ -598,11 +617,11 @@ $('resMenuBtn').addEventListener('click', quitToMenu);
 }
 // v1.7 quick match: search the online lobby for MM_WAIT seconds, then fall back to the AI
 const QM = {timer:null, end:0, done:false};
-function qmClose() { clearInterval(QM.timer); QM.timer = null; $('searching').classList.remove('on'); }
+function qmClose() { clearInterval(QM.timer); QM.timer = null; $('searching').classList.remove('on'); if (typeof Friends !== 'undefined' && Friends.queue) { Friends.queue = null; friendsTrack(); } }
 function qmToAI(why) {
   if (QM.done) return; QM.done = true;
-  mmStop(); netClose(); Net.ranked = false; $('srchTitle').textContent = QM.ranked ? 'Ranked vs CPU' : 'Playing the AI'; $('srchStatus').textContent = (why || '') + (QM.ranked ? ' · still ranked, against a CPU at your level' : '');
-  setTimeout(() => { qmClose(); if (QM.ranked) startRankedCpu(); else startMatch('single', {diff:S.diff}); }, why ? 900 : 0);
+  mmStop(); netClose(); Net.ranked = false; $('srchTitle').textContent = QM.ranked === 'ranked2' ? 'Ranked 2v2 vs CPU' : QM.ranked ? 'Ranked vs CPU' : 'Playing the AI'; $('srchStatus').textContent = (why || '') + (QM.ranked ? ' · still ranked, against a CPU at your level' : '');
+  setTimeout(() => { qmClose(); if (QM.ranked) startRankedCpu(QM.ranked === 'ranked2' ? '2v2' : '1v1'); else startMatch('single', {diff:S.diff}); }, why ? 900 : 0);
 }
 // v2.1: online play needs an account (local and vs-AI play don't)
 function needAccount() {
@@ -619,16 +638,17 @@ $('needAccNo').addEventListener('click', () => $('needAcc').classList.remove('on
 function quickMatch(ranked) { if (needAccount()) return quickMatchGo(ranked); }
 async function quickMatchGo(ranked) {
   netServerWake();
-  QM.ranked = !!ranked; Net.ranked = !!ranked;
+  QM.ranked = ranked === 'ranked2' ? 'ranked2' : !!ranked; Net.ranked = !!ranked;
+  if (typeof Friends !== 'undefined') { Friends.queue = ranked === 'ranked2' ? 'ranked2' : ranked ? 'ranked' : 'casual'; friendsTrack(true); }   // (v2.8 presence: queuing for what)
   if (typeof mmStart !== 'function' || !Cloud.sb) return startMatch('single', {diff:S.diff});
   QM.done = false; QM.end = performance.now() + MM_WAIT * 1000;
-  $('srchTitle').textContent = ranked ? 'Finding a ranked opponent…' : 'Finding an opponent…'; $('srchStatus').textContent = 'Looking for another player online';
+  $('srchTitle').textContent = ranked === 'ranked2' ? 'Ranked 2v2 queue…' : ranked ? 'Finding a ranked opponent…' : 'Finding an opponent…'; $('srchStatus').textContent = ranked === 'ranked2' ? 'Looking for up to 3 more players' : 'Looking for another player online';
   $('searching').classList.add('on');
   const tick = () => {
     const left = Math.max(0, Math.ceil((QM.end - performance.now()) / 1000));
     $('srchTime').textContent = '0:' + String(left).padStart(2, '0');
     if (left <= 0 && !QM.done) {   // out of time: unless a connection is already being made, play the AI
-      if (MM.state === 'hosting' || MM.state === 'offering') { QM.end = performance.now() + 4000; return; }
+      if (MM.state === 'hosting' || MM.state === 'offering' || MM.state === 'grouping') { QM.end = performance.now() + 4000; return; }
       qmToAI('Nobody else is searching right now');
     }
   };
@@ -638,10 +658,11 @@ async function quickMatchGo(ranked) {
       status:(text, n) => {
         if (QM.done) return;
         if (text) $('srchStatus').textContent = text;
-        else if (MM.state === 'searching') $('srchStatus').textContent = n > 1 ? n + ' players searching · pairing…' : 'Looking for another player online';
+        else if (MM.state === 'searching') $('srchStatus').textContent = QM.ranked === 'ranked2' ? (n > 1 ? n + ' players in the 2v2 queue · ' + (n >= 4 ? 'starting…' : 'computer players fill empty seats soon') : 'Looking for up to 3 more players')
+          : n > 1 ? n + ' players searching · pairing…' : 'Looking for another player online';
       },
       found:() => { if (QM.done) return; QM.done = true; $('srchTitle').textContent = 'Opponent found!'; $('srchStatus').textContent = 'Starting the match…'; clearInterval(QM.timer); }
-    }, ranked ? 'ranked' : 'casual');
+    }, ranked === 'ranked2' ? 'ranked2' : ranked ? 'ranked' : 'casual');
   } catch (err) { qmToAI('Online matchmaking is unavailable'); }
 }
 $('mFind').addEventListener('click', () => quickMatch(false));
@@ -662,7 +683,7 @@ function showOnline(which) {
   $('shortCode').textContent = '······'; $('shortIn').value = ''; $('hostManual').open = false; $('joinManual').open = false;
 }
 Net.handlers.status = t => onlineStatus(t);
-Net.handlers.open = () => { onlineStatus('Connected!'); netSend('ctrl', {k:'hello', look:S, v:GAME_VERSION, name:(typeof cloudName === 'function' && cloudName()) || S.guestName || null, elo:rankedRecord(S.prof).elo}); };
+Net.handlers.open = () => { onlineStatus('Connected!'); netSend('ctrl', {k:'hello', look:S, v:GAME_VERSION, name:(typeof cloudName === 'function' && cloudName()) || S.guestName || null, elo:rankedStrength(S.prof)}); };
 Net.handlers.close = reason => {
   if (typeof Lobby !== 'undefined' && (Lobby.on || Lobby.leaving)) return;   // (lobbies report their own way out)
   if (app === 'game') { quitToMenu(); } showOnline('none'); onlineStatus(reason);
@@ -732,8 +753,8 @@ function loop(now) {
   if (app !== 'game') { renderPreview(dt, now); audioFrame(0); return; }
   readInputs();
   if (Game.intro) introUpdate(dt);
-  if (Game.mode === 'guest') { handleEvents(); guestFrame(dt); return; }
-  if (Game.intro || peersWaiting()) { handleEvents(); render(acc / TICK, dt); return; }   // (the walkout intro / v2.4.1 a player still loading: the match waits)
+  if (Game.mode === 'guest' || Game.mode === 'watch') { handleEvents(); guestFrame(dt); watchTick(); return; }
+  if (Game.intro || peersWaiting()) { handleEvents(); render(acc / TICK, dt); watchTick(); return; }   // (the walkout intro / v2.4.1 a player still loading: the match waits)
   // focus slow-mo: time eases down while a local player's ball is arriving (offline modes only)
   // v1.5.3: a kitchen-battle ball coming at you runs at half speed for its whole flight (the quick-time windows stay
   // the same in game time, so they are twice as long in real time); eased in/out so nothing jumps
@@ -764,6 +785,7 @@ function loop(now) {
   handleEvents();
   if (Game.mode === 'tutorial') tutorialUpdate(sdt);
   render(Match.state === 'over' ? 1 : acc / TICK, sdt);
+  watchTick();   // (v2.8 snapshots for spectators)
 }
 requestAnimationFrame(loop);
 

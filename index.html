@@ -133,7 +133,7 @@
   .rkRewards{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
   .rkReward{all:unset;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);text-align:center}
   .rkReward canvas{width:30px;height:45px;border-radius:15px 15px 6px 6px;box-shadow:0 0 0 2px rgba(255,255,255,.12)} .rkReward b{font-size:12px} .rkReward small{font-size:10.5px;color:var(--dim)}
-  .rkReward.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .rkReward.locked{opacity:.5;cursor:default} .rkReward .crownIcon{font-size:30px;line-height:45px}
+  .rkReward.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .rkReward.locked{opacity:.5;cursor:pointer} .rkReward .crownIcon{font-size:30px;line-height:45px}
   .rkRes{display:flex;gap:14px;align-items:center;padding:12px 4px 4px;text-align:left;justify-content:center}
   .rkResTop{font-size:16px} .rkPromo{color:var(--good);font:italic 900 22px var(--head);text-transform:uppercase} .rkDemo{color:var(--bad);font:italic 900 20px var(--head);text-transform:uppercase}
   .tourItem{all:unset;pointer-events:auto;cursor:pointer;display:flex;gap:14px;align-items:center;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid transparent}
@@ -242,7 +242,11 @@
   .txtIn{width:100%;max-width:360px;font-size:15px;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:#0f1622;color:#fff}
   .patTiles{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))} .patTiles .tile{padding:8px 6px;font-size:12px} .patTiles canvas{display:block;width:40px;height:60px;margin:0 auto 6px;border-radius:20px 20px 8px 8px;box-shadow:0 0 0 2px rgba(255,255,255,.12)}
   .tile.locked{opacity:.45;cursor:default} .tile small{display:block;font-weight:500;color:#9fb0c8;font-size:11px;margin-top:3px}
-  .sw.locked{opacity:.3;cursor:not-allowed;position:relative} .sw.locked::after{content:'🔒';position:absolute;inset:0;display:grid;place-items:center;font-size:12px}
+  .tile.locked, .sw.locked{cursor:pointer} .tile.locked.trying{opacity:1;border-color:#f4c542;box-shadow:0 0 0 1px #f4c542 inset} .sw.locked.trying{opacity:1;outline:2px solid #f4c542;outline-offset:2px}
+  #tryNote{position:absolute;top:10px;left:50%;transform:translate(-50%,-6px);opacity:0;pointer-events:none;transition:.2s;z-index:3;display:flex;align-items:center;gap:10px;
+    background:rgba(12,18,32,.88);border:1px solid #f4c542;border-radius:12px;padding:8px 10px 8px 14px;font-size:13px;white-space:nowrap;max-width:94%}
+  #tryNote.on{opacity:1;transform:translate(-50%,0);pointer-events:auto} #tryNote b{color:#f4c542} #tryNote small{color:#9fb0c8;margin-left:2px}
+  .sw.locked{opacity:.3;position:relative} .sw.locked::after{content:'🔒';position:absolute;inset:0;display:grid;place-items:center;font-size:12px}
   .emoteRow{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:5px 0} .emoteRow kbd{margin-right:4px}
   .emoteBtn{all:unset;pointer-events:auto;cursor:pointer;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.06);font-size:15px;border:1px solid transparent}
   .emoteBtn.on{border-color:var(--accent);background:rgba(244,197,66,.15)}
@@ -280,6 +284,28 @@
   .overlay{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:rgba(6,10,18,.62);backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .25s}
   .overlay.on{opacity:1;pointer-events:auto}
   .overlay .card{width:min(520px,92vw)}
+  /* v2.8 friends + spectating */
+  .frTop{display:flex;align-items:flex-start;gap:12px;justify-content:space-between} .frTop .note{margin:0 0 12px;flex:1}
+  .frList{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 230px);overflow-y:auto;padding-right:6px}
+  .frRow{all:unset;box-sizing:border-box;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);transition:background .15s}
+  .frRow:hover{background:rgba(255,255,255,.1)} .frRow.off{opacity:.6}
+  .frAv{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:22px;flex:none} .frAv.big{width:68px;height:68px;font-size:36px}
+  .frMain{flex:1;min-width:0} .frMain b{display:block;font-size:17px} .frMain small{color:#9fb0c8;font-size:12px}
+  .frSt{display:flex;align-items:center;gap:7px;font-size:13px;color:#9fb0c8;white-space:nowrap} .frSt i{width:9px;height:9px;border-radius:50%;background:#5b6578;flex:none}
+  .frRow.on .frSt i, .frSt.on i{background:#4ade80} .frRow.play .frSt i, .frSt.play i{background:#f4c542;box-shadow:0 0 8px #f4c542} .frRow.play .frSt, .frSt.play{color:#f6dc8a}
+  .frCardBox .frHead{display:flex;align-items:center;gap:16px;margin:12px 0} .frName{font:italic 800 30px/1 var(--head);text-transform:uppercase}
+  .frBadge{margin-left:auto} .frStats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 14px}
+  .frStats div{background:rgba(255,255,255,.05);border-radius:10px;padding:8px;text-align:center} .frStats b{display:block;font-size:17px} .frStats small{color:#9fb0c8;font-size:11px}
+  #frSpec{width:100%} #frSpec:disabled{opacity:.45;cursor:default}
+  #watchers{position:fixed;top:78px;right:16px;z-index:6;background:rgba(12,18,32,.75);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:5px 10px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
+  #watchers.on{opacity:1}
+  .frRow.queue .frSt i, .frSt.queue i{background:#60a5fa;box-shadow:0 0 8px #60a5fa} .frRow.queue .frSt, .frSt.queue{color:#bfdbfe}
+  #onlinePill{all:unset;pointer-events:auto;cursor:pointer;display:none;align-items:center;gap:8px;margin-top:clamp(8px,2vh,22px);font-size:13px;color:#c9d6ea;background:rgba(10,16,28,.55);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:6px 14px;max-width:min(520px,90vw)}
+  #onlinePill.on{display:inline-flex} #onlinePill:hover{background:rgba(255,255,255,.1)} #onlinePill i{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80;flex:none}
+  #mOnline{margin:-6px 0 12px}
+  .rkTabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+  .rkTab{all:unset;box-sizing:border-box;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+  .rkTab:hover{background:rgba(255,255,255,.09)} .rkTab.on{border-color:var(--accent);background:rgba(244,197,66,.08)} .rkTab b{display:block;font:italic 800 20px/1.05 var(--head);text-transform:uppercase} .rkTab small{color:#9fb0c8;font-size:12px}
   .stats{display:grid;grid-template-columns:1fr auto auto;gap:6px 18px;font-size:14px;margin:14px 0}
   /* v1.6 account / stats / leaderboard */
   #accPanel .dim{color:var(--dim)} #accPanel .good{color:var(--good)} #accPanel .bad{color:var(--accent)}
@@ -362,8 +388,9 @@
     <button class="btn primary big" id="qStart">Start match →</button>
   </div></div>
   <div class="screen backdrop" id="sMulti"><div class="page">
-    <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Multiplayer</h1>
+    <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Multiplayer</h1><p class="note" id="mOnline"></p>
     <div class="multiWrap"><nav class="bigMenu">
+      <button id="mFriends"><b>Friends</b><small id="mFriendsSub">Everyone in the game · see who's playing and spectate</small></button>
       <button id="mFind"><b>Find an opponent</b><small>Casual online 1v1 · the AI steps in if nobody is around</small></button>
       <button id="mLobby"><b>Lobby · 2v2</b><small>Up to 4 friends: any mix of players and computer teammates</small></button>
       <div class="subRow hidden" id="lobbyRow"><button class="btn primary" id="lobbyCreate">Create a lobby</button>
@@ -373,6 +400,11 @@
       <div class="subRow hidden" id="friendRow"><button class="btn primary" id="hostBtn">Host a game</button><button class="btn" id="joinBtn">Join with a code</button></div>
       <button data-go="sLocal"><b>Local 2 players</b><small>One keyboard: split-screen singles, or doubles as a team</small></button>
     </nav><div class="card mBoard" id="mBoard"></div></div>
+  </div></div>
+  <div class="screen backdrop" id="sFriends"><div class="page">
+    <button class="back" data-go="sMulti">← Back</button><h1 class="pageTitle">Friends</h1>
+    <div class="frTop"><p class="note" id="frNote"></p><button class="btn small" id="frRefresh">Refresh</button></div>
+    <div class="frList" id="frList"></div>
   </div></div>
   <div class="screen backdrop" id="sLobby"><div class="page">
     <button class="back" id="lbLeave">← Leave lobby</button><h1 class="pageTitle">Lobby</h1>
@@ -411,6 +443,7 @@
     <button class="back" data-go="sPlay">← Back</button><h1 class="pageTitle">Ranked</h1>
     <div class="rkWrap">
       <div class="rkMain">
+        <div class="rkTabs" id="rkTabs"></div>
         <div class="card rkHeroCard"><div class="rkHero" id="rkHero"></div>
           <div class="rkBtns"><button class="btn primary" id="rkOnline">Find online opponent</button><button class="btn" id="rkCpu">Ranked vs CPU</button></div>
           <div class="sub rkNote" id="rkNote"></div></div>
@@ -485,6 +518,8 @@
   <div class="row" style="margin-top:16px"><button class="btn primary" id="needAccGo">Sign in / create account</button><button class="btn ghost" id="needAccNo">Not now</button></div></div></div>
 <div class="overlay" id="whatsNew"><div class="card wnCard"><div class="topbar"><h2 style="margin:0">What's new</h2><button class="btn small primary" id="wnClose">Let's play</button></div>
   <div id="wnList"></div></div></div>
+<div class="overlay" id="frCard"><div class="card frCardBox" id="frCardBody"></div></div>
+<div id="watchers"></div>
 <div class="overlay" id="profile"><div class="card"><div class="topbar"><h2 style="margin:0">Your profile</h2><button class="btn small ghost" id="profClose">Close</button></div>
   <div class="sub" id="avStats" style="margin:8px 0 14px"></div><h3>Avatar</h3><div id="avPick"></div></div></div>
 <div class="overlay" id="pause"><div class="card"><h2>Paused</h2><div class="sub" id="pauseSub"></div>
@@ -567,5 +602,6 @@
 <script src="src/audio.js"></script>
 <script src="src/main.js"></script>
 <script src="src/lobby.js"></script>
+<script src="src/spectate.js"></script>
 </body>
 </html>

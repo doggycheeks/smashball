@@ -379,21 +379,26 @@ function swingFromNet(o) {
 const DIVE_KEYS = ['ts', 'tB', 'tl', 'tu', 'tDone', 'x0', 'z0', 'x1', 'z1', 'x2', 'z2', 'ux', 'uz', 'side'];
 function diveToNet(dv) { return dv ? DIVE_KEYS.map(k => r3(dv[k])) : null; }
 function diveFromNet(o) { if (!o) return null; const dv = {}; DIVE_KEYS.forEach((k, i) => { dv[k] = o[i]; }); return dv; }
-function netHostSnapshot() {
+function netHostSnapshot() { netSend('state', netSnapshotObj()); }
+// v2.8: the snapshot itself (also streamed to spectators by src/spectate.js, from any mode)
+function netSnapshotObj() {
   const b = Sim.ball;
-  netSend('state', {k:'st', t:r3(Sim.t), g:Sim.gen, ts:FX.slowmo,
+  return {k:'st', t:r3(Sim.t), g:Sim.gen, ts:FX.slowmo, lz:b.laser ? [b.laser.s, r3(b.laser.g1), r3(b.laser.g2)] : 0,   // (v2.8 Super Strike laser: the guest's landing marker)
     b:(b.freeze && Sim.t >= b.freeze.at && Sim.t < b.freeze.until ? [b.p.x, b.p.y, b.p.z, 0, 0, 0, b.w.x, b.w.y, b.w.z] : [b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z]).map(r3),
     P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing), d:diveToNet(a.dive), g:r3(a.sig), a:a.sigArmed ? 1 : 0})),
     m:[Match.state, Match.score[0], Match.score[1], Match.server, Match.serverX, Match.shots, Match.bounces, Match.target, Match.lastHitter,
       Match.serverIdx, Match.serverNum, Match.courtR[0], Match.courtR[1], Match.games[0], Match.games[1], Match.bestOf],   // (v2.2: doubles / best of 3)
     // v1.5.1: kitchen battle state, so the guest gets the quick-time ring and the grade pop-ups too
-    bt:[Battle.active ? 1 : 0, Battle.level, Battle.by, Battle.last ? Battle.last.side : -1, Battle.last ? Battle.last.grade : '', Battle.last ? r3(Battle.last.t) : -1]});
+    bt:[Battle.active ? 1 : 0, Battle.level, Battle.by, Battle.last ? Battle.last.side : -1, Battle.last ? Battle.last.grade : '', Battle.last ? r3(Battle.last.t) : -1]};
 }
 function netHostEvents(events) {
-  const out = events.filter(e => e.type === 'serveSetup' || e.type === 'rallyEnd' || e.type === 'gameOver' || e.type === 'netcord' || e.type === 'battle' || e.type === 'hit' || (e.type === 'ball' && (e.e.type === 'bounce' || e.e.type === 'net' || e.e.type === 'tape' || e.e.type === 'wall')))
+  const out = netEvFilter(events);
+  if (out.length) netSend('ctrl', {k:'ev', ev:out});
+}
+function netEvFilter(events) {   // the events other machines need (v2.8: shared with the spectator stream)
+  return events.filter(e => e.type === 'serveSetup' || e.type === 'rallyEnd' || e.type === 'gameOver' || e.type === 'netcord' || e.type === 'battle' || e.type === 'hit' || (e.type === 'ball' && (e.e.type === 'bounce' || e.e.type === 'net' || e.e.type === 'tape' || e.e.type === 'wall')))
     .concat(events.filter(e => e.type === 'sig' || e.type === 'emote'))
     .map(e => e.type === 'hit' ? {type:'hit', side:e.side, idx:e.idx, info:{power:e.info.power, type:e.info.type, dtc:e.info.dtc, edge:e.info.edge, sweet:e.info.sweet, drive:e.info.drive, curve:e.info.curve, p:e.info.p, battle:e.info.battle, level:e.info.level, dive:e.info.dive, sig:e.info.sig, serveZone:e.info.serveZone, charge:e.info.charge}} : e);
-  if (out.length) netSend('ctrl', {k:'ev', ev:out});
 }
 function netHostInput(m, idx) {   // guest -> host (v2.2: idx = that guest's player; a 1v1 guest is player 1)
   const inp = Sim.inputs[idx == null ? 1 : idx];

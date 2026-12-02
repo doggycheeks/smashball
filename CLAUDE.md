@@ -472,6 +472,39 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   build this attribute: **after every Blender export of athlete.glb, run `python3 tools/patch_athlete_glb.py`**
   (`_mark_patched` in build_character.py must NOT list `hidetop_v251`).
 
+## v2.8.0 (friends, spectating, ranked 2v2, placement, laser Super Strike, no serve zoom, locked previews)
+- `src/spectate.js` (after lobby.js). Presence channel 'pb3d-online': EVERY open game joins (key = user id, or an
+  'anon-...' id signed out), tracking {id, anon, n, v, st:'menu'|'queue'|'match'|'watch', q (queue: casual / ranked /
+  ranked2 / lobby), d (text), wk (watch code)}; `friendsTrack()` re-sends it (startMatch, quitToMenu, quickMatch,
+  qmClose). `onlineSummary` / `onlineText` = the count on the home pill (`#onlinePill`), Multiplayer (`#mOnline`),
+  Friends and the Ranked tabs. Friends (`sFriends`, Multiplayer -> Friends) = every profile + presence (accounts only).
+- Spectating: a signed-in player in a match hosts a match-server lobby with a 'w...' code (`watchOpen`; relay.py
+  allows 12 spectators on 'w' codes) and puts it in presence (wk). Nothing is sent until someone joins; then
+  'wstart' (cfg, looks, names with 'You' replaced, watched idx; resent per new viewer / new match, so spectators follow
+  rematches), snapshots `netSnapshotObj()` at WATCH_HZ 20 (`watchTick` every frame, any mode: offline, host, guest
+  forwarding what it sees) and `netEvFilter` events. Spectator: `spectate(f)` -> `startMatch('watch', {watch})`:
+  Game.local = [watched idx] (camera / HUD follow them), ctrl all 'remote', no intro, no recording, inputs ignored,
+  drawn by `guestFrame` (mi = -1). Same game version only. Test: local relay + two cdp instances (stub Cloud.user /
+  profile, cloudQueueSave, friendsTrack - never put fake players into the live presence channel).
+- Ranked placement (`ranking.js`): during placement (rankedGames < PLACEMENT_GAMES) the ELO does NOT move; games are
+  logged in `place` {prior, w, n, won, opp}; at the end ELO = (prior x w + performance x n) / (w + n), performance =
+  avg opp + 400 (W - L) / n, capped at PLACE_MAX 1799 (new player prior 500 w 2; new season: squeezed ELO, w 5).
+  `rankedStrength(rec)` = the ELO you play at (placement estimate). Ranked vs CPU picks a CPU PLACE_TEST (350) above it.
+- Separate 2v2 rank: `S.prof.r2` (same fields as the 1v1 record in S.prof; `rkObj('2v2')` creates it), its own
+  placement, seasons, board (`cloudRankedBoard(n, '2v2')` reads settings.prof.r2) and Pickle King. Ranked tab:
+  `RK.mode` tabs. The result goes to the record of the match's format (`matchRankMode`). Lobby players send elo + elo2.
+- Ranked 2v2 queue (cloud.js `r2Pair` / `r2Go`, lobby.js `lobbyAuto*`): mode 'ranked2' on 'pb3d-lobby'; the earliest
+  searcher (captain) groups 4, or 2-3 after R2_FILL (15 s), broadcasts 'r2go' {ids, code}, hosts a match-server lobby,
+  seats by 2v2 ELO (4: best + worst vs middle two; 3: best + CPU vs two; 2: each with a CPU), CPUs at the humans'
+  level, starts ranked (CPUs count at CPU_ELO). Alone after MM_WAIT: 2v2 vs CPU. 'Queue again' after the match.
+- Super Strike (sim.js `sigLaser`, physics.js `b.laser`): horizontal SUPER_SPEED 30 m/s, no drag / spin; a straight
+  line to the target if it clears the net, else straight to just over the tape and then gravity g2 drops it onto the
+  target. Target clamped inside the court whatever the aim. Ends at its first contact. Snapshots carry it (`lz`).
+  sim-test 13d: 400 random contacts / aims all land in. Owner: fast, straight, always in. Don't bring back the loop.
+- No serve close-up at all (`FX.serveCam = 0`; owner: it got in the way of aiming). Cinematic camera = the finale.
+- Customize try-on: locked items (pack colours, rank finishes, patterns, the crown; Ranked -> Rank rewards too) are
+  previewed with `UI.tryOn` (menu.js `tryOn`, `#tryNote`); nothing is saved; it ends on any real pick / leaving.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

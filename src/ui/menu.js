@@ -5,6 +5,7 @@ $('version').textContent = 'v' + GAME_VERSION + ' · ' + GAME_BUILD;
 const UI = {screen:null, prev:'sHome', editP2:false, cat:'Body', fromPause:false};
 function showScreen(id) {
   if (UI.screen && UI.screen !== id) UI.prev = UI.screen;
+  if (id !== 'sCustom') UI.tryOn = null;   // (v2.8 a try-on only lasts while you're in Customize)
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   UI.screen = id;
   if (id === 'sHome') { UI.editP2 = false; mountPreview('homeStage', 'full'); refreshPreview(); }
@@ -19,6 +20,8 @@ function showScreen(id) {
   // v2.0: the player card sits top right on the main menus
   $('profCard').classList.toggle('on', ['sHome', 'sPlay', 'sQuick', 'sMulti', 'sLocal', 'sPractice', 'sCareer'].includes(id));
   if (id === 'sLobby' && typeof renderLobby === 'function') renderLobby();
+  if (id === 'sFriends' && typeof renderFriends === 'function') { renderFriends(); friendsLoad(); }   // v2.8
+  if (id !== 'sFriends' && typeof Friends !== 'undefined') Friends.msg = '';
   if (typeof renderProfileCard === 'function') renderProfileCard();
 }
 function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; $('profCard').classList.remove('on'); }
@@ -45,14 +48,18 @@ function tiles(container, opts, get, set) {
   }
   container.appendChild(box);
 }
-function swatches(container, colors, get, set, locked) {   // v2.2 locked: [{c, need}] shown greyed with a lock
+function swatches(container, colors, get, set, locked, onTry) {   // v2.2 locked: [{c, need}] shown greyed with a lock (v2.8: click = preview)
   const box = document.createElement('div'); box.className = 'swatches';
   const mark = () => [...box.children].forEach(x => x.classList.toggle('on', x.dataset.c === String(get()).toLowerCase()));
   for (const c of colors) {
     const s = document.createElement('div'); s.className = 'sw'; s.style.background = c; s.dataset.c = c.toLowerCase();
     s.onclick = () => { set(c); mark(); }; box.appendChild(s);
   }
-  for (const L of locked || []) { const s = document.createElement('div'); s.className = 'sw locked'; s.style.background = L.c; s.title = 'Locked · ' + L.need; box.appendChild(s); }
+  for (const L of locked || []) {
+    const s = document.createElement('div'); s.className = 'sw locked' + (isTrying(L.c) ? ' trying' : ''); s.style.background = L.c; s.title = 'Locked · ' + L.need + (onTry ? ' (click to preview)' : '');
+    if (onTry) s.onclick = () => onTry(L);
+    box.appendChild(s);
+  }
   const cu = document.createElement('label'); cu.className = 'sw custom'; cu.title = 'Custom color';
   const inp = document.createElement('input'); inp.type = 'color'; inp.value = get();
   inp.oninput = () => { set(inp.value); mark(); }; cu.appendChild(inp); box.appendChild(cu);
@@ -95,15 +102,22 @@ const CATS = {
   },
   Outfit:L => {
     heading(L.el, 'Top'); tiles(L.el, OPTS.top, () => L.look.top, v => L.set('top', v));
-    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(careerColors('cloth'), packColors(true).map(x => x.c)), () => L.look.shirt, v => L.set('shirt', v), packColors(false));
+    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(careerColors('cloth'), packColors(true).map(x => x.c)), () => L.look.shirt, v => L.set('shirt', v), packColors(false), p => L.try('shirt', p.c, p.need, 'Top colour'));
     heading(L.el, 'Bottom'); tiles(L.el, OPTS.bottom, () => L.look.bottom, v => L.set('bottom', v));
-    heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth.concat(packColors(true).map(x => x.c)), () => L.look.shorts, v => L.set('shorts', v), packColors(false));
+    heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth.concat(packColors(true).map(x => x.c)), () => L.look.shorts, v => L.set('shorts', v), packColors(false), p => L.try('shorts', p.c, p.need, 'Bottom colour'));
     heading(L.el, 'Shoes'); tiles(L.el, OPTS.shoes, () => L.look.shoes || 'court', v => L.set('shoes', v));
     heading(L.el, 'Shoe color'); swatches(L.el, PALETTE.cloth, () => L.look.shoeColor, v => L.set('shoeColor', v));
   },
   Headwear:L => {
     heading(L.el, 'Headwear'); tiles(L.el, OPTS.headwear.concat(S.prof.wasKing && !UI.editP2 ? [['crown', '👑 Pickle King crown']] : []), () => L.look.headwear, v => L.set('headwear', v));
-    if (!S.prof.wasKing) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = '🔒 Pickle King crown: become the Pickle King in ranked (the single top player at 2000+) to unlock it for good.'; L.el.appendChild(n); }
+    if (!S.prof.wasKing || UI.editP2) {   // v2.8: the locked crown can still be tried on in the preview
+      const tb = document.createElement('div'); tb.className = 'tiles';
+      const t = document.createElement('button'); t.className = 'tile locked' + (isTrying('crown', 'headwear') ? ' trying' : '');
+      const need = UI.editP2 ? 'Player 1 only' : 'Become the Pickle King';
+      t.innerHTML = '🔒 👑 Pickle King crown<small>' + need + ' · click to preview</small>'; t.onclick = () => L.try('headwear', 'crown', need, 'Pickle King crown');
+      tb.appendChild(t); L.el.appendChild(tb);
+      if (!S.prof.wasKing) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'Pickle King crown: become the Pickle King in ranked (the single top player at 2000+) to unlock it for good.'; L.el.appendChild(n); }
+    }
     heading(L.el, 'Color (also wristbands and sleeves)'); swatches(L.el, PALETTE.cloth, () => L.look.headColor, v => L.set('headColor', v));
   },
   Extras:L => {
@@ -115,17 +129,17 @@ const CATS = {
   },
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
-    heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle.concat(careerColors('paddle'), packColors(true).map(x => x.c)), () => L.look.paddleColor, v => L.set('paddleColor', v), packColors(false));
+    heading(L.el, 'Face color'); swatches(L.el, PALETTE.paddle.concat(careerColors('paddle'), packColors(true).map(x => x.c)), () => L.look.paddleColor, v => L.set('paddleColor', v), packColors(false), p => L.try('paddleColor', p.c, p.need, 'Paddle colour'));
     heading(L.el, 'Rank finish');   // v2.6 rank rewards (Ranked): unlocked for good by reaching the rank in any season
     { const box = document.createElement('div'); box.className = 'tiles patTiles'; const peak = S.prof.peakRank | 0;
       for (const [id, name, need] of [['', 'None', 0]].concat(RANK_PADDLES)) {
         const open = !id || (rankPaddleOpen(id, peak) && !UI.editP2), b = document.createElement('div');
-        b.className = 'tile' + ((L.look.paddleFinish || '') === id ? ' on' : '') + (open ? '' : ' locked');
+        b.className = 'tile' + ((L.look.paddleFinish || '') === id ? ' on' : '') + (open ? '' : ' locked') + (!open && isTrying(id, 'paddleFinish') ? ' trying' : '');
         const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
         if (id) paintPaddleFinish(x, 256, 512, id); else { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); }
         b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
         if (!open) { const s2 = document.createElement('small'); s2.textContent = UI.editP2 ? 'Player 1 only' : 'Reach ' + RANKS[need].name; b.appendChild(s2); }
-        b.onclick = () => { if (!open) return; L.set('paddleFinish', id); renderCustom(); };
+        b.onclick = () => { if (!open) return L.try('paddleFinish', id, UI.editP2 ? 'Player 1 only' : 'Reach ' + RANKS[need].name, name + ' paddle'); L.set('paddleFinish', id); renderCustom(); };
         box.appendChild(b);
       }
       L.el.appendChild(box); }
@@ -134,13 +148,13 @@ const CATS = {
     const acc = L.look.paddlePatColor || '#' + trimColor(L.look.paddleColor).getHexString();
     for (const [id, name, need] of PADDLE_PATTERNS) {
       const b = document.createElement('div'), open = lv >= need;
-      b.className = 'tile' + ((L.look.paddlePattern || 'carbon') === id ? ' on' : '') + (open ? '' : ' locked');
+      b.className = 'tile' + ((L.look.paddlePattern || 'carbon') === id ? ' on' : '') + (open ? '' : ' locked') + (!open && isTrying(id, 'paddlePattern') ? ' trying' : '');
       const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
       if (id === 'carbon') { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); x.globalAlpha = 0.18; x.fillStyle = '#000'; for (let i = 0; i < 512; i += 16) x.fillRect(0, i, 256, 8); x.globalAlpha = 1; }
       else paintPaddlePattern(x, 256, 512, id, L.look.paddleColor, acc);
       b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
       if (!open) { const s = document.createElement('small'); s.textContent = 'Level ' + need; b.appendChild(s); }
-      b.onclick = () => { if (!open) return; L.set('paddlePattern', id); renderCustom(); };
+      b.onclick = () => { if (!open) return L.try('paddlePattern', id, 'Level ' + need, name + ' pattern'); L.set('paddlePattern', id); renderCustom(); };
       box.appendChild(b);
     }
     L.el.appendChild(box);
@@ -228,16 +242,34 @@ const CATS = {
 };
 function editLook() { return UI.editP2 ? S.p2 : S; }
 function renderCustom() {
-  chips($('playerTabs'), [['1', 'Player 1'], ['2', 'Player 2 (local)']], () => UI.editP2 ? '2' : '1', v => { UI.editP2 = v === '2'; refreshPreview(); renderCustom(); });
+  chips($('playerTabs'), [['1', 'Player 1'], ['2', 'Player 2 (local)']], () => UI.editP2 ? '2' : '1', v => { UI.editP2 = v === '2'; UI.tryOn = null; refreshPreview(); renderCustom(); });
   const cl = $('catList'); cl.innerHTML = '';
   for (const c of Object.keys(CATS)) {
     const b = document.createElement('button'); b.className = 'chip' + (UI.cat === c ? ' on' : ''); b.textContent = c;
-    b.onclick = () => { UI.cat = c; preview.view = CAT_VIEW[c]; renderCustom(); courtPreview(c === 'Court'); };
+    b.onclick = () => { UI.cat = c; preview.view = CAT_VIEW[c]; if (UI.tryOn) { UI.tryOn = null; refreshPreview(); } renderCustom(); courtPreview(c === 'Court'); };
     cl.appendChild(b);
   }
   const panel = $('optPanel'); panel.innerHTML = '';
   const h = document.createElement('h2'); h.textContent = UI.cat; panel.appendChild(h);
-  CATS[UI.cat]({el:panel, look:editLook(), set:(k, v) => { editLook()[k] = v; save(); refreshPreview(); }});
+  CATS[UI.cat]({el:panel, look:editLook(), set:(k, v) => { UI.tryOn = null; editLook()[k] = v; save(); refreshPreview(); renderTryNote(); },
+    try:(k, v, need, label) => tryOn(k, v, need, label)});
+  renderTryNote();
+}
+// v2.8 try-on: a locked item can be clicked to see it in the preview (nothing is saved or unlocked; picking anything
+// you own, another category or leaving Customize ends it)
+function isTrying(v, k) { return !!UI.tryOn && UI.tryOn.v === v && (!k || UI.tryOn.k === k); }
+function tryOn(k, v, need, label) {
+  UI.tryOn = isTrying(v, k) ? null : {k, v, need, label};   // (a second click on the same item puts yours back)
+  refreshPreview(); renderCustom();
+}
+function renderTryNote() {
+  let n = $('tryNote');
+  if (!n) { n = document.createElement('div'); n.id = 'tryNote'; const st = $('customStage'); if (!st) return; st.appendChild(n); }
+  const t = UI.tryOn;
+  n.classList.toggle('on', !!t);
+  if (!t) return;
+  n.innerHTML = '<b>Preview</b> · 🔒 ' + esc0(t.label || 'Locked item') + '<small>' + esc0(t.need || 'Locked') + '</small><button class="btn small">Back to mine</button>';
+  n.querySelector('button').onclick = () => { UI.tryOn = null; refreshPreview(); renderCustom(); };
 }
 
 // ---------------- Settings screen ----------------
@@ -258,7 +290,7 @@ function renderSettings() {
   row('Cloth &amp; hair physics', setChips('physics', OPTS.onoff, v => { Cloth.enabled = v === 'on'; refreshAllRigs(); }));
   row('Ball trail', setChips('trail', OPTS.onoff));
   row('Camera shake', setChips('shake', OPTS.onoff));
-  row('Cinematic camera', setChips('cine', OPTS.onoff), 'Serve close-ups and the match-winning replay');
+  row('Cinematic camera', setChips('cine', OPTS.onoff), 'The match-winning replay');
   heading(p, 'Gameplay');
   row('Auto-move to the ball', setChips('autoMove', OPTS.onoff), 'Get close to the ball and your player is pulled onto the right spot (forehand or backhand), so near misses still connect');
   row('Landing marker', setChips('landMark', OPTS.onoff), 'Shows where a ball in the air will bounce');
@@ -400,13 +432,14 @@ addEventListener('resize', resizePreview);
 function initPreview() { Cloth.enabled = S.physics !== 'off'; refreshPreview(); }
 function refreshPreview() {
   if (!Models.core) return;
-  const look = UI.screen === 'sCustom' && UI.editP2 ? S.p2 : S;
+  const base = UI.screen === 'sCustom' && UI.editP2 ? S.p2 : S;
+  const look = UI.screen === 'sCustom' && UI.tryOn ? Object.assign({}, base, {[UI.tryOn.k]:UI.tryOn.v}) : base;   // (v2.8 try-on)
   if (preview.rig) pTurn.remove(preview.rig.root);
   if (preview.paddle) pTurn.remove(preview.paddle);
   if (preview.ball) pTurn.remove(preview.ball);
   if (preview.fx) preview.fx.dispose();
   preview.rig = new AthleteRig(look); pTurn.add(preview.rig.root);
-  if (look === S && cmActive()) cmApply(preview.rig, true);
+  if (base === S && cmActive()) cmApply(preview.rig, true);
   preview.paddle = makePaddleModel(look); pTurn.add(preview.paddle);
   preview.ball = makeBallModel(S.ballColor); preview.ball.scale.setScalar(1.4); pTurn.add(preview.ball);
   preview.ath = makeAthlete(0, look);
