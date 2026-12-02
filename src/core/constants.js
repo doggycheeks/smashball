@@ -65,8 +65,7 @@ function setBodyStyle(name) {
 //   tc:      the ideal press for a dive comes this long before the ball arrives (a dive needs a longer wind-up than a
 //            stroke's 0.2 s: load and push off), and the timing meter shows it
 const DIVE = {tc:0.3, reach:1.3, speed:7, minGain:0.15, maxY:1.25, power:0.6, scatter:1.35, down:0.45, up:0.5};
-// v2.2 signature moves. Each player has a meter (a.sig, 0..1) that fills from good hits (perfect +0.12, good +0.06)
-// and won points (+0.15); when it's full the player can arm the move (F) and the next hit uses it (then it's empty).
+// v2.2 signature moves. Each player has a meter (a.sig, 0..1) that fills from good hits and won points (SIG_GAIN); when it's full the player can arm the move (F) and the next hit uses it (then it's empty).
 // The move is part of the look (look.sig, chosen in Customize). DIFF.*.sigGain scales an AI's meter, sigUse = the
 // chance it arms a full meter on a swing.
 const SIGS = {
@@ -78,7 +77,9 @@ const SIGS = {
   banana:{name:'Banana Drive', desc:'Bends far through the air and kicks sideways on the bounce', col:0xffd23f}
 };
 const SIG_FREEZE_T = 1.0;   // v2.3.1: how long Freeze holds the ball (used at once with F, wherever the ball is)
-const SIG_GAIN = {perfect:0.12, good:0.06, hit:0.07, point:0.15};   // hit: a player's clean hit (v2.3, no timing grades)
+// v2.8.4 (owner: the AI's move came far too early): every meter fills slower and the AI's only from its really clean
+// hits (perfect = clean timing AND the sweet spot). Was perfect 0.12, good 0.06, hit 0.07, point 0.15.
+const SIG_GAIN = {perfect:0.06, good:0.03, hit:0.05, point:0.10};   // hit: a player's clean hit (v2.3, no timing grades)
 const HIT_GRACE = 0.05;     // hitbox stays live this long after the swing's active window
 const BALL_HIT_CD = 0.15;   // after any contact the ball can't be struck again for this long
 
@@ -89,11 +90,14 @@ const DIFF = {              // AI tuning
   // battle: [min, max] kitchen-battle returns before it cracks · battlePerfect: chance an AI battle return is PERFECT (speeds it up)
   // battleWide: chance an AI battle shot goes wide of your body (toward the sideline) instead of at your hip
   // dive (v1.9.0): chance it dives for a ball it can't reach any other way (same dive rules and weaker hit as players)
-  easy:   {iq:0.15, spread:1.3, speed:2.75, react:0.32, timing:0.050, miss:0.06, scatter:1.25, power:0.70, judge:0.9,  dink:0.25, netRush:0.35, attack:0.15, curve:0.04, lunge:1.12, battle:[2, 3], battlePerfect:0.3, battleWide:0.1, dive:0.35, sigGain:0.5, sigUse:0.25},
-  medium: {iq:0.45, spread:1.85, speed:4.0, react:0.23, timing:0.026, miss:0.012, scatter:0.85, power:0.85, judge:0.35, dink:0.45, netRush:0.75, attack:0.45, curve:0.10, lunge:1.3, battle:[4, 5], battlePerfect:0.45, battleWide:0.25, dive:0.65, sigGain:0.8, sigUse:0.45},
-  hard:   {iq:0.75, spread:2.35, speed:4.6, react:0.17, timing:0.013, miss:0.004, scatter:0.55, power:1.0,  judge:0.08, dink:0.6,  netRush:1.0, attack:0.75, curve:0.16, lunge:1.4, battle:[6, 8], battlePerfect:0.6, battleWide:0.3, dive:0.9, sigGain:1, sigUse:0.65},
+  // v2.8.4: mishit = chance a shot meets the paddle off the sweet spot · mistime = s.d. of its per-shot timing error (s;
+  // its swing used to be fitted to the ball exactly: ~93% perfect timing at Pro) · superMiss = chance it can't get a
+  // paddle on a Super Strike laser at all (before: Rookie / Amateur / Pro / Legend returned ~15 / 40 / 45 / 50%)
+  easy:   {iq:0.15, spread:1.3, speed:2.75, react:0.32, timing:0.050, miss:0.06, scatter:1.25, power:0.70, judge:0.9,  dink:0.25, netRush:0.35, attack:0.15, curve:0.04, lunge:1.12, battle:[2, 3], battlePerfect:0.3, battleWide:0.1, dive:0.35, sigGain:0.4, sigUse:0.25, mishit:0.45, mistime:0.045, superMiss:0.65},
+  medium: {iq:0.45, spread:1.85, speed:4.0, react:0.23, timing:0.026, miss:0.012, scatter:0.85, power:0.85, judge:0.35, dink:0.45, netRush:0.75, attack:0.45, curve:0.10, lunge:1.3, battle:[4, 5], battlePerfect:0.45, battleWide:0.25, dive:0.65, sigGain:0.6, sigUse:0.45, mishit:0.32, mistime:0.032, superMiss:0.7},
+  hard:   {iq:0.75, spread:2.35, speed:4.6, react:0.17, timing:0.013, miss:0.004, scatter:0.55, power:1.0,  judge:0.08, dink:0.6,  netRush:1.0, attack:0.75, curve:0.16, lunge:1.4, battle:[6, 8], battlePerfect:0.6, battleWide:0.3, dive:0.9, sigGain:0.7, sigUse:0.65, mishit:0.22, mistime:0.024, superMiss:0.66},
   // v2.0 Legend: above Hard (shown as Rookie / Amateur / Pro / Legend)
-  legend: {iq:0.92, spread:2.55, speed:4.9, react:0.13, timing:0.008, miss:0.002, scatter:0.42, power:1.0,  judge:0.05, dink:0.65, netRush:1.0, attack:0.85, curve:0.2, lunge:1.45, battle:[8, 10], battlePerfect:0.7, battleWide:0.35, dive:0.95, sigGain:1.2, sigUse:0.85}
+  legend: {iq:0.92, spread:2.55, speed:4.9, react:0.13, timing:0.008, miss:0.002, scatter:0.42, power:1.0,  judge:0.05, dink:0.65, netRush:1.0, attack:0.85, curve:0.2, lunge:1.45, battle:[8, 10], battlePerfect:0.7, battleWide:0.35, dive:0.95, sigGain:0.75, sigUse:0.85, mishit:0.15, mistime:0.018, superMiss:0.56}
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

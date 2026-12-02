@@ -114,6 +114,12 @@ function aiUpdate(a, opp, dt) {
       AI.reactAt = t + Math.max(0.15, d.react + gauss() * 0.03); AI.replanAt = AI.reactAt;
       AI.whiff = Math.random() < d.miss;
       AI.noise = gauss() * d.timing * 2.5;
+      // v2.8.4: real mistakes in its contact (its swing is fitted to the ball, so without these it was always on time and
+      // nearly always in the sweet spot): a per-shot timing error and, sometimes, an off-centre hit
+      AI.mistime = gauss() * (d.mistime || 0);
+      AI.offHit = Math.random() < (d.mishit || 0) ? rand(0.35, 0.65) : 0; AI.offAng = rand(0, Math.PI * 2);
+      // v2.8.4 (owner): a Super Strike laser is very hard to return - most of the time it gets no clean paddle on it
+      if (Sim.ball.laser && Math.random() < (d.superMiss || 0)) AI.whiff = true;
     }
     // v1.4: commit once the swing is close. Re-planning every 0.08 s right up to contact kept choosing a slightly
     // later point on the path (points < 0.12 s away are skipped), so the swing time kept sliding away and the AI
@@ -139,6 +145,10 @@ function aiUpdate(a, opp, dt) {
           else a.swing.battleGrade = Math.random() < (d.battlePerfect || 0.4) ? 'perfect' : 'good';
         }
         if (AI.whiff) { const sgn = Math.random() < 0.5 ? -1 : 1; a.swing.C.x += sgn * 0.5; a.swing.C.y += 0.25; a.swing.pressErr = 0.3; }
+        else {   // v2.8.4 the per-shot timing error + off-centre contact (see aiUpdate)
+          a.swing.pressErr = (a.swing.pressErr || 0) + (AI.mistime || 0);
+          if (AI.offHit) { const rr = rightOf(a), m = AI.offHit * a.dims.a; a.swing.C.x += rr.x * m * Math.cos(AI.offAng); a.swing.C.z += rr.z * m * Math.cos(AI.offAng); a.swing.C.y += m * Math.sin(AI.offAng); }
+        }
         a.swingCd = 0.4;
         emit('swing', {side:a.side, idx:a.idx, stroke:a.swing.type, mods, dive:!!a.dive});
         AI.plan.swingAt = Infinity;

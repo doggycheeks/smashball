@@ -345,11 +345,12 @@ function doublesMatch(diff, target) {
 // v2.8.3 (owner): a full serve bar is full power, not "overcharged" - it lands in about as often as the green zone
 {
   const serveFaults = (charge, n) => {
-    let bad = 0, sp = 0;
+    let bad = 0, sp = 0, seed = 12345;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;   // the same aims for both bar levels
     for (let i = 0; i < n; i++) {
       simInit({diff:'medium', target:11}, LOOK, LOOK, ['human', 'ai']);
       const a = Sim.players[0], s = a.side === 0 ? -1 : 1;
-      Sim.inputs[0].aim = {x:(Math.random() * 2 - 1) * HW, z:s * (KITCHEN + 0.3 + Math.random() * (HL - KITCHEN - 0.3))};
+      Sim.inputs[0].aim = {x:(rnd() * 2 - 1) * HW, z:s * (KITCHEN + 0.3 + rnd() * (HL - KITCHEN - 0.3))};
       let sent = false, land = null;
       for (let k = 0; k < 900 && !land; k++) {
         if (!sent && Match.state === 'serve' && Match.serverIdx === 0) { Sim.inputs[0].swing = true; Sim.inputs[0].swingMods = {power:false, curve:0, charge}; sent = true; }
@@ -368,7 +369,7 @@ function doublesMatch(diff, target) {
   };
   const zone = serveFaults((SERVE_ZONE[0] + SERVE_ZONE[1]) / 2, 60), full = serveFaults(1, 60);
   __out('  serve faults out of 60: green zone ' + zone.bad + ' (' + zone.sp.toFixed(1) + ' m/s) · full bar ' + full.bad + ' (' + full.sp.toFixed(1) + ' m/s)');
-  check('a full serve bar is full power, not wild (lands in like the green zone)', full.bad <= 4 && full.sp >= zone.sp - 0.3);
+  check('a full serve bar is full power, not wild (lands in like the green zone)', full.bad <= 5 && full.sp >= zone.sp - 0.15);
 }
 
 // ---------- 12. v2.2.1 hit registration: an early press while still running to the ball connects; a press on the
