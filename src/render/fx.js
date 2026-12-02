@@ -48,11 +48,21 @@ function fxHit(info) {
 }
 
 function fxUpdate(dt, ballPos, ballSpeed) {
-  // trail
+  fxTrailStep(dt, ballPos, ballSpeed, FX.trailStyle, Match.state === 'rally');
+  // squash: briefly flatten the ball when it hits the court
+  if (FX.squash > 0) { FX.squash -= dt; const k = Math.max(0, FX.squash) / 0.075; ballRoot.scale.set(1 + 0.2 * k, 1 - 0.3 * k, 1 + 0.2 * k); }
+  else ballRoot.scale.set(1, 1, 1);
+  fxPuffStep(dt);
+  FX.shake = Math.max(0, FX.shake - dt * 0.15);
+  FX.serveCam = Math.max(0, FX.serveCam - dt);
+  if (typeof vfxUpdate === 'function') vfxUpdate(dt, ballPos);
+}
+// v2.11.2 the trail as its own step (the Customize effect showcase drives it too, with its own ball)
+function fxTrailStep(dt, ballPos, ballSpeed, style, rally, force) {
   FX.trail.unshift(ballPos.clone()); if (FX.trail.length > TRAIL_N) FX.trail.pop();
   const arc = BODY_STYLE === 'arcade';
-  const ts = TRAILS[FX.trailStyle];   // v2.10 the last hitter's trail cosmetic (look.ballTrail)
-  const show = S.trail === 'off' ? 0 : clamp((ballSpeed - (ts ? 3 : arc ? 3 : 7)) / (arc || ts ? 5 : 8), 0, 1) * (Match.state === 'rally' ? 1 : 0.4);
+  const ts = TRAILS[style];   // v2.10 the last hitter's trail cosmetic (look.ballTrail)
+  const show = S.trail === 'off' && !force ? 0 : clamp((ballSpeed - (ts ? 3 : arc ? 3 : 7)) / (arc || ts ? 5 : 8), 0, 1) * (rally ? 1 : 0.4);
   const tc = arc ? VFX.trailCol : null, tw = ts ? 2.1 : arc ? 1.9 : 0.9, now = performance.now() / 1000;
   const blend = ts && !ts.additive ? THREE.NormalBlending : THREE.AdditiveBlending;   // (v2.10 a coloured trail washed out to white when added onto a bright court)
   if (trailMesh.material.blending !== blend) { trailMesh.material.blending = blend; trailMesh.material.toneMapped = !ts; trailMesh.material.needsUpdate = true; }
@@ -71,10 +81,8 @@ function fxUpdate(dt, ballPos, ballSpeed) {
   }
   trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
   if (ts && show > 0.3 && ts.emit && Math.random() < ts.rate) vfxBurst(ballPos, ts.emit(), 1 + (Math.random() < 0.4 ? 1 : 0), ts.spd || 0.8, ts.up || 0.4);
-  // squash: briefly flatten the ball when it hits the court
-  if (FX.squash > 0) { FX.squash -= dt; const k = Math.max(0, FX.squash) / 0.075; ballRoot.scale.set(1 + 0.2 * k, 1 - 0.3 * k, 1 + 0.2 * k); }
-  else ballRoot.scale.set(1, 1, 1);
-  // puffs
+}
+function fxPuffStep(dt) {
   const pp = puffGeo.attributes.position.array, pc = puffGeo.attributes.color.array;
   const dusty = MapFX.id === 'beach' ? [0.95, 0.86, 0.7] : MapFX.id === 'gym' ? [0.85, 0.82, 0.76] : [0.92, 0.9, 0.85];
   for (let i = 0; i < PUFF_N; i++) {
@@ -86,9 +94,6 @@ function fxUpdate(dt, ballPos, ballSpeed) {
     pc.set([dusty[0], dusty[1], dusty[2], Math.max(0, p.life) * 0.35], i * 4);
   }
   puffGeo.attributes.position.needsUpdate = true; puffGeo.attributes.color.needsUpdate = true;
-  FX.shake = Math.max(0, FX.shake - dt * 0.15);
-  FX.serveCam = Math.max(0, FX.serveCam - dt);
-  if (typeof vfxUpdate === 'function') vfxUpdate(dt, ballPos);
 }
 const _fxv1 = new THREE.Vector3(), _fxv2 = new THREE.Vector3();
 
@@ -267,6 +272,17 @@ const TRAILS = {
   rainbow:{col:(u, t) => _tc.setHSL((u * 1.2 + t * 0.6) % 1, 0.9, 0.6), emit:null},
   electric:{col:(u, t) => _tc.setRGB(0.45 + 0.4 * Math.random(), 0.45 + 0.4 * Math.random(), 1), jitter:0.05, emit:() => (Math.random() < 0.5 ? 0x9b8cff : 0xffffff), rate:0.9, spd:2.2, up:0.5}
 };
+// v2.11.2 every effect pool can be moved into another scene (the Customize preview's showcase) and back
+const FXH = {host:null};
+function fxSetHost(h) {
+  h = h || scene; if (FXH.host === h) return; FXH.host = h;
+  for (const o of [trailMesh, puffs, sparkPts, confPts, VFX.glow].concat(VFX.rings.map(r => r.m))) h.add(o);
+}
+function fxClearAll() {   // drop every live particle / ring / bolt and empty the trail (leaving the showcase)
+  for (const sp of VFX.sparks) sp.life = 0; for (const c of VFX.conf) c.life = 0; for (const r of VFX.rings) r.life = 0; for (const p of puffState) p.life = 0;
+  for (const b of BOLTS) b.life = 0; FX.trail.length = 0;
+  const col = trailGeo.attributes.color.array; col.fill(0); trailGeo.attributes.color.needsUpdate = true;
+}
 function cosTrailFrom(idx) { const r = Visual.rigs[idx]; FX.trailStyle = (r && r.look && r.look.ballTrail) || ''; }
 function cosConfetti(x, z, cols, fromY, n, spread) {
   for (let i = 0; i < (n || 90); i++) {
@@ -283,19 +299,19 @@ function cosBolt(x, z, col) {
   for (let y = 7; y >= 0; y -= 0.35) { pts.push(new THREE.Vector3(px, y, pz)); px += (Math.random() - 0.5) * 0.35; pz += (Math.random() - 0.5) * 0.35; px += (x - px) * 0.25; pz += (z - pz) * 0.25; }
   const line = new THREE.Mesh(cosTube(pts, 0.045, 6), new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:0.55, blending:THREE.AdditiveBlending, depthWrite:false}));
   const glow = new THREE.Mesh(cosTube(pts, 0.014, 6), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:1, depthWrite:false}));
-  line.frustumCulled = glow.frustumCulled = false; scene.add(line, glow); BOLTS.push({line, glow, life:0.45});
+  line.frustumCulled = glow.frustumCulled = false; (FXH.host || scene).add(line, glow); BOLTS.push({line, glow, life:0.45});
 }
-function cosWinFx(idx, style) {
-  const a = Sim.players[idx]; if (!a) return;
-  const x = a.pos.x, z = a.pos.z, base = {x, y:1.0, z};
+function cosWinFx(idx, style) { const a = Sim.players[idx]; if (a) cosWinFxAt(a.pos.x, a.pos.z, style); }
+function cosWinFxAt(x, z, style, small) {   // small: the Customize preview (fireworks lower and closer, smaller rings)
+  const base = {x, y:1.0, z};
   if (style === 'confetti') { cosConfetti(x, z, [0xff4d6d, 0xffd23f, 0x4fc3ff, 0x5ee08a, 0xb46cff, 0xffffff]); vfxBurst(base, 0xffd23f, 24, 4, 1.4); }
   else if (style === 'sparks') { vfxBurst(base, 0xffb238, 70, 6, 1.3); vfxRing({x, y:0, z}, 0xffb238, 1.6, true, 0.6); vfxRing(base, 0xffffff, 1.1, false, 0.4); }
   else if (style === 'stars') { for (let k = 0; k < 3; k++) setTimeout(() => { vfxBurst({x, y:1.4 + k * 0.3, z}, k % 2 ? 0xffffff : 0xffe27a, 36, 3.5, 1.1); vfxRing({x, y:1.4 + k * 0.3, z}, 0xffe27a, 0.9, false, 0.35); }, k * 140); }
   else if (style === 'fireworks') {
     const cols = [0xff4d6d, 0x4fc3ff, 0xffd23f, 0x5ee08a, 0xb46cff];
-    for (let k = 0; k < 4; k++) { const ox = x + (Math.random() - 0.5) * 2.4, oz = z + (Math.random() - 0.5) * 2.4, h = 3.2 + Math.random() * 1.4, c = cols[(Math.random() * cols.length) | 0];
+    for (let k = 0; k < 4; k++) { const sp = small ? 1.4 : 2.4, ox = x + (Math.random() - 0.5) * sp, oz = z + (Math.random() - 0.5) * sp * 0.4 - (small ? 0.5 : 0), h = small ? 1.7 + Math.random() * 0.5 : 3.2 + Math.random() * 1.4, c = cols[(Math.random() * cols.length) | 0];
       for (let j = 0; j < 6; j++) setTimeout(() => vfxBurst({x:ox, y:0.4 + h * j / 6, z:oz}, 0xffe0a0, 2, 0.4, 0.2), k * 260 + j * 45);
-      setTimeout(() => { vfxBurst({x:ox, y:h, z:oz}, c, 60, 6.5, 0.6); vfxRing({x:ox, y:h, z:oz}, c, 2.2, false, 0.5); }, k * 260 + 300); }
+      setTimeout(() => { vfxBurst({x:ox, y:h, z:oz}, c, 60, small ? 3.5 : 6.5, 0.6); vfxRing({x:ox, y:h, z:oz}, c, small ? 0.9 : 2.2, false, 0.5); }, k * 260 + 300); }
   }
   else if (style === 'lightning') { cosBolt(x + 0.3, z, 0x9b8cff); setTimeout(() => cosBolt(x - 0.4, z + 0.2, 0xc4b8ff), 120); vfxRing({x, y:0, z}, 0x9b8cff, 2.4, true, 0.55); vfxBurst({x, y:0.1, z}, 0xc4b8ff, 50, 5, 1.2); FX.shake = Math.max(FX.shake, 0.04); }
   else if (style === 'royal') { cosConfetti(x, z, [0xffd23f, 0xffe9a6, 0xf4c542, 0xffffff], 4.5, 140); vfxRing({x, y:0, z}, 0xffd23f, 2.0, true, 0.8); vfxBurst({x, y:1.8, z}, 0xffd23f, 40, 3, 1.2); }
@@ -304,10 +320,13 @@ function cosWinFx(idx, style) {
 const WALK = {acc:0};
 function cosWalkUpdate(dt) {
   for (let i = BOLTS.length - 1; i >= 0; i--) { const b = BOLTS[i]; b.life -= dt; const o = Math.max(0, b.life / 0.45); b.line.material.opacity = o; b.glow.material.opacity = o * 0.9;
-    if (b.life <= 0) { scene.remove(b.line, b.glow); b.line.geometry.dispose(); b.glow.geometry.dispose(); BOLTS.splice(i, 1); } }
+    if (b.life <= 0) { b.line.parent && b.line.parent.remove(b.line); b.glow.parent && b.glow.parent.remove(b.glow); b.line.geometry.dispose(); b.glow.geometry.dispose(); BOLTS.splice(i, 1); } }
   const I = FX.intro; if (!I || !Sim.players[I.idx]) return;
   const r = Visual.rigs[I.idx], st = r && r.look && r.look.walkFx; if (!st) return;
-  const a = Sim.players[I.idx], t = (performance.now() - I.t0) / 1000;
+  cosWalkEmit(dt, st, Sim.players[I.idx].pos, r.look.shirt);
+}
+function cosWalkEmit(dt, st, pos, shirt) {   // (v2.11.2 also the Customize showcase)
+  const a = {pos}, r = {look:{shirt}};
   WALK.acc += dt; const step = 1 / 40; if (WALK.acc < step) return; WALK.acc = 0;
   const ring = (rad, y) => { const th = Math.random() * Math.PI * 2; return {x:a.pos.x + Math.cos(th) * rad, y, z:a.pos.z + Math.sin(th) * rad}; };
   if (st === 'smoke') { for (let k = 0; k < 3; k++) vfxBurst(ring(0.5, 0.05), 0x8a93a3, 1, 0.5, 0.25); if (Math.random() < 0.6) fxPuffAt(a.pos.x + (Math.random() - 0.5) * 0.9, a.pos.z + (Math.random() - 0.5) * 0.9); }

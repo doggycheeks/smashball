@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.11.2', 'Necklaces fixed, effect previews', [
+    'Necklaces now rest on the base of the neck all the way round (they sat across the shoulders and back) and drop neatly onto the chest at the front.',
+    'Customize → Effects plays your pick: a ball flies past with the trail, the point-win effect goes off as you celebrate, and the walkout effect surrounds you.']],
   ['2.11.1', 'Sock previews and gold designs', [
     'The Socks design pickers now show socks (they showed trousers), and the Paint splatter, Tiger, Flames, Lightning, Galaxy and Gold piping previews now draw.',
     'Gold Trim (tops) and Gold piping (bottoms and socks) are always gold, whatever design colour you pick.']],

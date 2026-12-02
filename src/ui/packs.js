@@ -170,7 +170,11 @@ function itemTiles(container, kind, opts, L, key) {
     t.appendChild(itemThumb(id, L.look, 52, key));
     const nm = document.createElement('span'); nm.textContent = (open ? '' : '🔒 ') + name; t.appendChild(nm);
     if (r) { const sm = document.createElement('small'); sm.className = 'rar'; sm.textContent = RARITY[r].name + (open ? '' : ' · Ranked packs'); t.appendChild(sm); }
-    t.onclick = () => { if (!open) return L.try(key, v, RARITY[r].name + ' · from Ranked packs', name); L.set(key, v); renderCustom(); };
+    t.onclick = () => {
+      const show = {trail:1, winfx:1, walkfx:1}[kind] && typeof previewShow === 'function';   // (v2.11.2 the Effects showcase)
+      if (!open) { L.try(key, v, RARITY[r].name + ' · from Ranked packs', name); if (show) previewShow(kind, v); return; }
+      L.set(key, v); renderCustom(); if (show) previewShow(kind, v);
+    };
     box.appendChild(t);
   }
   container.appendChild(box);

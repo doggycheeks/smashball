@@ -258,16 +258,35 @@ function cosNeckRay(rig, look) {
     const hits = rc.intersectObjects(targets, false); if (!hits.length) return 0.08;
     let r = hits[0].distance; for (const h of hits) if (h.distance < hits[0].distance + 0.042) r = Math.max(r, h.distance); return r;
   };
-  return {f, done:() => targets.forEach((o, i) => { o.visible = vis[i]; })};
+  // v2.11.2: straight DOWN onto the shoulders at a horizontal radius from the neck axis (from below the head): the
+  // height where a chain resting on the base of the neck lies
+  const down = (a, rr) => {
+    rc.set(new THREE.Vector3(N.x + Math.sin(a) * rr, N.y + 0.045, N.z - Math.cos(a) * rr), new THREE.Vector3(0, -1, 0)); rc.far = 0.25;
+    const hits = rc.intersectObjects(targets, false); return hits.length ? hits[0].point.y : N.y - 0.03;
+  };
+  return {f, down, done:() => targets.forEach((o, i) => { o.visible = vis[i]; })};
 }
 function cosNecklace(F, style, look, rig) {
+  // v2.11.2 (owner: the chain sat across the shoulders at the back): it rests on the BASE OF THE NECK - round the back and
+  // sides it lies on the shoulders just outside the neck (rays cast down onto the top / skin), and only the front
+  // section drops onto the chest (rays cast out from the neck axis, the first layer's outer side)
   const pts = (F.tops[look.top] || []).concat(F.skinNeck), N = F.neck, ray = rig ? cosNeckRay(rig, look) : null, surf = ray ? ray.f : cosNeckSurf(F, pts);
-  const topY = (F.tops[look.top] || []).reduce((m, p) => Math.max(m, p.y), N.y - 0.06);
-  const yBack = Math.min(topY, N.y) - 0.012, drop = style === 'pearls' ? 0.1 : style === 'medallion' ? 0.17 : 0.14, yFront = yBack - drop;
-  const path = [];
+  let rn = 0, nn = 0; for (const p of F.skinNeck) if (p.y > N.y && p.y < N.y + 0.05) { rn += Math.hypot(p.x - N.x, p.z - N.z); nn++; }
+  rn = nn ? rn / nn : 0.055;   // the neck's radius
+  const drop = style === 'pearls' ? 0.085 : style === 'medallion' ? 0.14 : style === 'cuban' ? 0.1 : 0.12, A0 = 0.95;   // (front sector: |a| < A0)
+  const lift = style === 'cuban' ? 0.006 : style === 'pearls' ? 0.0055 : 0.0035;
+  const ringR = a => rn + 0.012 + 0.006 * Math.max(0, Math.cos(a));   // the rest ring, a little roomier toward the front
+  // (each downward hit is kept to a band round the neck base; behind the neck the back is near-vertical, so a ray there slid
+  // down to the shoulder blades and made a W - the back keeps the shoulders' height and wraps the neck at it)
+  const yOn = a => Math.min(N.y + 0.03, Math.max(N.y - 0.05, ray ? ray.down(a, ringR(a)) : N.y - 0.02)) + lift;
+  const B0 = 1.9, yB = (yOn(B0) + yOn(-B0)) / 2;
+  const ySide = (yOn(A0) + yOn(-A0)) / 2, path = [];
   for (let k = 0; k < 96; k++) {
-    const a = -Math.PI + k / 96 * Math.PI * 2, w = Math.pow((1 + Math.cos(a)) / 2, 2.2), y = yBack - (yBack - yFront) * w;
-    const r = surf(a, y) + (style === 'cuban' ? 0.006 : style === 'pearls' ? 0.0055 : 0.0035);
+    const a = -Math.PI + k / 96 * Math.PI * 2;
+    if (Math.abs(a) >= B0) { const y = yB, r = Math.max(ringR(a), Math.min(surf(a, y) + lift, rn + 0.035)); path.push(new THREE.Vector3(N.x + Math.sin(a) * r, y, N.z - Math.cos(a) * r)); continue; }
+    if (Math.abs(a) >= A0) { const r = ringR(a) + lift * 0.5; path.push(new THREE.Vector3(N.x + Math.sin(a) * r, yOn(a), N.z - Math.cos(a) * r)); continue; }
+    const u = 1 - Math.abs(a) / A0, y = ySide - drop * Math.pow(Math.sin(u * Math.PI / 2), 1.3);
+    const r = Math.max(surf(a, y) + lift, ringR(a));
     path.push(new THREE.Vector3(N.x + Math.sin(a) * r, y, N.z - Math.cos(a) * r));
   }
   if (ray) ray.done();
@@ -394,7 +413,7 @@ function cosApply(rig, look) {
     else if (slot === 'ears') g = cosEarrings(F, v);
     else if (slot === 'watch') { g = cosWatch(F, v, rig); bone = rig.b['forearm.L']; }
     if (g && (slot === 'neck' || slot === 'watch') && rig.cosBody) {   // skinned like the garment / wrist under it
-      const src = slot === 'neck' ? (F.topsS[look.top] || []).concat(F.skinNeckS) : F.wristS || [];
+      const src = slot === 'neck' ? (F.topsS[look.top] || []).concat(F.skinNeckS).filter(q => { const k = q.w.indexOf(Math.max(...q.w)); return q.b[k] && !/arm|hand|clavicle/i.test(q.b[k].name); }) : F.wristS || [];
       if (src.length) { rig.cos[slot] = {key, g:cosSkinGroup(rig, g, src)}; continue; }
     }
     if (g) rig.cos[slot] = {key, g:cosAttach(rig, g, bone)};
