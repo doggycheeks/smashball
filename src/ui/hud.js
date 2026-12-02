@@ -39,7 +39,7 @@ function hudHitResult(idx, info) {
     if (info.sweet >= 0.85 && info.qT >= 0.9) { tags.push('SWEET SPOT'); col = 'var(--good)'; }
     txt = tags.join(' · ');
   }
-  if (info.serveZone) { txt = info.serveZone === 'perfect' ? 'PERFECT SERVE' : info.serveZone === 'weak' ? 'SOFT SERVE' : 'OVERCHARGED'; col = info.serveZone === 'perfect' ? 'var(--good)' : info.serveZone === 'weak' ? '#cfe8ff' : 'var(--bad)'; }
+  if (info.serveZone) { txt = info.serveZone === 'perfect' ? 'PERFECT SERVE' : info.serveZone === 'weak' ? 'SOFT SERVE' : 'FULL POWER'; col = info.serveZone === 'perfect' ? 'var(--good)' : info.serveZone === 'weak' ? '#cfe8ff' : '#ffc857'; }
   const c = HUD.chg[k]; c.res = {txt:(txt ? txt + ' · ' : '') + Math.round((info.power || 0) * 100) + '%', col}; c.resT = 1.4;
 }
 
@@ -105,7 +105,7 @@ function hudCharge() {
     if (sv) {
       const lv = ch && ch.serve ? Math.min(1, chargeLevel(k)) : 0;
       $('sbFill' + k).style.height = (lv * 100) + '%';
-      sb.classList.toggle('green', lv >= SERVE_ZONE[0] && lv <= SERVE_ZONE[1]); sb.classList.toggle('red', lv > SERVE_ZONE[1]);
+      sb.classList.toggle('green', lv >= SERVE_ZONE[0] && lv <= SERVE_ZONE[1]); sb.classList.toggle('full', lv > SERVE_ZONE[1]);   // (v2.8.3 a full bar is full power, no longer "overcharged")
       sb.style.left = (v.w < 1 || k === 0 ? W * (v.x + v.w) - 64 : 34) + 'px';
     }
   }

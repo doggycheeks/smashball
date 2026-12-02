@@ -342,6 +342,34 @@ function doublesMatch(diff, target) {
   __out('  charge: tap power ' + (tap.hit ? tap.hit.power.toFixed(2) : '-') + ' (' + sp(tap) + ' m/s) · full ' + (full.hit ? full.hit.power.toFixed(2) : '-') + ' (' + sp(full) + ' m/s)');
   check('a full charge hits harder than a tap', tap.hit && full.hit && full.hit.power > tap.hit.power + 0.4 && vlen(full.hit.v) > vlen(tap.hit.v));
 }
+// v2.8.3 (owner): a full serve bar is full power, not "overcharged" - it lands in about as often as the green zone
+{
+  const serveFaults = (charge, n) => {
+    let bad = 0, sp = 0;
+    for (let i = 0; i < n; i++) {
+      simInit({diff:'medium', target:11}, LOOK, LOOK, ['human', 'ai']);
+      const a = Sim.players[0], s = a.side === 0 ? -1 : 1;
+      Sim.inputs[0].aim = {x:(Math.random() * 2 - 1) * HW, z:s * (KITCHEN + 0.3 + Math.random() * (HL - KITCHEN - 0.3))};
+      let sent = false, land = null;
+      for (let k = 0; k < 900 && !land; k++) {
+        if (!sent && Match.state === 'serve' && Match.serverIdx === 0) { Sim.inputs[0].swing = true; Sim.inputs[0].swingMods = {power:false, curve:0, charge}; sent = true; }
+        simTick();
+        for (const e of Sim.events) if (e.type === 'hit' && e.side === 0 && !land) {
+          sp += vlen(e.info.v);
+          const c = cloneBall(Sim.ball); c.hitCd = 0;
+          for (let j = 0; j < 4000 && !land; j++) { const ev = []; ballSubstep(c, SUB_DT, ev); for (const x of ev) { if (x.type === 'net') land = {net:true}; else if (x.type === 'bounce' && !land) land = {x:x.x, z:x.z}; } }
+        }
+        Sim.events.length = 0;
+      }
+      const ca = clampAim(a, Sim.inputs[0].aim, true);
+      if (!land || land.net || Math.abs(land.z) < KITCHEN - BALL_R || Math.abs(land.z) > HL + BALL_R || Math.abs(land.x) > HW + BALL_R || land.x * Math.sign(ca.x) < -BALL_R) bad++;
+    }
+    return {bad, sp:sp / n};
+  };
+  const zone = serveFaults((SERVE_ZONE[0] + SERVE_ZONE[1]) / 2, 60), full = serveFaults(1, 60);
+  __out('  serve faults out of 60: green zone ' + zone.bad + ' (' + zone.sp.toFixed(1) + ' m/s) · full bar ' + full.bad + ' (' + full.sp.toFixed(1) + ' m/s)');
+  check('a full serve bar is full power, not wild (lands in like the green zone)', full.bad <= 4 && full.sp >= zone.sp - 0.3);
+}
 
 // ---------- 12. v2.2.1 hit registration: an early press while still running to the ball connects; a press on the
 // return never plans an illegal volley (it used to plan one - often a dive - and lose the point to the two-bounce rule)

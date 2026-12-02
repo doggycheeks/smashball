@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.8.3', 'Full power serves', [
+    'A full serve bar is now a full-power serve, not an "overcharged" wild one. Holding it to the top no longer sends serves long or wide: you will still miss now and then, but no more than in the green zone.',
+    'The green zone is still the most accurate serve. The top of the bar now glows gold (full power) instead of red.']],
   ['2.8.2', 'Official singles serving again', [
     'Singles serving is back to the official rule: the server serves from the right on an even score and from the left on an odd score, so after a side out both players may change sides.']],
   ['2.8.1', 'Serve sides, rooftop lights', [
