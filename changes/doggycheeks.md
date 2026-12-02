@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.12.1 · PR · effects shown on a court
+What: owner: the Effects previews should play on a court - the ball flying over the net with the trail, the player
+celebrating with the point-win effect, the walkout with its effect - each separate, and switching effects must start a
+new court with nothing overlapping. The preview turns into a court scene per effect kind; every click = fresh scene on
+the next court colours; delayed effect parts are dropped on a clear (fxLater / FXH.gen).
+Files: src/ui/menu.js, src/render/fx.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the court showcase in Customize -> Effects (owner), fxLater in cosWinFxAt.
+
 ## 2026-12-02 · v2.12.0 · PR · smoother dives, particle effects
 What: owner: smoother dive fall / landing / get-up; effects looked very basic. Dive clips re-authored with in-between
 poses and patched into athlete.glb (tools/patch_athlete_anims.py, no full re-export); smooth runtime clip timing,

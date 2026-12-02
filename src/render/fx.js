@@ -287,13 +287,15 @@ const TRAILS = {   // col: the ribbon's colour along it (u 0 head .. 1 tail); fx
     if (Math.random() < 0.5) PFX.spawn({x:p.x, y:p.y, z:p.z, life:0.12, tex:PT.glow, size:0.25, size1:0.1, c0:[0.6, 0.5, 1, 0.6], c1:[0.6, 0.5, 1, 0]}); }}
 };
 // v2.11.2 every effect pool can be moved into another scene (the Customize preview's showcase) and back
-const FXH = {host:null};
+const FXH = {host:null, gen:0};
+function fxLater(fn, ms) { const g = FXH.gen; setTimeout(() => { if (FXH.gen === g) fn(); }, ms); }   // (v2.12.1 a delayed part of an effect is dropped once the effects are cleared)
 function fxSetHost(h) {
   h = h || scene; if (FXH.host === h) return; FXH.host = h;
   PFX.init();
   for (const o of [trailMesh, puffs, sparkPts, confPts, VFX.glow].concat(VFX.rings.map(r => r.m), PFX.meshes)) h.add(o);
 }
 function fxClearAll() {   // drop every live particle / ring / bolt and empty the trail (leaving the showcase)
+  FXH.gen++;
   for (const sp of VFX.sparks) sp.life = 0; for (const c of VFX.conf) c.life = 0; for (const r of VFX.rings) r.life = 0; for (const p of puffState) p.life = 0;
   for (const b of BOLTS) b.life = 0; FX.trail.length = 0; PFX.clear();
   const col = trailGeo.attributes.color.array; col.fill(0); trailGeo.attributes.color.needsUpdate = true;
@@ -346,12 +348,12 @@ function cosWinFxAt(x, z, style, small) {   // small: the Customize preview (fir
       PFX.spawn({x:e.x, y:e.y, z:e.z, vx:Math.cos(a) * r, vy:v, vz:Math.sin(a) * r, life:pRnd(0.6, 1.1), tex:PT.spark, w:0.05, h:0.016, stretch:0.05, c0:[1, 0.95, 0.7, 1], c1:[1, 0.45, 0.05, 0], grav:9, drag:0.6}); } }});
     vfxRing({x, y:0, z}, 0xffb238, 1.6 * K, true, 0.6); PFX.spawn({x, y:0.2, z, life:0.5, tex:PT.glow, size:1.4 * K, size1:0.4, c0:[1, 0.7, 0.3, 0.8], c1:[1, 0.5, 0.1, 0]});
   } else if (style === 'stars') {   // three bursts of spinning, twinkling stars
-    for (let k = 0; k < 3; k++) setTimeout(() => { const y = (1.3 + k * 0.3) * (small ? 0.85 : 1);
+    for (let k = 0; k < 3; k++) fxLater(() => { const y = (1.3 + k * 0.3) * (small ? 0.85 : 1);
       for (let i = 0; i < 22; i++) { const d = pDir(), v = pRnd(1.5, 3.2) * K; PFX.spawn({x, y, z, vx:d[0] * v, vy:d[1] * v, vz:d[2] * v, life:pRnd(0.7, 1.2), tex:PT.star, size:pRnd(0.12, 0.2) * K, size1:0.02, spin:pRnd(-6, 6), twinkle:16, drag:2.2, grav:0.6, c0:k % 2 ? [1, 1, 1, 1] : [1, 0.9, 0.45, 1], c1:[1, 0.85, 0.3, 0]}); }
       vfxRing({x, y, z}, 0xffe27a, 1.0 * K, false, 0.4); }, k * 150);
   } else if (style === 'fireworks') {   // rockets with spark trails that burst into shells, then crackle
     const cols = [0xff4d6d, 0x4fc3ff, 0xffd23f, 0x5ee08a, 0xb46cff];
-    for (let k = 0; k < 4; k++) setTimeout(() => {
+    for (let k = 0; k < 4; k++) fxLater(() => {
       const sp = small ? 1.4 : 2.4, h = small ? pRnd(1.7, 2.2) : pRnd(3.4, 4.8), g = 9, vy = Math.sqrt(2 * g * h), c = cols[(Math.random() * cols.length) | 0];
       PFX.emit({x:x + pRnd(-sp, sp) * 0.5, y:0.3, z:z + pRnd(-sp, sp) * 0.2 - (small ? 0.5 : 0), vx:pRnd(-0.4, 0.4), vy, vz:0, grav:g, life:vy / g,
         tick:e => PFX.spawn({x:e.x, y:e.y, z:e.z, vx:pRnd(-0.2, 0.2), vy:pRnd(-0.6, 0), vz:pRnd(-0.2, 0.2), life:pRnd(0.3, 0.5), tex:PT.ember, size:0.05, size1:0.01, c0:[1, 0.85, 0.5, 1], c1:[1, 0.4, 0.1, 0]}),
@@ -359,11 +361,11 @@ function cosWinFxAt(x, z, style, small) {   // small: the Customize preview (fir
           const hot = phot(c, 0.55), c1 = pcol(c, 0), V = small ? 3.2 : 5.5;
           for (let i = 0; i < 90; i++) { const d = pDir(), v = V * pRnd(0.85, 1.05); PFX.spawn({x:e.x, y:e.y, z:e.z, vx:d[0] * v, vy:d[1] * v, vz:d[2] * v, life:pRnd(1.0, 1.5), tex:PT.spark, w:0.06, h:0.02, stretch:0.06, c0:hot, c1, grav:2.2, drag:1.6}); }
           PFX.spawn({x:e.x, y:e.y, z:e.z, life:0.35, tex:PT.glow, size:2.4 * K, size1:0.6, c0:phot(c, 0.5, 0.9), c1:pcol(c, 0)});
-          setTimeout(() => { for (let i = 0; i < 26; i++) { const d = pDir(), r = pRnd(0.5, 1.6) * K; PFX.spawn({x:e.x + d[0] * r, y:e.y + d[1] * r - 0.3, z:e.z + d[2] * r, vy:-0.4, life:pRnd(0.25, 0.5), tex:PT.star, size:pRnd(0.06, 0.11), size1:0.01, twinkle:40, c0:[1, 1, 1, 1], c1:[1, 0.9, 0.6, 0]}); } }, 550);
+          fxLater(() => { for (let i = 0; i < 26; i++) { const d = pDir(), r = pRnd(0.5, 1.6) * K; PFX.spawn({x:e.x + d[0] * r, y:e.y + d[1] * r - 0.3, z:e.z + d[2] * r, vy:-0.4, life:pRnd(0.25, 0.5), tex:PT.star, size:pRnd(0.06, 0.11), size1:0.01, twinkle:40, c0:[1, 1, 1, 1], c1:[1, 0.9, 0.6, 0]}); } }, 550);
         }});
     }, k * 260);
   } else if (style === 'lightning') {
-    cosBolt(x + 0.3, z, 0x9b8cff); setTimeout(() => cosBolt(x - 0.4, z + 0.2, 0xc4b8ff), 130);
+    cosBolt(x + 0.3, z, 0x9b8cff); fxLater(() => cosBolt(x - 0.4, z + 0.2, 0xc4b8ff), 130);
     vfxRing({x, y:0, z}, 0x9b8cff, 2.4 * K, true, 0.55); if (!small) FX.shake = Math.max(FX.shake, 0.04);
   } else if (style === 'royal') {   // a shower of gold: confetti, glinting stars, a golden ring and a column of light
     cosConfetti(x, z, [0xffd23f, 0xffe9a6, 0xf4c542, 0xffffff, 0xe2a821], small ? 3 : 4.5, 150);
