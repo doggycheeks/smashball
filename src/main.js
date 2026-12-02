@@ -338,7 +338,6 @@ function guestFrame(dt) {
   const m = latest.m;
   Object.assign(Match, {state:m[0], server:m[3], serverIdx:m[9] ?? m[3], serverNum:m[10] ?? 1, serverX:m[4], shots:m[5], bounces:m[6], target:m[7]}); Match.score = [m[1], m[2]];
   if (m[11] != null) { Match.courtR = [m[11], m[12]]; Match.games = [m[13], m[14]]; Match.bestOf = m[15]; }
-  if (m[16] != null) Match.sR = !!m[16];
   if (m[8] != null) Match.lastHitter = m[8];
   if (latest.bt) {   // kitchen battle (ring + grade pop-ups on the guest's screen)
     const q = latest.bt; Object.assign(Battle, {active:!!q[0], level:q[1], by:q[2]});

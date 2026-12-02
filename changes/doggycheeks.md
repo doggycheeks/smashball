@@ -1,12 +1,18 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-01 · v2.8.2 · PR · official singles serving again
+What: reverted v2.8.1's singles court rule; singles follows USA Pickleball 5.A.1 again (right on the server's even
+score). The owner asked for it once they heard that's the official rule. Rooftop lights from v2.8.1 stay.
+Files: src/core/rules.js, src/net.js, src/main.js, tools/sim-test.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the rulebook singles rule (owner confirmed).
+
 ## 2026-12-01 · v2.8.1 · main (PR) · singles serve courts, rooftop lights
 What: singles players change courts only when the server wins a point (owner: losing your serve moved both players);
 rooftop string lights raised to 5.6 m and the end strands removed (they glowed in front of the far player).
 Files: src/core/rules.js, src/net.js, src/main.js, tools/sim-test.js, blender/build_maps.py, assets/models/map_rooftop.glb,
 src/ui/whatsnew.js, src/version.js, CLAUDE.md
-Don't undo: `Match.sR` singles courts (owner's rule, not the rulebook's even/odd one).
+(The singles court part was reverted in v2.8.2.)
 
 ## 2026-12-01 · v2.8.0 · branch doggycheeks/friends-spectate (PR #11) · friends, spectating, ranked 2v2, placement
 What: Friends tab + online count (presence 'pb3d-online' for everyone), spectating friends' matches (watch rooms on
