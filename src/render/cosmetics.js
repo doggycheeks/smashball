@@ -402,11 +402,14 @@ function cosApply(rig, look) {
 }
 
 // ---- designs on bottoms and socks (the top-design shader, its height remapped to the garment) ----
-function applyGarmentDesign(o, design, col, kind) {
+function applyGarmentDesign(o, design, col, kind) {   // (v2.11 the bottom designs, laid out round each leg)
   const m = o.material, g = o.geometry;
   if (!g.attributes.aRest) g.setAttribute('aRest', g.attributes.position);
   if (!g.boundingBox) g.computeBoundingBox();
-  applyTopDesign(o, {topDesign:design, topDesign2:col, shirt:'#' + m.color.getHexString()});
-  m.userData.design.uYR = m.userData.design.uYR || {value:new THREE.Vector3()};
-  m.userData.design.uYR.value.set(1, g.boundingBox.min.y, g.boundingBox.max.y);
+  const bi = BOTTOM_DESIGN_IDX[design] | 0, def = BOTTOM_DESIGNS[bi][2];
+  applyTopDesign(o, {topDesign:'', topDesign2:'', shirt:'#' + m.color.getHexString()});
+  const u = m.userData.design;
+  u.uDesign.value = bi ? 100 + bi : 0;
+  u.uD2.value.set(col || def || '#' + trimColor('#' + m.color.getHexString()).getHexString());
+  u.uYR.value.set(1, g.boundingBox.min.y, g.boundingBox.max.y);
 }

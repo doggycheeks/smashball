@@ -36,7 +36,11 @@ const PACK_ITEMS = [
   ['neck:medallion', 'Medallion', 'epic'], ['watch:gold', 'Gold watch', 'epic'], ['paddle:graffiti', 'Graffiti paddle', 'epic'], ['paddle:circuit', 'Circuit paddle', 'epic'],
   ['ball:glow', 'Glow ball', 'epic'], ['trail:rainbow', 'Rainbow trail', 'epic'], ['winfx:lightning', 'Lightning strike', 'epic'], ['walkfx:aura', 'Aura walkout', 'epic'],
   ['head:halo', 'Halo', 'legendary'], ['paddle:holo', 'Hologram paddle', 'legendary'], ['ball:galaxy', 'Galaxy ball', 'legendary'], ['trail:electric', 'Electric trail', 'legendary'],
-  ['winfx:royal', 'Royal shower', 'legendary'], ['walkfx:storm', 'Storm walkout', 'legendary']
+  ['winfx:royal', 'Royal shower', 'legendary'], ['walkfx:storm', 'Storm walkout', 'legendary'],
+  // v2.11 bottom / sock designs (laid out round the legs)
+  ['bdesign:camo', 'Camo bottoms', 'common'], ['bdesign:checker', 'Checker bottoms', 'common'], ['bdesign:splatter', 'Paint splatter bottoms', 'rare'],
+  ['bdesign:tiger', 'Tiger bottoms', 'rare'], ['bdesign:flames', 'Flame bottoms', 'epic'], ['bdesign:lightning', 'Lightning bottoms', 'epic'],
+  ['bdesign:galaxy', 'Galaxy bottoms', 'legendary'], ['bdesign:goldpipe', 'Gold piping', 'legendary']
 ];
 const packItem = id => PACK_ITEMS.find(x => x[0] === id) || null;
 

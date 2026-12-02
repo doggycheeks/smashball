@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.11.0', 'More bottoms and new leg designs', [
+    'Five new bottoms: Bike shorts, Board shorts, Capris, Leggings and Track pants (Customize → Outfit).',
+    'Bottoms and socks now have their own designs, made for legs: side stripe, three stripes, piping, colour block, two-tone, waistband & cuffs - plus Camo, Checker, Paint splatter, Tiger, Flames, Lightning, Galaxy and Gold piping from ranked packs.',
+    'Fixed: the shirt designs on bottoms were cut off in hard lines on the legs.']],
   ['2.10.1', 'Stronger curves at full charge', [
     'Curve shots (Q / E) now bend more the harder you hit them. A fully charged curve - and a curved power drive - used to fly so fast that the bend and the sideways kick on the bounce barely showed.',
     'The curve still lands where you aim.']],

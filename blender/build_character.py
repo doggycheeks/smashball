@@ -1078,6 +1078,24 @@ joggers, joggers_src = shell2('Joggers', legs_full, pant_off(0.016, 0.01, 0.008)
 smooth_shell(joggers, 4, 0.5, 0.001)
 clean_hems(joggers, [('shin', 't', 0.95)])
 
+# v2.11 extra bottoms. They ship in their own file (assets/models/bottoms.glb): run with PB_EXTRA_BOTTOMS=1 and the build
+# stops after skinning and exports only these (athlete.glb / athlete.blend are left alone). The game binds them to each
+# athlete's skeleton at runtime (AthleteRig.attachExtra).
+_hipz = ((nearest == 'hips') & (z < 1.0))
+bike, _ = shell2('Shorts_bike', (_hipz | (np.char.startswith(nearest, 'thigh') & (tpar < 0.6))) & ~is_head, lambda idx: np.full(len(idx), 0.0095), 'Shorts')
+smooth_shell(bike, 3, 0.5, 0.0005); clean_hems(bike, [('thigh', 't', 0.6)])
+leggings, _ = shell2('Leggings', legs_full, pant_off(0.0085, 0.009, 0.0075), 'Shorts')
+smooth_shell(leggings, 3, 0.5, 0.0005); clean_hems(leggings, [('shin', 't', 0.95)])
+capris, _ = shell2('Capris', (_hipz | np.char.startswith(nearest, 'thigh') | (np.char.startswith(nearest, 'shin') & (tpar < 0.55))) & ~is_head,
+                   pant_off(0.016, 0.01, 0.016), 'Shorts')
+smooth_shell(capris, 4, 0.5, 0.001); clean_hems(capris, [('shin', 't', 0.55)])
+board, _ = shell2('Shorts_board', (_hipz | np.char.startswith(nearest, 'thigh') | (np.char.startswith(nearest, 'shin') & (tpar < 0.1))) & ~is_head,
+                  lambda idx: 0.013 + 0.034 * ramp(tp_of(idx), 0.0, 0.9) * startsw(idx, 'thigh') + 0.047 * startsw(idx, 'shin'), 'Shorts')
+smooth_shell(board, 8, 0.5, 0.003); clean_hems(board, [('shin', 't', 0.1)])
+track, _ = shell2('Trackpants', legs_full, pant_off(0.026, 0.011, 0.014), 'Shorts')
+smooth_shell(track, 8, 0.5, 0.003); clean_hems(track, [('shin', 't', 0.95)])
+EXTRA_BOTTOMS = [bike, leggings, capris, board, track]
+
 # hood (down, resting around the back of the neck) + drawstrings
 hv, hf, HN, HS = [], [], 28, 12
 for i in range(HN + 1):
@@ -1357,6 +1375,8 @@ FABRIC_OF = {'Shirt_tee': ('Shirt', 'poly'), 'Shirt_tank': ('Shirt', 'poly'), 'S
              'Jersey': ('Shirt', 'mesh'), 'Hoodie': ('Shirt', 'fleece'), 'Sweater': ('Shirt', 'knit'),
              'Shorts': ('Shorts', 'nylon'), 'Skort': ('Shorts', 'pleat'), 'Shorts_bball': ('Shorts', 'mesh'),
              'Sweatpants': ('Shorts', 'fleece'), 'Joggers': ('Shorts', 'fleece'),
+             'Shorts_bike': ('Shorts', 'nylon'), 'Leggings': ('Shorts', 'nylon'), 'Capris': ('Shorts', 'nylon'),
+             'Shorts_board': ('Shorts', 'nylon'), 'Trackpants': ('Shorts', 'nylon'),
              'Hat': ('Headwear', 'twill'), 'Visor': ('Headwear', 'twill'), 'Bucket': ('Headwear', 'twill'),
              'Beanie': ('Headwear', 'knit'), 'SkiMask': ('Headwear', 'knit'), 'Headband': ('Headwear', 'terry'),
              'Wristbands': ('Wristband', 'terry'), 'Socks': ('Socks', 'knit'),
@@ -1390,7 +1410,7 @@ _sock_mask = ((np.char.startswith(nearest, 'shin') & (z < 0.19)) | np.char.start
               np.char.startswith(nearest, 'toe')) & ~is_head
 socks_ob, socks_src = shell2('Socks', _sock_mask, lambda idx: np.full(len(idx), 0.0035), 'Socks')
 smooth_boundary(socks_ob, 20)
-for ob_ in (tee, long_sl, sweater, sho, bball, sweats, joggers, sleeve_ob, knees_ob):
+for ob_ in (tee, long_sl, sweater, sho, bball, sweats, joggers, sleeve_ob, knees_ob) + tuple(EXTRA_BOTTOMS):
     smooth_boundary(ob_)
 for ob_ in (tank, jersey):   # sleeveless: gentler, so the shoulder straps keep their width
     smooth_boundary(ob_, 5)
@@ -1451,6 +1471,9 @@ add_trim(joggers, M['TrimBottom'], 0.03, lambda q: q[2] < 0.3)
 add_trim(skort, M['TrimBottom'], 0.02, lambda q: q[2] > 0.95)
 side_stripe(sho, M['TrimBottom']); side_stripe(bball, M['TrimBottom'], 0.014); side_stripe(sweats, M['TrimBottom'], 0.009)
 side_stripe(joggers, M['TrimBottom'], 0.008)
+add_trim(bike, M['TrimBottom'], 0.016, lambda q: q[2] > 0.95); add_trim(leggings, M['TrimBottom'], 0.02, lambda q: q[2] > 0.95)
+add_trim(capris, M['TrimBottom'], 0.018, lambda q: True); add_trim(board, M['TrimBottom'], 0.03, lambda q: q[2] > 0.95)
+add_trim(track, M['TrimBottom'], 0.026, lambda q: True); side_stripe(track, M['TrimBottom'], 0.012)
 add_trim(socks_ob, M['Shirt_stripe'], 0.012, lambda q: q[2] > 0.15)
 
 if MIX:
@@ -1686,7 +1709,7 @@ for _nm, _val in (('_HIDE_LEGS', _legs), ('_HIDE_ARMS', _arms)):
     _at = body.data.attributes.new(_nm, 'FLOAT', 'POINT'); _at.data.foreach_set('value', _val)
 add_shape_keys(body)
 for ob_ in (tee, tank, sho, skort, long_sl, hoodie, sweater, jersey, bball, sweats, joggers, shoe, chain, wristbands, socks_ob,
-            polo, dress, sleeve_ob, knees_ob, shoe_run):
+            polo, dress, sleeve_ob, knees_ob, shoe_run) + tuple(EXTRA_BOTTOMS):
     add_shape_keys(ob_)
 EXTRA_KEYS()
 GARMENTS = [tee, tank, long_sl, hoodie, sweater, jersey, sho, skort, bball, sweats, joggers, shoe,
@@ -1695,6 +1718,14 @@ GARMENTS = [tee, tank, long_sl, hoodie, sweater, jersey, sho, skort, bball, swea
 apply_fabrics(GARMENTS)
 for ob in [body] + GARMENTS:
     skin_to_rig(ob)
+if os.environ.get('PB_EXTRA_BOTTOMS'):   # v2.11: only the extra bottoms -> bottoms.glb (nothing else is written)
+    apply_fabrics(EXTRA_BOTTOMS)
+    for ob in EXTRA_BOTTOMS: skin_to_rig(ob)
+    for o in EXTRA_BOTTOMS:
+        o.data.shade_smooth() if hasattr(o.data, 'shade_smooth') else None
+        print('%-14s %6d tris  %d piece(s)' % (o.name, sum(len(p.vertices) - 2 for p in o.data.polygons), islands(o)))
+    export_glb('bottoms.glb', [rig] + EXTRA_BOTTOMS, quality=82, animations=False)
+    sys.exit(0)
 
 OUT = [rig, body] + GARMENTS
 for o in list(bpy.context.scene.objects):

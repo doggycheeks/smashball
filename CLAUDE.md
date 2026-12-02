@@ -591,6 +591,17 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   `contactShot`: sidespin = CURVE_SPIN x (1 + 0.9 power) (x1.25 drive), corkscrew = CURVE_KICK x (1 + 1.3 power) (x1.35
   drive): full-charge bow ~0.58 m (drive 0.53), kick ~8-9 deg. sim-test 11c checks full >= soft, drive >= 0.45 m, lands in.
 
+## v2.11.0 (more bottoms, leg designs)
+- New bottoms Shorts_bike / Leggings / Capris / Shorts_board / Trackpants are built by build_character.py (same shell2 /
+  pant_off / trims / fabrics / body-type shape keys / skinning as the others) but exported ALONE: `PB_EXTRA_BOTTOMS=1
+  Blender --background --factory-startup --python blender/build_character.py -- --no-preview` writes
+  assets/models/bottoms.glb and exits (athlete.glb / athlete.blend untouched). Runtime `AthleteRig.attachBottom`
+  (EXTRA_BOTTOMS; falls back to shorts if bottoms.glb is missing); FULL_LEG = the long ones (skin hidden under them).
+- Bottom / sock designs are their own set, `BOTTOM_DESIGNS` (shader uDesign = 100 + index, a branch laid out round each
+  leg: leg centre x +-0.10, angle 0 = front, +pi/2 = outer side, t = hem..waist from `uYR`). The v2.10 reuse of the top
+  designs on legs was cut off in hard lines (owner's screenshot). Items 'bdesign:<id>'; look.bottomDesign / sockDesign
+  hold bottom ids now (old top ids fall back to plain).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

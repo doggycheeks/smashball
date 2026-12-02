@@ -103,7 +103,8 @@ const OPTS = {
   body:[['athletic', 'Athletic'], ['slim', 'Slim'], ['strong', 'Strong'], ['curvy', 'Curvy']],
   hair:[['short', 'Short'], ['buzz', 'Buzz cut'], ['ponytail', 'Ponytail'], ['bun', 'Bun'], ['long', 'Long'], ['none', 'Bald']],
   top:[['tee', 'T-shirt'], ['polo', 'Polo'], ['tank', 'Tank top'], ['dress', 'Athletic dress'], ['long', 'Long sleeve'], ['hoodie', 'Hoodie'], ['sweater', 'Crewneck sweater'], ['jersey', 'Basketball jersey']],
-  bottom:[['shorts', 'Shorts'], ['skort', 'Skort'], ['bball', 'Basketball shorts'], ['sweats', 'Baggy sweatpants'], ['joggers', 'Joggers']],
+  bottom:[['shorts', 'Shorts'], ['skort', 'Skort'], ['bball', 'Basketball shorts'], ['sweats', 'Baggy sweatpants'], ['joggers', 'Joggers'],
+    ['bike', 'Bike shorts'], ['board', 'Board shorts'], ['capris', 'Capris'], ['leggings', 'Leggings'], ['track', 'Track pants']],   // (v2.11)
   headwear:[['none', 'None'], ['hat', 'Cap'], ['backcap', 'Cap (backwards)'], ['headband', 'Headband'], ['visor', 'Visor'], ['beanie', 'Beanie'], ['bucket', 'Bucket hat'], ['skimask', 'Ski mask (shiesty)']],
   onoff:[['off', 'Off'], ['on', 'On']],
   musicTrack:[['auto', 'Auto'], ['1', 'Sunny Serve'], ['2', 'Rally Drive']],

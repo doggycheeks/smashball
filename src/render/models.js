@@ -21,7 +21,8 @@ const bn = n => THREE.PropertyBinding.sanitizeNodeName(n);
 async function loadCoreModels() {
   const [ath, pad, ball] = await Promise.all(['models/athlete.glb', 'models/paddles.glb', 'models/ball.glb'].map(n => AssetLib.gltf(n)));
   let shoes = null; try { shoes = await AssetLib.gltf('models/shoes.glb'); } catch (e) { console.warn('shoes.glb', e); }   // v2.9 extra shoe models
-  Models.core = {athlete:ath, paddles:pad, ball:ball, shoes};
+  let bottoms = null; try { bottoms = await AssetLib.gltf('models/bottoms.glb'); } catch (e) { console.warn('bottoms.glb', e); }   // v2.11 extra bottoms
+  Models.core = {athlete:ath, paddles:pad, ball:ball, shoes, bottoms};
 }
 async function loadCourtModel() { if (!Models.court) Models.court = await AssetLib.gltf('models/court.glb'); }
 
@@ -184,7 +185,8 @@ function makePaddleModel(look) {
 // ---------------------------------------------------------------- athlete
 const OUTFIT_MESHES = {
   top:{tee:'Shirt_tee', polo:'Polo', tank:'Shirt_tank', dress:'Dress', long:'Shirt_long', hoodie:'Hoodie', sweater:'Sweater', jersey:'Jersey'},
-  bottom:{shorts:'Shorts', skort:'Skort', bball:'Shorts_bball', sweats:'Sweatpants', joggers:'Joggers'},
+  bottom:{shorts:'Shorts', skort:'Skort', bball:'Shorts_bball', sweats:'Sweatpants', joggers:'Joggers',
+    bike:'Shorts_bike', leggings:'Leggings', capris:'Capris', board:'Shorts_board', track:'Trackpants'},   // (v2.11 bottoms.glb)
   hair:{short:'Hair_short', buzz:'Hair_buzz', ponytail:'Hair_ponytail', bun:'Hair_bun', long:'Hair_long', none:null,
     afro:'Hair_buzz', curls:'Hair_buzz', mohawk:'Hair_buzz', spiky:'Hair_short'},   // (v2.10 the procedural styles sit on a base: cosmetics.js)
   headwear:{hat:'Hat', backcap:'Hat', headband:'Headband', visor:'Visor', beanie:'Beanie', bucket:'Bucket', skimask:'SkiMask', none:null, crown:null,
@@ -198,6 +200,14 @@ const OUTFIT_MESHES = {
 // first use (AthleteRig.attachShoe). court / runner are the original two inside athlete.glb.
 const SHOE_MODELS = [['court', 'Court'], ['runner', 'Runner'], ['hightop', 'Hi-Top'], ['skate', 'Skate'], ['procourt', 'Pro Court'], ['slipon', 'Slip-On'], ['chunky', 'Chunky Trainer']];
 const EXTRA_SHOES = {hightop:1, skate:1, procourt:1, slipon:1, chunky:1};
+const EXTRA_BOTTOMS = {bike:1, leggings:1, capris:1, board:1, track:1};   // v2.11 (blender/build_character.py, PB_EXTRA_BOTTOMS=1 -> bottoms.glb)
+const FULL_LEG = {sweats:1, joggers:1, leggings:1, track:1};             // the skin under them isn't drawn
+// v2.11 bottom (and sock) designs: their own patterns, laid out round each LEG (the top designs were placed round the
+// torso and cut off in hard lines on legs): [id, name, default second colour]. Shader uDesign = 100 + index.
+const BOTTOM_DESIGNS = [['', 'Plain'], ['stripe', 'Side stripe'], ['triple', 'Three stripes'], ['piping', 'Piping'], ['block', 'Colour block'],
+  ['twotone', 'Two-tone'], ['cuffs', 'Waistband & cuffs'], ['camo', 'Camo', '#4b5d2c'], ['checker', 'Checker'], ['splatter', 'Paint splatter'],
+  ['tiger', 'Tiger', '#161616'], ['flames', 'Flames', '#ff6a00'], ['lightning', 'Lightning', '#ffe14a'], ['galaxy', 'Galaxy', '#7b5cff'], ['goldpipe', 'Gold piping', '#f4c542']];
+const BOTTOM_DESIGN_IDX = Object.fromEntries(BOTTOM_DESIGNS.map((d, i) => [d[0], i]));
 const SHOE_FINISHES = [['', 'Standard'], ['patent', 'Patent'], ['metal', 'Metallic'], ['glow', 'Glow']];
 // v2.9 top designs, drawn by a shader from each vertex's rest (bind-pose) position, so they stay put on the cloth sim
 // too: [id, name, default second colour ('' = a contrast of the top colour)]. The index is the shader's uDesign.
@@ -222,7 +232,34 @@ float dBand(float d, float w) { float f = fwidth(d) + 1e-4; return 1.0 - smooths
 vec3 dHsv(float h, float s, float v) { vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return v * mix(vec3(1.0), k, s); }
 `;
 const TOP_DESIGN_MAIN = `
-if (uDesign > 0) {
+if (uDesign > 100) {   // v2.11 bottoms / socks: round each leg (0 = front, +pi/2 = the outer side), t = 0 hem .. 1 top
+  vec3 p = vRest, c1 = diffuseColor.rgb, c2 = uD2, col = c2;
+  float sx = p.x < 0.0 ? -1.0 : 1.0, la = atan((p.x - sx * 0.1) * sx, -(p.z + 0.01)), ul = la * 0.065;
+  float t = clamp((p.y - uYR.y) / max(uYR.z - uYR.y, 0.001), 0.0, 1.0), m = 0.0, gl = 0.0, met = -1.0, rgh = -1.0, star = 0.0;
+  float dOut = abs(la - 1.5708), dIn = abs(la + 1.5708);
+  int d = uDesign - 100;
+  if (d == 1) m = dBand(dOut, 0.24);
+  else if (d == 2) m = dBand(dOut, 0.06) + dBand(abs(la - 1.5708 - 0.3), 0.06) + dBand(abs(la - 1.5708 + 0.3), 0.06);
+  else if (d == 3) m = dBand(dOut, 0.07) + dBand(dIn, 0.07);
+  else if (d == 4) m = 1.0 - smoothstep(0.43, 0.45, t);
+  else if (d == 5) m = smoothstep(-0.003, 0.003, p.x);
+  else if (d == 6) m = smoothstep(0.88, 0.9, t) + 1.0 - smoothstep(0.07, 0.09, t);
+  else if (d == 7) { c1 = mix(c1, c1 * 0.55, smoothstep(0.56, 0.59, dF(p * 10.0 + 17.0))); m = smoothstep(0.5, 0.53, dF(p * 10.0)); }
+  else if (d == 8) { vec2 q = floor(vec2(ul, p.y) / 0.045); m = mod(q.x + q.y, 2.0); }
+  else if (d == 9) { vec3 q = p * 14.0; float a1 = smoothstep(0.56, 0.58, dF(q)), a2 = smoothstep(0.58, 0.6, dF(q * 1.4 + 9.0)), a3 = smoothstep(0.6, 0.62, dF(q * 2.1 + 23.0));
+    col = mix(mix(c2, vec3(1.0, 0.24, 0.55), a2), vec3(0.2, 0.85, 1.0), a3); m = max(a1, max(a2, a3)); }
+  else if (d == 10) { float n = dF(p * 6.0); m = smoothstep(0.55, 0.7, sin(p.y * 58.0 + sin(ul * 40.0) * 1.4 + n * 6.0)) * smoothstep(0.3, 0.45, dN(vec3(ul * 40.0, p.y * 9.0, 2.0))); }
+  else if (d == 11) { float n = dF(vec3(ul * 20.0, p.y * 4.0, sx)), h = 0.08 + 0.42 * pow(0.5 + 0.5 * sin(ul * 95.0 + n * 6.0), 1.2) * (0.55 + 0.6 * n);
+    m = 1.0 - smoothstep(h - 0.015, h + 0.015, t); col = mix(c2, mix(c2, vec3(1.0, 0.92, 0.45), 0.8), 1.0 - smoothstep(h - 0.14, h - 0.04, t)); gl = 0.25 * m; }
+  else if (d == 12) { float tri = abs(fract(p.y / 0.12) - 0.5) * 4.0 - 1.0, dd = abs((la - 1.5708) * 0.065 - 0.018 * tri); m = dBand(dd, 0.008); c1 = mix(c1, c2, dBand(dd, 0.025) * 0.22); gl = 0.9 * m; }
+  else if (d == 13) { vec3 sp = mix(vec3(0.015, 0.02, 0.06), c1 * 0.25, 0.25); sp += c2 * smoothstep(0.42, 0.82, dF(p * 3.5)) * 0.95 + vec3(0.85, 0.25, 0.7) * smoothstep(0.52, 0.9, dF(p * 5.0 + 9.0)) * 0.55;
+    vec3 sc = p * 70.0; star = step(0.965, dH(floor(sc))) * (1.0 - smoothstep(0.08, 0.32, length(fract(sc) - 0.5))); c1 = sp + vec3(star); }
+  else if (d == 14) { m = clamp(dBand(dOut, 0.06) + smoothstep(0.9, 0.92, t) + 1.0 - smoothstep(0.06, 0.08, t), 0.0, 1.0); met = 1.0; rgh = 0.3; gl = 0.06; }
+  m = clamp(m, 0.0, 1.0);
+  diffuseColor.rgb = mix(c1, col, m);
+  if (met >= 0.0) { metalnessFactor = mix(metalnessFactor, met, m); roughnessFactor = mix(roughnessFactor, rgh, m); }
+  totalEmissiveRadiance += col * gl + vec3(star) * 1.2;
+} else if (uDesign > 0) {
   vec3 p = vRest, c1 = diffuseColor.rgb, c2 = uD2, col = c2;
   if (uYR.x > 0.5) p.y = 0.875 + (p.y - uYR.y) / max(uYR.z - uYR.y, 0.001) * 0.655;   // (v2.10 bottoms / socks: their height mapped onto a tee's)
   float ang = atan(p.x, -(p.z - 0.005)), u = ang * 0.13;          // round the body (0 = the front), as an arc length
@@ -471,6 +508,25 @@ class AthleteRig {
     head.attach(g);   // keeps the world placement, follows the head from now on
     g.visible = false; this.crown = g;
   }
+  // v2.11 the same for a bottom from bottoms.glb (its body-type morphs come along with the shared geometry)
+  attachBottom(name) {
+    const src = Models.core.bottoms && Models.core.bottoms.scene.getObjectByName(name), home = this.meshes.Shorts;
+    if (!src || !home) return null;
+    const g = new THREE.Group(); g.name = name;
+    g.position.copy(src.position); g.quaternion.copy(src.quaternion); g.scale.copy(src.scale);
+    src.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      const bones = o.skeleton.bones.map(b => this.model.getObjectByName(b.name)); if (bones.some(b => !b)) return;
+      const m = new THREE.SkinnedMesh(o.geometry, o.material.clone()); m.name = o.name;
+      if (o !== src) { m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); }
+      m.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.bindMatrix);
+      m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
+      m.material.roughness = 1; m.material.metalness = 0; m.material.envMapIntensity = 0.35;   // (matte like every garment)
+      g.add(m);
+    });
+    home.parent.add(g); this.meshes[name] = g;
+    return g;
+  }
   // v2.9 bind one of shoes.glb's models to THIS athlete's bones (by name) and keep it next to the original shoes
   attachShoe(name) {
     const src = Models.core.shoes && Models.core.shoes.scene.getObjectByName(name), home = this.meshes.Shoes;
@@ -501,8 +557,11 @@ class AthleteRig {
     this.look = look;
     const shoeName = OUTFIT_MESHES.shoes[look.shoes];
     if (EXTRA_SHOES[look.shoes] && !this.meshes[shoeName]) this.attachShoe(shoeName);   // (v2.9: bound on first use)
-    // (if shoes.glb couldn't load, wear the court shoes: the body has no feet under the shoes)
-    const lk = EXTRA_SHOES[look.shoes] && !this.meshes[shoeName] ? Object.assign({}, look, {shoes:'court'}) : look;
+    const botName = OUTFIT_MESHES.bottom[look.bottom];
+    if (EXTRA_BOTTOMS[look.bottom] && !this.meshes[botName]) this.attachBottom(botName);   // (v2.11)
+    // (if shoes.glb / bottoms.glb couldn't load, wear the court shoes / shorts: the body has nothing under them)
+    let lk = EXTRA_SHOES[look.shoes] && !this.meshes[shoeName] ? Object.assign({}, look, {shoes:'court'}) : look;
+    if (EXTRA_BOTTOMS[look.bottom] && !this.meshes[botName]) lk = Object.assign({}, lk, {bottom:'shorts'});
     const show = new Set();
     for (const [slot, opts] of Object.entries(OUTFIT_MESHES)) {
       let want = lk[slot] in opts ? lk[slot] : Object.keys(opts)[OFF_BY_DEFAULT[slot] ? 1 : 0];
@@ -597,7 +656,7 @@ class AthleteRig {
     }
     if (this.tuckOn) this.updateTuck();
     // hide skin that the chosen long garments cover (prevents knees/elbows poking through on bends)
-    const hideLegs = (look.bottom === 'sweats' || look.bottom === 'joggers') ? 1 : 0;
+    const hideLegs = FULL_LEG[look.bottom] && this.meshes[OUTFIT_MESHES.bottom[look.bottom]] ? 1 : 0;
     const hideArms = (look.top === 'hoodie' || look.top === 'sweater' || look.top === 'long') ? 1 : 0;
     // v2.5.1: skin fully under the chosen top (bit per top in `_hide_top`, blender/top_hide.py) isn't drawn either -
     // the chest poked through tight tops as skin-coloured specks
