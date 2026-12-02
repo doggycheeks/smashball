@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.12.1', 'Effects shown on a court', [
+    'Customize → Effects now turns the preview into a court: ball trails follow your serve over the net, point-win effects go off as you celebrate on court, and walkout effects come with you as you walk out onto the court.',
+    'Every effect you click starts its own scene on a fresh court, so nothing from the last one is left over.']],
   ['2.12.0', 'Smoother dives and better effects', [
     'Dives are smoother: a push-off, a real fall with your free hand reaching for the court, a sliding landing, then rolling over, up onto hands and knees, one knee and back on your feet - no more snapping between poses. (The time it takes to get back up is the same.)',
     'Every effect is rebuilt: streaking sparks, real flames, billowing smoke, twinkling stars, fluttering confetti, fireworks with trails and crackle, branching lightning and soft glowing rings - for trails, point-win and walkout effects, hit effects and signature moves.']],

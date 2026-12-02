@@ -635,6 +635,16 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   with normal blending (additive orange went tan on a bright court). PFX meshes join the game scene on init and move
   with `fxSetHost`.
 
+## v2.12.1 (effects shown on a court)
+- Customize -> Effects (menu.js `previewShow` / `previewShowcase` / `showCycle` / `showCourt` / `showEnv`, owner): the
+  preview becomes a real court (`makeCourtModel`, net at z 0, the player's half z > 0) with grass, a sky and haze. Trail:
+  the player serves (`planServe` + `paddlePose`, ball in the free hand, struck, over the net to `SHOW_AIM`, bounce) and a
+  chase camera follows the ball; point-win: the effect + celebration where the player stands; walkout: the player walks
+  from behind the baseline onto the court in the effect, then celebrates. Each loop cuts back under a fade.
+- Every click starts a NEW scene on the next court colours (`SHOW_THEMES`), with everything cleared: `fxClearAll` bumps
+  `FXH.gen` and the delayed parts of a point-win effect use `fxLater` (dropped after a clear), so nothing overlaps.
+  Leaving the tab restores the studio preview (lights, fov, sky, shadow box, canvas opacity).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

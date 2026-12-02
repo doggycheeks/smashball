@@ -151,7 +151,7 @@ const CATS = {
     heading(L.el, 'Ball trail'); note('Colours the ball\'s trail after your hits (Settings → Ball trail must be on).'); itemTiles(L.el, 'trail', COS_LISTS.trail, L, 'ballTrail');
     heading(L.el, 'Point-win effect'); note('Plays where you stand when your side wins a point.'); itemTiles(L.el, 'winfx', COS_LISTS.winfx, L, 'winFx');
     heading(L.el, 'Walkout effect'); note('Surrounds you in your walkout before every match.'); itemTiles(L.el, 'walkfx', COS_LISTS.walkfx, L, 'walkFx');
-    note('Click an effect to see it in action in the preview.');
+    note('Click an effect to see it in action on a court in the preview.');
     if (!preview.show) previewShow('trail', L.look.ballTrail || 'ice');   // (v2.11.2 a first showcase when you open the tab)
   },
   Paddle:L => {
@@ -483,6 +483,8 @@ function refreshPreview() {
 }
 function renderPreview(dt, now) {
   if (!UI.screen || !['sHome', 'sCustom'].includes(UI.screen)) return;
+  if (preview.show && (UI.screen !== 'sCustom' || UI.cat !== 'Effects')) previewShowStop();
+  if (preview.show && preview.rig) { previewShowcase(dt); pr.render(pScene, pCam); return; }   // v2.12.1 the effect court
   if (preview.rig) {
     preview.swayT = (preview.swayT || 0) + dt;
     if (preview.auto) preview.yaw = Math.PI + 0.42 * Math.sin(preview.swayT * 0.35);   // gentle sway, never spins round
@@ -504,7 +506,6 @@ function renderPreview(dt, now) {
     vis = menuFlatPaddle(preview.rig, preview.ath, vis);
     applyPose(preview.paddle, vis);
     if (preview.fx) preview.fx.update(dt, vis, preview.ath.dims, preview.rig);
-    if (preview.show) { if (UI.screen !== 'sCustom' || UI.cat !== 'Effects') previewShowStop(); else previewShowcase(dt); }   // v2.11.2
     const n = new THREE.Vector3(vis.n.x, vis.n.y, vis.n.z); if (n.y < 0) n.negate();
     const u = (now / 620) % 1, h = 0.32 * 4 * u * (1 - u);   // a parabola: up, hang, back down onto the face
     preview.ball.position.set(vis.P.x, vis.P.y, vis.P.z).addScaledVector(n, BALL_R * 1.4 + 0.004);
@@ -513,40 +514,157 @@ function renderPreview(dt, now) {
   pr.render(pScene, pCam);
 }
 
-// v2.11.2 the Effects tab plays a little scene for the chosen effect: a ball flying past with the trail, the point-win
-// effect going off round your player (celebrating), or your walkout with its effect. The effect pools (fx.js) move into
-// the preview scene meanwhile (fxSetHost) and back when you leave.
+// v2.12.1 (owner) the Effects tab turns the preview into a court and plays a scene for the effect you click: you serve
+// the ball over the net with your trail, celebrate with your point-win effect, or walk out onto the court in your walkout
+// effect. Every click starts a fresh scene on another court (nothing carries over from the last one: fxClearAll also
+// drops the delayed parts of an effect, see fxLater). The effect pools (fx.js) move into the preview scene meanwhile
+// (fxSetHost) and back when you leave.
 const celebClip = look => (CELEBS.find(c => c[0] === look.celeb) || CELEBS[0])[2];
+const SHOW_THEMES = Object.keys(THEMES);
+const SHOWS = {   // at: where the player stands (court frame: net at z 0, the player's half z > 0); cyc: one loop (s)
+  trail:{at:{x:0.9, z:HL + 0.3}, cyc:2.9},
+  winfx:{at:{x:0.3, z:HL - 1.6}, cyc:3.6},
+  walkfx:{at:{x:0.5, z:HL + 3.2}, cyc:5.6, to:HL - 0.6}
+};
+const SHOW_AIM = {x:-1.5, z:-(HL - 1.7)}, SHOW_T = 0.9;   // the serve's landing spot (diagonal service court) + flight time
+// round the court: grass, a sky and a little haze, so it reads as a place rather than a floating slab
+const SHOW_ENV = {ground:null, sky:null, fog:new THREE.Fog(0xcfe0ea, 22, 60)};
+function showEnv(on) {
+  if (!SHOW_ENV.ground) {
+    SHOW_ENV.ground = new THREE.Mesh(new THREE.CircleGeometry(80, 64), new THREE.MeshStandardMaterial({color:0x4a6b45, roughness:1}));
+    SHOW_ENV.ground.rotation.x = -Math.PI / 2; SHOW_ENV.ground.position.y = -0.01; SHOW_ENV.ground.receiveShadow = true;
+    const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#3f7fc4'); g.addColorStop(0.55, '#8dbbe3'); g.addColorStop(1, '#d6e6ef'); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+    SHOW_ENV.sky = new THREE.CanvasTexture(c); SHOW_ENV.sky.colorSpace = THREE.SRGBColorSpace;
+  }
+  if (on) { if (!SHOW_ENV.ground.parent) pScene.add(SHOW_ENV.ground); pScene.background = SHOW_ENV.sky; pScene.fog = SHOW_ENV.fog; }
+  else { pScene.remove(SHOW_ENV.ground); pScene.background = null; pScene.fog = null; }
+}
 function previewShow(kind, style) {
-  preview.show = {kind, style, t:0, next:0};
+  if (!preview.rig) return;
+  showEnv(true); $('preview').style.borderRadius = '14px';
   fxSetHost(pScene); fxClearAll(); FX.cam = pCam;
-  preview.view = 'full'; preview.zoom = kind === 'trail' ? 1.4 : 1.15; preview.cam = null;
+  preview.show = {kind, style, t:0, ct:0, ath:null};
+  // a different court every time (starting from your own court colours)
+  const i0 = SHOW_THEMES.indexOf(S.court);
+  preview.showTheme = preview.showTheme == null ? Math.max(0, i0) : (preview.showTheme + 1) % SHOW_THEMES.length;
+  showCourt(SHOW_THEMES[preview.showTheme]);
+  pFloor.visible = false; if (preview.court) preview.court.visible = false;
+  pHemi.intensity = 0.16 * Math.PI; pSun.intensity = 0.8 * Math.PI; pScene.environmentIntensity = 0.32;
+  pScene.add(pSun.target); pCam.fov = 40; pCam.updateProjectionMatrix();
+  Object.assign(pSun.shadow.camera, {left:-3, right:3, top:3, bottom:-3}); pSun.shadow.camera.updateProjectionMatrix();
+  preview.cam = null; preview.camLook = null;
+  if (preview.ball) preview.ball.visible = false;
+  showCycle(preview.show);
+}
+async function showCourt(theme) {
+  try { await AssetLib.loadList(['models/court.glb'], () => {}); await loadCourtModel(); } catch (e) { console.warn('effect court', e); return; }
+  if (!preview.show || SHOW_THEMES[preview.showTheme] !== theme) return;   // (moved on meanwhile)
+  if (preview.showCourt) pScene.remove(preview.showCourt);
+  const th = THEMES[theme] || THEMES.bluegreen;
+  preview.showCourt = makeCourtModel(th[0], th[1]);
+  preview.showCourt.traverse(o => { if (o.isMesh) o.material.envMapIntensity = 0.5; });
+  pScene.add(preview.showCourt);
 }
 function previewShowStop() {
   if (!preview.show) return;
   preview.show = null; fxClearAll(); fxSetHost(scene); FX.cam = null;
-  if (preview.sball) { pScene.remove(preview.sball); preview.sball = null; }
+  if (preview.sball) preview.sball.visible = false;
+  if (preview.showCourt) { pScene.remove(preview.showCourt); preview.showCourt = null; }
   if (preview.ball) preview.ball.visible = true;
-  preview.zoom = 1;
+  if (preview.ath) { preview.ath.pos = {x:0, z:0}; preview.ath.prev = {x:0, z:0}; preview.ath.vel = {x:0, z:0}; preview.ath.swing = null; }
+  if (preview.rig) preview.rig.state.react = null;
+  pFloor.visible = true; pHemi.intensity = 0.55 * Math.PI; pSun.intensity = Math.PI; pScene.environmentIntensity = 0.6;
+  pSun.position.set(2.5, 5, 3.5); pSun.target.position.set(0, 0, 0); pSun.target.updateMatrixWorld();
+  Object.assign(pSun.shadow.camera, {left:-1.5, right:1.5, top:2.5, bottom:-0.5}); pSun.shadow.camera.updateProjectionMatrix();
+  pCam.fov = 30; pCam.updateProjectionMatrix();
+  $('preview').style.opacity = ''; $('preview').style.borderRadius = ''; showEnv(false);
+  preview.zoom = 1; preview.cam = null;
 }
-const _shv = new THREE.Vector3();
+// (re)start one loop of the scene
+function showCycle(P) {
+  const D = SHOWS[P.kind], a = preview.ath; P.ath = a; P.ct = 0; P.fired = false; P.bounced = false;
+  a.pos = {x:D.at.x, z:D.at.z}; a.prev = {x:D.at.x, z:D.at.z}; a.vel = {x:0, z:0}; a.swing = null;
+  const st = preview.rig.state; st.react = null; st.dv = null; P.camBall = null;
+  if (P.kind !== 'winfx') preview.cam = null;   // (a cut back to the start of the loop, under the fade)
+  fxClearAll();
+  if (P.kind === 'trail') a.swing = planServe(a, 0.5, SHOW_AIM, NO_MODS);
+}
+const _shv = new THREE.Vector3(), _shp = new THREE.Vector3(), _shl = new THREE.Vector3();
 function previewShowcase(dt) {
-  const P = preview.show, look = preview.rig.look; P.t += dt;
+  const P = preview.show, D = SHOWS[P.kind], look = preview.rig.look;
+  if (P.ath !== preview.ath) showCycle(P);   // (the look changed: a new rig / athlete)
+  const a = preview.ath;
+  P.t += dt; P.ct += dt;
+  if (P.ct >= D.cyc) showCycle(P);
+  const t = P.ct;
+  Clock.tickStart = 0; Clock.span = 0;
+  let state = 'menu', ballPos = null, head = _shl.set(a.pos.x, 1.55, a.pos.z - 4);
+  if (!preview.sball) { preview.sball = makeBallModel(S.ballColor, S.ballSkin); preview.sball.scale.setScalar(1.3); pScene.add(preview.sball); }
+  const ball = preview.sball;
   if (P.kind === 'trail') {
-    if (!preview.sball) { preview.sball = makeBallModel(S.ballColor); preview.sball.scale.setScalar(1.5); pScene.add(preview.sball); }
-    if (preview.ball) preview.ball.visible = false;
-    const T = 1.15, k = (P.t % (2 * T)) / T, dir = k < 1 ? 1 : -1, u = k < 1 ? k : k - 1;
-    if (u < 0.04) FX.trail.length = 0;   // (a fresh pass each way)
-    _shv.set(dir * (-2.6 + 5.2 * u), 0.35 + 1.4 * 4 * u * (1 - u), -1.1);
-    preview.sball.position.copy(_shv); preview.sball.rotation.x += dt * 14;
-    fxTrailStep(dt, _shv, 14, P.style, true, true);
-  } else if (P.kind === 'winfx') {
-    if (P.t >= P.next) { P.next = P.t + 2.6; if (P.style) cosWinFxAt(0, 0, P.style, true); preview.rig.react(celebClip(look)); }
-  } else if (P.kind === 'walkfx') {
-    if (P.style) cosWalkEmit(dt, P.style, {x:0, z:0}, look.shirt);
-    if (P.t >= P.next) { P.next = P.t + 2.2; preview.rig.react(celebClip(look)); }
+    // the serve: the ball sits in the free hand, drops, is struck, flies over the net into the diagonal service court,
+    // bounces and runs on; the trail (and its particles) follows it from the strike
+    const sw = a.swing; state = t < sw.tc + 0.05 ? 'serve' : 'rally';
+    const C = sw.C, L = {x:SHOW_AIM.x, y:BALL_R, z:SHOW_AIM.z}, T = SHOW_T;
+    const v = {x:(L.x - C.x) / T, z:(L.z - C.z) / T, y:(L.y - C.y + 0.5 * GRAV * T * T) / T};
+    let speed = 0, vis = true;
+    if (t < sw.tc) { const H = handHoldPos(a, bodyAt(a, t)), td = Math.max(0, t - sw.t0); _shv.set(H.x, H.y - 0.5 * GRAV * td * td, H.z); }
+    else {
+      const u = t - sw.tc;
+      if (u < T) { _shv.set(C.x + v.x * u, C.y + v.y * u - 0.5 * GRAV * u * u, C.z + v.z * u); speed = Math.hypot(v.x, v.z, v.y - GRAV * u); }
+      else {
+        const u2 = u - T, vy = -(v.y - GRAV * T) * 0.6;
+        if (!P.bounced) { P.bounced = true; fxBounce(L.x, L.z, 7); }
+        _shv.set(L.x + v.x * 0.72 * u2, Math.max(BALL_R, L.y + vy * u2 - 0.5 * GRAV * u2 * u2), L.z + v.z * 0.72 * u2);
+        speed = Math.hypot(v.x, v.z) * 0.72; vis = u2 < 0.75;
+      }
+    }
+    if (t < 0.05) FX.trail.length = 0;
+    ball.visible = vis; ball.position.copy(_shv); ball.rotation.x -= dt * (speed > 1 ? 20 : 0);
+    ballPos = _shv;
+    if (t >= sw.tc) fxTrailStep(dt, _shv, speed, P.style, true, true);
+  } else {
+    ball.visible = false;
+    if (P.kind === 'winfx') {
+      // the point is won: the effect goes off where you stand and you celebrate
+      if (!P.fired && t > 0.35) { P.fired = true; if (P.style) cosWinFxAt(a.pos.x, a.pos.z, P.style, true); preview.rig.react(celebClip(look)); }
+    } else {
+      // the walkout: from behind the baseline onto the court, then your celebration, the effect round you all along
+      const W0 = 0.3, W1 = 3.1, ramp = 0.45, dist = D.at.z - D.to, vmax = dist / (W1 - W0 - ramp);
+      const sp = t < W0 || t > W1 ? 0 : vmax * Math.min(1, (t - W0) / ramp, (W1 - t) / ramp);
+      a.vel = {x:0, z:-sp}; a.pos.z = Math.max(D.to, a.pos.z - sp * dt); a.prev = {x:a.pos.x, z:a.pos.z};
+      if (!P.fired && t > W1 + 0.15) { P.fired = true; preview.rig.react(celebClip(look)); }
+      if (P.style) cosWalkEmit(dt, P.style, a.pos, look.shirt);
+    }
   }
-  fxPuffStep(dt); vfxUpdate(dt, preview.sball ? preview.sball.position : _shv.set(0, -9, 0));
+  // the player
+  const pose = paddlePose(a, t); pose.t = t;
+  const vis = preview.rig.update(a, pose, ballPos || head, dt, false, {state, server:0});
+  applyPose(preview.paddle, vis);
+  if (preview.fx) preview.fx.update(dt, vis, a.dims, preview.rig);
+  // the sun's shadow box follows the player
+  pSun.position.set(a.pos.x + 2.5, 5, a.pos.z + 3.5); pSun.target.position.set(a.pos.x, 0, a.pos.z); pSun.target.updateMatrixWorld();
+  // the camera
+  const drift = Math.sin(P.t * 0.3);
+  let cam, tgt;
+  if (P.kind === 'trail') {   // a chase camera: on the server, then along with the ball over the net
+    // (it follows the ball until just after the bounce, then holds there while the ball runs off)
+    if (!P.camBall || t <= a.swing.tc + SHOW_T + 0.3) P.camBall = ball.position.clone();
+    const f = a.swing && t > a.swing.tc ? smooth01((t - a.swing.tc) / 0.35) : 0, B = P.camBall;
+    tgt = _shv.set(lerp(a.pos.x - 0.3, B.x, f), lerp(1.0, Math.max(0.5, B.y * 0.8), f), lerp(a.pos.z - 1.0, B.z, f));
+    cam = _shp.set(tgt.x + 3.4 + 0.3 * drift, 2.2, tgt.z + 3.6);
+  }
+  else if (P.kind === 'winfx') { cam = _shp.set(a.pos.x + 1.6 + 0.5 * drift, 1.9, a.pos.z - 5.8); tgt = _shv.set(a.pos.x, 1.25, a.pos.z); }
+  else { cam = _shp.set(a.pos.x + 2.8 + 0.3 * drift, 1.8, a.pos.z - 4.6); tgt = _shv.set(a.pos.x, 1.05, a.pos.z); }
+  if (!preview.cam) { preview.cam = cam.clone(); preview.camLook = tgt.clone(); }
+  const ck = P.kind === 'trail' ? 7 : 5; preview.cam.lerp(cam, Math.min(1, dt * ck)); preview.camLook.lerp(tgt, Math.min(1, dt * ck));
+  pCam.position.copy(preview.cam); pCam.lookAt(preview.camLook);
+  // fade in each new scene (and each serve / walkout loop in and out)
+  let op = Math.min(1, P.t / 0.35);
+  if (P.kind !== 'winfx') op = Math.min(op, P.ct / 0.25, (D.cyc - P.ct) / 0.25);   // (each loop cuts back to the start)
+  $('preview').style.opacity = String(clamp(op, 0, 1));
+  fxPuffStep(dt); vfxUpdate(dt, ball.position);
 }
 
 // v2.5.1: in the menu the paddle is held FLAT (face up) for the keep-ups: the wrist turns the paddle, by the smallest
