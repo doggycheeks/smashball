@@ -1,6 +1,12 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.10.1 · PR · stronger curves at full charge
+What: owner: curves didn't work at full charge. The faster ball hid the fixed bend / bounce kick; curve sidespin and
+corkscrew now scale with the shot's power (more on drives). New sim-test 11c (53 tests).
+Files: src/core/swing.js, tools/sim-test.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the power-scaled curve spin (owner).
+
 ## 2026-12-02 · v2.10.0 · PR #19 · cosmetics for every category, accessory fixes, no clothing physics
 What: owner: more cosmetics for everything (not just shoes / tops), fix bugged accessories (the chain), remove clothing
 physics. New src/render/cosmetics.js (hair, headwear, glasses, necklaces, earrings, watches fitted per athlete;

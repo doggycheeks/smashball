@@ -66,7 +66,7 @@ function clampAim(a, aim, serving) {
   }
   return {x:clamp(aim.x, -HW + AIM_MARGIN, HW - AIM_MARGIN), z:s * clamp(aim.z * s, 0.3, HL - AIM_MARGIN)};
 }   // v2.3: seconds of 'effective timing' error (0.6 x the press error) that still count as a clean hit
-const CURVE_SPIN = 270;      // rad/s of sidespin for a curve shot (+60 at full power); bows ~0.35-0.5 m mid-flight
+const CURVE_SPIN = 270;      // rad/s of sidespin for a curve shot (x (1 + 0.9 power), x1.25 on a drive: v2.11)
 const CURVE_KICK = 55;       // rad/s of corkscrew spin: the ball also kicks toward the curve when it bounces
 const NO_MODS = {power:false, curve:0};
 const RECOVER = 0.2;
@@ -407,8 +407,11 @@ function contactShot(a, sw, hit, from, target, skill) {
   const tr = V3(-fdir.z, 0, fdir.x);                                    // right of the ball's travel
   let spin = vscale(V3(fdir.z, 0, -fdir.x), spinMag);                   // + = topspin about (up x dir)
   if (cv) {   // sidespin bends the flight toward `cv` (Magnus a = k w x v); corkscrew spin kicks it on the bounce
-    spin = vadd(spin, V3(0, -cv * (CURVE_SPIN + 60 * power), 0));
-    spin = vadd(spin, vscale(fdir, cv * CURVE_KICK));
+    // v2.11 (owner: curves "didn't work" at full charge): a faster ball has less time to bend and its bounce kick is a
+    // smaller angle, so a full-charge curve barely showed (kick 4.9 deg soft -> 3.7 deg full; a drive 2.4 deg). The sidespin
+    // and the corkscrew now grow with the power (and more on a drive), so harder curves bend MORE, not less.
+    spin = vadd(spin, V3(0, -cv * CURVE_SPIN * (1 + 0.9 * power) * (pw ? 1.25 : 1), 0));
+    spin = vadd(spin, vscale(fdir, cv * CURVE_KICK * (1 + 1.3 * power) * (pw ? 1.35 : 1)));
     info.curveDir = tr;
   }
   let sol = solveShot(from, tgt, T, spin, ps ? ps.margin : st.margin);

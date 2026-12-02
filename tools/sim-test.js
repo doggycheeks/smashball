@@ -602,6 +602,36 @@ for (const diff of ['easy', 'medium', 'hard']) {
 }
 check('the AI dives for balls it cannot otherwise reach', aiDives > 0, aiDives + ' AI dives in 3 matches');
 
+// ---------- 11c. v2.11 (owner): a curve still bends at full charge - harder curves bend more - and still lands in
+{
+  let seed = 777; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const curveShot = (charge, power, aim) => {
+    simInit({diff:'medium', target:11}, LOOK, LOOK, ['human', 'ai']);
+    const a = Sim.players[0], b = Sim.ball; a.pos = {x:0, z:6.2}; a.prev = {x:0, z:6.2};
+    Object.assign(Match, {state:'rally', lastHitter:1, shots:5, bounces:1}); Sim.inputs[0].aim = aim;
+    b.p = V3(rightOf(a).x * 0.7, 1.2, -2); b.v = V3(0, 3, 13); b.w = V3(); b.active = true; b.hitCd = 0;
+    let pressed = false, out = null;
+    for (let k = 0; k < 600 && !out; k++) {
+      if (!pressed) { const ch = chooseContact(a, Sim.t, Sim.ball, Match.bounces, {dive:false}); if (ch.tHit != null && ch.tHit <= STROKES.ground.tc + 0.004) { Sim.inputs[0].swing = true; Sim.inputs[0].swingMods = {power, curve:1, charge}; pressed = true; } }
+      simTick();
+      for (const e of Sim.events) if (e.type === 'hit' && e.side === 0 && !out) {
+        const c = cloneBall(b); c.hitCd = 0; const p0 = vcopy(c.p), pts = []; let land = null;
+        for (let j = 0; j < 4000 && !land; j++) { const ev = []; ballSubstep(c, SUB_DT, ev); pts.push(vcopy(c.p)); for (const x of ev) { if (x.type === 'net') land = {net:true}; else if (x.type === 'bounce') land = {x:x.x, z:x.z}; } }
+        const p1 = pts[pts.length - 1], dx = p1.x - p0.x, dz = p1.z - p0.z, L = Math.hypot(dx, dz) || 1;
+        let bow = 0; for (const p of pts) bow = Math.max(bow, Math.abs(((p.x - p0.x) * dz - (p.z - p0.z) * dx) / L));
+        out = {bow, land};
+      }
+      Sim.events.length = 0;
+    }
+    return out;
+  };
+  const soft = curveShot(0.3, false, {x:0, z:-5}), full = curveShot(1, false, {x:0, z:-5}), drive = curveShot(1, true, {x:0, z:-5});
+  let n = 0, outs = 0;
+  for (let i = 0; i < 40; i++) { const r = curveShot(1, i % 2 === 1, {x:(rnd() * 2 - 1) * HW * 0.85, z:-(KITCHEN + 0.6 + rnd() * (HL - KITCHEN - 1.2))}); if (!r || !r.land) continue; n++; if (r.land.net || Math.abs(r.land.x) > HW + BALL_R || Math.abs(r.land.z) > HL + BALL_R) outs++; }
+  __out('  curve bow: soft ' + soft.bow.toFixed(2) + ' m · full charge ' + full.bow.toFixed(2) + ' m · full-charge drive ' + drive.bow.toFixed(2) + ' m · full-charge curves in: ' + (n - outs) + '/' + n);
+  check('a full-charge curve bends at least as much as a soft one (drives too) and lands in', full.bow >= soft.bow && drive.bow >= 0.45 && outs <= 2);
+}
+
 // ---------- 15. v2.9 ranked packs: earning (8 wins at Gold+), guarantees, odds, no duplicates while new items are left
 {
   let seed = 99; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
