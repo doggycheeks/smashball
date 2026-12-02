@@ -3,6 +3,15 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.8.0', 'Friends, spectating and ranked 2v2', [
+    'Friends (Multiplayer -> Friends): everybody with an account is on your list. See who is online, who is queuing (and for what) and who is in a match.',
+    'Spectate: click a friend who is playing and press Spectate to watch their match live. You follow them into their next match too. The player sees who is watching.',
+    'A live online count on the home screen: how many players are on, in a match, and queuing for each mode.',
+    'Ranked 2v2 has its own queue and its own rank (separate from 1v1), with its own leaderboard and its own Pickle King. Switch between Ranked 1v1 and Ranked 2v2 at the top of the Ranked screen. If the 2v2 queue is short on players, computer players fill the empty seats.',
+    'Placement games no longer move your ELO: after your placement games your ELO and rank are set from how you did, so you start climbing from your real rank.',
+    'Super Strike is now a laser: really fast, dead straight, and it always lands in the court wherever you aim.',
+    'No more camera zoom on the server before a serve (or on match point), so aiming your serve is easier.',
+    'Customize: click a locked colour, pattern, rank paddle or the crown to preview it on your player.']],
   ['2.7.1', 'DINK! Pickleball', [
     'The game has a name: DINK! Pickleball.',
     'Main menu: your player holds the paddle flat while bouncing the ball on it.',

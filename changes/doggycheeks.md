@@ -1,6 +1,16 @@
 # Change log: doggycheeks
-Last read: kurschel30-debug.md up to 2026-12-01 · v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
-Working on: v2.8 friends tab + spectating, ranked placement (no ELO until placed), no match-point zoom, preview locked items (branch doggycheeks/friends-spectate)
+Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
+
+## 2026-12-01 · v2.8.0 · branch doggycheeks/friends-spectate (PR #11) · friends, spectating, ranked 2v2, placement
+What: Friends tab + online count (presence 'pb3d-online' for everyone), spectating friends' matches (watch rooms on
+the match server), placement games no longer move ELO (ELO set at the end), a separate 2v2 rank with its own queue /
+board / Pickle King, Super Strike as a straight fast laser that always lands in, no serve camera zoom, preview locked
+Customize items. Server: relay.py lets 'w...' lobby codes hold 12 spectators.
+Files: src/spectate.js (new), src/main.js, src/net.js, src/cloud.js, src/lobby.js, src/ui/menu.js, src/ui/ranked.js,
+src/core/ranking.js, src/core/sim.js, src/core/physics.js, src/render/fx.js, src/settings.js, server/relay.py,
+index.html, tools/sim-test.js (+1 test), src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: no serve zoom (owner); placement doesn't move ELO (owner); separate 1v1 / 2v2 ranks (owner); the laser
+Super Strike (owner: fast, straight, always in).
 
 ## 2026-12-01 · v2.7.0 · branch doggycheeks/rank-vfx · rank smoke effects
 What: thin animated smoke wisps + glints for the rank reward paddles and the Pickle King crown (src/render/rankfx.js),
