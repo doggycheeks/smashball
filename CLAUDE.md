@@ -618,6 +618,23 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   scene (`fxSetHost`, `fxClearAll`, FX.cam = pCam); `fxTrailStep`, `fxPuffStep`, `cosWinFxAt(x, z, style, small)`,
   `cosWalkEmit` were split out so the preview can drive them. Stopped on leaving the tab / screen / hideScreens.
 
+## v2.12.0 (smoother dives, particle effects)
+- Dive clips (pb_anims.py `dive_keys`): extra poses push2 / descend / touch / settle / roll / rise (14 keys), ground fit
+  window 0.40-0.50 in and 1.14-1.30 out. Patched into athlete.glb WITHOUT a re-export: `tools/patch_athlete_anims.py
+  <clips.glb> dive dive_l` (export the armature with its actions from athlete.blend after pb_anims.build_all; channels
+  matched by bone name; meshes / patches untouched). Runtime (models.js): the clip time follows a monotone cubic
+  (`monoCubic`) through ts / tB / landed / tu / tDone -> 0 / 0.3 / 0.55 / 1.0 / 1.5, landed = max(tl, tB + 0.24) (the
+  fall snapped in ~0.05 s on short slides); DIVE.down 0.45 -> 0.3, up 0.5 -> 0.65 (same total recovery); the dive
+  ground lift is eased (`st.diveLift`); blend in 0.1 s, out 0.3 s.
+- `src/render/particles.js` (before fx.js): instanced camera-facing sprites from a painted atlas (`PT`: glow, spark,
+  star, confetti, smoke, flame, ring, ember), colour / size over life, spin, flutter, twinkle, drag, gravity, velocity
+  stretch; pools PFX.add (additive) / PFX.alpha (normal), emitters (`PFX.emit`: rockets). Colours are linear
+  (`pcol`, `phot`); the shader ends in colorspace_fragment. The atlas canvas is flipped in UV (row 0 = top half).
+- fx.js on top of it: vfxBurst (streaks + embers + flash), soft textured rings, confetti chips, branched lightning
+  (`cosBoltPath` / `cosBoltMesh`), every point-win / walkout / trail effect (`TRAILS[*].fx`). Flame tongues are drawn
+  with normal blending (additive orange went tan on a bright court). PFX meshes join the game scene on init and move
+  with `fxSetHost`.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
