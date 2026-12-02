@@ -486,29 +486,32 @@ def build_rooftop():
     join(pick(props, M_pot), 'Planters')
     join(pick(props, M_plant), 'Shrubs')
     # string lights: catenaries between poles along both long sides (bulb positions for the game too)
+    # v2.8.1: hung high (PH 5.6 m; they sagged to 2.6 m, into the view) and no strands across the two ends (those ran
+    # right past the match cameras behind the baselines and glowed in front of the far player)
+    PH = 5.6
     bulbs, wires = [], []
     poles = []
     for s in (1, -1):
         for i in range(5):
             y = -12 + i * 6
-            poles.append(cyl('pole', 0.05, 3.6, (s * 9.5, y, 1.8), M_metal, c, 8))
+            poles.append(cyl('pole', 0.05, PH, (s * 9.5, y, PH / 2), M_metal, c, 8))
     for s in (1, -1):
         for i in range(4):
             y0, y1 = -12 + i * 6, -12 + (i + 1) * 6
             for k in range(13):
-                t = k / 12; y = y0 + (y1 - y0) * t; zc = 3.6 - 0.55 * math.sin(math.pi * t)
+                t = k / 12; y = y0 + (y1 - y0) * t; zc = PH - 0.55 * math.sin(math.pi * t)
                 bulbs.append((s * 9.5, y, zc - 0.08))
-            pts = [(s * 9.5, y0 + (y1 - y0) * k / 12, 3.6 - 0.55 * math.sin(math.pi * k / 12)) for k in range(13)]
+            pts = [(s * 9.5, y0 + (y1 - y0) * k / 12, PH - 0.55 * math.sin(math.pi * k / 12)) for k in range(13)]
             cd = bpy.data.curves.new('w', 'CURVE'); cd.dimensions = '3D'; sp = cd.splines.new('POLY'); sp.points.add(len(pts) - 1)
             for j, p in enumerate(pts): sp.points[j].co = (*p, 1)
             cd.bevel_depth = 0.008; w = bpy.data.objects.new('wire', cd); c.objects.link(w); w.data.materials.append(M_wire); wires.append(w)
     # cross strands over the court
-    for i in range(5):
+    for i in range(1, 4):
         y = -12 + i * 6
         for k in range(17):
-            t = k / 16; x = -9.5 + 19 * t; zc = 3.6 - 0.9 * math.sin(math.pi * t)
+            t = k / 16; x = -9.5 + 19 * t; zc = PH - 0.6 * math.sin(math.pi * t)
             bulbs.append((x, y, zc - 0.08))
-        pts = [(-9.5 + 19 * k / 16, y, 3.6 - 0.9 * math.sin(math.pi * k / 16)) for k in range(17)]
+        pts = [(-9.5 + 19 * k / 16, y, PH - 0.6 * math.sin(math.pi * k / 16)) for k in range(17)]
         cd = bpy.data.curves.new('w', 'CURVE'); cd.dimensions = '3D'; sp = cd.splines.new('POLY'); sp.points.add(len(pts) - 1)
         for j, p in enumerate(pts): sp.points[j].co = (*p, 1)
         cd.bevel_depth = 0.008; w = bpy.data.objects.new('wire', cd); c.objects.link(w); w.data.materials.append(M_wire); wires.append(w)

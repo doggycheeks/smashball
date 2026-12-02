@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.8.1', 'Serve sides, rooftop lights', [
+    'Singles: you and your opponent only change sides when the server wins a point. Losing your serve no longer moves anyone.',
+    'City Rooftop: the string lights hang much higher, so they no longer glow in front of the court.']],
   ['2.8.0', 'Friends, spectating and ranked 2v2', [
     'Friends (Multiplayer -> Friends): everybody with an account is on your list. See who is online, who is queuing (and for what) and who is in a match.',
     'Spectate: click a friend who is playing and press Spectate to watch their match live. You follow them into their next match too. The player sees who is watching.',
