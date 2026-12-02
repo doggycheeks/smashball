@@ -457,7 +457,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   thin camera-facing ribbon (side vector in the vertex shader from `cameraPosition`, so any camera / split screen /
   preview works) + a 3.4x wider faint halo ribbon, smoothed (1-2-1, two passes) and broken up by a scrolling noise
   texture. Premultiplied blending (ONE, ONE_MINUS_SRC_ALPHA, alpha x 0.45): pure additive went white on the beach.
-  Paddle: 3 wisps whose emitters slide round the rim; crown: 3 wisps from `rig.crownTips` (buildCrown), pushed up +
+  Paddle: `PADDLE_WISPS` (5 since v2.8.6, owner: a little more smoke; was 3, life 1.2 -> 1.45) wisps whose emitters slide round the rim; crown: 3 wisps from `rig.crownTips` (buildCrown), pushed up +
   outward. `Glints`: star Points on the face / crown. Off with `S.rankFx` 'off' (Settings -> Rank effects) or Low quality.
 - Owner: smoke must stay SKINNY (it must not cover the screen) and keep moving. No Blender assets: all procedural.
 

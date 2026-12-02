@@ -16,6 +16,7 @@ const RANKFX_STYLE = {
   crown:    {cols:['#f4c542', '#9be15d', '#fff1b0'], glint:'#fff6cf', glints:5}
 };
 const RankFX = {tex:null, star:null, t:0};
+const PADDLE_WISPS = 5;   // smoke wisps sliding round a rank paddle's rim (v2.8.6; 3 before)
 const rankFxOn = () => S.rankFx !== 'off' && S.quality !== 'low';
 
 // A tileable, streaky noise (smoke breaks up along the wisp): periodic value-noise fbm, stretched along x.
@@ -223,7 +224,8 @@ class PlayerRankFX {
     this.paddle = null; this.crown = null; this.t = Math.random() * 10;
     const fin = RANKFX_STYLE[look.paddleFinish];
     if (fin) this.paddle = {style:fin, glints:new Glints(fin.glint, fin.glints), phase:Math.random() * 6.28,
-      wisps:fin.cols.map((c, i) => new SmokeWisp(c, {life:1.2, width:0.0055, buoy:0.55, turb:0.55, opacity:i === 1 ? 0.7 : 0.95}))};
+      // v2.8.6 (owner: a little more smoke): 5 wisps (was 3, one per colour), longer trails, a touch denser; still skinny
+      wisps:Array.from({length:PADDLE_WISPS}, (_, i) => new SmokeWisp(fin.cols[i % fin.cols.length], {life:1.45, width:0.0055, buoy:0.55, turb:0.55, opacity:i % 3 === 1 ? 0.78 : 1}))};
     if (look.headwear === 'crown') { const st = RANKFX_STYLE.crown;
       this.crown = {glints:new Glints(st.glint, st.glints), wisps:st.cols.map((c, i) => new SmokeWisp(c, {life:0.95, width:0.0045, buoy:0.38, turb:0.95, opacity:0.8}))}; }
     for (const part of [this.paddle, this.crown]) if (part) { for (const w of part.wisps) this.group.add(w.mesh); this.group.add(part.glints.mesh); }
@@ -238,7 +240,7 @@ class PlayerRankFX {
       this.paddle.phase += dt * 0.55;
       this.paddle.wisps.forEach((w, i) => {
         // each emitter slides round the rim at its own pace (they never bunch up)
-        const ang = this.paddle.phase * (1 + 0.23 * i) + i * 2.094, ca = Math.cos(ang), sa = Math.sin(ang);
+        const ang = this.paddle.phase * (1 + 0.17 * i) + i * 6.2832 / PADDLE_WISPS, ca = Math.cos(ang), sa = Math.sin(ang);
         const e = {x:P.x + xa.x * A * ca + tp.x * B * sa, y:P.y + xa.y * A * ca + tp.y * B * sa, z:P.z + xa.z * A * ca + tp.z * B * sa};
         const o = {x:xa.x * ca + tp.x * sa, y:xa.y * ca + tp.y * sa, z:xa.z * ca + tp.z * sa};
         w.update(dt, t, e, o, true);

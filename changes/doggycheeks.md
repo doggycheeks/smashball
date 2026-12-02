@@ -1,6 +1,12 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.8.6 · PR · more rank paddle smoke
+What: owner asked for a little more smoke on the rank paddles: PADDLE_WISPS 5 (was 3, colours cycle), trails last
+1.45 s (was 1.2), slightly denser; width unchanged (owner: smoke stays skinny). Crown smoke unchanged.
+Files: src/render/rankfx.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the extra paddle wisps (owner).
+
 ## 2026-12-02 · v2.8.5 · PR · full-charge hits go where you aim
 What: owner: full-charge hits still felt wild. A player's release inside the forgiving timing window no longer turns the
 ball (swing.js contactShot, human yaw = only the error beyond HUMAN_FREE, cap 0.07 rad). Well-timed full-charge rally
