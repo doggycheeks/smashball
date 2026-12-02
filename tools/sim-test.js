@@ -384,23 +384,24 @@ function doublesMatch(diff, target) {
   Match.score = [2, 0]; Match.state = 'rally'; endRallyNow(0, 'T'); Match.timer = 0; rulesTick(0); ok = ok && onRight() && Match.server === 1;
   simInit({diff:'medium', target:3, bestOf:3}, [LOOK, LOOK, LOOK, LOOK], ['ai', 'ai', 'ai', 'ai']);
   Match.score = [2, 0]; Match.state = 'rally'; endRallyNow(0, 'T'); Match.timer = 0; rulesTick(0); ok = ok && onRight() && Match.serverNum === 2;
-  // v2.4.1 rulebook check (USA Pickleball 5.A / 5.B / 6.B): an independent model of server, server number and courts,
+  // v2.4.1 rulebook check (USA Pickleball 5.B / 6.B; v2.8.1 singles: courts change only when the server wins a point):
+  // an independent model of server, server number and courts,
   // compared with the game after every random point in singles and doubles
   let all = 0, bad = 0, why = '';
   for (const n of [2, 4]) {
     if (n === 4) simInit({diff:'medium', target:11}, [LOOK, LOOK, LOOK, LOOK], Array(4).fill('ai')); else simInit({diff:'medium', target:11}, LOOK, LOOK, ['ai', 'ai']);
-    const M = {server:Match.server, num:n === 4 ? 2 : 1, idx:Match.serverIdx, score:[0, 0], start:[0, 1]};   // start: each team's starting server
+    const M = {server:Match.server, num:n === 4 ? 2 : 1, idx:Match.serverIdx, score:[0, 0], start:[0, 1], sR:true};   // start: each team's starting server; sR: v2.8.1 singles court
     const rightOfTeam = t => n === 4 ? (M.score[t] % 2 === 0 ? M.start[t] : partnerIdx(M.start[t])) : t;
     let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let p = 0; p < 70 && Match.state !== 'over'; p++) {
       const w = rnd() < 0.5 ? 0 : 1;
       Match.state = 'rally'; endRallyNow(w, 'T'); Match.timer = 0; rulesTick(0);
-      if (w === M.server) M.score[w]++;
+      if (w === M.server) { M.score[w]++; M.sR = !M.sR; }
       else if (n === 4 && M.num === 1) { M.num = 2; M.idx = partnerIdx(M.idx); }
       else { M.server = w; M.num = 1; M.idx = rightOfTeam(w); }
       if (Match.state !== 'serve') continue;
       all++;
-      const sv = Sim.players[Match.serverIdx], wantRight = n === 4 ? rightOfTeam(M.server) === M.idx : M.score[M.server] % 2 === 0;
+      const sv = Sim.players[Match.serverIdx], wantRight = n === 4 ? rightOfTeam(M.server) === M.idx : M.sR;
       const r = rightOf(sv), inRight = sv.pos.x * r.x + sv.pos.z * r.z > 0;
       const rv = Sim.players.filter(q => q.side !== sv.side).find(q => Math.sign(q.pos.x) === -Math.sign(sv.pos.x) && Math.abs(q.pos.z) > HL);   // diagonal, behind the baseline
       const ok1 = Match.server === M.server && Match.serverIdx === M.idx && (n === 2 || Match.serverNum === M.num) && inRight === wantRight && !!rv;

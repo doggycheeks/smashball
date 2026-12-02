@@ -10,7 +10,7 @@
 // Length: Match.bestOf 1 or 3 games (Match.games = games won).
 const NAME = ['You', 'AI'];
 const Match = {
-  state:'menu', score:[0, 0], server:0, serverIdx:0, serverNum:1, courtR:[0, 1], serverX:1.5, target:11,
+  state:'menu', score:[0, 0], server:0, serverIdx:0, serverNum:1, courtR:[0, 1], sR:true, serverX:1.5, target:11,
   lastHitter:-1, shots:0, bounces:0, timer:0, pendingWinner:-1, sinceHit:0,
   lastCall:null, lastReason:'', games:[0, 0], bestOf:1, firstServer:0, nextGame:false,
   pend:null   // v1.8.9 online: a rally end waiting for the guest's (lagging) swing: {winner, reason, sub, at}
@@ -20,7 +20,7 @@ const partnerOf = a => Sim.players.find(p => p.side === a.side && p !== a) || nu
 const partnerIdx = i => { const a = Sim.players[i], p = a && partnerOf(a); return p ? p.idx : i; };
 
 function matchReset(target, bestOf) {
-  Object.assign(Match, {score:[0, 0], server:0, serverIdx:0, serverNum:isDoubles() ? 2 : 1, courtR:[0, 1], target, pendingWinner:-1,
+  Object.assign(Match, {score:[0, 0], server:0, serverIdx:0, serverNum:isDoubles() ? 2 : 1, courtR:[0, 1], sR:true, target, pendingWinner:-1,
     lastCall:null, pend:null, games:[0, 0], bestOf:bestOf || 1, firstServer:0, nextGame:false});
 }
 
@@ -52,11 +52,14 @@ function msg(text, sub, kind) { emit('msg', {text, sub:sub || '', kind:kind || '
 // x of a team's right / left service court (a side-0 player faces -z, so its right is +x)
 const courtX = (side, right) => (side === 0 ? 1 : -1) * (right ? 1 : -1) * 1.5;
 // v2.4.1: back to the USA Pickleball rulebook (owner's call, rulebook 5.A / 5.B; v2.4.0 had an always-right house rule).
-// Singles: the server serves from the right on an even (or zero) score, from the left on an odd score (5.A.1).
+// Singles (v2.8.1, the owner's rule): like doubles, the players only change courts when the SERVER wins a point
+// (Match.sR flips); a side out leaves everyone where they are and the new server serves from the court they're in.
+// Every game still starts from the right. (The rulebook's 5.A.1 - right on an even score of the server - moved both
+// players after some side outs, e.g. losing your serve at 2-1; the owner asked for no switch after a lost point.)
 // Doubles: positions follow the team's score - each team's starting server is on the right when the team's score is
 // even (5.B.3), i.e. the serving team swaps courts after each point it wins; after a side out the player then on the
 // right is the first server (5.B.2); every game starts "0-0-2" (6.B.2). The receiver is the player diagonally opposite.
-function serverInRight() { return isDoubles() ? Match.courtR[Match.server] === Match.serverIdx : Match.score[Match.server] % 2 === 0; }
+function serverInRight() { return isDoubles() ? Match.courtR[Match.server] === Match.serverIdx : Match.sR !== false; }
 // Where every athlete stands for the next serve (from the current server + score), indexed like Sim.players.
 // Singles: right court when the server's score is even. Doubles: everybody in their own court; the server and the
 // receiver (diagonally across) behind their baselines, the server's partner on the baseline, the receiver's
@@ -179,7 +182,7 @@ function rulesTick(dt) {
       if (Match.pendingWinner >= 0) { Match.state = 'over'; emit('gameOver', {winner:Match.pendingWinner}); }
       else if (Match.nextGame) {   // v2.0 best of 3: the next game, the other team serves first
         Match.nextGame = false; Match.score = [0, 0]; Match.firstServer = 1 - Match.firstServer;
-        Match.server = Match.firstServer; Match.courtR = [0, 1];
+        Match.server = Match.firstServer; Match.courtR = [0, 1]; Match.sR = true;
         Match.serverIdx = isDoubles() ? Match.courtR[Match.server] : Match.server; Match.serverNum = isDoubles() ? 2 : 1;
         emit('gameStart', {game:Match.games[0] + Match.games[1] + 1, games:Match.games.slice()});
         setupServe();
@@ -223,6 +226,7 @@ function endRallyNow(winner, reason, sub) {
   if (!sideOut) {
     Match.score[winner]++;
     if (isDoubles()) Match.courtR[winner] = partnerIdx(Match.courtR[winner]);   // the server's team swaps courts
+    else Match.sR = !serverInRight();   // (v2.8.1 singles: both players change courts only on a point won by the server)
   } else if (isDoubles() && Match.serverNum === 1) {   // the partner serves next (no side out yet)
     sideOut = false; secondServer = true; Match.serverNum = 2; Match.serverIdx = partnerIdx(Match.serverIdx);
   } else {

@@ -387,7 +387,7 @@ function netSnapshotObj() {
     b:(b.freeze && Sim.t >= b.freeze.at && Sim.t < b.freeze.until ? [b.p.x, b.p.y, b.p.z, 0, 0, 0, b.w.x, b.w.y, b.w.z] : [b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z]).map(r3),
     P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing), d:diveToNet(a.dive), g:r3(a.sig), a:a.sigArmed ? 1 : 0})),
     m:[Match.state, Match.score[0], Match.score[1], Match.server, Match.serverX, Match.shots, Match.bounces, Match.target, Match.lastHitter,
-      Match.serverIdx, Match.serverNum, Match.courtR[0], Match.courtR[1], Match.games[0], Match.games[1], Match.bestOf],   // (v2.2: doubles / best of 3)
+      Match.serverIdx, Match.serverNum, Match.courtR[0], Match.courtR[1], Match.games[0], Match.games[1], Match.bestOf, Match.sR ? 1 : 0],   // (v2.2: doubles / best of 3; v2.8.1 singles court)
     // v1.5.1: kitchen battle state, so the guest gets the quick-time ring and the grade pop-ups too
     bt:[Battle.active ? 1 : 0, Battle.level, Battle.by, Battle.last ? Battle.last.side : -1, Battle.last ? Battle.last.grade : '', Battle.last ? r3(Battle.last.t) : -1]};
 }
