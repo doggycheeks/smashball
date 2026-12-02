@@ -8,15 +8,22 @@ function makeBall() {
   return {p:V3(0, 1, 0), v:V3(), w:V3(), rolling:false, netCd:0, hitCd:0, active:true};
 }
 function cloneBall(b) {
-  return {p:vcopy(b.p), v:vcopy(b.v), w:vcopy(b.w), rolling:b.rolling, netCd:b.netCd, hitCd:b.hitCd, active:b.active};
+  return {p:vcopy(b.p), v:vcopy(b.v), w:vcopy(b.w), rolling:b.rolling, netCd:b.netCd, hitCd:b.hitCd, active:b.active, laser:b.laser || null};
 }
 function copyBallInto(dst, src) {
   dst.p = vcopy(src.p); dst.v = vcopy(src.v); dst.w = vcopy(src.w);
-  dst.rolling = src.rolling; dst.netCd = src.netCd; dst.hitCd = src.hitCd; dst.active = src.active;
+  dst.rolling = src.rolling; dst.netCd = src.netCd; dst.hitCd = src.hitCd; dst.active = src.active; dst.laser = src.laser || null;
 }
+// v2.8 Super Strike "laser" (sim.js sigShot): no drag, no spin; flies dead straight (gravity g1, usually 0) until it
+// crosses the net (z sign = s), then gravity g2 brings it down onto its target. Ends at its first contact of any kind.
 
 // Free flight only (no collisions). Used by the step below and by the shot solver.
 function integrateFlight(b, h) {
+  if (b.laser) {
+    const L = b.laser, g = Math.sign(b.p.z) === L.s ? L.g2 : L.g1;
+    b.v.y -= g * h; b.p.x += b.v.x * h; b.p.y += b.v.y * h; b.p.z += b.v.z * h;
+    return;
+  }
   const v = b.v, w = b.w, sp = Math.hypot(v.x, v.y, v.z);
   const ax = -AIR_K * sp * v.x + MAGNUS_K * (w.y * v.z - w.z * v.y);
   const ay = -GRAV - AIR_K * sp * v.y + MAGNUS_K * (w.z * v.x - w.x * v.z);
@@ -137,7 +144,8 @@ function ballSubstep(b, h, ev) {
   if (!b.active) return;
   if (b.netCd > 0) b.netCd -= h;
   if (b.hitCd > 0) b.hitCd -= h;
-  const p0 = vcopy(b.p);
+  const p0 = vcopy(b.p), n0 = ev.length;
+  if (b.laser && b.rolling) b.laser = null;
   if (b.rolling) { integrateRolling(b, h); if (b.netCd <= 0) netSweep(b, p0, ev); arenaSweep(b, p0, h, ev); return; }
   integrateFlight(b, h);
   if (b.netCd <= 0) netSweep(b, p0, ev);
@@ -152,6 +160,7 @@ function ballSubstep(b, h, ev) {
     b.p.x = cx + b.v.x * rest; b.p.z = cz + b.v.z * rest; b.p.y = BALL_R + b.v.y * rest;
     ev.push({type:'bounce', f, x:cx, z:cz, impact});
   }
+  if (b.laser && ev.length > n0) b.laser = null;   // (v2.8 a laser ends at its first bounce / net / wall)
 }
 
 // Simulate ahead (no rules) and return sampled points + bounce points.

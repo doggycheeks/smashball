@@ -103,7 +103,7 @@ function directCamera(cam, view, dt, splitScreen) {
     const k = smooth01(FX.serveCam / 1.3);
     const sv = Sim.players[Match.serverIdx] || Sim.players[Match.server];
     look.lerp(new THREE.Vector3(sv.pos.x, 1.0, sv.pos.z), k * 0.85);
-    fov = lerp(50, FX.matchPoint ? 22 : 30, k);
+    fov = lerp(50, 30, k);
   }
   // v2.2 walkout intro: in front of the featured player, a slow swing around them
   if (FX.intro && !splitScreen) {

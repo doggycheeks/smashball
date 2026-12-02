@@ -13,6 +13,7 @@ carries the messages between the two players of a match - it doesn't simulate an
       nobody hosts -> closed 4006). Each player gets {"_srv":"hello","id":n}; the host gets {"_srv":"join","id":n} /
       {"_srv":"leave","id":n}; if the host leaves everyone gets {"_srv":"left"}. A star: what a guest sends goes to
       the host only, prefixed "<id>|"; what the host sends goes to every guest unchanged.
+      (v2.8) A code starting with 'w' is a spectate room: the player in the match hosts it, up to 12 spectators join.
   GET /health  ->  ok   (Render's health check; the game also calls it to wake a sleeping free instance early)
 
 Run locally:  pip install -r server/requirements.txt && python3 server/relay.py   (PORT env var, default 8787)
@@ -45,6 +46,7 @@ def health(connection, request):
 
 LOBBIES = {}               # code -> {'host': ws, 'guests': {id: ws}, 'next': n}
 LOBBY_MAX = 4
+WATCH_MAX = 13            # (v2.8) a 'w...' code is a spectate room: the player + up to 12 spectators
 
 
 async def lobby(ws, q):
@@ -63,7 +65,7 @@ async def lobby(ws, q):
     else:
         if L is None:
             await ws.close(4006, 'no lobby'); return
-        if 1 + len(L['guests']) >= LOBBY_MAX:
+        if 1 + len(L['guests']) >= (WATCH_MAX if code.startswith('w') else LOBBY_MAX):
             await ws.close(4002, 'lobby full'); return
         me = L['next']; L['next'] += 1
         L['guests'][me] = ws

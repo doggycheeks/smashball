@@ -342,7 +342,7 @@ function simBall() {
   }
   if (Match.state === 'serve') {
     const s = Sim.players[Match.serverIdx];
-    b.p = handHoldPos(s, V3(s.pos.x, 0, s.pos.z)); b.v = V3(); b.w = V3();
+    b.p = handHoldPos(s, V3(s.pos.x, 0, s.pos.z)); b.v = V3(); b.w = V3(); b.laser = null;
   } else {
     for (let i = 0; i < SUBSTEPS; i++) {
       const ta = Sim.t + i * SUB_DT, tb = ta + SUB_DT;
@@ -400,7 +400,7 @@ function bodyCollide(b) {
     const n = V3(dx / d, dy / d, dz / d), vn = vdot(b.v, n);
     b.p = vadd(V3(a.pos.x, cy, a.pos.z), vscale(n, R + 1e-4));
     if (vn < 0) {   // soft bounce off the body: most of the speed is soaked up, the spin dies
-      b.v = vscale(vsub(b.v, vscale(n, vn * 1.3)), 0.55); b.w = vscale(b.w, 0.2);
+      b.v = vscale(vsub(b.v, vscale(n, vn * 1.3)), 0.55); b.w = vscale(b.w, 0.2); b.laser = null;
     }
     b.hitCd = Math.max(b.hitCd || 0, 0.1);
     emit('bodyhit', {side:a.side, live});
@@ -474,6 +474,22 @@ function battleShot(a, sw, hit, from, shot, target, recv) {
   return Object.assign(shot, {v:sol.v, w:sol.w, power:clamp(0.75 + 0.05 * Battle.level, 0, 1), target:tgt, battle:g, level:Battle.level, drive:true});
 }
 
+// v2.8 Super Strike: the owner wanted it "really fast in a straight line, always in the court no matter where you aim"
+// (the topspin version looped up and was easy to return). Horizontal speed SUPER_SPEED. If the straight line from the
+// contact to the target clears the net, it is exactly that line (no gravity until it lands). From a lower contact it
+// flies straight to just over the tape, then drops onto the target (gravity g2 after the net). physics.js runs it.
+const SUPER_SPEED = 30, SUPER_NET_GAP = 0.1;
+function sigLaser(from, t, s) {
+  const tgt = V3(t.x, BALL_R, t.z), D = Math.hypot(tgt.x - from.x, tgt.z - from.z), T = Math.max(0.12, D / SUPER_SPEED);
+  const fN = Math.abs(from.z) / Math.max(1e-3, Math.abs(from.z) + Math.abs(tgt.z)), xN = from.x + (tgt.x - from.x) * fN;
+  const need = netTopAt(xN) + BALL_R + SUPER_NET_GAP, yLine = from.y + (tgt.y - from.y) * fN;
+  const vx = (tgt.x - from.x) / T, vz = (tgt.z - from.z) / T;
+  if (Math.sign(from.z) === s || yLine >= need) return {v:V3(vx, (tgt.y - from.y) / T, vz), laser:{s, g1:0, g2:0}};
+  // (the rise has to happen before the ball actually reaches the net, so no minimum on tN beyond a hair; g2 is the
+  // semi-implicit Euler drop at the live step: y(t) = y0 + v t - g t (t + h) / 2)
+  const tN = Math.max(0.006, fN * T), t2 = Math.max(0.05, T - tN), vy = (need - from.y) / tN;
+  return {v:V3(vx, vy, vz), laser:{s, g1:0, g2:Math.max(0, 2 * (need - BALL_R + vy * t2) / (t2 * (t2 + SUB_DT)))}};
+}
 // v2.2 the six signature moves, applied to the shot the hit would have made (same target unless the move has its own)
 function sigShot(a, sw, shot, from, target, id) {
   const s = a.side === 0 ? -1 : 1, tg = shot.target || target || {x:0, z:s * HL / 2};
@@ -482,15 +498,10 @@ function sigShot(a, sw, shot, from, target, id) {
   let t = {x:tg.x, z:tg.z}, sol = null;
   // (a really fast ball can only clear the net and still come down in if it's going deep: those moves aim deeper)
   const deep = () => ({x:clamp(tg.x, -HW + 0.45, HW - 0.45), z:s * clamp(Math.abs(tg.z) + 1.5, KITCHEN + 2.4, HL - 0.6)});
-  if (id === 'super') {   // v2.4.1 much faster (it was ~20 m/s and easy to return): ~30-34 m/s, heavy topspin pulls it down in
-    t = deep(); sol = solveShot(from, t, clamp(dist(t) / 45, 0.24, 0.5), spinV(t, 520), 0.03);
-    // (from an awkward contact the fastest solution can still sail long or clip the tape: fall back to slower ones)
-    for (const [k, sp] of [[36, 400], [29, 170]]) {
-      const pb = makeBall(); pb.p = vcopy(from); pb.v = vcopy(sol.v); pb.w = vcopy(sol.w);
-      const pr = predictPath(pb, 2, 1 / 240, 1), bn = pr.bounces[0];
-      if (bn && !pr.net && Math.abs(bn.x) < HW - 0.05 && Math.abs(bn.z) < HL - 0.05 && Math.sign(bn.z) === s) break;
-      sol = solveShot(from, t, clamp(dist(t) / k, 0.26, 0.6), spinV(t, sp), 0.04);
-    }
+  if (id === 'super') {   // v2.8 a laser: SUPER_SPEED in a straight line, always into the court (sigLaser)
+    t = {x:clamp(tg.x, -HW + 0.45, HW - 0.45), z:s * clamp(Math.abs(tg.z), KITCHEN + 0.8, HL - 0.45)};
+    const L = sigLaser(from, t, s);
+    Object.assign(shot, {v:L.v, w:V3(), target:t, laser:L.laser});
   }
   else if (id === 'thunder') {
     if (from.y > 1.25 * BODY_S) { t = {x:clamp(tg.x, -HW + 0.4, HW - 0.4), z:s * clamp(Math.abs(tg.z), KITCHEN + 0.9, HL - 1.2)}; sol = solveShot(from, t, clamp(dist(t) / 27, 0.25, 0.55), spinV(t, 90), 0.03); }
@@ -532,7 +543,7 @@ function applyHit(a, hit) {
     else if (!hit.edge && shot.qT >= 0.75) a.sig = Math.min(1, a.sig + SIG_GAIN.perfect * g);
     else if (!hit.edge && shot.qT >= 0.45) a.sig = Math.min(1, a.sig + SIG_GAIN.good * g);
   }
-  b.v = shot.v; b.w = shot.w; b.rolling = false; b.hitCd = BALL_HIT_CD; b.netCd = 0;
+  b.v = shot.v; b.w = shot.w; b.rolling = false; b.hitCd = BALL_HIT_CD; b.netCd = 0; b.laser = shot.laser || null;
   sw.contact = {t:hit.t, p:from, lx:hit.lx, ly:hit.ly};
   Sim.lastContact = Object.assign({side:a.side, p:from, t:hit.t, faceSide:hit.faceSide}, shot);
   Sim.stats.hits++;
