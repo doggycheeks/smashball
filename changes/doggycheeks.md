@@ -1,6 +1,13 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.8.5 · PR · full-charge hits go where you aim
+What: owner: full-charge hits still felt wild. A player's release inside the forgiving timing window no longer turns the
+ball (swing.js contactShot, human yaw = only the error beyond HUMAN_FREE, cap 0.07 rad). Well-timed full-charge rally
+hits out: 4% -> ~0.3%; clearly mistimed ones still miss ~2-4%. New sim-test (48 tests).
+Files: src/core/swing.js, tools/sim-test.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: timing inside the window must not steer a player's shot (owner).
+
 ## 2026-12-02 · v2.8.4 · PR · slower power-up meters, AI mishits, Super Strike returns
 What: owner: AIs had their signature move long before the player. SIG_GAIN lowered for everyone (hit 0.05, point 0.10,
 AI perfect 0.06 / good 0.03), AI 'perfect' needs the sweet spot too, DIFF sigGain 0.4 / 0.6 / 0.7 / 0.75: AI fills
