@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.10.1', 'Stronger curves at full charge', [
+    'Curve shots (Q / E) now bend more the harder you hit them. A fully charged curve - and a curved power drive - used to fly so fast that the bend and the sideways kick on the bounce barely showed.',
+    'The curve still lands where you aim.']],
   ['2.10.0', 'Cosmetics for everything', [
     'New hair: Afro, Curls, Mohawk and Spiky. New headwear: party hat, headphones, cat ears, devil horns, viking helmet and a halo.',
     'Accessories (the old Extras tab): 6 kinds of glasses, 5 necklaces (gold, silver, pearls, Cuban link, medallion), earrings and watches. Necklaces now lie properly on whatever top you wear - the old chain floated off thick tops.',

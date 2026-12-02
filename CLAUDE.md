@@ -585,6 +585,12 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   Hair (+More styles), Headwear (+Fun headwear), Outfit (+bottom / socks designs), Accessories (was Extras), Paddle
   (+patterns, edge), Ball (+design), Effects (new).
 
+## v2.10.1 (curves at full charge)
+- Owner: curve effects didn't work at full charge. They did in the sim, but the bend (~0.35 m) and the bounce kick
+  (fixed spin: 4.9 deg soft -> 3.7 deg full, a drive 2.4 deg) were smaller relative to a faster ball, so they barely showed.
+  `contactShot`: sidespin = CURVE_SPIN x (1 + 0.9 power) (x1.25 drive), corkscrew = CURVE_KICK x (1 + 1.3 power) (x1.35
+  drive): full-charge bow ~0.58 m (drive 0.53), kick ~8-9 deg. sim-test 11c checks full >= soft, drive >= 0.45 m, lands in.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
