@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.11.1', 'Sock previews and gold designs', [
+    'The Socks design pickers now show socks (they showed trousers), and the Paint splatter, Tiger, Flames, Lightning, Galaxy and Gold piping previews now draw.',
+    'Gold Trim (tops) and Gold piping (bottoms and socks) are always gold, whatever design colour you pick.']],
   ['2.11.0', 'More bottoms and new leg designs', [
     'Five new bottoms: Bike shorts, Board shorts, Capris, Leggings and Track pants (Customize → Outfit).',
     'Bottoms and socks now have their own designs, made for legs: side stripe, three stripes, piping, colour block, two-tone, waistband & cuffs - plus Camo, Checker, Paint splatter, Tiger, Flames, Lightning, Galaxy and Gold piping from ranked packs.',

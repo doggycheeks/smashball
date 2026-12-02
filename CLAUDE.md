@@ -602,6 +602,12 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   designs on legs was cut off in hard lines (owner's screenshot). Items 'bdesign:<id>'; look.bottomDesign / sockDesign
   hold bottom ids now (old top ids fall back to plain).
 
+## v2.11.1
+- `paintBottomThumb(x, W, id, c1, c2, sock)`: socks get a sock shape (itemThumb's `key` 'sockDesign'); every branch is
+  braced (an unbraced checker loop ending in `if` swallowed the next `else`: six previews never drew).
+- Gold designs ignore the design colour: shader col = vec3(0.95, 0.6, 0.12) for top 'gold' and bottom 'goldpipe'; their
+  colour pickers are hidden.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

@@ -254,7 +254,7 @@ if (uDesign > 100) {   // v2.11 bottoms / socks: round each leg (0 = front, +pi/
   else if (d == 12) { float tri = abs(fract(p.y / 0.12) - 0.5) * 4.0 - 1.0, dd = abs((la - 1.5708) * 0.065 - 0.018 * tri); m = dBand(dd, 0.008); c1 = mix(c1, c2, dBand(dd, 0.025) * 0.22); gl = 0.9 * m; }
   else if (d == 13) { vec3 sp = mix(vec3(0.015, 0.02, 0.06), c1 * 0.25, 0.25); sp += c2 * smoothstep(0.42, 0.82, dF(p * 3.5)) * 0.95 + vec3(0.85, 0.25, 0.7) * smoothstep(0.52, 0.9, dF(p * 5.0 + 9.0)) * 0.55;
     vec3 sc = p * 70.0; star = step(0.965, dH(floor(sc))) * (1.0 - smoothstep(0.08, 0.32, length(fract(sc) - 0.5))); c1 = sp + vec3(star); }
-  else if (d == 14) { m = clamp(dBand(dOut, 0.06) + smoothstep(0.9, 0.92, t) + 1.0 - smoothstep(0.06, 0.08, t), 0.0, 1.0); met = 1.0; rgh = 0.3; gl = 0.06; }
+  else if (d == 14) { m = clamp(dBand(dOut, 0.06) + smoothstep(0.9, 0.92, t) + 1.0 - smoothstep(0.06, 0.08, t), 0.0, 1.0); col = vec3(0.95, 0.6, 0.12); met = 1.0; rgh = 0.3; gl = 0.06; }   // (always gold: v2.11.1)
   m = clamp(m, 0.0, 1.0);
   diffuseColor.rgb = mix(c1, col, m);
   if (met >= 0.0) { metalnessFactor = mix(metalnessFactor, met, m); roughnessFactor = mix(roughnessFactor, rgh, m); }
@@ -294,7 +294,7 @@ if (uDesign > 100) {   // v2.11 bottoms / socks: round each leg (0 = front, +pi/
   else if (uDesign == 20) { float ndv = dot(normalize(normal), normalize(vViewPosition));
     col = dHsv(fract(ndv * 1.4 + dF(p * 3.0) * 0.6 + p.y * 0.8), 0.5, 1.0); m = 0.9; met = 0.55; rgh = 0.28; }
   else if (uDesign == 21) { m = clamp(dBand(abs(fract(u / 0.07) - 0.5), 0.05) * (1.0 - arm) + (1.0 - smoothstep(0.93, 0.935, p.y)) * (1.0 - step(p.y, 0.86))
-      + smoothstep(1.455, 1.46, p.y) * (1.0 - smoothstep(1.485, 1.49, p.y)) * (1.0 - arm) + arm * dBand(abs(fract(p.x / 0.12) - 0.5), 0.05), 0.0, 1.0); met = 1.0; rgh = 0.3; gl = 0.06; }
+      + smoothstep(1.455, 1.46, p.y) * (1.0 - smoothstep(1.485, 1.49, p.y)) * (1.0 - arm) + arm * dBand(abs(fract(p.x / 0.12) - 0.5), 0.05), 0.0, 1.0); col = vec3(0.95, 0.6, 0.12); met = 1.0; rgh = 0.3; gl = 0.06; }   // (always gold, whatever design colour: v2.11.1)
   m = clamp(m, 0.0, 1.0);
   diffuseColor.rgb = mix(c1, col, m);
   if (met >= 0.0) { metalnessFactor = mix(metalnessFactor, met, m); roughnessFactor = mix(roughnessFactor, rgh, m); }

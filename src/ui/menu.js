@@ -106,15 +106,15 @@ const CATS = {
     heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(careerColors('cloth'), packColors(true).map(x => x.c)), () => L.look.shirt, v => { L.set('shirt', v); renderCustom(); }, packColors(false), p => L.try('shirt', p.c, p.need, 'Top colour'));
     heading(L.el, 'Top design');   // v2.9 (packs.js: the fancier ones come from ranked packs)
     itemTiles(L.el, 'design', TOP_DESIGNS.map(d => [d[0], d[1]]), L, 'topDesign');
-    if (L.look.topDesign) { heading(L.el, 'Design color'); autoSwatches(L, 'topDesign2', () => topDesignColor(Object.assign({}, L.look, {topDesign2:''}))); }
+    if (L.look.topDesign && L.look.topDesign !== 'gold') { heading(L.el, 'Design color'); autoSwatches(L, 'topDesign2', () => topDesignColor(Object.assign({}, L.look, {topDesign2:''}))); }
     heading(L.el, 'Bottom'); tiles(L.el, OPTS.bottom, () => L.look.bottom, v => L.set('bottom', v));
     heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth.concat(packColors(true).map(x => x.c)), () => L.look.shorts, v => { L.set('shorts', v); renderCustom(); }, packColors(false), p => L.try('shorts', p.c, p.need, 'Bottom colour'));
     // v2.11 bottoms and socks have their own designs, laid out round the legs (BOTTOM_DESIGNS)
     const bAuto = (k, base) => () => BOTTOM_DESIGNS[BOTTOM_DESIGN_IDX[L.look[k]] | 0][2] || '#' + trimColor(base).getHexString();
     heading(L.el, 'Bottom design'); itemTiles(L.el, 'bdesign', BOTTOM_DESIGNS.map(d => [d[0], d[1]]), L, 'bottomDesign');
-    if (BOTTOM_DESIGN_IDX[L.look.bottomDesign]) { heading(L.el, 'Bottom design color'); autoSwatches(L, 'bottomDesign2', bAuto('bottomDesign', L.look.shorts)); }
+    if (BOTTOM_DESIGN_IDX[L.look.bottomDesign] && L.look.bottomDesign !== 'goldpipe') { heading(L.el, 'Bottom design color'); autoSwatches(L, 'bottomDesign2', bAuto('bottomDesign', L.look.shorts)); }
     heading(L.el, 'Socks design'); itemTiles(L.el, 'bdesign', BOTTOM_DESIGNS.map(d => [d[0], d[1]]), L, 'sockDesign');
-    if (BOTTOM_DESIGN_IDX[L.look.sockDesign]) { heading(L.el, 'Socks design color'); autoSwatches(L, 'sockDesign2', bAuto('sockDesign', '#f4f4f4')); }
+    if (BOTTOM_DESIGN_IDX[L.look.sockDesign] && L.look.sockDesign !== 'goldpipe') { heading(L.el, 'Socks design color'); autoSwatches(L, 'sockDesign2', bAuto('sockDesign', '#f4f4f4')); }
   },
   Shoes:L => {   // v2.9 shoe models (blender/build_shoes.py), a colour per part, finishes from ranked packs
     heading(L.el, 'Shoes'); itemTiles(L.el, 'shoes', SHOE_MODELS, L, 'shoes');
