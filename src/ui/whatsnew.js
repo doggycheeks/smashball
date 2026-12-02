@@ -3,6 +3,8 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.8.6', 'More rank paddle smoke', [
+    'Rank paddles (Gold to Champion) give off a little more smoke: more wisps round the rim and longer trails, still thin so they never hide the court.']],
   ['2.8.5', 'Shots go where you aim', [
     'A well-timed hit now goes exactly where you aim, even at full charge. Your timing used to turn the ball a few degrees, which sent full-power shots near the lines out.',
     'A clearly early or late release can still pull the ball off line, so timing still matters.']],
