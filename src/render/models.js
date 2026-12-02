@@ -20,7 +20,8 @@ const bn = n => THREE.PropertyBinding.sanitizeNodeName(n);
 
 async function loadCoreModels() {
   const [ath, pad, ball] = await Promise.all(['models/athlete.glb', 'models/paddles.glb', 'models/ball.glb'].map(n => AssetLib.gltf(n)));
-  Models.core = {athlete:ath, paddles:pad, ball:ball};
+  let shoes = null; try { shoes = await AssetLib.gltf('models/shoes.glb'); } catch (e) { console.warn('shoes.glb', e); }   // v2.9 extra shoe models
+  Models.core = {athlete:ath, paddles:pad, ball:ball, shoes};
 }
 async function loadCourtModel() { if (!Models.court) Models.court = await AssetLib.gltf('models/court.glb'); }
 
@@ -169,8 +170,96 @@ const OUTFIT_MESHES = {
   hair:{short:'Hair_short', buzz:'Hair_buzz', ponytail:'Hair_ponytail', bun:'Hair_bun', long:'Hair_long', none:null},
   headwear:{hat:'Hat', backcap:'Hat', headband:'Headband', visor:'Visor', beanie:'Beanie', bucket:'Bucket', skimask:'SkiMask', none:null, crown:null},   // (crown: built in code, AthleteRig.buildCrown)
   glasses:{on:'Sunglasses', off:null}, wristbands:{on:'Wristbands', off:null}, chain:{on:'Chain', off:null},
-  shoes:{court:'Shoes', runner:'Shoes_runner'}, sleeve:{on:'Sleeve', off:null}, knees:{on:'KneeSleeves', off:null}
+  shoes:{court:'Shoes', runner:'Shoes_runner', hightop:'Shoes_hightop', skate:'Shoes_skate', procourt:'Shoes_procourt', slipon:'Shoes_slipon', chunky:'Shoes_chunky'},
+  sleeve:{on:'Sleeve', off:null}, knees:{on:'KneeSleeves', off:null}
 };
+// v2.9 the shoe models in assets/models/shoes.glb (blender/build_shoes.py), bound to each athlete's own skeleton on
+// first use (AthleteRig.attachShoe). court / runner are the original two inside athlete.glb.
+const SHOE_MODELS = [['court', 'Court'], ['runner', 'Runner'], ['hightop', 'Hi-Top'], ['skate', 'Skate'], ['procourt', 'Pro Court'], ['slipon', 'Slip-On'], ['chunky', 'Chunky Trainer']];
+const EXTRA_SHOES = {hightop:1, skate:1, procourt:1, slipon:1, chunky:1};
+const SHOE_FINISHES = [['', 'Standard'], ['patent', 'Patent'], ['metal', 'Metallic'], ['glow', 'Glow']];
+// v2.9 top designs, drawn by a shader from each vertex's rest (bind-pose) position, so they stay put on the cloth sim
+// too: [id, name, default second colour ('' = a contrast of the top colour)]. The index is the shader's uDesign.
+const TOP_DESIGNS = [['', 'Plain'], ['hoops', 'Hoops'], ['pinstripes', 'Pinstripes'], ['sash', 'Sash'], ['split', 'Split'],
+  ['sleeves', 'Contrast sleeves'], ['panels', 'Side panels'], ['chevron', 'Chevrons'], ['gradient', 'Fade'],
+  ['dots', 'Polka Dots'], ['argyle', 'Argyle'], ['waves', 'Waves'], ['checker', 'Checkerboard'], ['pixel', 'Pixels'],
+  ['tiger', 'Tiger Stripes', '#161616'], ['camo', 'Camo', '#4b5d2c'], ['tiedye', 'Tie-Dye'], ['flames', 'Flames', '#ff6a00'],
+  ['lightning', 'Lightning', '#ffe14a'], ['galaxy', 'Galaxy', '#7b5cff'], ['holo', 'Holographic'], ['gold', 'Gold Trim', '#f4c542']];
+const TOP_DESIGN_IDX = Object.fromEntries(TOP_DESIGNS.map((d, i) => [d[0], i]));
+function topDesignColor(look) {
+  const d = TOP_DESIGNS[TOP_DESIGN_IDX[look.topDesign] | 0];
+  return look.topDesign2 || d[2] || '#' + trimColor(look.shirt).getHexString();
+}
+const TOP_DESIGN_GLSL = `
+uniform int uDesign; uniform vec3 uD2; varying vec3 vRest;
+float dH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float dN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(dH(i), dH(i + vec3(1, 0, 0)), f.x), mix(dH(i + vec3(0, 1, 0)), dH(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(dH(i + vec3(0, 0, 1)), dH(i + vec3(1, 0, 1)), f.x), mix(dH(i + vec3(0, 1, 1)), dH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float dF(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * dN(p); p = p * 2.03 + 3.1; a *= 0.5; } return s; }
+float dBand(float d, float w) { float f = fwidth(d) + 1e-4; return 1.0 - smoothstep(w - f, w + f, d); }
+vec3 dHsv(float h, float s, float v) { vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return v * mix(vec3(1.0), k, s); }
+`;
+const TOP_DESIGN_MAIN = `
+if (uDesign > 0) {
+  vec3 p = vRest, c1 = diffuseColor.rgb, c2 = uD2, col = c2;
+  float ang = atan(p.x, -(p.z - 0.005)), u = ang * 0.13;          // round the body (0 = the front), as an arc length
+  float arm = smoothstep(0.165, 0.19, abs(p.x)) * step(1.0, p.y); // the sleeves (the rest pose holds the arms out)
+  float ua = arm > 0.5 ? p.x : u;
+  float m = 0.0, gl = 0.0, met = -1.0, rgh = -1.0, star = 0.0;
+  if (uDesign == 1) m = dBand(abs(fract(p.y / 0.1) - 0.5), 0.25);
+  else if (uDesign == 2) m = dBand(abs(fract(u / 0.032) - 0.5), 0.1) * (1.0 - arm);
+  else if (uDesign == 3) m = dBand(abs((p.y - 1.2) - p.x * 0.95), 0.045) * (1.0 - arm);
+  else if (uDesign == 4) m = smoothstep(-0.003, 0.003, p.x);
+  else if (uDesign == 5) m = max(arm, smoothstep(1.43, 1.45, p.y));
+  else if (uDesign == 6) m = smoothstep(0.86, 0.9, abs(sin(ang))) * (1.0 - arm);
+  else if (uDesign == 7) m = dBand(abs(fract((p.y + abs(p.x) * 0.8) / 0.11) - 0.5), 0.17) * step(1.08, p.y) * (1.0 - step(1.45, p.y)) * (1.0 - arm);
+  else if (uDesign == 8) m = smoothstep(0.95, 1.5, p.y);
+  else if (uDesign == 9) { vec2 q = vec2(ua, p.y) / 0.045; q.x += 0.5 * mod(floor(q.y), 2.0); m = dBand(length(fract(q) - 0.5), 0.24); }
+  else if (uDesign == 10) { vec2 q = vec2(ua, p.y) / vec2(0.09, 0.13); m = dBand(abs(fract(q.x) - 0.5) + abs(fract(q.y) - 0.5), 0.26);
+    vec2 r = (vec2(ua, p.y) + vec2(0.045, 0.065)) / vec2(0.09, 0.13); c1 = mix(c1, c1 * 0.72, dBand(abs(fract(r.x) - 0.5) + abs(fract(r.y) - 0.5), 0.26)); }
+  else if (uDesign == 11) m = dBand(abs(fract((p.y + 0.018 * sin(ua * 45.0)) / 0.07) - 0.5), 0.18);
+  else if (uDesign == 12) { vec2 q = floor(vec2(ua, p.y) / 0.05); m = mod(q.x + q.y, 2.0); }
+  else if (uDesign == 13) { vec3 cl = floor(vec3(ua, p.y, arm) / 0.032); m = step(0.6, dH(cl + 5.0)); col = mix(c2, mix(c1, c2, 0.5), step(0.82, dH(cl + 9.0))); }
+  else if (uDesign == 14) { float n = dF(p * 6.0); float sr = sin(p.y * 58.0 + sin(ua * 14.0) * 1.6 + n * 6.0); m = smoothstep(0.55, 0.7, sr) * smoothstep(0.3, 0.45, dN(vec3(ua * 22.0, p.y * 9.0, 2.0))); }
+  else if (uDesign == 15) { c1 = mix(c1, c1 * 0.55, smoothstep(0.56, 0.59, dF(p * 10.0 + 17.0))); m = smoothstep(0.5, 0.53, dF(p * 10.0)); }
+  else if (uDesign == 16) { vec2 q = vec2(u, p.y - 1.2); col = dHsv(fract(length(q) * 7.0 + atan(q.y, q.x) / 6.2832 * 2.0 + dF(p * 4.0) * 0.5), 0.62, 1.0); m = 0.85; }
+  else if (uDesign == 17) { float n = dF(vec3(ua * 12.0, p.y * 4.0, 1.0)), h = 1.0 + 0.3 * pow(0.5 + 0.5 * sin(ua * 55.0 + n * 6.0), 1.2) * (0.55 + 0.6 * n);
+    m = 1.0 - smoothstep(h - 0.01, h + 0.01, p.y); col = mix(c2, mix(c2, vec3(1.0, 0.92, 0.45), 0.8), 1.0 - smoothstep(h - 0.12, h - 0.03, p.y)); gl = 0.25 * m; }
+  else if (uDesign == 18) { float w = cos(ang) > 0.0 ? ang : (ang > 0.0 ? ang - 3.14159 : ang + 3.14159);
+    float tri = abs(fract(p.y / 0.11) - 0.5) * 4.0 - 1.0, d = abs(w * 0.13 - 0.03 * tri), zone = step(0.9, p.y) * (1.0 - step(1.47, p.y)) * (1.0 - arm);
+    m = dBand(d, 0.011) * zone; c1 = mix(c1, c2, dBand(d, 0.035) * zone * 0.22); gl = 0.9 * m; }
+  else if (uDesign == 19) { vec3 sp = mix(vec3(0.015, 0.02, 0.06), c1 * 0.25, 0.25);
+    sp += c2 * smoothstep(0.42, 0.82, dF(p * 3.5)) * 0.95 + vec3(0.85, 0.25, 0.7) * smoothstep(0.52, 0.9, dF(p * 5.0 + 9.0)) * 0.55;
+    vec3 sc = p * 70.0; star = step(0.965, dH(floor(sc))) * (1.0 - smoothstep(0.08, 0.32, length(fract(sc) - 0.5))); c1 = sp + vec3(star); }
+  else if (uDesign == 20) { float ndv = dot(normalize(normal), normalize(vViewPosition));
+    col = dHsv(fract(ndv * 1.4 + dF(p * 3.0) * 0.6 + p.y * 0.8), 0.5, 1.0); m = 0.9; met = 0.55; rgh = 0.28; }
+  else if (uDesign == 21) { m = clamp(dBand(abs(fract(u / 0.07) - 0.5), 0.05) * (1.0 - arm) + (1.0 - smoothstep(0.93, 0.935, p.y)) * (1.0 - step(p.y, 0.86))
+      + smoothstep(1.455, 1.46, p.y) * (1.0 - smoothstep(1.485, 1.49, p.y)) * (1.0 - arm) + arm * dBand(abs(fract(p.x / 0.12) - 0.5), 0.05), 0.0, 1.0); met = 1.0; rgh = 0.3; gl = 0.06; }
+  m = clamp(m, 0.0, 1.0);
+  diffuseColor.rgb = mix(c1, col, m);
+  if (met >= 0.0) { metalnessFactor = mix(metalnessFactor, met, m); roughnessFactor = mix(roughnessFactor, rgh, m); }
+  totalEmissiveRadiance += col * gl + vec3(star) * 1.2;
+}
+`;
+// the shirt material of the chosen top: (re)set its design uniforms; the shader patch is added once per material
+function applyTopDesign(o, look) {
+  const m = o.material, g = o.geometry;
+  if (!g.attributes.aRest) g.setAttribute('aRest', g.attributes.position);   // (the bind pose: shared by every rig)
+  const u = m.userData.design = m.userData.design || {uDesign:{value:0}, uD2:{value:new THREE.Color()}};
+  u.uDesign.value = TOP_DESIGN_IDX[look.topDesign] | 0; u.uD2.value.set(topDesignColor(look));
+  if (m.userData.designPatched) return;
+  m.userData.designPatched = true;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    Object.assign(sh.uniforms, m.userData.design);
+    sh.vertexShader = 'attribute vec3 aRest; varying vec3 vRest;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = aRest;');
+    sh.fragmentShader = TOP_DESIGN_GLSL + sh.fragmentShader.replace('#include <lights_physical_fragment>', TOP_DESIGN_MAIN + '#include <lights_physical_fragment>');
+  };
+  m.customProgramCacheKey = () => 'topdesign';
+  m.needsUpdate = true;
+}
 const OFF_BY_DEFAULT = {glasses:1, wristbands:1, chain:1, sleeve:1, knees:1};
 // Trim colour that reads against the garment: light garments get a deep shade of their own colour, dark/mid ones a near-white
 function trimColor(hex) {
@@ -305,36 +394,77 @@ class AthleteRig {
       const top = new THREE.Box3().setFromObject(sk).max.y, hp = this.b.hips.getWorldPosition(new THREE.Vector3()).y;
       this.tuckOff = top - 0.035 - hp; this.tuckPlane = new THREE.Plane();
     }
-    this.buildCrown();
+    this.buildCrown(look);
     this.setLook(look);
   }
-  // v2.6 the Pickle King's crown (headwear 'crown'): a gold band with points and jewels, sized and placed from the cap's
-  // bind-pose bounds, parented to the head bone so it follows every animation. (Shine / VFX later.)
-  buildCrown() {
-    const hat = this.meshes.Hat, head = this.b.head; if (!hat || !head) return;
+  // v2.6 the Pickle King's crown (headwear 'crown'): a gold band with points and jewels, parented to the head bone so it
+  // follows every animation. v2.9 (owner: it sat on the forehead): it is fitted to the real skull - the body's
+  // head-weighted vertices plus the chosen hair style, measured in a slab where the band sits (~a third of the way down
+  // from the top of the head) - and is an oval like the head (deeper than wide). It used to be placed from the cap's
+  // bounds, whose brim pulled it forward and down.
+  buildCrown(look) {
+    const head = this.b.head; if (!head) return;
     this.model.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(hat), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-    const r = Math.min(size.x, size.z) * 0.43, h = r * 0.62;
+    let body = null; this.model.traverse(o => { if (o.isSkinnedMesh && /^Body/i.test(o.name) && !body) body = o; });
+    if (!body) return;
+    // (skinned positions: the arcade style scales the head bone 1.6x, and the crown must fit that head)
+    const v = new THREE.Vector3(), skull = [], at = (m, i) => m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).clone();
+    { const pos = body.geometry.attributes.position, si = body.geometry.attributes.skinIndex, sw = body.geometry.attributes.skinWeight;
+      const hi = body.skeleton.bones.indexOf(head);
+      for (let i = 0; i < pos.count; i++) {
+        let w = 0; for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === hi) w += sw.getComponent(i, k);
+        if (w >= 0.6) skull.push(at(body, i));
+      } }
+    if (skull.length < 50) return;
+    let top = -1e9, bot = 1e9; for (const p of skull) { top = Math.max(top, p.y); bot = Math.min(bot, p.y); }
+    const seat = top - 0.3 * (top - bot), slab = [seat - 0.004, seat + 0.03];
+    const pts = skull.filter(p => p.y >= slab[0] && p.y <= slab[1]);
+    const hairM = this.meshes[OUTFIT_MESHES.hair[look && look.hair]];   // the crown sits on the hair, not through it
+    if (hairM) hairM.traverse(m => { if (!m.isMesh) return; const n = m.geometry.attributes.position.count;
+      for (let i = 0; i < n; i++) { const q = at(m, i); if (q.y >= slab[0] && q.y <= slab[1]) pts.push(q); } });
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2 + 0.005, rz = (z1 - z0) / 2 + 0.005;
+    const r = rx, h = r * 0.62, ez = rz / rx;   // (built round with radius rx, then stretched to the oval along z)
     const gold = new THREE.MeshStandardMaterial({color:0xf4c542, metalness:1, roughness:0.24, envMapIntensity:1.6});
-    const g = new THREE.Group();
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, h * 0.45, 40, 1, true), gold); band.material.side = THREE.DoubleSide; band.position.y = h * 0.22; g.add(band);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 1.05, r * 0.06, 8, 40), gold); rim.rotation.x = Math.PI / 2; g.add(rim);
-    const rim2 = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.045, 8, 40), gold); rim2.rotation.x = Math.PI / 2; rim2.position.y = h * 0.45; g.add(rim2);
+    const g = new THREE.Group(), ring = new THREE.Group(); ring.scale.set(1, 1, ez); g.add(ring);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.03, r, h * 0.45, 48, 1, true), gold); band.material.side = THREE.DoubleSide; band.position.y = h * 0.22; ring.add(band);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 1.0, r * 0.06, 8, 48), gold); rim.rotation.x = Math.PI / 2; ring.add(rim);
+    const rim2 = new THREE.Mesh(new THREE.TorusGeometry(r * 1.03, r * 0.045, 8, 48), gold); rim2.rotation.x = Math.PI / 2; rim2.position.y = h * 0.45; ring.add(rim2);
     const jewelCols = [0xe0115f, 0x2ec27e, 0x3b82f6]; this.crownTips = []; this.crownR = r;   // (v2.7 rank VFX: smoke rises from the points)
+    const onRing = (a, k, y) => new THREE.Vector3(Math.cos(a) * r * k, y, Math.sin(a) * r * k * ez);
     for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2;
+      const a = i / 8 * Math.PI * 2 + Math.PI / 2;   // (a point right over the forehead)
       const spike = new THREE.Mesh(new THREE.ConeGeometry(r * 0.17, h * 0.75, 12), gold);
-      spike.position.set(Math.cos(a) * r * 0.98, h * 0.45 + h * 0.36, Math.sin(a) * r * 0.98); g.add(spike);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(r * 0.075, 12, 8), gold); ball.position.set(spike.position.x, h * 0.45 + h * 0.75, spike.position.z); g.add(ball); this.crownTips.push(ball.position.clone());
+      spike.position.copy(onRing(a, 1.01, h * 0.45 + h * 0.36)); g.add(spike);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(r * 0.075, 12, 8), gold); ball.position.copy(onRing(a, 1.01, h * 0.45 + h * 0.75)); g.add(ball); this.crownTips.push(ball.position.clone());
       const jewel = new THREE.Mesh(new THREE.SphereGeometry(r * 0.09, 14, 10), new THREE.MeshStandardMaterial({color:jewelCols[i % 3], metalness:0.2, roughness:0.08, envMapIntensity:2}));
-      jewel.position.set(Math.cos(a + Math.PI / 8) * r * 1.03, h * 0.22, Math.sin(a + Math.PI / 8) * r * 1.03); jewel.scale.set(1, 1.2, 0.6); jewel.lookAt(0, h * 0.22, 0); g.add(jewel);
+      jewel.position.copy(onRing(a + Math.PI / 8, 1.045, h * 0.22)); jewel.scale.set(1, 1.2, 0.6); jewel.lookAt(0, h * 0.22, 0); g.add(jewel);
     }
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-    // seat it on the crown of the head: a little above where the cap's band sits
-    g.position.set(c.x, box.min.y + size.y * 0.42, c.z);
+    g.position.set(cx, seat, cz);
     this.model.add(g); g.updateMatrixWorld(true);
     head.attach(g);   // keeps the world placement, follows the head from now on
     g.visible = false; this.crown = g;
+  }
+  // v2.9 bind one of shoes.glb's models to THIS athlete's bones (by name) and keep it next to the original shoes
+  attachShoe(name) {
+    const src = Models.core.shoes && Models.core.shoes.scene.getObjectByName(name), home = this.meshes.Shoes;
+    if (!src || !home) return null;
+    const g = new THREE.Group(); g.name = name;
+    g.position.copy(src.position); g.quaternion.copy(src.quaternion); g.scale.copy(src.scale);
+    src.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      const bones = o.skeleton.bones.map(b => this.model.getObjectByName(b.name));
+      if (bones.some(b => !b)) return;
+      const m = new THREE.SkinnedMesh(o.geometry, o.material.clone()); m.name = o.name;
+      if (o !== src) { m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); }
+      m.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.bindMatrix);
+      m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
+      m.material.roughness = Math.max(0.55, m.material.roughness); m.material.metalness = 0; m.material.envMapIntensity = 0.35;
+      g.add(m);
+    });
+    home.parent.add(g); this.meshes[name] = g;
+    return g;
   }
   updateTuck() {   // the clip plane follows the pelvis (tilts with lunges and dives)
     if (!this.tuckOn) return;
@@ -344,9 +474,13 @@ class AthleteRig {
 
   setLook(look) {
     this.look = look;
+    const shoeName = OUTFIT_MESHES.shoes[look.shoes];
+    if (EXTRA_SHOES[look.shoes] && !this.meshes[shoeName]) this.attachShoe(shoeName);   // (v2.9: bound on first use)
+    // (if shoes.glb couldn't load, wear the court shoes: the body has no feet under the shoes)
+    const lk = EXTRA_SHOES[look.shoes] && !this.meshes[shoeName] ? Object.assign({}, look, {shoes:'court'}) : look;
     const show = new Set();
     for (const [slot, opts] of Object.entries(OUTFIT_MESHES)) {
-      let want = look[slot] in opts ? look[slot] : Object.keys(opts)[OFF_BY_DEFAULT[slot] ? 1 : 0];
+      let want = lk[slot] in opts ? lk[slot] : Object.keys(opts)[OFF_BY_DEFAULT[slot] ? 1 : 0];
       // v2.3.2 a skort's flared skirt can't sit under a dress's skirt (it showed through as dark patches in almost every
       // animation): under a dress it is drawn as the tight shorts, same colour - hidden by the skirt either way
       if (slot === 'bottom' && want === 'skort' && look.top === 'dress') want = 'shorts';
@@ -366,8 +500,10 @@ class AthleteRig {
         hat.geometry = AthleteRig.backGeo;
       } else hat.geometry = this.hatGeo;
     }
+    const upper = look.shoeColor || '#f2f2f2', accent = look.shoeAccent || look.shirt;   // v2.9 every shoe part has its colour
     const colors = {Skin:look.skin, Hair:look.hairColor || '#2b1d14', Shirt:look.shirt, Shorts:look.shorts,
-      Shoes:look.shoeColor || '#f2f2f2', Headwear:look.headColor, Socks:'#f4f4f4', ShoeSole:'#fafafa', Wristband:look.headColor,
+      Shoes:upper, Headwear:look.headColor, Socks:'#f4f4f4', ShoeSole:look.shoeSole || '#fafafa', Wristband:look.headColor,
+      ShoeAccent:accent, ShoeLining:new THREE.Color(upper).multiplyScalar(0.3),
       TrimTop:trimColor(look.shirt), TrimBottom:trimColor(look.shorts),
       Lips:new THREE.Color(look.skin).lerp(new THREE.Color('#9e3f3a'), 0.38).multiplyScalar(0.92)};
     const bodyKey = look.body || 'athletic';
@@ -382,6 +518,25 @@ class AthleteRig {
         for (const [k, i] of Object.entries(o.morphTargetDictionary)) o.morphTargetInfluences[i] = on[k] || 0;
       }
     });
+    // v2.9 the runner's heel panel (Shirt_stripe, shared with the socks' stripe) takes the shoe accent; shoe finish;
+    // the chosen top's design
+    if (this.meshes.Shoes_runner) this.meshes.Shoes_runner.traverse(o => { if (o.isMesh && o.material.name === 'Shirt_stripe') o.material.color.set(accent); });
+    const fin = look.shoeFinish || '';
+    for (const sm of Object.values(OUTFIT_MESHES.shoes)) {
+      const obj = this.meshes[sm]; if (!obj) continue;
+      obj.traverse(o => {
+        if (!o.isMesh) return;
+        const n = o.material.name, body = /^(Shoes|ShoeAccent)/.test(n) || (sm === 'Shoes_runner' && n === 'Shirt_stripe'), lace = n.startsWith('Strings');
+        const M = o.material, glowP = fin === 'glow' && (n.startsWith('ShoeAccent') || lace || (sm === 'Shoes_runner' && n === 'Shirt_stripe'));
+        M.metalness = body && fin === 'metal' ? 0.85 : 0;
+        M.roughness = body && fin === 'metal' ? 0.3 : body && fin === 'patent' ? 0.13 : 1;
+        M.envMapIntensity = body && (fin === 'metal' || fin === 'patent') ? 1.3 : 0.35;
+        if (lace) M.color.set(look.shoeLaces || '#f4f4f4');   // (only the shoes' laces: the hoodie's drawstrings are Strings too)
+        M.emissive.set(glowP ? M.color : 0x000000); M.emissiveIntensity = glowP ? 0.75 : 1;
+      });
+    }
+    const topMesh = this.meshes[OUTFIT_MESHES.top[look.top in OUTFIT_MESHES.top ? look.top : 'tee']];
+    if (topMesh) topMesh.traverse(o => { if (o.isMesh && /^Shirt_/.test(o.material.name) && o.material.name !== 'Shirt_stripe') applyTopDesign(o, look); });
     // physics: build sims for visible garments, hide the plain skinned copies they replace
     for (const [name, sims] of Object.entries(this.cloth)) for (const c of sims) { c.mesh.visible = false; c.src.visible = false; c.ready = false; }
     this.activeCloth = [];

@@ -323,6 +323,67 @@
   #loadTrack{width:min(420px,80vw);height:10px;border-radius:5px;background:#22304a;overflow:hidden}
   #loadBar{height:100%;width:0;background:var(--accent);transition:width .15s}
   #loadText{font-size:13px;color:var(--dim)}
+
+  /* v2.9 item tiles (top designs, shoes, finishes) */
+  .itemTiles{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))} .itemTile{padding:8px 6px 7px;font-size:12px;position:relative;border-top:3px solid var(--rar,transparent)}
+  .itemTile canvas, .itemTile .finThumb{display:block;margin:0 auto 5px} .finThumb{border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.14) inset,0 2px 8px rgba(0,0,0,.4)}
+  .itemTile small.rar{color:var(--rar,#9fb0c8);font-weight:800;letter-spacing:.3px}
+  .autoChip{display:inline-block;margin:0 0 8px;font-size:12px}
+  /* v2.9 ranked packs card */
+  .pkProg{margin-bottom:10px} .pkProg .rkBar{margin-top:6px}
+  .pkStacks{display:grid;gap:8px;margin-bottom:8px}
+  .pkStack{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--p2) 60%,transparent);cursor:pointer;color:#fff;
+    background:linear-gradient(110deg,color-mix(in srgb,var(--p3) 80%,#000),color-mix(in srgb,var(--p2) 55%,#000));font:inherit;text-align:left;transition:transform .12s, box-shadow .12s}
+  .pkStack:hover{transform:translateY(-2px);box-shadow:0 6px 22px color-mix(in srgb,var(--p2) 45%,transparent)} .pkStack b{font:italic 800 17px var(--head)} .pkStack .pkCount{font-weight:800;opacity:.9}
+  .pkStack em{margin-left:auto;font-style:normal;font-weight:900;font-size:12px;background:var(--p1);color:#111;border-radius:7px;padding:3px 9px;animation:pkPulse 1.4s ease-in-out infinite}
+  @keyframes pkPulse{50%{box-shadow:0 0 14px var(--p1)}} .pkColl a{color:var(--accent)}
+  .packEarned{animation:pkPulse 1.4s infinite}
+  .profPacks{display:inline-block;margin-left:6px;background:var(--accent);color:#111;font-weight:900;border-radius:6px;padding:0 5px;font-size:11px}
+  /* v2.9 pack opening */
+  .packOpen{z-index:30;flex-direction:column;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--p2) 38%,#05070d) 0,#05070d 62%);backdrop-filter:blur(6px)}
+  .packOpen #pkFx{position:absolute;inset:0;pointer-events:none;z-index:3}
+  .packOpen.shake{animation:pkShakeS .5s}
+  @keyframes pkShakeS{20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,-2px)}80%{transform:translate(3px,3px)}}
+  .pkStage{position:relative;height:min(470px,60vh);width:100%;display:flex;align-items:center;justify-content:center;flex-direction:column}
+  .pkRays{position:fixed;left:50%;top:46%;width:900px;height:900px;margin:-450px 0 0 -450px;border-radius:50%;opacity:.35;pointer-events:none;
+    background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--p1) 60%,transparent) 0 6deg,transparent 6deg 18deg);mask:radial-gradient(circle,#000 0,transparent 62%);-webkit-mask:radial-gradient(circle,#000 0,transparent 62%);animation:pkSpin 18s linear infinite}
+  @keyframes pkSpin{to{transform:rotate(360deg)}}
+  .pkPack{position:relative;width:230px;height:330px;cursor:pointer;border-radius:10px;transform-style:preserve-3d;animation:pkFloat 3.2s ease-in-out infinite;
+    background:linear-gradient(135deg,var(--p3),var(--p2) 38%,var(--p1) 50%,var(--p2) 62%,var(--p3));box-shadow:0 30px 60px rgba(0,0,0,.55),0 0 50px color-mix(in srgb,var(--p2) 55%,transparent);overflow:hidden}
+  @keyframes pkFloat{0%,100%{transform:translateY(0) rotateY(-10deg) rotateX(4deg)}50%{transform:translateY(-14px) rotateY(10deg) rotateX(-3deg)}}
+  .pkFoil{position:absolute;inset:0;opacity:.35;mix-blend-mode:overlay;background:repeating-linear-gradient(115deg,rgba(255,255,255,.5) 0 2px,transparent 2px 7px),repeating-linear-gradient(25deg,rgba(0,0,0,.25) 0 1px,transparent 1px 9px)}
+  .pkCrimp{position:absolute;left:0;right:0;height:16px;background:repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 3px,rgba(255,255,255,.18) 3px 6px)} .pkCrimp.top{top:0} .pkCrimp.bot{bottom:0}
+  .pkEmblem{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
+  .pkLabel{position:absolute;left:0;right:0;bottom:40px;text-align:center;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.55)} .pkLabel b{display:block;font:italic 900 34px var(--head);letter-spacing:1px}
+  .pkLabel span{display:block;font:800 13px var(--head);letter-spacing:3px} .pkLabel small{display:block;font-size:11px;letter-spacing:2px;opacity:.85;margin-top:4px}
+  .pkSheen{position:absolute;inset:-40%;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.75) 50%,transparent 60%);animation:pkSheen 2.6s ease-in-out infinite}
+  @keyframes pkSheen{0%{transform:translateX(-60%)}60%,100%{transform:translateX(60%)}}
+  .pkHint{margin-top:26px;font:800 16px var(--head);letter-spacing:2px;color:#fff;opacity:.85;animation:pkBlink 1.6s infinite} @keyframes pkBlink{50%{opacity:.35}}
+  .packOpen.charge .pkPack{animation:pkCharge 1.25s ease-in forwards} .packOpen.charge .pkRays{opacity:.8;animation-duration:3s}
+  @keyframes pkCharge{0%{transform:scale(1) rotate(0)}20%{transform:scale(1.02) rotate(-2deg)}35%{transform:scale(1.04) rotate(3deg)}50%{transform:scale(1.06) rotate(-4deg)}65%{transform:scale(1.08) rotate(5deg)}80%{transform:scale(1.1) rotate(-6deg);filter:brightness(1.6)}100%{transform:scale(1.18) rotate(0);filter:brightness(3.5)}}
+  .packOpen.burst .pkPack, .packOpen.cards .pkPack{animation:pkGone .35s ease-out forwards} @keyframes pkGone{to{transform:scale(1.6);opacity:0;filter:brightness(5)}}
+  .packOpen.burst::after{content:"";position:fixed;inset:0;background:#fff;animation:pkFlash .6s ease-out forwards;pointer-events:none;z-index:4} @keyframes pkFlash{from{opacity:.95}to{opacity:0}}
+  .packOpen.cards .pkStage{height:0;overflow:visible} .packOpen.cards .pkRays{opacity:.5}
+  .pkCards{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;perspective:1200px;position:relative;z-index:5;min-height:0}
+  .packOpen.cards .pkCards{min-height:330px}
+  .pkCard{width:190px;height:290px;cursor:pointer;animation:pkDeal .55s cubic-bezier(.2,.9,.3,1.2) both}
+  @keyframes pkDeal{from{transform:translateY(-120px) scale(.3) rotate(-20deg);opacity:0}}
+  .pkIn{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,1.3,.5,1)}
+  .pkCard:hover .pkIn{transform:translateY(-6px)} .pkCard.flip .pkIn{transform:rotateY(180deg)}
+  .pkBack, .pkFront{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}
+  .pkBack{background:linear-gradient(145deg,var(--p3),color-mix(in srgb,var(--p2) 70%,#000));border:2px solid color-mix(in srgb,var(--rc) 70%,#fff);display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 26px color-mix(in srgb,var(--rc) 65%,transparent),0 16px 30px rgba(0,0,0,.5)}
+  .pkBackGlow{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--rc) 45%,transparent),transparent 65%);animation:pkBlink 1.2s infinite}
+  .pkCard.legendary .pkBack{animation:pkLegend 1s ease-in-out infinite} @keyframes pkLegend{50%{box-shadow:0 0 50px var(--rc),0 16px 30px rgba(0,0,0,.5)}}
+  .pkFront{transform:rotateY(180deg);background:linear-gradient(160deg,#1a2438,#0c1220);border:2px solid var(--rc);box-shadow:0 0 34px color-mix(in srgb,var(--rc) 60%,transparent);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px;text-align:center}
+  .pkFront::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 38%,color-mix(in srgb,var(--rc) 35%,transparent),transparent 60%);pointer-events:none}
+  .pkCard.legendary .pkFront::after{content:"";position:absolute;inset:-50%;background:linear-gradient(105deg,transparent 42%,rgba(255,240,190,.55) 50%,transparent 58%);animation:pkSheen 2.2s infinite;pointer-events:none}
+  .pkRar{font:900 13px var(--head);letter-spacing:3px;color:var(--rc);text-transform:uppercase;position:relative}
+  .pkArt{position:relative;width:110px;height:110px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:rgba(255,255,255,.04)}
+  .pkName{font:italic 800 20px var(--head);color:#fff;position:relative;line-height:1.05}
+  .pkTag{position:relative;font-weight:900;font-size:12px;border-radius:7px;padding:3px 8px;background:var(--rc);color:#111} .pkCard .pkTag:not(:empty){}
+  .pkBtns{display:flex;gap:10px;justify-content:center;margin-top:26px;position:relative;z-index:5;min-height:44px}
 </style>
 </head>
 <body>
@@ -449,7 +510,7 @@
           <div class="sub rkNote" id="rkNote"></div></div>
         <div class="card" id="rkBoard"></div>
       </div>
-      <div class="rkSide"><div class="card rkKingCard" id="rkKing"></div><div class="card" id="rkLadder"></div><div class="card" id="rkRewards"></div></div>
+      <div class="rkSide"><div class="card rkPacksCard" id="rkPacks"></div><div class="card rkKingCard" id="rkKing"></div><div class="card" id="rkLadder"></div><div class="card" id="rkRewards"></div></div>
     </div>
   </div></div>
   <div class="screen backdrop" id="sCareer"><div class="page">
@@ -514,6 +575,7 @@
 <!-- v2.0 profile card (menus, top right) -->
 <button class="profCard" id="profCard"><span class="profAv" id="profAv">🥒</span><span class="profTxt"><span id="profName">ROOKIE</span><span id="profInfo">Level 1 · Rating 2.50</span><span class="xp"><span id="profBar"></span></span></span></button>
 <!-- ======================= OVERLAYS ======================= -->
+<div class="overlay packOpen" id="packOpen"><canvas id="pkFx"></canvas><div class="pkStage" id="pkStage"></div><div class="pkCards" id="pkCards"></div><div class="pkBtns" id="pkBtns"></div></div>
 <div class="overlay" id="needAcc"><div class="card"><h2 style="margin:0 0 8px">Sign in to play online</h2><div class="sub" id="needAccMsg"></div>
   <div class="row" style="margin-top:16px"><button class="btn primary" id="needAccGo">Sign in / create account</button><button class="btn ghost" id="needAccNo">Not now</button></div></div></div>
 <div class="overlay" id="whatsNew"><div class="card wnCard"><div class="topbar"><h2 style="margin:0">What's new</h2><button class="btn small primary" id="wnClose">Let's play</button></div>
@@ -577,6 +639,7 @@
 <script src="src/core/ai.js"></script>
 <script src="src/core/sim.js"></script>
 <script src="src/core/ranking.js"></script>
+<script src="src/core/packs.js"></script>
 <script src="src/settings.js"></script>
 <script src="src/render/assets.js"></script>
 <script src="src/render/cloth.js"></script>
@@ -594,6 +657,7 @@
 <script src="src/ui/career.js"></script>
 <script src="src/ui/whatsnew.js"></script>
 <script src="src/ui/rankicons.js"></script>
+<script src="src/ui/packs.js"></script>
 <script src="src/ui/ranked.js"></script>
 <script src="src/vendor/supabase.js"></script>
 <script src="src/cloud.js"></script>

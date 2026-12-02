@@ -60,6 +60,8 @@ function renderProfileCard() {
   $('profName').textContent = profName().toUpperCase();
   const rec = rankedRecord(S.prof), king = typeof isMeKingFor === 'function' && isMeKingFor(rec), rk = RANKS[rec.rank];
   $('profInfo').innerHTML = 'Level ' + L.level + ' · <b style="color:' + (king ? PICKLE_KING.col : rk.col) + '">' + (king ? '👑 Pickle King' : rk.name) + '</b> · ' + rec.elo + ' ELO';
+  const pk = typeof packsTotal === 'function' ? packsTotal() : 0;   // v2.9 unopened ranked packs
+  if (pk) $('profInfo').innerHTML += '<span class="profPacks" title="Unopened ranked packs (Play → Ranked)">🎁 ' + pk + '</span>';
   $('profBar').style.width = Math.round(L.into / L.need * 100) + '%';
   el.title = L.into + ' / ' + L.need + ' XP to level ' + (L.level + 1);
 }

@@ -39,8 +39,12 @@ Working on the game with someone else? Read the "Working together" rules at the 
 ## Characters and clothing
 Stylized sporty athletes (`blender/build_character.py`, 4 body types): real fingers, a face with eyelids, irises and
 lips, styled hair. Tops: tee, polo, tank, athletic dress, long sleeve, hoodie, crewneck, jersey; bottoms: shorts, skort,
-basketball shorts, sweatpants, joggers; court or runner sneakers; extras: sunglasses, wristbands, chain, compression
-sleeve, knee sleeves. Collars, cuffs, waistbands and side stripes get an automatic contrasting trim colour.
+basketball shorts, sweatpants, joggers; seven shoe models (court and runner in the athlete; Hi-Top, Skate, Pro Court,
+Slip-On and Chunky Trainer from `blender/build_shoes.py` -> `assets/models/shoes.glb`) with a colour per part (upper,
+accent, sole, laces) and finishes; 22 top designs drawn by a shader (`TOP_DESIGNS` in `src/render/models.js`); extras:
+sunglasses, wristbands, chain, compression sleeve, knee sleeves. Collars, cuffs, waistbands and side stripes get an
+automatic contrasting trim colour. Ranked packs (`src/core/packs.js`, `src/ui/packs.js`): every 8 ranked wins at Gold+
+earn a pack of your rank holding 3 cosmetics (some designs, shoes and finishes only come from packs).
 Strokes (`blender/pb_anims.py`) use a unit turn → load → hip-led swing → pivot follow-through → recovery hop.
 
 ## Shots
@@ -88,7 +92,7 @@ effects, ambience). Regenerate: `/Applications/Blender.app/Contents/Resources/5.
 - `src/cloud.js` – Supabase: accounts, profile sync, match recording, stats, leaderboard, Realtime matchmaking.
 - `supabase/` – `schema.sql` (paste into the SQL editor) and `README.md` (dashboard setup steps).
 - `src/vendor/three.bundle.js` – three.js r187 + GLTFLoader, DRACOLoader, MeshoptDecoder, SkeletonUtils, bundled to one IIFE (`window.THREE`).
-- `src/core/` – simulation with no THREE/DOM dependency: constants, ball physics (swept net/court collisions), paddle swings + swept hit test, rules, AI, fixed-timestep sim.
+- `src/core/` – simulation with no THREE/DOM dependency: constants, ball physics (swept net/court collisions), paddle swings + swept hit test, rules, AI, fixed-timestep sim, ranked ELO (`ranking.js`) and ranked packs (`packs.js`).
 - `src/render/` – scene/models, debug view (H), asset library (lazy, per map), `custom_model.js` (imported .glb players).
 - `src/lobby.js` – online lobbies for up to 4 players over the match server.
 - `src/ui/`, `src/main.js` – menu, loading screen, input, camera, HUD, tutorial, game loop.

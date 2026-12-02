@@ -529,6 +529,36 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - `DIFF.*.superMiss`: chance the AI whiffs a Super Strike laser outright. Returns (bot test, 300 per level):
   Rookie / Amateur / Pro / Legend ~15 / 40 / 45 / 50% -> ~4 / 15 / 19 / 24%.
 
+## v2.9.0 (ranked packs, new shoes, top designs, crown fit)
+- Crown: `buildCrown(look)` fits the crown to the skull (body vertices >= 60% on the head bone, skinned positions so the
+  arcade 1.6x head works) + the chosen hair, in a slab ~30% down from the top of the head; an oval (rx / rz). It used to
+  be placed from the cap's bounds, whose brim pulled it forward onto the forehead.
+- Shoes: `blender/build_shoes.py` (run on athlete.blend: `Blender --background blender/athlete.blend --python
+  blender/build_shoes.py [-- --preview --only=<id>]`) builds Hi-Top / Skate / Pro Court / Slip-On / Chunky over the
+  original shoe's footprint: parametric last (super-ellipse sections, stations spaced by angle round the plan-rounded
+  heel / toe so the seams weld shut), foot opening cut by an EXACT boolean + a padded collar loft, a rounded-rectangle
+  sole whose wall rows sit on the colour-band edges, accent overlays = the last grown 2 mm, hollowed, minus the opening,
+  intersected with side-view prisms (no vertex pushing: that split the heel seam), tongue, laces + bow, pull tab. Weights
+  copied from the original shoe (DataTransfer), shin weight up a high-top collar; no body-type shape keys and no UVs
+  (they tripled / split the file: 6.7 MB). Exported with the armature to assets/models/shoes.glb (listed in maps.json
+  "core"). Runtime: `AthleteRig.attachShoe` binds the chosen model to the rig's bones by name on first use;
+  `EXTRA_SHOES`, `SHOE_MODELS`; falls back to the court shoe if shoes.glb is missing.
+- Shoe colours: look fields shoeColor (upper), shoeAccent ('' = the top colour), shoeSole, shoeLaces (laces set on shoe
+  meshes only: the hoodie's drawstrings use `Strings` too), shoeFinish ('' | patent | metal | glow, `SHOE_FINISHES`).
+  Materials Shoes_up / ShoeAccent / ShoeSole_x / ShoeTread_x / Strings_x / ShoeLining. The runner's heel panel takes the accent.
+- Top designs: `TOP_DESIGNS` (22, index = shader `uDesign`), `applyTopDesign` patches the chosen top's Shirt_* material:
+  the pattern is computed from attribute `aRest` (= the bind-pose position; cloth.js copies it to the cloth render mesh)
+  so it stays fixed to the fabric. Look fields topDesign / topDesign2 ('' = per-design default or trimColor).
+  Check with the collage script idea: render every design into one canvas (preview canvas drawn right after renderPreview).
+- Ranked packs: `src/core/packs.js` (pure, sim-test 15): PACK_WINS 8 wins at Gold+ (not placement) -> a pack of the
+  CURRENT rank tier; 3 cards, odds `PACK_ODDS` per tier, at least one Rare (Champion: an Epic), items you don't own are
+  preferred, duplicates pay `RARITY[r].xp`. Progress in S.prof: packWins, packs {tier:n}, items {id:true}, packsOpened
+  (synced with the account like the rest of prof; no schema change). `src/ui/packs.js`: FREE_ITEMS, itemOwned,
+  thumbnails (`paintDesignThumb`, `paintShoeThumb`), Customize `itemTiles` (locked = rarity + try-on), Ranked card
+  `#rkPacks`, the opening overlay `#packOpen` (CSS foil pack + canvas particles: charge spiral, burst + rings, cards
+  flip, legendary shake). Results card line from `packsAfterRanked` in rankedMatchEnd. Profile card shows 🎁 count.
+- AIs wear the free designs / shoes (aiLookFor).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
