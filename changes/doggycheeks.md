@@ -1,6 +1,12 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.11.1 · PR · sock previews, always-gold designs
+What: owner: sock design tiles showed trousers (and six previews were blank: dangling else in paintBottomThumb); gold
+designs took the design colour. Sock-shaped previews, braced branches, gold forced in the shader, pickers hidden.
+Files: src/ui/packs.js, src/render/models.js, src/ui/menu.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: always-gold Gold Trim / Gold piping (owner).
+
 ## 2026-12-02 · v2.11.0 · PR · more bottoms, leg designs
 What: owner: more bottoms; the top patterns on bottoms were glitched (cut off). Five new bottoms from build_character.py
 (PB_EXTRA_BOTTOMS=1 -> assets/models/bottoms.glb, bound at runtime), and a separate set of 15 bottom / sock designs laid

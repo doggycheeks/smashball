@@ -72,25 +72,31 @@ function paintDesignThumb(x, w, h, id, c1, c2) {
   }
   x.restore(); x.lineWidth = 1.2 * s; x.strokeStyle = 'rgba(0,0,0,.35)'; x.stroke(P);
 }
-function paintBottomThumb(x, W, id, c1, c2) {
+// v2.11 a pair of trousers (or, for the socks, a sock) with a bottom design. Every branch is braced: an unbraced loop
+// ending in an `if` swallowed the next `else` (v2.11.0: six designs never drew).
+function paintBottomThumb(x, W, id, c1, c2, sock) {
   const s = W / 100, P = new Path2D();
-  P.moveTo(26 * s, 8 * s); P.lineTo(74 * s, 8 * s); P.lineTo(80 * s, 94 * s); P.lineTo(56 * s, 94 * s); P.lineTo(50 * s, 36 * s); P.lineTo(44 * s, 94 * s); P.lineTo(20 * s, 94 * s); P.closePath();
+  if (sock) { P.moveTo(36 * s, 6 * s); P.lineTo(64 * s, 6 * s); P.lineTo(64 * s, 62 * s); P.quadraticCurveTo(66 * s, 70 * s, 76 * s, 72 * s); P.lineTo(84 * s, 74 * s);
+    P.quadraticCurveTo(94 * s, 80 * s, 86 * s, 92 * s); P.lineTo(46 * s, 92 * s); P.quadraticCurveTo(34 * s, 90 * s, 36 * s, 76 * s); P.closePath(); }
+  else { P.moveTo(26 * s, 8 * s); P.lineTo(74 * s, 8 * s); P.lineTo(80 * s, 94 * s); P.lineTo(56 * s, 94 * s); P.lineTo(50 * s, 36 * s); P.lineTo(44 * s, 94 * s); P.lineTo(20 * s, 94 * s); P.closePath(); }
+  const sides = sock ? [36] : [20, 74], top = sock ? 6 : 8, bot = sock ? 92 : 94;   // (outer edges: where side stripes go)
   x.save(); x.clip(P); x.fillStyle = c1; x.fillRect(0, 0, W, W); x.fillStyle = c2;
   const rnd = (k => () => (k = (k * 16807) % 2147483647) / 2147483647)(99);
-  if (id === 'stripe') { x.fillRect(20 * s, 0, 6 * s, W); x.fillRect(74 * s, 0, 6 * s, W); }
-  else if (id === 'triple') for (const o of [0, 4, 8]) { x.fillRect((20 + o) * s, 0, 2 * s, W); x.fillRect((72 + o) * s, 0, 2 * s, W); }
-  else if (id === 'piping') { x.fillRect(21 * s, 0, 2 * s, W); x.fillRect(77 * s, 0, 2 * s, W); x.fillRect(48 * s, 36 * s, 4 * s, W); }
-  else if (id === 'block') x.fillRect(0, 58 * s, W, W);
-  else if (id === 'twotone') x.fillRect(50 * s, 0, W, W);
-  else if (id === 'cuffs') { x.fillRect(0, 8 * s, W, 9 * s); x.fillRect(0, 86 * s, W, 9 * s); }
-  else if (id === 'camo') for (let k = 0; k < 22; k++) { x.fillStyle = k % 3 ? c2 : shade(c1, 0.55); x.beginPath(); x.ellipse(rnd() * W, rnd() * W, (6 + rnd() * 8) * s, (4 + rnd() * 5) * s, rnd() * 3, 0, 7); x.fill(); }
-  else if (id === 'checker') for (let yy = 0; yy < 100; yy += 8) for (let xx = 0; xx < 100; xx += 8) if ((xx + yy) / 8 % 2 === 0) x.fillRect(xx * s, yy * s, 8 * s, 8 * s);
-  else if (id === 'splatter') for (let k = 0; k < 30; k++) { x.fillStyle = ['#ff3d7f', '#22d3ee', c2][k % 3]; x.beginPath(); x.arc(rnd() * W, rnd() * W, (2 + rnd() * 6) * s, 0, 7); x.fill(); }
-  else if (id === 'tiger') { x.lineWidth = 3 * s; x.strokeStyle = c2; for (let k = 0; k < 12; k++) { const yy = 10 + k * 7; x.beginPath(); x.moveTo(15 * s, yy * s); x.quadraticCurveTo(30 * s, (yy + 5) * s, 42 * s, yy * s); x.moveTo(58 * s, (yy + 3) * s); x.quadraticCurveTo(70 * s, (yy - 2) * s, 85 * s, (yy + 4) * s); x.stroke(); } }
+  const gold = () => { const g = x.createLinearGradient(0, 0, W, W); g.addColorStop(0, '#fff2b0'); g.addColorStop(0.5, '#e2a821'); g.addColorStop(1, '#fff2b0'); return g; };
+  if (id === 'stripe') { for (const e of sides) x.fillRect(e * s, 0, 6 * s, W); }
+  else if (id === 'triple') { for (const e of sides) for (const o of [0, 4, 8]) x.fillRect((e + o) * s, 0, 2 * s, W); }
+  else if (id === 'piping') { for (const e of sides) x.fillRect((e + 1) * s, 0, 2 * s, W); if (!sock) x.fillRect(48 * s, 36 * s, 4 * s, W); else x.fillRect(61 * s, 0, 2 * s, 64 * s); }
+  else if (id === 'block') { x.fillRect(0, (sock ? 52 : 58) * s, W, W); }
+  else if (id === 'twotone') { x.fillRect(50 * s, 0, W, W); }
+  else if (id === 'cuffs') { x.fillRect(0, top * s, W, 9 * s); if (!sock) x.fillRect(0, (bot - 8) * s, W, 9 * s); else x.fillRect(78 * s, 60 * s, W, W); }
+  else if (id === 'camo') { for (let k = 0; k < 22; k++) { x.fillStyle = k % 3 ? c2 : shade(c1, 0.55); x.beginPath(); x.ellipse(rnd() * W, rnd() * W, (6 + rnd() * 8) * s, (4 + rnd() * 5) * s, rnd() * 3, 0, 7); x.fill(); } }
+  else if (id === 'checker') { for (let yy = 0; yy < 100; yy += 8) { for (let xx = 0; xx < 100; xx += 8) { if ((xx + yy) / 8 % 2 === 0) x.fillRect(xx * s, yy * s, 8 * s, 8 * s); } } }
+  else if (id === 'splatter') { for (let k = 0; k < 34; k++) { x.fillStyle = ['#ff3d7f', '#22d3ee', c2][k % 3]; x.beginPath(); x.arc(rnd() * W, rnd() * W, (2 + rnd() * 6) * s, 0, 7); x.fill(); } }
+  else if (id === 'tiger') { x.lineWidth = 3 * s; x.strokeStyle = c2; for (let k = 0; k < 12; k++) { const yy = 10 + k * 7; x.beginPath(); x.moveTo(15 * s, yy * s); x.quadraticCurveTo(30 * s, (yy + 5) * s, 46 * s, yy * s); x.moveTo(54 * s, (yy + 3) * s); x.quadraticCurveTo(70 * s, (yy - 2) * s, 88 * s, (yy + 4) * s); x.stroke(); } }
   else if (id === 'flames') { const g = x.createLinearGradient(0, W, 0, W * 0.4); g.addColorStop(0, '#ffe680'); g.addColorStop(1, c2); x.fillStyle = g; x.beginPath(); x.moveTo(0, W); for (let xx = 0; xx <= 100; xx += 8) { x.lineTo((xx + 4) * s, (55 + rnd() * 20) * s); x.lineTo((xx + 8) * s, (80 + rnd() * 8) * s); } x.lineTo(W, W); x.fill(); }
-  else if (id === 'lightning') { x.shadowColor = c2; x.shadowBlur = 6 * s; for (const bx of [22, 76]) { x.beginPath(); x.moveTo(bx * s, 10 * s); for (let k = 1; k <= 8; k++) x.lineTo((bx + (k % 2 ? 4 : -2)) * s, (10 + k * 10) * s); x.lineWidth = 2.5 * s; x.strokeStyle = c2; x.stroke(); } }
+  else if (id === 'lightning') { x.shadowColor = c2; x.shadowBlur = 6 * s; x.lineWidth = 2.5 * s; x.strokeStyle = c2; for (const e of sides) { x.beginPath(); x.moveTo((e + 3) * s, 10 * s); for (let k = 1; k <= 8; k++) x.lineTo((e + 3 + (k % 2 ? 4 : -2)) * s, (10 + k * 10) * s); x.stroke(); } }
   else if (id === 'galaxy') { x.fillStyle = '#070a1c'; x.fillRect(0, 0, W, W); for (let k = 0; k < 5; k++) { const g = x.createRadialGradient(rnd() * W, rnd() * W, 0, rnd() * W, rnd() * W, 30 * s); g.addColorStop(0, k % 2 ? c2 : '#d84bb0'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, W); } x.fillStyle = '#fff'; for (let k = 0; k < 30; k++) x.fillRect(rnd() * W, rnd() * W, 1.2 * s, 1.2 * s); }
-  else if (id === 'goldpipe') { const g = x.createLinearGradient(0, 0, W, W); g.addColorStop(0, '#fff2b0'); g.addColorStop(0.5, '#e2a821'); g.addColorStop(1, '#fff2b0'); x.fillStyle = g; x.fillRect(21 * s, 0, 3 * s, W); x.fillRect(76 * s, 0, 3 * s, W); x.fillRect(0, 8 * s, W, 6 * s); x.fillRect(0, 88 * s, W, 6 * s); }
+  else if (id === 'goldpipe') { x.fillStyle = gold(); for (const e of sides) x.fillRect((e + 1) * s, 0, 3 * s, W); x.fillRect(0, top * s, W, 6 * s); x.fillRect(0, (bot - 6) * s, W, 6 * s); }
   x.restore(); x.lineWidth = 1.2 * s; x.strokeStyle = 'rgba(0,0,0,.35)'; x.stroke(P);
 }
 function shade(hex, k) { const c = new THREE.Color(hex).multiplyScalar(k); return '#' + c.getHexString(); }
@@ -115,12 +121,13 @@ function finishThumbCss(id) {
     : id === 'glow' ? 'radial-gradient(circle,#c6ff5a 0 25%,#2fff9a 45%,#063 80%)' : 'linear-gradient(135deg,#e9e9e9,#cfcfcf)';
 }
 // a thumbnail element for an item id ('design:x', 'shoes:x', 'finish:x') in the given look's colours
-function itemThumb(id, look, size) {
+function itemThumb(id, look, size, key) {
   const [kind, v] = id.split(':'); size = size || 64;
   if (COS_ICON[id]) { const d = document.createElement('div'); d.className = 'emoThumb'; d.style.cssText = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.58)}px`; d.textContent = COS_ICON[id]; return d; }
-  if (kind === 'bdesign') {   // v2.11 a pair of trousers with the pattern
+  if (kind === 'bdesign') {   // v2.11 a pair of trousers (or a sock, for the socks key) with the pattern
     const cv = document.createElement('canvas'); cv.width = cv.height = size * 2; cv.style.width = cv.style.height = size + 'px';
-    paintBottomThumb(cv.getContext('2d'), size * 2, v, look.shorts || '#264653', look.bottomDesign2 || (BOTTOM_DESIGNS[BOTTOM_DESIGN_IDX[v] | 0][2]) || '#' + trimColor(look.shorts || '#264653').getHexString());
+    const sock = key === 'sockDesign', base = sock ? '#f4f4f4' : look.shorts || '#264653', pick = sock ? look.sockDesign2 : look.bottomDesign2;
+    paintBottomThumb(cv.getContext('2d'), size * 2, v, base, pick || (BOTTOM_DESIGNS[BOTTOM_DESIGN_IDX[v] | 0][2]) || '#' + trimColor(base).getHexString(), sock);
     return cv;
   }
   if (kind === 'paddle' || kind === 'ball') {
@@ -160,7 +167,7 @@ function itemTiles(container, kind, opts, L, key) {
     const id = kind + ':' + v, open = itemOwned(id), r = itemRarity(id), t = document.createElement('div');
     t.className = 'tile itemTile' + ((L.look[key] || '') === v ? ' on' : '') + (open ? '' : ' locked') + (!open && isTrying(v, key) ? ' trying' : '');
     if (r) t.style.setProperty('--rar', RARITY[r].col);
-    t.appendChild(itemThumb(id, L.look, 52));
+    t.appendChild(itemThumb(id, L.look, 52, key));
     const nm = document.createElement('span'); nm.textContent = (open ? '' : '🔒 ') + name; t.appendChild(nm);
     if (r) { const sm = document.createElement('small'); sm.className = 'rar'; sm.textContent = RARITY[r].name + (open ? '' : ' · Ranked packs'); t.appendChild(sm); }
     t.onclick = () => { if (!open) return L.try(key, v, RARITY[r].name + ' · from Ranked packs', name); L.set(key, v); renderCustom(); };
