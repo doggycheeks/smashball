@@ -365,6 +365,17 @@ const GRIP_AT = 0.52;   // v1.8.1: the mannequin's fist is ~11 cm wide; at 0.7 t
 const BONE_NAMES = ['root', 'hips', 'spine', 'chest', 'neck', 'head'].concat(
   ...['R', 'L'].map(s => ['clavicle', 'upperarm', 'forearm', 'hand', 'grip', 'thigh', 'shin', 'foot', 'toe'].map(b => b + '.' + s)));
 
+// v2.12 monotone cubic (Fritsch-Carlson) through knots xs / ys, clamped at the ends
+function monoCubic(xs, ys, x) {
+  const n = xs.length; if (x <= xs[0]) return ys[0]; if (x >= xs[n - 1]) return ys[n - 1];
+  const d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / Math.max(1e-6, xs[i + 1] - xs[i]));
+  m.push(d[0]); for (let i = 1; i < n - 1; i++) m.push(d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2); m.push(d[n - 2]);
+  for (let i = 0; i < n - 1; i++) { if (d[i] === 0) { m[i] = m[i + 1] = 0; continue; } const a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b; if (h > 9) { const k = 3 / Math.sqrt(h); m[i] = k * a * d[i]; m[i + 1] = k * b * d[i]; } }
+  let i = 0; while (i < n - 2 && x > xs[i + 1]) i++;
+  const h = xs[i + 1] - xs[i], u = (x - xs[i]) / h, u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * ys[i] + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * ys[i + 1] + (u3 - u2) * h * m[i + 1];
+}
 // quaternion of the frame whose x axis is f, y axis is p (orthonormal) and z = f x p
 function frameQ(f, p) {
   const z = new THREE.Vector3().crossVectors(f, p);
@@ -938,13 +949,14 @@ class AthleteRig {
     // like a swing, then slide, lie, get up); the body turns so its diving side faces along the dive
     if (a.dive) st.dv = a.dive;
     const dv = st.dv && t < st.dv.tDone + 0.25 ? st.dv : (st.dv = null);
-    const wDive = dv ? smooth01((t - dv.ts) / 0.06) * (1 - smooth01((t - dv.tDone) / 0.25)) : 0;
+    const wDive = dv ? smooth01((t - dv.ts) / 0.1) * (1 - smooth01((t - dv.tDone) / 0.3)) : 0;
     let diveT = 0;
     if (dv) {
-      diveT = t < dv.tB ? 0.3 * clamp((t - dv.ts) / Math.max(0.05, dv.tB - dv.ts), 0, 1)
-        : t < dv.tl ? 0.3 + 0.25 * (t - dv.tB) / Math.max(0.05, dv.tl - dv.tB)
-        : t < dv.tu ? 0.55 + 0.45 * (t - dv.tl) / Math.max(0.05, dv.tu - dv.tl)
-        : Math.min(1.5, 1.0 + 0.5 * (t - dv.tu) / Math.max(0.05, dv.tDone - dv.tu));
+      // v2.12 the clip's timeline through the dive's key moments (push-off, contact, landed, rise, done) on a smooth
+      // monotone curve - it was straight segments, so the pace jumped at every phase. The fall (contact -> landed in the
+      // clip) gets at least 0.24 s even when the slide is short: it snapped down in ~0.05 s.
+      const tl = Math.min(Math.max(dv.tl, dv.tB + 0.24), dv.tu - 0.08);
+      diveT = Math.min(1.5, monoCubic([dv.ts, dv.tB, tl, dv.tu, dv.tDone], [0, 0.3, 0.55, 1.0, 1.5], t));
       const sx = -a.facing * dv.side;   // world x of the diving side
       let yaw = Math.atan2(-dv.uz, dv.ux) - Math.atan2(0, sx);
       yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
@@ -1079,8 +1091,10 @@ class AthleteRig {
     if (wDive > 0.01) {
       const ks = this.root.scale.x; let lo = 9;
       for (const [n, r] of DIVE_FLESH) { const b = this.b[n]; if (b) lo = Math.min(lo, b.getWorldPosition(_v4).y - r * ks); }
-      if (lo < 0) { this.root.position.y -= lo * wDive; this.model.updateMatrixWorld(true); }
-    }
+      // (v2.12 eased: the lift follows at once when a joint goes under, and lets go smoothly - it popped)
+      const need = Math.max(0, -lo) * wDive; st.diveLift = need > (st.diveLift || 0) ? need : (st.diveLift || 0) + (need - (st.diveLift || 0)) * Math.min(1, dt * 8);
+      if (st.diveLift > 1e-4) { this.root.position.y += st.diveLift; this.model.updateMatrixWorld(true); }
+    } else st.diveLift = 0;
 
     // ---------- weight: lean into acceleration, back when braking, bank into turns (smoothed)
     if (dt > 0) {

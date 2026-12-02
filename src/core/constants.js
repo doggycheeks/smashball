@@ -64,7 +64,7 @@ function setBodyStyle(name) {
 //   down / up: seconds lying on the court after the slide / getting back up
 //   tc:      the ideal press for a dive comes this long before the ball arrives (a dive needs a longer wind-up than a
 //            stroke's 0.2 s: load and push off), and the timing meter shows it
-const DIVE = {tc:0.3, reach:1.3, speed:7, minGain:0.15, maxY:1.25, power:0.6, scatter:1.35, down:0.45, up:0.5};
+const DIVE = {tc:0.3, reach:1.3, speed:7, minGain:0.15, maxY:1.25, power:0.6, scatter:1.35, down:0.3, up:0.65};   // (v2.12 down 0.45 / up 0.5 -> 0.3 / 0.65: the same recovery, a slower, smoother get-up)
 // v2.2 signature moves. Each player has a meter (a.sig, 0..1) that fills from good hits and won points (SIG_GAIN); when it's full the player can arm the move (F) and the next hit uses it (then it's empty).
 // The move is part of the look (look.sig, chosen in Customize). DIFF.*.sigGain scales an AI's meter, sigUse = the
 // chance it arms a full meter on a swing.

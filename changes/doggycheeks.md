@@ -1,6 +1,15 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.12.0 · PR · smoother dives, particle effects
+What: owner: smoother dive fall / landing / get-up; effects looked very basic. Dive clips re-authored with in-between
+poses and patched into athlete.glb (tools/patch_athlete_anims.py, no full re-export); smooth runtime clip timing,
+eased ground lift, longer get-up (same total recovery: DIVE.down 0.3 / up 0.65). New particle engine
+(src/render/particles.js) and every effect rebuilt on it (fx.js).
+Files: blender/pb_anims.py, assets/models/athlete.glb, tools/patch_athlete_anims.py, src/core/constants.js,
+src/render/models.js, src/render/particles.js, src/render/fx.js, index.html, src/ui/whatsnew.js, src/version.js, CLAUDE.md, README.md
+Don't undo: the dive key poses / timing curve, DIVE.down/up split, particles.js (owner).
+
 ## 2026-12-02 · v2.11.2 · PR · necklaces on the neck, effect showcases
 What: owner: chains still bugged (across the back / shoulders); show the chosen effect in action. Necklace path rests on
 the neck base (down rays at the sides, wrap at the back, drop only at the front), skinned from neck/chest/spine only.

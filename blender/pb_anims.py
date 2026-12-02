@@ -497,12 +497,33 @@ def build_all(rig):
                     'down': {'upperarm.R': (138, 8, 0), 'forearm.R': (20, 0, 0), 'upperarm.L': (26, 124, 0), 'forearm.L': (16, 0, 0)},
                     'push': {'upperarm.R': (50, 30, 0), 'forearm.R': (60, 0, 0), 'upperarm.L': (56, 30, 0), 'forearm.L': (20, 0, 0)},
                     'kneel': {'upperarm.R': (40, 22, 0), 'forearm.R': (62, 0, 0), 'upperarm.L': (34, -10, 0), 'forearm.L': (40, 0, 0)}}
-        load, fly, down, rest, push, kneel = (M(p) for p in (load, fly, down, rest, push, kneel))
-        load.update(arms['load']); fly.update(arms['fly']); down.update(arms['down']); rest.update(arms['down'])
-        push.update(arms['push']); kneel.update(arms['kneel'])
-        return [(0, READY), (0.12, load), (0.3, fly), (0.42, down), (0.55, down), (1.0, rest), (1.18, push), (1.34, kneel), (1.5, READY)]
-    # ground window: from touchdown (0.4) to the push-up (1.12) the body rests on the court
-    dive_ground = lambda t: smooth01_py((t - 0.36) / 0.06) * (1 - smooth01_py((t - 1.1) / 0.12))
+        # v2.12 (owner: smoother fall, landing and getting up): in-between poses so nothing snaps - a push-off extension,
+        # a descent with the free hand reaching for the court, a forearm-and-hip touchdown, the slide settling, a roll
+        # onto the front, hands and knees, one knee, a half-rise
+        push2 = (over(load, hips_loc=(0.05, 0.0, -0.3), hips=(-4, 32, 0), spine=(-12, 8, -4), chest=(-6, 6, -6), head=(14, -22, 6),
+                       thigh_R=(14, -22, 0), shin_R=(-26, 0, 0), foot_R=(-8, 0, 0), thigh_L=(4, 20, 0), shin_L=(-30, 0, 0), foot_L=(-10, 0, 0)))
+        descend = (over(fly, hips_loc=(0.0, 0.0, -0.62), hips=(-10, 70, 0), neck=(6, -12, 0), head=(16, -38, 0),
+                         thigh_R=(8, -6, 0), shin_R=(-18, 0, 0), thigh_L=(-2, 14, 0), shin_L=(-28, 0, 0)))
+        touch = (over(down, hips_loc=(0.0, 0.0, -0.74), hips=(-12, 76, 0), thigh_R=(10, -4, 0), shin_R=(-24, 0, 0),
+                       thigh_L=(2, 12, 0), shin_L=(-34, 0, 0)))
+        settle = (over(down, head=(19, -42, 0), neck=(7, -13, 0), thigh_R=(18, -4, 0), shin_R=(-40, 0, 0)))
+        roll = (over(READY, hips_loc=(0.0, 0.01, -0.70), hips=(-14, 62, 0), spine=(-10, 6, 0), chest=(-6, 4, 0), head=(18, -30, 0),
+                      thigh_R=(50, -6, 0), shin_R=(-92, 0, 0), foot_R=(20, 0, 0), thigh_L=(40, 12, 0), shin_L=(-82, 0, 0), foot_L=(18, 0, 0)))
+        rise = (over(READY, hips_loc=(0.0, 0.0, -0.16), hips=(-4, 6, 0), spine=(-14, 2, 0), chest=(-6, 0, 0), head=(10, -4, 0),
+                      thigh_R=(36, -8, 0), shin_R=(-60, 0, 0), foot_R=(20, 0, 0), thigh_L=(30, 8, 0), shin_L=(-50, 0, 0), foot_L=(18, 0, 0)))
+        mix = lambda a, b, k: {n: tuple(a[n][i] * (1 - k) + b[n][i] * k for i in range(3)) for n in a}
+        arms['push2'] = mix(arms['load'], arms['fly'], 0.55); arms['descend'] = mix(arms['fly'], arms['down'], 0.45)
+        arms['touch'] = mix(arms['fly'], arms['down'], 0.85); arms['roll'] = mix(arms['down'], arms['push'], 0.5)
+        arms['rise'] = {n: tuple(v * 0.55 for v in arms['kneel'][n]) for n in arms['kneel']}
+        load, push2, fly, descend, touch, down, settle, rest, roll, push, kneel, rise = (
+            M(p) for p in (load, push2, fly, descend, touch, down, settle, rest, roll, push, kneel, rise))
+        load.update(arms['load']); push2.update(arms['push2']); fly.update(arms['fly']); descend.update(arms['descend'])
+        touch.update(arms['touch']); down.update(arms['down']); settle.update(arms['down']); rest.update(arms['down'])
+        roll.update(arms['roll']); push.update(arms['push']); kneel.update(arms['kneel']); rise.update(arms['rise'])
+        return [(0, READY), (0.12, load), (0.22, push2), (0.3, fly), (0.38, descend), (0.46, touch), (0.55, down), (0.78, settle),
+                (1.0, rest), (1.12, roll), (1.24, push), (1.34, kneel), (1.43, rise), (1.5, READY)]
+    # ground window: the body eases onto the court from the touchdown (0.40 .. 0.50) and leaves it with the push-up (1.14 .. 1.3)
+    dive_ground = lambda t: smooth01_py((t - 0.40) / 0.10) * (1 - smooth01_py((t - 1.14) / 0.16))
     A.clip('dive', dive_keys(1), contact=0.3, ground=dive_ground)
     A.clip('dive_l', dive_keys(-1), contact=0.3, ground=dive_ground)
 

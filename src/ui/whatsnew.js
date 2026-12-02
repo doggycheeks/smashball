@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.12.0', 'Smoother dives and better effects', [
+    'Dives are smoother: a push-off, a real fall with your free hand reaching for the court, a sliding landing, then rolling over, up onto hands and knees, one knee and back on your feet - no more snapping between poses. (The time it takes to get back up is the same.)',
+    'Every effect is rebuilt: streaking sparks, real flames, billowing smoke, twinkling stars, fluttering confetti, fireworks with trails and crackle, branching lightning and soft glowing rings - for trails, point-win and walkout effects, hit effects and signature moves.']],
   ['2.11.2', 'Necklaces fixed, effect previews', [
     'Necklaces now rest on the base of the neck all the way round (they sat across the shoulders and back) and drop neatly onto the chest at the front.',
     'Customize → Effects plays your pick: a ball flies past with the trail, the point-win effect goes off as you celebrate, and the walkout effect surrounds you.']],
