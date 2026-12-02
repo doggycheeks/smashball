@@ -48,7 +48,8 @@ const SPEED_CAP = {
   power: {ground:22, volley:16, dink:13, overhead:23, serve:18}
 };
 // v2.2 serve power bar (a player's serve: hold to fill, let go): the green zone is the perfect serve; below it the serve
-// is softer, above it (overcharged) it's hard but wild and tends to go long
+// is softer. v2.8.3 (owner): above it is simply full power (a full bar = the hardest serve, normal accuracy); it used to be
+// "overcharged" (x4.5 scatter, 14% long: ~45% of full-bar serves went out)
 const SERVE_ZONE = [0.55, 0.7];
 const HUMAN_FREE = 0.1;
 // v2.4.1: a player's aim never leaves the court - on the serve it stays inside the diagonal service court (beyond the
@@ -368,12 +369,11 @@ function contactShot(a, sw, hit, from, target, skill) {
   let power = clamp((0.42 + 0.58 * qT * (0.6 + 0.4 * sweet)) * skill.power, 0.15, 1);
   if (sw.type === 'serve') power = clamp(0.55 + 0.45 * qT * sweet, 0.3, 1) * skill.power;
   // v2.2 a player's charge sets the power (a tap = a soft touch, full = hard); timing and the sweet spot still count a little
-  let wild = 0;
   if (ch != null && sw.type !== 'serve') power = clamp((0.28 + 0.72 * ch) * (0.78 + 0.22 * qT) * (0.88 + 0.12 * sweet), 0.15, 1);
   if (ch != null && sw.type === 'serve') {
     if (ch < SERVE_ZONE[0]) { power = clamp(0.35 + 0.5 * ch / SERVE_ZONE[0], 0.3, 0.85); info.serveZone = 'weak'; }
     else if (ch <= SERVE_ZONE[1]) { power = 0.9 + 0.1 * sweet; info.serveZone = 'perfect'; }
-    else { power = 1; wild = (ch - SERVE_ZONE[1]) / (1 - SERVE_ZONE[1]); info.serveZone = 'over'; }
+    else { power = 1; info.serveZone = 'full'; }
   }
   if (ch != null) info.charge = ch;
   // v1.8.9: a diving hit is weaker (slower, shorter, a little less accurate), however well it's timed
@@ -390,9 +390,8 @@ function contactShot(a, sw, hit, from, target, skill) {
   else if (sw.type === 'dink' && !pw) dist *= lerp(0.85, 1.05, sweet);
   else if (sw.type === 'serve') dist *= lerp(0.9, 1.0, power);
   if (pw) dist *= 1 + (1 - qT) * 0.08;                                 // a mistimed drive sails long
-  if (wild) dist *= 1 + wild * 0.14;                                   // an overcharged serve sails long
   const sig = human ? (0.1 + (1 - qT) * 0.3 + (1 - sweet) * 0.15 + (hit.edge ? 0.35 : 0)) * (pw ? 1.25 : 1) * (sw.dive ? DIVE.scatter : 1)
-      * (1 + wild * 3.5) * (info.serveZone === 'perfect' ? 0.55 : 1)
+      * (info.serveZone === 'perfect' ? 0.55 : 1)
     : skill.scatter * (0.2 + (1 - qT) * 0.9 + (1 - sweet) * 0.5) * (pw ? 1.45 : 1) * (cv ? 1.15 : 1);
   if (human && hit.edge) { power *= 0.6; dist *= 0.85; }   // off the frame: a weak ball, but still your direction
   const tgt = {x:from.x + dir.x * dist + gauss() * sig * 0.6, z:from.z + dir.z * dist + gauss() * sig};

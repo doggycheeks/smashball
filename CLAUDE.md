@@ -294,7 +294,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   player times it; the bar under the player fills over `CHARGE_T` (0.7 s) and `mods.charge` scales the power
   (0.28 + 0.72 x charge). Humans get a forgiving timing window (`qT` 0.22, power 0.16; PERFECT <= 50 ms, GOOD <= 110 ms).
   Serves fill a side bar over `SERVE_FILL` (1.2 s); the green `SERVE_ZONE` [0.55, 0.7] (swing.js) is a perfect serve,
-  past it fast but wild. (The timing meter that v2.2 kept as an option was removed in v2.3.)
+  past it full power (v2.8.3: it used to be "overcharged", wild and long - ~45% of full-bar serves went out; owner: a
+  full bar is full power, normal accuracy; sim-test checks it lands in like the green zone). (The timing meter that v2.2 kept as an option was removed in v2.3.)
 - Online lobbies for up to 4 (src/lobby.js): the match server's `/lobby?k=CODE[&host=1]` is a star (host -> all guests,
   guest -> host prefixed `id|`, `_srv` hello / join / leave / left). Seats 0..3 (idx 0, 2 = team 0); empty seats are
   CPUs; `lobbyStart` builds cfg / looks / names / ctrl and calls `startMatch('host', {cfg, lobby})`. Every remote

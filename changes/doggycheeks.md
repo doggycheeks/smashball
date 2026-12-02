@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.8.3 · PR · full serve bar = full power
+What: a serve released above the green zone (up to a full bar) is a clean full-power serve (power 1, normal scatter,
+no long push); it used to be "overcharged" (x4.5 scatter, 14% long: ~45% of full-bar serves landed out). The bar's top
+is gold, the pop-up says FULL POWER. Rally charge unchanged (a full charge already only misses ~3-7%, mostly aims on a
+line). New sim-test: full-bar serves land in like the green zone (47 tests).
+Files: src/core/swing.js, src/ui/hud.js, index.html, tools/sim-test.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: a full serve bar must stay full power, not wild (owner).
+
 ## 2026-12-01 · v2.8.2 · PR · official singles serving again
 What: reverted v2.8.1's singles court rule; singles follows USA Pickleball 5.A.1 again (right on the server's even
 score). The owner asked for it once they heard that's the official rule. Rooftop lights from v2.8.1 stay.
