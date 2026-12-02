@@ -1,6 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.9.0 · PR #18 · ranked packs, new shoes, top designs, crown fit
+What: owner: fix the crown's position, more customization (real different shoes, a colour per shoe part, more tops /
+designs) and ranked packs (Gold+, 1 pack per 8 wins, rewards with VFX). Crown fitted to the skull + hair. Five new shoe
+models built in Blender (blender/build_shoes.py -> assets/models/shoes.glb), bound to each rig at runtime. Shoe upper /
+accent / sole / laces colours + finishes. 22 shader top designs. Ranked packs (core/packs.js + ui/packs.js).
+Files: blender/build_shoes.py, assets/models/shoes.glb, assets/maps.json, src/core/packs.js, src/ui/packs.js,
+src/render/models.js, src/render/cloth.js, src/settings.js, src/ui/menu.js, src/ui/ranked.js, src/ui/profile.js,
+index.html, tools/sim-test.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md, README.md
+Don't undo: the crown fit, shoes.glb + attachShoe, the design shader (aRest), pack odds / rules (owner).
+
 ## 2026-12-02 · v2.8.6 · PR · more rank paddle smoke
 What: owner asked for a little more smoke on the rank paddles: PADDLE_WISPS 5 (was 3, colours cycle), trails last
 1.45 s (was 1.2), slightly denser; width unchanged (owner: smoke stays skinny). Crown smoke unchanged.

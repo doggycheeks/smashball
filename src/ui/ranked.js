@@ -92,7 +92,7 @@ function renderRanked() {
     const on = x.king ? king : !king && x.i === rec.rank;
     return `<div class="rkRow${on ? ' on' : ''}${x.king ? ' kingRow' : ''}">${rankBall(x.r, 34, x.king)}<b style="color:${x.r.col}">${x.r.name}</b><span class="rng">${x.range}</span>${on ? '<em>YOU</em>' : ''}</div>`;
   }).join('');
-  renderRankedKing(); renderRankedBoard(); renderRankedRewards();
+  renderRankedKing(); renderRankedBoard(); renderRankedRewards(); renderRankedPacks();
 }
 // v2.6 rank rewards: paddle finishes by peak rank (for good), the crown for having been the Pickle King
 function renderRankedRewards() {
@@ -193,6 +193,7 @@ function rankedMatchEnd(won, oppElo, teamElo) {
   if (res.streakGuard) h += `<div class="dim">🧘 Tilt guard: that loss only cost half</div>`;
   else if (!won && P.lossStreak >= LOSS_STREAK_AT) h += `<div class="dim">🧘 Tilt guard is on: your next losses cost half until you win</div>`;
   if (newPaddle) h += `<div class="rkPromo" style="font-size:16px">New reward: ${newPaddle[1]} paddle! (Ranked → Rank rewards)</div>`;
+  h += packsAfterRanked(won, rec, !!res.placement);   // v2.9 ranked packs: every 8 wins at Gold+
   h += '</div></div>';
   setTimeout(refreshRankedBoard, 2500);   // (after the cloud has the new ELO)
   return h;

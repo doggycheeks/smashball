@@ -7,6 +7,9 @@ const LOOK_DEF = {
   shirt:'#2a9d8f', shorts:'#264653', skin:'#c68642', skinT:0.5, height:1, headwear:'hat', headColor:'#ffffff',
   body:'athletic', hair:'short', hairColor:'#3b2a1d', top:'tee', bottom:'shorts', shoeColor:'#f2f2f2',
   glasses:'off', wristbands:'off', chain:'off', shoes:'court', sleeve:'off', knees:'off',
+  // v2.9 top design + its colour ('' = automatic), shoe parts ('' = automatic: accent = the top colour, white sole / laces),
+  // shoe finish (a ranked pack reward)
+  topDesign:'', topDesign2:'', shoeAccent:'', shoeSole:'', shoeLaces:'', shoeFinish:'',
   sig:'super',  // v2.2 signature move (SIGS in constants.js)
   // v2.2 personality (travels with the look, so online players see it): nickname, earned title, catchphrase,
   // point celebration, the four emotes (keys 1-4)
@@ -24,7 +27,8 @@ const DEF = Object.assign({}, LOOK_DEF, {
   format:'singles', bestOf:'1', venue:'random', localFormat:'singles',
   avatar:'🥒', avatarBg:'#5ec4ad', guestName:'',
   prof:{xp:0, rating:2.5, played:0, won:0, ranked:0, best:0, elo:500, rankedGames:0, rank:0, shieldGames:0, shieldKind:'', bestElo:500,
-    season:'', seasons:{}, seasonPeak:0, seasonKing:false, wasKing:false, peakRank:0, lossStreak:0, lastWinDay:'', place:null},   // v2.6 seasons + rewards   // v2.5 ranked ELO (src/core/ranking.js)   // level comes from xp; rating 2.00-8.00 (pickleball style)
+    season:'', seasons:{}, seasonPeak:0, seasonKing:false, wasKing:false, peakRank:0, lossStreak:0, lastWinDay:'', place:null,
+    packWins:0, packs:{}, items:{}, packsOpened:0},   // v2.9 ranked packs (src/core/packs.js)   // v2.6 seasons + rewards   // v2.5 ranked ELO (src/core/ranking.js)   // level comes from xp; rating 2.00-8.00 (pickleball style)
   career:{done:[], trophies:[], cur:null}                         // done: 'tour:match' keys won; trophies: tour ids won
 });
 let S = JSON.parse(JSON.stringify(DEF));
@@ -76,7 +80,10 @@ function aiLookFor(name, shirt, shorts) {
     paddleColor:pick(AI_PADDLE, 21), paddleShape:pick(['round', 'elongated', 'wide'], 23), paddlePattern:pick(['carbon', 'carbon', 'stripes', 'split', 'dots', 'chevron', 'waves', 'gradient', 'hex', 'flames'], 27), sig:pick(Object.keys(SIGS), 5),
     nick:pick(AI_NICKS, 2), title:pick(['rookie', 'rallyrat', 'regular', 'sweet', 'floor', 'sigstar', 'slayer'], 4), phrase:pick(AI_PHRASES, 6),
     celeb:pick(['jump', 'flex', 'point'], 8), emotes:['clap', 'fire', 'cool', 'gg'], top:body === 'curvy' && (h >>> 25) % 2 ? 'tank' : 'tee',
-    bottom:hair === 'ponytail' || hair === 'bun' ? ((h >>> 27) % 2 ? 'skort' : 'shorts') : 'shorts', height:0.96 + ((h >>> 9) % 9) / 100});
+    bottom:hair === 'ponytail' || hair === 'bun' ? ((h >>> 27) % 2 ? 'skort' : 'shorts') : 'shorts', height:0.96 + ((h >>> 9) % 9) / 100,
+    // v2.9 the free designs / shoes, so computer players show some variety (pack items stay with players)
+    topDesign:pick(['', '', '', 'hoops', 'pinstripes', 'sash', 'split', 'sleeves', 'panels', 'chevron', 'gradient'], 29), shoes:pick(['court', 'runner', 'hightop', 'skate'], 15),
+    shoeColor:pick(['#f2f2f2', '#f2f2f2', '#202020', '#e5e7eb'], 26)});
 }
 const THEMES = {bluegreen:['#2b6cb0', '#2f855a'], redgray:['#b83232', '#6b7280'], greentan:['#3f8f4f', '#c9a66b'], purpleblack:['#6b46c1', '#2a2a2a']};
 
@@ -97,7 +104,7 @@ const OPTS = {
   headwear:[['none', 'None'], ['hat', 'Cap'], ['backcap', 'Cap (backwards)'], ['headband', 'Headband'], ['visor', 'Visor'], ['beanie', 'Beanie'], ['bucket', 'Bucket hat'], ['skimask', 'Ski mask (shiesty)']],
   onoff:[['off', 'Off'], ['on', 'On']],
   musicTrack:[['auto', 'Auto'], ['1', 'Sunny Serve'], ['2', 'Rally Drive']],
-  shoes:[['court', 'Court'], ['runner', 'Runner']],
+  shoes:[['court', 'Court'], ['runner', 'Runner'], ['hightop', 'Hi-Top'], ['skate', 'Skate'], ['procourt', 'Pro Court'], ['slipon', 'Slip-On'], ['chunky', 'Chunky Trainer']],
   style:[['arcade', 'Arcade'], ['realistic', 'Realistic']],
   paddleShape:[['round', 'Round-edged'], ['elongated', 'Elongated'], ['wide', 'Wide body']],
   quality:[['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']],

@@ -3,6 +3,12 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.9.0', 'Ranked packs, new shoes and top designs', [
+    'Ranked packs: from Gold up, every 8 ranked wins earns a pack of your rank (Gold, Platinum, Diamond, Ruby, Champion). Open them in Play → Ranked for 3 rewards each - higher ranks hold rarer ones. Duplicates turn into XP.',
+    'New shoes: Hi-Top and Skate (free), plus Pro Court, Slip-On and Chunky Trainers from packs. Customize → Shoes now has its own tab with a close-up view.',
+    'Colour every part of your shoes: upper, accent, sole and laces. Pack finishes: Patent, Metallic and Glow.',
+    '22 top designs (Customize → Outfit → Top design) with their own colour: hoops, pinstripes, sash, chevrons and more for free, plus pack designs like Camo, Tie-Dye, Flames, Lightning, Galaxy, Holographic and Gold Trim.',
+    'The Pickle King crown now sits properly on top of the head (it slipped down onto the forehead).']],
   ['2.8.6', 'More rank paddle smoke', [
     'Rank paddles (Gold to Champion) give off a little more smoke: more wisps round the rim and longer trails, still thin so they never hide the court.']],
   ['2.8.5', 'Shots go where you aim', [

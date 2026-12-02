@@ -25,7 +25,7 @@ const CLOTH_PRESET_OF = {
   Hair_ponytail:'hair', Hair_long:'hair', Chain:'chain', Beanie:'hat', Bucket:'hat', Dress:'skirt'
 };
 // Stiff items never simulate: a cap, visor or headband sitting loose on cloth physics wobbled and slid around the head.
-const CLOTH_RIGID = {Hat:1, Visor:1, Headband:1, SkiMask:1, Sunglasses:1, Wristbands:1, Sleeve:1, KneeSleeves:1, Shoes:1, Shoes_runner:1};
+const CLOTH_RIGID = {Hat:1, Visor:1, Headband:1, SkiMask:1, Sunglasses:1, Wristbands:1, Sleeve:1, KneeSleeves:1, Shoes:1, Shoes_runner:1, Shoes_hightop:1, Shoes_skate:1, Shoes_procourt:1, Shoes_slipon:1, Shoes_chunky:1};
 // Leash scale per garment (1 = as painted in Blender). Hems with an elastic band stay close to the body.
 const CLOTH_LEASH = {Polo:0.5, Dress:0.65, Sweater:0.18, Hoodie:0.22, Jersey:0.5, Shirt_tee:0.55, Shirt_long:0.5, Shirt_tank:0.55, Skort:0.6, Beanie:0.3, Bucket:0.5, Sweatpants:0.7, Shorts_bball:0.7};
 const CLOTH_DT = 1 / 60;   // 60 Hz Verlet is plenty for fabric; constraint iterations do the work
@@ -93,6 +93,7 @@ class ClothSim {
     rg.setAttribute('position', new THREE.BufferAttribute(this.rpos, 3).setUsage(THREE.DynamicDrawUsage));
     rg.setAttribute('normal', new THREE.BufferAttribute(this.rnrm, 3).setUsage(THREE.DynamicDrawUsage));
     if (g.attributes.uv) rg.setAttribute('uv', g.attributes.uv);
+    rg.setAttribute('aRest', g.attributes.aRest || g.attributes.position);   // v2.9 top designs are drawn from the rest pose
     if (g.index) rg.setIndex(g.index);
     this.mesh = new THREE.Mesh(rg, mesh.material);
     this.mesh.castShadow = true; this.mesh.frustumCulled = false; this.mesh.name = mesh.name + '_cloth';

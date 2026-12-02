@@ -4,7 +4,7 @@
 (function () {
   const isNode = typeof require === 'function' && typeof process !== 'undefined';
   const out = isNode ? console.log : print;
-  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'ai', 'sim', 'ranking'].map(f => 'src/core/' + f + '.js');
+  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'ai', 'sim', 'ranking', 'packs'].map(f => 'src/core/' + f + '.js');
   if (isNode) { const fs = require('fs'), vm = require('vm'); for (const f of files) vm.runInThisContext(fs.readFileSync(f, 'utf8'), {filename:f}); }
   else for (const f of files) load(f);
   globalThis.__out = out;
@@ -601,5 +601,35 @@ for (const diff of ['easy', 'medium', 'hard']) {
   check('match vs ' + diff + ' completes with real rallies', r.over && r.tunnel === 0 && r.avgShots > 2.5, 'avg shots/rally ' + r.avgShots);
 }
 check('the AI dives for balls it cannot otherwise reach', aiDives > 0, aiDives + ' AI dives in 3 matches');
+
+// ---------- 15. v2.9 ranked packs: earning (8 wins at Gold+), guarantees, odds, no duplicates while new items are left
+{
+  let seed = 99; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const prof = {xp:0};
+  let earned = [];
+  for (let i = 0; i < 8; i++) { const t = packOnRankedResult(prof, true, 1, false); if (t) earned.push(t); }        // Silver: nothing
+  for (let i = 0; i < 5; i++) packOnRankedResult(prof, true, 2, true);                                               // placement: nothing
+  for (let i = 0; i < 4; i++) packOnRankedResult(prof, false, 3, false);                                             // losses: nothing
+  for (let i = 0; i < 16; i++) { const t = packOnRankedResult(prof, true, i < 8 ? 2 : 6, false); if (t) earned.push(t); }
+  __out('  packs earned: ' + earned.join(', ') + ' · counter ' + prof.packWins);
+  check('8 ranked wins at Gold+ earn one pack of the current rank (silver / placement / losses do not count)', earned.join() === 'gold,champion' && prof.packWins === 0 && prof.packs.gold === 1 && prof.packs.champion === 1);
+  let guarOk = true; const cnt = {gold:[0, 0, 0, 0], champion:[0, 0, 0, 0]};
+  for (const tier of ['gold', 'champion']) for (let i = 0; i < 3000; i++) {
+    const cards = rollPack(tier, {}, rng), lv = cards.map(c => RARITIES.indexOf(c.rarity));
+    if (cards.length !== PACK_CARDS || Math.max(...lv) < (tier === 'champion' ? 2 : 1)) guarOk = false;
+    for (const l of lv) cnt[tier][l]++;
+  }
+  const pct = t => cnt[t].map(n => (n / 90).toFixed(0) + '%').join('/');
+  __out('  rarity mix per card (C/R/E/L): gold ' + pct('gold') + ' · champion ' + pct('champion'));
+  check('every pack has a Rare or better (a Champion pack an Epic or better)', guarOk);
+  check('higher packs roll rarer items', cnt.champion[3] > cnt.gold[3] * 4 && cnt.gold[0] > cnt.champion[0] * 2);
+  const p2 = {xp:0, items:{}, packs:{diamond:40}}; let dupWhileFresh = 0, opened = 0;
+  while ((p2.packs.diamond | 0) > 0) {
+    const before = Object.assign({}, p2.items), cards = openPack(p2, 'diamond', rng); opened++;
+    for (const c of cards) if (c.dup && PACK_ITEMS.some(x => x[2] === c.rarity && !before[x[0]] && !cards.some(o => o.id === x[0] && !o.dup))) dupWhileFresh++;
+  }
+  __out('  40 diamond packs: ' + Object.keys(p2.items).length + ' / ' + PACK_ITEMS.length + ' items, ' + p2.xp + ' XP from duplicates');
+  check('no duplicate while new items of that rarity are left; duplicates pay XP', dupWhileFresh === 0 && p2.xp > 0 && p2.packsOpened === 40);
+}
 
 __out('\n' + passed + ' passed, ' + failed + ' failed');

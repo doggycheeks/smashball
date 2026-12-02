@@ -89,7 +89,7 @@ document.querySelectorAll('[data-seg]').forEach(el => seg(el, OPTS[el.dataset.op
 $('mFriend').addEventListener('click', () => $('friendRow').classList.toggle('hidden'));
 
 // ---------------- Customize screen ----------------
-const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court', Signature:'full', Personality:'upper', Model:'full'};
+const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Shoes:'feet', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court', Signature:'full', Personality:'upper', Model:'full'};
 const CATS = {
   Body:L => {
     heading(L.el, 'Body type'); tiles(L.el, OPTS.body, () => L.look.body, v => L.set('body', v));
@@ -102,11 +102,20 @@ const CATS = {
   },
   Outfit:L => {
     heading(L.el, 'Top'); tiles(L.el, OPTS.top, () => L.look.top, v => L.set('top', v));
-    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(careerColors('cloth'), packColors(true).map(x => x.c)), () => L.look.shirt, v => L.set('shirt', v), packColors(false), p => L.try('shirt', p.c, p.need, 'Top colour'));
+    heading(L.el, 'Top color'); swatches(L.el, PALETTE.cloth.concat(careerColors('cloth'), packColors(true).map(x => x.c)), () => L.look.shirt, v => { L.set('shirt', v); renderCustom(); }, packColors(false), p => L.try('shirt', p.c, p.need, 'Top colour'));
+    heading(L.el, 'Top design');   // v2.9 (packs.js: the fancier ones come from ranked packs)
+    itemTiles(L.el, 'design', TOP_DESIGNS.map(d => [d[0], d[1]]), L, 'topDesign');
+    if (L.look.topDesign) { heading(L.el, 'Design color'); autoSwatches(L, 'topDesign2', () => topDesignColor(Object.assign({}, L.look, {topDesign2:''}))); }
     heading(L.el, 'Bottom'); tiles(L.el, OPTS.bottom, () => L.look.bottom, v => L.set('bottom', v));
     heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth.concat(packColors(true).map(x => x.c)), () => L.look.shorts, v => L.set('shorts', v), packColors(false), p => L.try('shorts', p.c, p.need, 'Bottom colour'));
-    heading(L.el, 'Shoes'); tiles(L.el, OPTS.shoes, () => L.look.shoes || 'court', v => L.set('shoes', v));
-    heading(L.el, 'Shoe color'); swatches(L.el, PALETTE.cloth, () => L.look.shoeColor, v => L.set('shoeColor', v));
+  },
+  Shoes:L => {   // v2.9 shoe models (blender/build_shoes.py), a colour per part, finishes from ranked packs
+    heading(L.el, 'Shoes'); itemTiles(L.el, 'shoes', SHOE_MODELS, L, 'shoes');
+    heading(L.el, 'Upper'); swatches(L.el, PALETTE.cloth, () => L.look.shoeColor, v => { L.set('shoeColor', v); renderCustom(); });
+    heading(L.el, 'Accent'); autoSwatches(L, 'shoeAccent', () => L.look.shirt, 'Match top');
+    heading(L.el, 'Sole'); autoSwatches(L, 'shoeSole', () => '#fafafa', 'White');
+    heading(L.el, 'Laces'); autoSwatches(L, 'shoeLaces', () => '#f4f4f4', 'White');
+    heading(L.el, 'Finish'); itemTiles(L.el, 'finish', SHOE_FINISHES, L, 'shoeFinish');
   },
   Headwear:L => {
     heading(L.el, 'Headwear'); tiles(L.el, OPTS.headwear.concat(S.prof.wasKing && !UI.editP2 ? [['crown', '👑 Pickle King crown']] : []), () => L.look.headwear, v => L.set('headwear', v));
@@ -240,6 +249,12 @@ const CATS = {
     tiles(L.el, OPTS.court, () => S.court, v => { S.court = v; save(); courtPreview(true); });
   }
 };
+// v2.9 swatches with an "auto" choice ('' = the automatic colour, shown by `auto()`)
+function autoSwatches(L, key, auto, autoLabel) {
+  const b = document.createElement('button'); b.className = 'chip autoChip' + (L.look[key] ? '' : ' on'); b.textContent = autoLabel || 'Auto';
+  b.onclick = () => { L.set(key, ''); renderCustom(); }; L.el.appendChild(b);
+  swatches(L.el, PALETTE.cloth, () => L.look[key] || auto(), v => { L.set(key, v); renderCustom(); });
+}
 function editLook() { return UI.editP2 ? S.p2 : S; }
 function renderCustom() {
   chips($('playerTabs'), [['1', 'Player 1'], ['2', 'Player 2 (local)']], () => UI.editP2 ? '2' : '1', v => { UI.editP2 = v === '2'; UI.tryOn = null; refreshPreview(); renderCustom(); });
@@ -249,10 +264,11 @@ function renderCustom() {
     b.onclick = () => { UI.cat = c; preview.view = CAT_VIEW[c]; if (UI.tryOn) { UI.tryOn = null; refreshPreview(); } renderCustom(); courtPreview(c === 'Court'); };
     cl.appendChild(b);
   }
-  const panel = $('optPanel'); panel.innerHTML = '';
+  const panel = $('optPanel'), keepScroll = UI.lastCat === UI.cat ? panel.scrollTop : 0; UI.lastCat = UI.cat; panel.innerHTML = '';   // (v2.9 a re-render keeps your place)
   const h = document.createElement('h2'); h.textContent = UI.cat; panel.appendChild(h);
   CATS[UI.cat]({el:panel, look:editLook(), set:(k, v) => { UI.tryOn = null; editLook()[k] = v; save(); refreshPreview(); renderTryNote(); },
     try:(k, v, need, label) => tryOn(k, v, need, label)});
+  panel.scrollTop = keepScroll;
   renderTryNote();
 }
 // v2.8 try-on: a locked item can be clicked to see it in the preview (nothing is saved or unlocked; picking anything
@@ -395,7 +411,7 @@ const pCam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
 const pTurn = new THREE.Group(); pScene.add(pTurn);
 const preview = {rig:null, paddle:null, ball:null, ath:null, yaw:Math.PI + 0.45, dragging:false, auto:true, zoom:1, view:'full', cam:null};
 const _pv = new THREE.Vector3();
-const VIEWS = {full:{y:0.92, d:4.4}, upper:{y:1.25, d:2.4}, head:{y:1.62, d:1.25}, paddle:{y:1.0, d:1.3}, court:{y:0.6, d:10, e:0.42, fixed:true}};
+const VIEWS = {full:{y:0.92, d:4.4}, upper:{y:1.25, d:2.4}, head:{y:1.62, d:1.25}, paddle:{y:1.0, d:1.3}, feet:{y:0.02, d:1.1, e:0.24}, court:{y:0.6, d:10, e:0.42, fixed:true}};
 // Court preview: the real court model in the chosen colours, the player standing on the near baseline
 async function courtPreview(on) {
   if (!on) { if (preview.court) preview.court.visible = false; pFloor.visible = true; pHemi.intensity = 0.55 * Math.PI; pSun.intensity = Math.PI; pScene.environmentIntensity = 0.6; return; }

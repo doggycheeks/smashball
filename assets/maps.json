@@ -1,6 +1,7 @@
 {
  "core": [
   "models/athlete.glb",
+  "models/shoes.glb",
   "models/paddles.glb",
   "models/ball.glb",
   "audio/hit_soft_0.wav",
