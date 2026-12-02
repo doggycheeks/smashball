@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.8.4', 'Slower power-ups, fairer AI', [
+    'Signature move meters fill more slowly for everyone, and the computer players fill theirs much more slowly than before: they no longer have their move ready before yours is half full.',
+    'Computer players are no longer perfect every time: they sometimes mistime a shot or hit it off the sweet spot, and only their really clean hits charge their meter.',
+    'Super Strike is much harder for computer players to return (a Legend now gets about 1 in 4 back, a Pro about 1 in 5).']],
   ['2.8.3', 'Full power serves', [
     'A full serve bar is now a full-power serve, not an "overcharged" wild one. Holding it to the top no longer sends serves long or wide: you will still miss now and then, but no more than in the green zone.',
     'The green zone is still the most accurate serve. The top of the bar now glows gold (full power) instead of red.']],

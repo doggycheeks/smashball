@@ -1,6 +1,15 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.8.4 · PR · slower power-up meters, AI mishits, Super Strike returns
+What: owner: AIs had their signature move long before the player. SIG_GAIN lowered for everyone (hit 0.05, point 0.10,
+AI perfect 0.06 / good 0.03), AI 'perfect' needs the sweet spot too, DIFF sigGain 0.4 / 0.6 / 0.7 / 0.75: AI fills
+from ~5-7 hits to ~18-24. New DIFF fields: mishit (off-centre contacts), mistime (per-shot timing error), superMiss
+(whiffs a Super Strike: returns ~15/40/45/50% -> ~4/15/19/24%). AI OUT errors went 1-2% -> 6-7% of points (AI vs AI).
+The v2.8.3 serve test now uses the same aims for both bar levels (it was rarely flaky).
+Files: src/core/constants.js, src/core/ai.js, src/core/sim.js, tools/sim-test.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the slower meters, AI mishits and superMiss (owner).
+
 ## 2026-12-02 · v2.8.3 · PR · full serve bar = full power
 What: a serve released above the green zone (up to a full bar) is a clean full-power serve (power 1, normal scatter,
 no long push); it used to be "overcharged" (x4.5 scatter, 14% long: ~45% of full-bar serves landed out). The bar's top

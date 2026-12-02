@@ -347,7 +347,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   with random release errors of +-0.25 s: every reachable ball a clean hit; only releases after the ball passed whiff.
   The AI keeps its own windows.
 - Kitchen battles for players: PERFECT <= 0.13 s, GOOD <= 0.28 s (`BATTLE.perfect` / `good`; the AI's grades are rolled).
-- Signature meter for players: +`SIG_GAIN.hit` (0.07) per clean hit (qT >= 0.6, no frame hit). The 'Sweet Spot' title and
+- Signature meter for players: +`SIG_GAIN.hit` (0.07; 0.05 since v2.8.4) per clean hit (qT >= 0.6, no frame hit). The 'Sweet Spot' title and
   the free-practice counter count sweet-spot hits (sweet >= 0.85, qT >= 0.9). Hit pop-ups over the charge bar show the
   shot (DIVE / DRIVE / CURVE / SWEET SPOT / FRAME HIT, serve-bar result) and power, never timing.
 
@@ -511,6 +511,19 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   score.) v2.8.1 had singles players change courts only when the server won a point (`Match.sR`).
 - Rooftop string lights (build_maps.py `build_rooftop`, PH 5.6 m): hung higher and no strands across the two ends
   (they ran past the match cameras and glowed in front of the far player). map_rooftop.glb rebuilt headless.
+
+## v2.8.3 / v2.8.4 (full serve bar, slower power-up meters, AI mishits, Super Strike returns)
+- v2.8.3: a serve released above the green zone (up to a full bar) is a clean full-power serve (`serveZone` 'full',
+  power 1, normal scatter); the old "overcharged" serve (x4.5 scatter, 14% long) put ~45% of full-bar serves out.
+- v2.8.4 (owner: the AI's move came far too early): `SIG_GAIN` perfect 0.06 / good 0.03 / hit 0.05 / point 0.10 (was
+  0.12 / 0.06 / 0.07 / 0.15); an AI hit only counts as perfect with qT >= 0.75 AND sweet >= 0.7; `DIFF.*.sigGain`
+  0.4 / 0.6 / 0.7 / 0.75. AI meter fills went from ~5-7 hits (Pro / Legend) to ~18-24, slower than a player's.
+- AI mistakes per shot (`aiUpdate`): `DIFF.*.mishit` = chance of an off-centre contact (the swing's C is shifted
+  0.35-0.65 x the face half-width), `mistime` = s.d. of a timing error added to `sw.pressErr` (its swing is fitted to
+  the ball, so it used to be ~93% perfect at Pro). A larger mistime (0.06 at Amateur) made it hit OUT on 16% of points
+  (AI vs AI, was 1%): the timing error turns the AI's shot (its yaw isn't clamped like a player's); now ~6-7%.
+- `DIFF.*.superMiss`: chance the AI whiffs a Super Strike laser outright. Returns (bot test, 300 per level):
+  Rookie / Amateur / Pro / Legend ~15 / 40 / 45 / 50% -> ~4 / 15 / 19 / 24%.
 
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project

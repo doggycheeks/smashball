@@ -540,7 +540,7 @@ function applyHit(a, hit) {
   else if (Match.state === 'rally' || Match.state === 'serving') {   // the meter fills from good hits
     const g = isAI ? (DIFF[Sim.cfg.diff].sigGain || 1) : 1;
     if (!isAI) { if (!hit.edge && shot.qT >= 0.6) a.sig = Math.min(1, a.sig + SIG_GAIN.hit); }   // v2.3: every clean hit
-    else if (!hit.edge && shot.qT >= 0.75) a.sig = Math.min(1, a.sig + SIG_GAIN.perfect * g);
+    else if (!hit.edge && shot.qT >= 0.75 && shot.sweet >= 0.7) a.sig = Math.min(1, a.sig + SIG_GAIN.perfect * g);   // (v2.8.4 + the sweet spot)
     else if (!hit.edge && shot.qT >= 0.45) a.sig = Math.min(1, a.sig + SIG_GAIN.good * g);
   }
   b.v = shot.v; b.w = shot.w; b.rolling = false; b.hitCd = BALL_HIT_CD; b.netCd = 0; b.laser = shot.laser || null;
