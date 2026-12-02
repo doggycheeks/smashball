@@ -89,7 +89,7 @@ document.querySelectorAll('[data-seg]').forEach(el => seg(el, OPTS[el.dataset.op
 $('mFriend').addEventListener('click', () => $('friendRow').classList.toggle('hidden'));
 
 // ---------------- Customize screen ----------------
-const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Shoes:'feet', Headwear:'head', Extras:'upper', Paddle:'paddle', Ball:'full', Court:'court', Signature:'full', Personality:'upper', Model:'full'};
+const CAT_VIEW = {Body:'full', Hair:'head', Outfit:'full', Shoes:'feet', Headwear:'head', Accessories:'upper', Effects:'full', Paddle:'paddle', Ball:'full', Court:'court', Signature:'full', Personality:'upper', Model:'full'};
 const CATS = {
   Body:L => {
     heading(L.el, 'Body type'); tiles(L.el, OPTS.body, () => L.look.body, v => L.set('body', v));
@@ -97,7 +97,8 @@ const CATS = {
     heading(L.el, 'Height'); slider(L.el, 0.94, 1.06, 0.005, () => L.look.height || 1, v => L.set('height', v), v => Math.round(178 * BODY_STYLES[BODY_STYLE].rig * (BODY_STYLE === 'arcade' ? 0.98 : 1) * v) + ' cm');
   },
   Hair:L => {
-    heading(L.el, 'Style'); tiles(L.el, OPTS.hair, () => L.look.hair, v => L.set('hair', v));
+    heading(L.el, 'Style'); tiles(L.el, OPTS.hair, () => L.look.hair, v => { L.set('hair', v); renderCustom(); });
+    heading(L.el, 'More styles'); itemTiles(L.el, 'hair', COS_LISTS.hair, L, 'hair');   // v2.10 (cosmetics.js)
     heading(L.el, 'Color'); swatches(L.el, PALETTE.hair, () => L.look.hairColor, v => L.set('hairColor', v));
   },
   Outfit:L => {
@@ -107,7 +108,12 @@ const CATS = {
     itemTiles(L.el, 'design', TOP_DESIGNS.map(d => [d[0], d[1]]), L, 'topDesign');
     if (L.look.topDesign) { heading(L.el, 'Design color'); autoSwatches(L, 'topDesign2', () => topDesignColor(Object.assign({}, L.look, {topDesign2:''}))); }
     heading(L.el, 'Bottom'); tiles(L.el, OPTS.bottom, () => L.look.bottom, v => L.set('bottom', v));
-    heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth.concat(packColors(true).map(x => x.c)), () => L.look.shorts, v => L.set('shorts', v), packColors(false), p => L.try('shorts', p.c, p.need, 'Bottom colour'));
+    heading(L.el, 'Bottom color'); swatches(L.el, PALETTE.cloth.concat(packColors(true).map(x => x.c)), () => L.look.shorts, v => { L.set('shorts', v); renderCustom(); }, packColors(false), p => L.try('shorts', p.c, p.need, 'Bottom colour'));
+    heading(L.el, 'Bottom design');   // v2.10 the same designs (a design you own works on the top, bottom and socks)
+    itemTiles(L.el, 'design', TOP_DESIGNS.map(d => [d[0], d[1]]), L, 'bottomDesign');
+    if (L.look.bottomDesign) { heading(L.el, 'Bottom design color'); autoSwatches(L, 'bottomDesign2', () => topDesignColor({topDesign:L.look.bottomDesign, shirt:L.look.shorts})); }
+    heading(L.el, 'Socks design'); itemTiles(L.el, 'design', TOP_DESIGNS.map(d => [d[0], d[1]]), L, 'sockDesign');
+    if (L.look.sockDesign) { heading(L.el, 'Socks design color'); autoSwatches(L, 'sockDesign2', () => topDesignColor({topDesign:L.look.sockDesign, shirt:'#f4f4f4'})); }
   },
   Shoes:L => {   // v2.9 shoe models (blender/build_shoes.py), a colour per part, finishes from ranked packs
     heading(L.el, 'Shoes'); itemTiles(L.el, 'shoes', SHOE_MODELS, L, 'shoes');
@@ -127,14 +133,23 @@ const CATS = {
       tb.appendChild(t); L.el.appendChild(tb);
       if (!S.prof.wasKing) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'Pickle King crown: become the Pickle King in ranked (the single top player at 2000+) to unlock it for good.'; L.el.appendChild(n); }
     }
-    heading(L.el, 'Color (also wristbands and sleeves)'); swatches(L.el, PALETTE.cloth, () => L.look.headColor, v => L.set('headColor', v));
+    heading(L.el, 'Fun headwear'); itemTiles(L.el, 'head', COS_LISTS.head, L, 'headwear');   // v2.10 (cosmetics.js)
+    heading(L.el, 'Color (also wristbands and sleeves)'); swatches(L.el, PALETTE.cloth, () => L.look.headColor, v => { L.set('headColor', v); renderCustom(); });
   },
-  Extras:L => {
-    heading(L.el, 'Sunglasses'); tiles(L.el, OPTS.onoff, () => L.look.glasses, v => L.set('glasses', v));
+  Accessories:L => {   // v2.10 (was Extras): glasses, necklaces, earrings, watch are built and fitted in cosmetics.js
+    heading(L.el, 'Glasses'); itemTiles(L.el, 'glasses', COS_LISTS.glasses, L, 'glasses');
+    heading(L.el, 'Necklace'); itemTiles(L.el, 'neck', COS_LISTS.neck, L, 'chain');
+    heading(L.el, 'Earrings'); itemTiles(L.el, 'ears', COS_LISTS.ears, L, 'ears');
+    heading(L.el, 'Watch (left wrist)'); itemTiles(L.el, 'watch', COS_LISTS.watch, L, 'watch');
     heading(L.el, 'Wristbands'); tiles(L.el, OPTS.onoff, () => L.look.wristbands, v => L.set('wristbands', v));
-    heading(L.el, 'Chain'); tiles(L.el, OPTS.onoff, () => L.look.chain, v => L.set('chain', v));
     heading(L.el, 'Compression sleeve'); tiles(L.el, OPTS.onoff, () => L.look.sleeve || 'off', v => L.set('sleeve', v));
     heading(L.el, 'Knee sleeves'); tiles(L.el, OPTS.onoff, () => L.look.knees || 'off', v => L.set('knees', v));
+  },
+  Effects:L => {   // v2.10 (fx.js): they travel with your look, so everyone sees them
+    const note = t => { const n = document.createElement('p'); n.className = 'sub'; n.textContent = t; L.el.appendChild(n); };
+    heading(L.el, 'Ball trail'); note('Colours the ball\'s trail after your hits (Settings → Ball trail must be on).'); itemTiles(L.el, 'trail', COS_LISTS.trail, L, 'ballTrail');
+    heading(L.el, 'Point-win effect'); note('Plays where you stand when your side wins a point.'); itemTiles(L.el, 'winfx', COS_LISTS.winfx, L, 'winFx');
+    heading(L.el, 'Walkout effect'); note('Surrounds you in your walkout before every match.'); itemTiles(L.el, 'walkfx', COS_LISTS.walkfx, L, 'walkFx');
   },
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
@@ -156,14 +171,15 @@ const CATS = {
     const box = document.createElement('div'); box.className = 'tiles patTiles'; const lv = levelOf(S.prof.xp).level;
     const acc = L.look.paddlePatColor || '#' + trimColor(L.look.paddleColor).getHexString();
     for (const [id, name, need] of PADDLE_PATTERNS) {
-      const b = document.createElement('div'), open = lv >= need;
+      const pk = need === 'pack', b = document.createElement('div'), open = pk ? itemOwned('paddle:' + id) : lv >= need;   // (v2.10 'pack' = ranked packs)
       b.className = 'tile' + ((L.look.paddlePattern || 'carbon') === id ? ' on' : '') + (open ? '' : ' locked') + (!open && isTrying(id, 'paddlePattern') ? ' trying' : '');
       const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
       if (id === 'carbon') { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); x.globalAlpha = 0.18; x.fillStyle = '#000'; for (let i = 0; i < 512; i += 16) x.fillRect(0, i, 256, 8); x.globalAlpha = 1; }
       else paintPaddlePattern(x, 256, 512, id, L.look.paddleColor, acc);
       b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
-      if (!open) { const s = document.createElement('small'); s.textContent = 'Level ' + need; b.appendChild(s); }
-      b.onclick = () => { if (!open) return L.try('paddlePattern', id, 'Level ' + need, name + ' pattern'); L.set('paddlePattern', id); renderCustom(); };
+      const needTxt = pk ? RARITY[itemRarity('paddle:' + id)].name + ' · Ranked packs' : 'Level ' + need;
+      if (!open || pk) { const s = document.createElement('small'); s.textContent = open ? RARITY[itemRarity('paddle:' + id)].name : needTxt; if (pk) s.style.color = RARITY[itemRarity('paddle:' + id)].col; b.appendChild(s); }
+      b.onclick = () => { if (!open) return L.try('paddlePattern', id, needTxt, name + ' pattern'); L.set('paddlePattern', id); renderCustom(); };
       box.appendChild(b);
     }
     L.el.appendChild(box);
@@ -171,9 +187,11 @@ const CATS = {
       heading(L.el, 'Pattern color'); swatches(L.el, ['#111111'].concat(PALETTE.paddle), () => L.look.paddlePatColor || acc, v => { L.set('paddlePatColor', v); renderCustom(); });
     }
     heading(L.el, 'Grip color'); swatches(L.el, PALETTE.cloth, () => L.look.gripColor, v => L.set('gripColor', v));
+    if (!L.look.paddleFinish) { heading(L.el, 'Edge guard color'); autoSwatches(L, 'edgeColor', () => '#1b1b1b', 'Black'); }   // v2.10
   },
   Ball:L => {
-    heading(L.el, 'Ball color (used in every match)'); swatches(L.el, PALETTE.ball, () => S.ballColor, v => { S.ballColor = v; save(); refreshPreview(); });
+    heading(L.el, 'Ball color (used in every match)'); swatches(L.el, PALETTE.ball, () => S.ballColor, v => { S.ballColor = v; save(); refreshPreview(); renderCustom(); });
+    heading(L.el, 'Ball design (only you see it)'); itemTiles(L.el, 'ball', BALL_SKINS, {look:S, set:(k, v) => { UI.tryOn = null; S.ballSkin = v; save(); refreshPreview(); }, try:L.try}, 'ballSkin');   // v2.10
   },
   Signature:L => {   // v2.2 the signature move (meter fills from good hits and won points; F arms it)
     heading(L.el, 'Signature move');
@@ -303,7 +321,6 @@ function renderSettings() {
   row('Character style', setChips('style', OPTS.style, v => { if (app !== 'game') { setBodyStyle(v); refreshPreview(); } }), 'Arcade: short, stubby players with big paddles, jump shots and extra hit effects · Realistic: life-size players (changes apply from the next match)');
   row('Quality', setChips('quality', OPTS.quality, () => applyGraphics()), 'Low: no shadows, 1x resolution · Ultra: sharpest shadows, full resolution');
   row('Rank effects', setChips('rankFx', OPTS.onoff), 'Smoke wisps and glints on rank reward paddles and the Pickle King crown (off on Low quality)');
-  row('Cloth &amp; hair physics', setChips('physics', OPTS.onoff, v => { Cloth.enabled = v === 'on'; refreshAllRigs(); }));
   row('Ball trail', setChips('trail', OPTS.onoff));
   row('Camera shake', setChips('shake', OPTS.onoff));
   row('Cinematic camera', setChips('cine', OPTS.onoff), 'The match-winning replay');
@@ -445,7 +462,7 @@ addEventListener('resize', resizePreview);
   c.addEventListener('pointerup', () => { preview.dragging = false; c.style.cursor = 'grab'; });
   c.addEventListener('wheel', e => { e.preventDefault(); preview.zoom = clamp(preview.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.45, 1.6); }, {passive:false});
 }
-function initPreview() { Cloth.enabled = S.physics !== 'off'; refreshPreview(); }
+function initPreview() { Cloth.enabled = false; refreshPreview(); }   // (v2.10 clothing physics removed: owner)
 function refreshPreview() {
   if (!Models.core) return;
   const base = UI.screen === 'sCustom' && UI.editP2 ? S.p2 : S;
@@ -457,7 +474,7 @@ function refreshPreview() {
   preview.rig = new AthleteRig(look); pTurn.add(preview.rig.root);
   if (base === S && cmActive()) cmApply(preview.rig, true);
   preview.paddle = makePaddleModel(look); pTurn.add(preview.paddle);
-  preview.ball = makeBallModel(S.ballColor); preview.ball.scale.setScalar(1.4); pTurn.add(preview.ball);
+  preview.ball = makeBallModel(S.ballColor, look.ballSkin !== undefined ? look.ballSkin : S.ballSkin); preview.ball.scale.setScalar(1.4); pTurn.add(preview.ball);
   preview.ath = makeAthlete(0, look);
   preview.fx = rankFxFor(look, pTurn);   // v2.7 rank paddle / crown effects in the preview too
 }

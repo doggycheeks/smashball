@@ -36,6 +36,12 @@ function fxBounce(x, z, impact) {
     Object.assign(p, {life:1, x, y:0.03, z, vx:Math.cos(a) * sp, vy:0.25 + Math.random() * 0.3, vz:Math.sin(a) * sp, s:1});
   }
 }
+// v2.10 one smoke puff (the walkout smoke): reuses the bounce dust puffs, slower and higher
+function fxPuffAt(x, z) {
+  const p = puffState[puffNext]; puffNext = (puffNext + 1) % PUFF_N;
+  const a = Math.random() * Math.PI * 2, sp = 0.1 + Math.random() * 0.2;
+  Object.assign(p, {life:1, x, y:0.05, z, vx:Math.cos(a) * sp, vy:0.35 + Math.random() * 0.35, vz:Math.sin(a) * sp, s:1});
+}
 function fxHit(info) {
   const p = info && info.power || 0;
   if (p > 0.6 || (info && info.type === 'overhead')) FX.shake = Math.max(FX.shake, 0.035 * p + (info.type === 'overhead' ? 0.03 : 0));
@@ -45,8 +51,11 @@ function fxUpdate(dt, ballPos, ballSpeed) {
   // trail
   FX.trail.unshift(ballPos.clone()); if (FX.trail.length > TRAIL_N) FX.trail.pop();
   const arc = BODY_STYLE === 'arcade';
-  const show = S.trail === 'off' ? 0 : clamp((ballSpeed - (arc ? 3 : 7)) / (arc ? 5 : 8), 0, 1) * (Match.state === 'rally' ? 1 : 0.4);
-  const tc = arc ? VFX.trailCol : null, tw = arc ? 1.9 : 0.9;
+  const ts = TRAILS[FX.trailStyle];   // v2.10 the last hitter's trail cosmetic (look.ballTrail)
+  const show = S.trail === 'off' ? 0 : clamp((ballSpeed - (ts ? 3 : arc ? 3 : 7)) / (arc || ts ? 5 : 8), 0, 1) * (Match.state === 'rally' ? 1 : 0.4);
+  const tc = arc ? VFX.trailCol : null, tw = ts ? 2.1 : arc ? 1.9 : 0.9, now = performance.now() / 1000;
+  const blend = ts && !ts.additive ? THREE.NormalBlending : THREE.AdditiveBlending;   // (v2.10 a coloured trail washed out to white when added onto a bright court)
+  if (trailMesh.material.blending !== blend) { trailMesh.material.blending = blend; trailMesh.material.toneMapped = !ts; trailMesh.material.needsUpdate = true; }
   const pos = trailGeo.attributes.position.array, col = trailGeo.attributes.color.array;
   const cam = FX.cam || camera;
   for (let i = 0; i < TRAIL_N; i++) {
@@ -54,11 +63,14 @@ function fxUpdate(dt, ballPos, ballSpeed) {
     const dir = _fxv1.subVectors(p, q); if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1);
     const toCam = _fxv2.subVectors(cam.position, p).normalize();
     const side = dir.cross(toCam).normalize().multiplyScalar(BALL_R * tw * (1 - i / TRAIL_N));
-    pos.set([p.x + side.x, p.y + side.y, p.z + side.z, p.x - side.x, p.y - side.y, p.z - side.z], i * 6);
-    const al = show * 0.55 * (1 - i / TRAIL_N) ** 1.5;
-    if (tc) col.set([tc.r, tc.g, tc.b, al * 1.3, tc.r, tc.g, tc.b, al * 1.3], i * 8); else col.set([1, 0.95, 0.7, al, 1, 0.95, 0.7, al], i * 8);
+    let jx = 0, jy = 0; if (ts && ts.jitter && i > 1) { jx = (Math.random() - 0.5) * ts.jitter; jy = (Math.random() - 0.5) * ts.jitter; }
+    pos.set([p.x + side.x + jx, p.y + side.y + jy, p.z + side.z, p.x - side.x + jx, p.y - side.y + jy, p.z - side.z], i * 6);
+    const al = show * (ts ? 0.85 : 0.55) * (1 - i / TRAIL_N) ** 1.5;
+    if (ts) { const c = ts.col(i / TRAIL_N, now); col.set([c.r, c.g, c.b, al, c.r, c.g, c.b, al], i * 8); }
+    else if (tc) col.set([tc.r, tc.g, tc.b, al * 1.3, tc.r, tc.g, tc.b, al * 1.3], i * 8); else col.set([1, 0.95, 0.7, al, 1, 0.95, 0.7, al], i * 8);
   }
   trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
+  if (ts && show > 0.3 && ts.emit && Math.random() < ts.rate) vfxBurst(ballPos, ts.emit(), 1 + (Math.random() < 0.4 ? 1 : 0), ts.spd || 0.8, ts.up || 0.4);
   // squash: briefly flatten the ball when it hits the court
   if (FX.squash > 0) { FX.squash -= dt; const k = Math.max(0, FX.squash) / 0.075; ballRoot.scale.set(1 + 0.2 * k, 1 - 0.3 * k, 1 + 0.2 * k); }
   else ballRoot.scale.set(1, 1, 1);
@@ -213,6 +225,7 @@ function vfxConfetti(x, z) {
 }
 function vfxUpdate(dt, ballPos) {
   const cam = FX.cam || camera;
+  cosWalkUpdate(dt);   // v2.10
   const sp = sparkPts.geometry.attributes.position.array, sc = sparkPts.geometry.attributes.color.array;
   for (let i = 0; i < SPARK_N; i++) {
     const s = VFX.sparks[i];
@@ -241,4 +254,65 @@ function vfxUpdate(dt, ballPos) {
   const glowOn = arcadeFx() && (VFX.shot === 'drive' || VFX.shot === 'smash' || VFX.shot === 'curve') && Match.state === 'rally';
   VFX.glow.visible = glowOn;
   if (glowOn) { VFX.glow.position.copy(ballPos); VFX.glow.material.color.copy(VFX.trailCol); VFX.glow.scale.setScalar(0.45 + 0.08 * Math.sin(performance.now() / 60)); }
+}
+
+// ======================= v2.10 COSMETIC EFFECTS: ball trails, point-win effects, walkout effects =======================
+// All from the looks (they travel online): look.ballTrail colours the trail after that player's hits, look.winFx plays
+// where they stand when their team wins a point, look.walkFx surrounds them in their walkout intro.
+const _tc = new THREE.Color();
+const TRAILS = {
+  ice:{col:(u) => _tc.setRGB(0.35 + 0.6 * (1 - u), 0.8 + 0.2 * (1 - u), 1), emit:() => 0xdff6ff, rate:0.5, spd:0.6, up:0.2},
+  fire:{col:(u) => _tc.setRGB(1, 0.62 - 0.55 * u, 0.08 * (1 - u)), emit:() => (Math.random() < 0.5 ? 0xff6a00 : 0xffc23d), rate:0.8, spd:1.0, up:0.9},
+  gold:{col:(u, t) => _tc.setRGB(1, 0.72 + 0.12 * Math.sin(t * 20 + u * 20), 0.12), emit:() => 0xffe27a, rate:0.7, spd:0.7, up:0.3},
+  rainbow:{col:(u, t) => _tc.setHSL((u * 1.2 + t * 0.6) % 1, 0.9, 0.6), emit:null},
+  electric:{col:(u, t) => _tc.setRGB(0.45 + 0.4 * Math.random(), 0.45 + 0.4 * Math.random(), 1), jitter:0.05, emit:() => (Math.random() < 0.5 ? 0x9b8cff : 0xffffff), rate:0.9, spd:2.2, up:0.5}
+};
+function cosTrailFrom(idx) { const r = Visual.rigs[idx]; FX.trailStyle = (r && r.look && r.look.ballTrail) || ''; }
+function cosConfetti(x, z, cols, fromY, n, spread) {
+  for (let i = 0; i < (n || 90); i++) {
+    const c = VFX.conf[confNext]; confNext = (confNext + 1) % CONF_N;
+    const th = Math.random() * Math.PI * 2, v = (spread || 1) * (1 + Math.random() * 2.2);
+    Object.assign(c, {life:1, x:x + (Math.random() - 0.5) * (fromY ? 2 : 0.4), y:fromY || 1.2, z:z + (Math.random() - 0.5) * (fromY ? 2 : 0.4), vx:Math.cos(th) * v * (fromY ? 0.2 : 1), vy:fromY ? -0.5 : 3 + Math.random() * 3, vz:Math.sin(th) * v * (fromY ? 0.2 : 1), ph:Math.random() * 6});
+    c.c.set(cols[i % cols.length]);
+  }
+}
+// a jagged bolt from the sky (a few camera-facing line strips, additive), fading out
+const BOLTS = [];
+function cosBolt(x, z, col) {
+  const pts = []; let px = x + (Math.random() - 0.5) * 0.6, pz = z + (Math.random() - 0.5) * 0.6;
+  for (let y = 7; y >= 0; y -= 0.35) { pts.push(new THREE.Vector3(px, y, pz)); px += (Math.random() - 0.5) * 0.35; pz += (Math.random() - 0.5) * 0.35; px += (x - px) * 0.25; pz += (z - pz) * 0.25; }
+  const line = new THREE.Mesh(cosTube(pts, 0.045, 6), new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:0.55, blending:THREE.AdditiveBlending, depthWrite:false}));
+  const glow = new THREE.Mesh(cosTube(pts, 0.014, 6), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:1, depthWrite:false}));
+  line.frustumCulled = glow.frustumCulled = false; scene.add(line, glow); BOLTS.push({line, glow, life:0.45});
+}
+function cosWinFx(idx, style) {
+  const a = Sim.players[idx]; if (!a) return;
+  const x = a.pos.x, z = a.pos.z, base = {x, y:1.0, z};
+  if (style === 'confetti') { cosConfetti(x, z, [0xff4d6d, 0xffd23f, 0x4fc3ff, 0x5ee08a, 0xb46cff, 0xffffff]); vfxBurst(base, 0xffd23f, 24, 4, 1.4); }
+  else if (style === 'sparks') { vfxBurst(base, 0xffb238, 70, 6, 1.3); vfxRing({x, y:0, z}, 0xffb238, 1.6, true, 0.6); vfxRing(base, 0xffffff, 1.1, false, 0.4); }
+  else if (style === 'stars') { for (let k = 0; k < 3; k++) setTimeout(() => { vfxBurst({x, y:1.4 + k * 0.3, z}, k % 2 ? 0xffffff : 0xffe27a, 36, 3.5, 1.1); vfxRing({x, y:1.4 + k * 0.3, z}, 0xffe27a, 0.9, false, 0.35); }, k * 140); }
+  else if (style === 'fireworks') {
+    const cols = [0xff4d6d, 0x4fc3ff, 0xffd23f, 0x5ee08a, 0xb46cff];
+    for (let k = 0; k < 4; k++) { const ox = x + (Math.random() - 0.5) * 2.4, oz = z + (Math.random() - 0.5) * 2.4, h = 3.2 + Math.random() * 1.4, c = cols[(Math.random() * cols.length) | 0];
+      for (let j = 0; j < 6; j++) setTimeout(() => vfxBurst({x:ox, y:0.4 + h * j / 6, z:oz}, 0xffe0a0, 2, 0.4, 0.2), k * 260 + j * 45);
+      setTimeout(() => { vfxBurst({x:ox, y:h, z:oz}, c, 60, 6.5, 0.6); vfxRing({x:ox, y:h, z:oz}, c, 2.2, false, 0.5); }, k * 260 + 300); }
+  }
+  else if (style === 'lightning') { cosBolt(x + 0.3, z, 0x9b8cff); setTimeout(() => cosBolt(x - 0.4, z + 0.2, 0xc4b8ff), 120); vfxRing({x, y:0, z}, 0x9b8cff, 2.4, true, 0.55); vfxBurst({x, y:0.1, z}, 0xc4b8ff, 50, 5, 1.2); FX.shake = Math.max(FX.shake, 0.04); }
+  else if (style === 'royal') { cosConfetti(x, z, [0xffd23f, 0xffe9a6, 0xf4c542, 0xffffff], 4.5, 140); vfxRing({x, y:0, z}, 0xffd23f, 2.0, true, 0.8); vfxBurst({x, y:1.8, z}, 0xffd23f, 40, 3, 1.2); }
+}
+// walkout: each frame of a player's intro card, effects round their feet
+const WALK = {acc:0};
+function cosWalkUpdate(dt) {
+  for (let i = BOLTS.length - 1; i >= 0; i--) { const b = BOLTS[i]; b.life -= dt; const o = Math.max(0, b.life / 0.45); b.line.material.opacity = o; b.glow.material.opacity = o * 0.9;
+    if (b.life <= 0) { scene.remove(b.line, b.glow); b.line.geometry.dispose(); b.glow.geometry.dispose(); BOLTS.splice(i, 1); } }
+  const I = FX.intro; if (!I || !Sim.players[I.idx]) return;
+  const r = Visual.rigs[I.idx], st = r && r.look && r.look.walkFx; if (!st) return;
+  const a = Sim.players[I.idx], t = (performance.now() - I.t0) / 1000;
+  WALK.acc += dt; const step = 1 / 40; if (WALK.acc < step) return; WALK.acc = 0;
+  const ring = (rad, y) => { const th = Math.random() * Math.PI * 2; return {x:a.pos.x + Math.cos(th) * rad, y, z:a.pos.z + Math.sin(th) * rad}; };
+  if (st === 'smoke') { for (let k = 0; k < 3; k++) vfxBurst(ring(0.5, 0.05), 0x8a93a3, 1, 0.5, 0.25); if (Math.random() < 0.6) fxPuffAt(a.pos.x + (Math.random() - 0.5) * 0.9, a.pos.z + (Math.random() - 0.5) * 0.9); }
+  else if (st === 'sparkles') { for (let k = 0; k < 3; k++) vfxBurst(ring(0.35 + Math.random() * 0.3, 0.2 + Math.random() * 1.6), Math.random() < 0.5 ? 0xffe27a : 0xffffff, 1, 0.3, 0.6); }
+  else if (st === 'flames') { for (let k = 0; k < 7; k++) vfxBurst(ring(0.45 + Math.random() * 0.15, 0.05), Math.random() < 0.5 ? 0xff6a00 : 0xffc23d, 1, 0.6, 2.6); if (Math.random() < 0.08) vfxRing({x:a.pos.x, y:0, z:a.pos.z}, 0xff6a00, 1.4, true, 0.5); }
+  else if (st === 'aura') { const c = r.look.shirt || '#7b5cff'; for (let k = 0; k < 3; k++) vfxBurst(ring(0.4, 0.1 + Math.random() * 0.4), c, 1, 0.4, 2.6); if (Math.random() < 0.06) vfxRing({x:a.pos.x, y:0, z:a.pos.z}, c, 1.2, true, 0.7); }
+  else if (st === 'storm') { if (Math.random() < 0.06) { cosBolt(a.pos.x + (Math.random() - 0.5) * 2, a.pos.z + (Math.random() - 0.5) * 2, 0x9b8cff); vfxRing({x:a.pos.x, y:0, z:a.pos.z}, 0x9b8cff, 1.4, true, 0.4); } vfxBurst(ring(0.5, 0.05), 0xc4b8ff, 1, 1.2, 0.5); }
 }

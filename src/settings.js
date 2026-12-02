@@ -10,6 +10,8 @@ const LOOK_DEF = {
   // v2.9 top design + its colour ('' = automatic), shoe parts ('' = automatic: accent = the top colour, white sole / laces),
   // shoe finish (a ranked pack reward)
   topDesign:'', topDesign2:'', shoeAccent:'', shoeSole:'', shoeLaces:'', shoeFinish:'',
+  // v2.10 bottom / sock designs, earrings, watch, paddle edge colour, ball trail, point-win and walkout effects (cosmetics.js, fx.js)
+  bottomDesign:'', bottomDesign2:'', sockDesign:'', sockDesign2:'', ears:'', watch:'', edgeColor:'', ballTrail:'', winFx:'', walkFx:'',
   sig:'super',  // v2.2 signature move (SIGS in constants.js)
   // v2.2 personality (travels with the look, so online players see it): nickname, earned title, catchphrase,
   // point celebration, the four emotes (keys 1-4)
@@ -18,7 +20,7 @@ const LOOK_DEF = {
 const P2_DEF = Object.assign({}, LOOK_DEF, {shirt:'#e11d48', shorts:'#1f2937', paddleColor:'#f59e0b', paddleShape:'wide', hair:'ponytail',
   skin:'#e0ac69', skinT:0.3, headwear:'visor', top:'tank', bottom:'skort', hairColor:'#1d140e'});
 const DEF = Object.assign({}, LOOK_DEF, {
-  ballColor:'#f4d35e', court:'bluegreen', map:'random', diff:'medium', target:'11',
+  ballColor:'#f4d35e', ballSkin:'', court:'bluegreen', map:'random', diff:'medium', target:'11',
   // settings
   quality:'high', style:'realistic', styleV18:0, autoMove:'on', physics:'on', trail:'on', shake:'on', cine:'on', landMark:'on', camDist:1, keybinds:{p1:{}, p2:{}}, customModel:'on', customYaw:'front', customSize:1, seenVersion:'', rankFx:'on', aimMode:'mouse', focus:'on',
   volMaster:0.8, volMusic:0.5, volSfx:0.9, volAmb:0.7, musicTrack:'auto',
@@ -67,9 +69,10 @@ const AI_LOOK = {paddleColor:'#1d4ed8', paddleShape:'elongated', gripColor:'#111
 // v2.0: computer players for doubles and the career: a varied look per name (team shirts are set by the caller)
 const AI_NICKS = ['The Wall', 'Dink Machine', 'Kitchen Ghost', 'Spin City', 'Big Serve', 'Lobster', 'The Professor', 'Net Ninja', 'Slice', 'Rocket'];
 const AI_PHRASES = ['See you at the kitchen line.', 'Bring it.', 'I never miss a dink.', 'Hope you like lobs.', 'Third shot drop incoming.', 'Let\'s dance.'];
-const EMOTES = {clap:'👏', fire:'🔥', oops:'😅', gg:'GG!', cool:'😎', nice:'Nice shot!', go:'Let\'s go!', wow:'😮', laugh:'😂', flex:'💪', heart:'❤️', sleepy:'😴'};
+const EMOTES = {clap:'👏', fire:'🔥', oops:'😅', gg:'GG!', cool:'😎', nice:'Nice shot!', go:'Let\'s go!', wow:'😮', laugh:'😂', flex:'💪', heart:'❤️', sleepy:'😴',
+  trophy:'🏆', pickle:'🥒', crown:'👑', hundred:'💯', target:'🎯', mindblown:'🤯', cold:'🥶', pray:'🙏', eyes:'👀', party:'🥳', skull:'💀', rocket:'🚀'};   // (v2.10 more)
 const CELEBS = [['jump', 'Jump & fist pump', 'celebrate'], ['flex', 'Double flex', 'cel_flex'], ['point', 'Point to the sky', 'cel_point']];
-const AI_HAIR = ['buzz', 'short', 'ponytail', 'bun', 'long', 'none'], AI_SKIN = [0.1, 0.3, 0.5, 0.7, 0.9], AI_BODY = ['athletic', 'slim', 'strong', 'curvy'];
+const AI_HAIR = ['buzz', 'short', 'ponytail', 'bun', 'long', 'none', 'curls', 'spiky'], AI_SKIN = [0.1, 0.3, 0.5, 0.7, 0.9], AI_BODY = ['athletic', 'slim', 'strong', 'curvy'];
 const AI_HEAD = ['none', 'hat', 'headband', 'visor', 'backcap', 'bucket'], AI_PADDLE = ['#1d4ed8', '#111827', '#f59e0b', '#22c55e', '#7c3aed', '#ec4899', '#0ea5e9', '#64748b'];
 function aiLookFor(name, shirt, shorts) {
   let h = 7; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0;

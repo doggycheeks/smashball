@@ -1,6 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.10.0 · PR #19 · cosmetics for every category, accessory fixes, no clothing physics
+What: owner: more cosmetics for everything (not just shoes / tops), fix bugged accessories (the chain), remove clothing
+physics. New src/render/cosmetics.js (hair, headwear, glasses, necklaces, earrings, watches fitted per athlete;
+necklaces skinned to the top), bottom / sock designs, paddle patterns + edge colour, ball skins, trails, point-win and
+walkout effects (fx.js), more emotes, 58 pack items, new Customize tabs (Accessories, Effects). Cloth physics off for good.
+Files: src/render/cosmetics.js, src/render/models.js, src/render/fx.js, src/render/cloth.js, src/main.js,
+src/settings.js, src/ui/menu.js, src/ui/packs.js, src/core/packs.js, index.html, src/ui/whatsnew.js, src/version.js,
+CLAUDE.md, README.md
+Don't undo: physics removal (owner), the skinned / ray-cast necklace fit, the trail blending.
+
 ## 2026-12-02 · v2.9.0 · PR #18 · ranked packs, new shoes, top designs, crown fit
 What: owner: fix the crown's position, more customization (real different shoes, a colour per shoe part, more tops /
 designs) and ranked packs (Gold+, 1 pack per 8 wins, rewards with VFX). Crown fitted to the skull + hair. Five new shoe

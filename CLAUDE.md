@@ -559,6 +559,32 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   flip, legendary shake). Results card line from `packsAfterRanked` in rankedMatchEnd. Profile card shows 🎁 count.
 - AIs wear the free designs / shoes (aiLookFor).
 
+## v2.10.0 (cosmetics for every category, no clothing physics)
+- Clothing / hair physics removed (owner: it looked weird): `Cloth.enabled = false`, no ClothSim is built, the Settings row
+  is gone (S.physics stays in saves, unused). Don't bring it back without the owner.
+- `src/render/cosmetics.js` (after models.js): `cosFit(rig)` measures the athlete at the bind pose (skinned positions):
+  cranium ellipsoid `F.E` (widest skull row), eyes (Sunglasses bbox), ear lobes, left wrist (Wristbands), neck bone,
+  per-top neck points with bones / weights. `cosApply(rig, look)` (end of setLook; only builds while `rig.cosAtRest`, i.e.
+  in the constructor) builds and caches per slot: hair (PROC_HAIR afro / curls / mohawk / spiky on a base mesh, hidden
+  under HAT_LIKE headwear; caps via `cosCap` + `hairY` hairline heights), headwear (PROC_HEAD halo / catears / horns /
+  partyhat / viking / headphones, fitted to `cosHeadOuter`), glasses (round / aviator / star / heart / shield),
+  earrings, watch, necklaces. Head pieces are rigid on the head bone; NECKLACES and WATCHES are skinned
+  (`cosSkinGroup`: each vertex copies the nearest top / skin point's weights) - a rigid chain sank into the collar when
+  the shoulders moved. The necklace path is ray cast from the neck axis (`cosNeckRay`: first layer + fabric within
+  4.2 cm; vertex bins were too sparse on the coarse garments; the max radius picked the shoulders). The old skinned
+  `Chain` mesh is hidden; look.chain 'on' = the gold chain.
+- Designs on bottoms / socks: `applyGarmentDesign` = the top-design shader with `uYR` remapping the garment's height
+  onto a tee's (and no sleeve mask). Look fields bottomDesign(2), sockDesign(2). A design you own works everywhere.
+- Paddle: PADDLE_PATTERNS need 'pack' = item paddle:<id> (marble / pixelp free); look.edgeColor (PaddleGuard / Cap).
+  Ball: `BALL_SKINS` / `applyBallSkin` shader, S.ballSkin (local, like the colour).
+- Effects (fx.js, look fields so they travel online): look.ballTrail -> `TRAILS` (the last hitter's, `cosTrailFrom` on
+  hit events; styled trails use normal blending + no tone mapping - additive washed them white); look.winFx ->
+  `cosWinFx` on rallyEnd for the winning side; look.walkFx -> `cosWalkUpdate` while FX.intro shows that player
+  (`fxPuffAt` smoke). `cosBolt` = lightning tubes. More EMOTES.
+- Unlocks: FREE_ITEMS / COS_LISTS / COS_ICON in src/ui/packs.js; PACK_ITEMS now 58 (src/core/packs.js). Customize tabs:
+  Hair (+More styles), Headwear (+Fun headwear), Outfit (+bottom / socks designs), Accessories (was Extras), Paddle
+  (+patterns, edge), Ball (+design), Effects (new).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

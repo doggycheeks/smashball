@@ -3,7 +3,29 @@
 // thumbnails used in Customize and on the pack cards, the Ranked "Packs" card and the pack-opening screen (a foil pack
 // that charges up and bursts open, then three cards to flip, coloured by rarity).
 const FREE_ITEMS = new Set(['design:', 'design:hoops', 'design:pinstripes', 'design:sash', 'design:split', 'design:sleeves',
-  'design:panels', 'design:chevron', 'design:gradient', 'shoes:court', 'shoes:runner', 'shoes:hightop', 'shoes:skate', 'finish:']);
+  'design:panels', 'design:chevron', 'design:gradient', 'shoes:court', 'shoes:runner', 'shoes:hightop', 'shoes:skate', 'finish:',
+  // v2.10
+  'hair:curls', 'hair:spiky', 'head:partyhat', 'head:headphones', 'glasses:off', 'glasses:on', 'glasses:round', 'neck:off', 'neck:on', 'neck:silver',
+  'ears:', 'ears:studs', 'watch:', 'watch:sport', 'paddle:marble', 'paddle:pixelp', 'ball:', 'ball:twotone', 'ball:stripe', 'trail:', 'trail:ice',
+  'winfx:', 'winfx:confetti', 'winfx:sparks', 'walkfx:', 'walkfx:smoke']);
+// v2.10 the item lists of each new Customize section: [value, name]
+const COS_LISTS = {
+  hair:[['afro', 'Afro'], ['curls', 'Curls'], ['mohawk', 'Mohawk'], ['spiky', 'Spiky']],
+  head:[['partyhat', 'Party hat'], ['headphones', 'Headphones'], ['catears', 'Cat ears'], ['horns', 'Devil horns'], ['viking', 'Viking helmet'], ['halo', 'Halo']],
+  glasses:[['off', 'None'], ['on', 'Sunglasses'], ['round', 'Round'], ['aviator', 'Aviators'], ['heart', 'Heart'], ['star', 'Star'], ['shield', 'Shield shades']],
+  neck:[['off', 'None'], ['on', 'Gold chain'], ['silver', 'Silver chain'], ['pearls', 'Pearls'], ['cuban', 'Cuban link'], ['medallion', 'Medallion']],
+  ears:[['', 'None'], ['studs', 'Studs'], ['hoops', 'Hoops'], ['diamonds', 'Diamonds']],
+  watch:[['', 'None'], ['sport', 'Sport'], ['smart', 'Smart'], ['gold', 'Gold']],
+  trail:[['', 'Standard'], ['ice', 'Ice'], ['fire', 'Fire'], ['gold', 'Gold'], ['rainbow', 'Rainbow'], ['electric', 'Electric']],
+  winfx:[['', 'None'], ['confetti', 'Confetti'], ['sparks', 'Sparks'], ['stars', 'Star burst'], ['fireworks', 'Fireworks'], ['lightning', 'Lightning strike'], ['royal', 'Royal shower']],
+  walkfx:[['', 'None'], ['smoke', 'Smoke'], ['sparkles', 'Sparkles'], ['flames', 'Flames'], ['aura', 'Aura'], ['storm', 'Storm']]
+};
+const COS_ICON = {'hair:afro':'🦁', 'hair:curls':'🌀', 'hair:mohawk':'🦔', 'hair:spiky':'⚡', 'head:partyhat':'🥳', 'head:headphones':'🎧', 'head:catears':'🐱', 'head:horns':'😈',
+  'head:viking':'🪓', 'head:halo':'😇', 'glasses:off':'🚫', 'glasses:on':'🕶️', 'glasses:round':'👓', 'glasses:aviator':'🕶️', 'glasses:heart':'💖', 'glasses:star':'⭐', 'glasses:shield':'🥽',
+  'neck:off':'🚫', 'neck:on':'🔗', 'neck:silver':'⛓️', 'neck:pearls':'📿', 'neck:cuban':'🔗', 'neck:medallion':'🏅', 'ears:':'🚫', 'ears:studs':'✨', 'ears:hoops':'⭕', 'ears:diamonds':'💎',
+  'watch:':'🚫', 'watch:sport':'⌚', 'watch:smart':'📱', 'watch:gold':'⌚', 'trail:':'🎾', 'trail:ice':'❄️', 'trail:fire':'🔥', 'trail:gold':'✨', 'trail:rainbow':'🌈', 'trail:electric':'⚡',
+  'winfx:':'🚫', 'winfx:confetti':'🎉', 'winfx:sparks':'🎇', 'winfx:stars':'🌟', 'winfx:fireworks':'🎆', 'winfx:lightning':'🌩️', 'winfx:royal':'👑',
+  'walkfx:':'🚫', 'walkfx:smoke':'💨', 'walkfx:sparkles':'✨', 'walkfx:flames':'🔥', 'walkfx:aura':'🔮', 'walkfx:storm':'⛈️'};
 function itemOwned(id) { return FREE_ITEMS.has(id) || !!(S.prof.items && S.prof.items[id]); }
 function itemRarity(id) { const it = packItem(id); return it ? it[2] : null; }
 const PACK_TIER_COL = {gold:['#ffe08a', '#d39b12', '#6b4300'], platinum:['#f1fbff', '#9fd2e6', '#2f5566'], diamond:['#d8f4ff', '#3fb3ff', '#0a3a74'],
@@ -73,6 +95,19 @@ function finishThumbCss(id) {
 // a thumbnail element for an item id ('design:x', 'shoes:x', 'finish:x') in the given look's colours
 function itemThumb(id, look, size) {
   const [kind, v] = id.split(':'); size = size || 64;
+  if (COS_ICON[id]) { const d = document.createElement('div'); d.className = 'emoThumb'; d.style.cssText = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.58)}px`; d.textContent = COS_ICON[id]; return d; }
+  if (kind === 'paddle' || kind === 'ball') {
+    const cv = document.createElement('canvas'); cv.width = cv.height = size * 2; cv.style.width = cv.style.height = size + 'px'; const x = cv.getContext('2d');
+    if (kind === 'paddle') { x.save(); x.beginPath(); x.ellipse(size, size * 0.86, size * 0.55, size * 0.78, 0, 0, 7); x.clip(); x.scale(size * 2 / 256, size * 2 / 512); paintPaddlePattern(x, 256, 512, v, look.paddleColor || '#e63946', look.paddlePatColor || '#' + trimColor(look.paddleColor || '#e63946').getHexString()); x.restore(); x.fillStyle = '#222'; x.fillRect(size * 0.86, size * 1.62, size * 0.28, size * 0.38); }
+    else { const c = S.ballColor || '#f4d35e', r = size * 0.8, g = x.createRadialGradient(size * 0.75, size * 0.7, r * 0.1, size, size, r);
+      const cols = {'':[c, c], twotone:[c, '#ffffff'], stripe:[c, c], swirl:[c, '#ffffff'], rainbow:['#ff6b6b', '#4fc3ff'], glow:['#ffffff', c], galaxy:['#7b5cff', '#07051a']}[v] || [c, c];
+      g.addColorStop(0, cols[0]); g.addColorStop(1, cols[1]); x.fillStyle = g; x.beginPath(); x.arc(size, size, r, 0, 7); x.fill();
+      if (v === 'stripe') { x.fillStyle = '#fff'; x.fillRect(size - r, size - r * 0.18, 2 * r, r * 0.36); }
+      if (v === 'twotone') { x.fillStyle = '#fff'; x.beginPath(); x.arc(size, size, r, Math.PI, 0); x.fill(); }
+      if (v === 'galaxy') { x.fillStyle = '#fff'; for (let k = 0; k < 14; k++) x.fillRect(size + (Math.random() - 0.5) * r * 1.4, size + (Math.random() - 0.5) * r * 1.4, 2, 2); }
+      if (v === 'glow') { x.shadowColor = c; x.shadowBlur = 20; x.strokeStyle = c; x.lineWidth = 4; x.stroke(); } }
+    return cv;
+  }
   if (kind === 'finish') { const d = document.createElement('div'); d.className = 'finThumb'; d.style.cssText = `width:${size}px;height:${size}px;background:${finishThumbCss(v)}`; return d; }
   const cv = document.createElement('canvas'); cv.width = cv.height = size * 2; cv.style.width = cv.style.height = size + 'px';
   const x = cv.getContext('2d');
@@ -84,6 +119,9 @@ function itemName(id) {
   const [kind, v] = id.split(':'), it = packItem(id);
   if (it) return it[1];
   if (kind === 'design') return (TOP_DESIGNS.find(d => d[0] === v) || [0, v])[1];
+  if (COS_LISTS[kind]) return (COS_LISTS[kind].find(d => d[0] === v) || [0, v])[1];
+  if (kind === 'paddle') return (PADDLE_PATTERNS.find(d => d[0] === v) || [0, v])[1] + ' paddle';
+  if (kind === 'ball') return (BALL_SKINS.find(d => d[0] === v) || [0, v])[1] + ' ball';
   if (kind === 'shoes') return (SHOE_MODELS.find(d => d[0] === v) || [0, v])[1] + ' shoes';
   return (SHOE_FINISHES.find(d => d[0] === v) || [0, v])[1];
 }
@@ -196,7 +234,7 @@ function packDone() {
   if (more) $('pkNext').onclick = () => packOpenStart(PK.tier);
   if (fresh.length) $('pkTry').onclick = () => {
     const c = fresh[fresh.length - 1], [kind] = c.id.split(':');
-    packClose(); UI.cat = kind === 'design' ? 'Outfit' : 'Shoes'; UI.editP2 = false; showScreen('sCustom');
+    packClose(); UI.cat = {design:'Outfit', shoes:'Shoes', finish:'Shoes', hair:'Hair', head:'Headwear', paddle:'Paddle', ball:'Ball', trail:'Effects', winfx:'Effects', walkfx:'Effects'}[kind] || 'Accessories'; UI.editP2 = false; showScreen('sCustom');
   };
 }
 function packClose() {

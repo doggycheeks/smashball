@@ -43,7 +43,9 @@ basketball shorts, sweatpants, joggers; seven shoe models (court and runner in t
 Slip-On and Chunky Trainer from `blender/build_shoes.py` -> `assets/models/shoes.glb`) with a colour per part (upper,
 accent, sole, laces) and finishes; 22 top designs drawn by a shader (`TOP_DESIGNS` in `src/render/models.js`); extras:
 sunglasses, wristbands, chain, compression sleeve, knee sleeves. Collars, cuffs, waistbands and side stripes get an
-automatic contrasting trim colour. Ranked packs (`src/core/packs.js`, `src/ui/packs.js`): every 8 ranked wins at Gold+
+automatic contrasting trim colour. v2.10: procedural hair styles, headwear, glasses, necklaces, earrings and watches
+fitted to each athlete (`src/render/cosmetics.js`), designs on bottoms / socks, paddle patterns, ball skins and effects
+(trails, point-win, walkout: `src/render/fx.js`). Ranked packs (`src/core/packs.js`, `src/ui/packs.js`): every 8 ranked wins at Gold+
 earn a pack of your rank holding 3 cosmetics (some designs, shoes and finishes only come from packs).
 Strokes (`blender/pb_anims.py`) use a unit turn → load → hip-led swing → pivot follow-through → recovery hop.
 
