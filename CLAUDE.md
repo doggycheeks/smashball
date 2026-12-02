@@ -651,6 +651,9 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   saved rank to `rankIndexOf(elo)` when that's higher, so old saves move up at once. Scaled with it: `CPU_ELO` 340 / 640 /
   940 / 1240, `rankedCpuDiff` 600 / 900 / 1200, `PLACE_MAX` = Ruby - 1 (1349), `PLACE_TEST` 260, season squeeze pivot
   `SEASON_PIVOT` 750, K 16 from Champion, titles use `RANKS[i].min`. ELO_START stays 500, K / buffer / shields unchanged.
+- v2.12.3 (owner: round numbers, no 1050): `RANKS` 0 / 600 / 800 / 1000 / 1200 / 1400 / 1600 (steps of 200; the x0.75 values
+  above were 750 / 900 / 1050 / 1200 / 1350 / 1500). Moved with them: `CPU_ELO` 300 / 500 / 850 / 1250, `rankedCpuDiff`
+  500 / 800 / 1200, `PLACE_MAX` 1399, `PLACE_TEST` 300, `SEASON_PIVOT` 600 (= Silver).
 - Pickle King = the single top player who is Platinum or above (`PICKLE_KING.min = RANKS[3].min`; it was 2000+).
 - Curves (owner: too much): `CURVE_SPIN` 270 -> 165, `CURVE_KICK` 55 -> 34 (full-charge bow ~0.57 -> ~0.36 m, still more
   than a soft one; sim-test 11c caps it at 0.45). The Banana signature keeps its old sidespin (432).

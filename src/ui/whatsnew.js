@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.12.3', 'Round-number ranks', [
+    'Ranks now start at round numbers, 200 apart: Silver 600, Gold 800, Platinum 1000, Diamond 1200, Ruby 1400, Champion 1600. You keep your ELO.',
+    'The Pickle King is the single top player at Platinum (1000) or above. Ranked computer opponents moved to match the new ranks.']],
   ['2.12.2', 'Faster ranking, softer curves, steady dives', [
     'Ranking up is faster: every rank needs a quarter less ELO - Silver 750, Gold 900, Platinum 1050, Diamond 1200, Ruby 1350, Champion 1500. You keep your ELO, so you may already be a rank higher.',
     'The Pickle King is now the single top player who is Platinum or above.',
