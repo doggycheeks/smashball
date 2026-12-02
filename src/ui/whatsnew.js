@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.8.5', 'Shots go where you aim', [
+    'A well-timed hit now goes exactly where you aim, even at full charge. Your timing used to turn the ball a few degrees, which sent full-power shots near the lines out.',
+    'A clearly early or late release can still pull the ball off line, so timing still matters.']],
   ['2.8.4', 'Slower power-ups, fairer AI', [
     'Signature move meters fill more slowly for everyone, and the computer players fill theirs much more slowly than before: they no longer have their move ready before yours is half full.',
     'Computer players are no longer perfect every time: they sometimes mistime a shot or hit it off the sweet spot, and only their really clean hits charge their meter.',

@@ -522,6 +522,10 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   0.35-0.65 x the face half-width), `mistime` = s.d. of a timing error added to `sw.pressErr` (its swing is fitted to
   the ball, so it used to be ~93% perfect at Pro). A larger mistime (0.06 at Amateur) made it hit OUT on 16% of points
   (AI vs AI, was 1%): the timing error turns the AI's shot (its yaw isn't clamped like a player's); now ~6-7%.
+- v2.8.5 (owner: full-charge hits still wild): a player's release inside the forgiving window (`HUMAN_FREE`, x0.7 for a
+  drive) no longer turns the shot; only the error beyond it does (x2.6 x 0.6, + the off-centre term, cap 0.07 rad; it was
+  any error x2.6 x 0.35, cap 0.09). Full-charge rally hits near the lines went out 4-10%, now ~0-1% when well timed,
+  ~2-4% when clearly mistimed. sim-test checks 80 full-charge hits released within 0.08 s all land in.
 - `DIFF.*.superMiss`: chance the AI whiffs a Super Strike laser outright. Returns (bot test, 300 per level):
   Rookie / Amateur / Pro / Legend ~15 / 40 / 45 / 50% -> ~4 / 15 / 19 / 24%.
 

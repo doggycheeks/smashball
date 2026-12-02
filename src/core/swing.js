@@ -382,7 +382,12 @@ function contactShot(a, sw, hit, from, target, skill) {
   // v1.8: for a human the error is small - a mistimed shot still goes roughly where you aimed (it used to swing off
   // by up to ~30 deg and scatter metres), it's just softer / shorter. (The AI keeps its difficulty-based errors.)
   let yaw = sw.side * dtc * 2.6 + 0.3 * (hit.lx / d.a) * vdot(pose.xa, r);
-  if (human) yaw = clamp(yaw * 0.35, -0.09, 0.09);
+  // v2.8.5 (owner: full-charge hits still went wild): inside the forgiving timing window the release no longer turns
+  // the ball at all - only the part of the error beyond it does, and less (cap ~4 deg, was ~5 deg from any error)
+  if (human) {
+    const fr = HUMAN_FREE * (pw ? 0.7 : 1), ex = Math.sign(dtc) * Math.max(0, Math.abs(dtc) - fr);
+    yaw = clamp(sw.side * ex * 2.6 * 0.6 + 0.3 * (hit.lx / d.a) * vdot(pose.xa, r) * 0.35, -0.07, 0.07);
+  }
   let dir = V3(target.x - from.x, 0, target.z - from.z);
   let dist = vlen(dir); dir = dist > 0.05 ? vscale(dir, 1 / dist) : fwdOf(a);
   dir = vnorm(vadd(vscale(dir, Math.cos(yaw)), vscale(r, Math.sin(yaw))));

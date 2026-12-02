@@ -371,6 +371,33 @@ function doublesMatch(diff, target) {
   __out('  serve faults out of 60: green zone ' + zone.bad + ' (' + zone.sp.toFixed(1) + ' m/s) · full bar ' + full.bad + ' (' + full.sp.toFixed(1) + ' m/s)');
   check('a full serve bar is full power, not wild (lands in like the green zone)', full.bad <= 5 && full.sp >= zone.sp - 0.15);
 }
+// v2.8.5 (owner): a full-charge rally hit released inside the forgiving window goes where you aim (timing no longer turns it)
+{
+  let seed = 4242, n = 0, out = 0;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 80; i++) {
+    simInit({diff:'medium', target:11}, LOOK, LOOK, ['human', 'ai']);
+    const a = Sim.players[0], b = Sim.ball, err = (rnd() * 2 - 1) * 0.08;
+    a.pos = {x:0, z:6.4}; a.prev = {x:0, z:6.4};
+    Object.assign(Match, {state:'rally', lastHitter:1, shots:5, bounces:1});
+    Sim.inputs[0].aim = {x:(rnd() * 2 - 1) * HW, z:-(KITCHEN + 0.3 + rnd() * (HL - KITCHEN - 0.3))};
+    b.p = V3(rightOf(a).x * 0.7, 1.3, -2); b.v = V3(0, 3, 14); b.w = V3(); b.active = true; b.hitCd = 0;
+    let pressed = false, land = null;
+    for (let k = 0; k < 600 && !land; k++) {
+      if (!pressed) { const ch = chooseContact(a, Sim.t, Sim.ball, Match.bounces, {dive:false}); if (ch.tHit != null && ch.tHit <= STROKES.ground.tc + err + 0.004) { Sim.inputs[0].swing = true; Sim.inputs[0].swingMods = {power:false, curve:0, charge:1}; pressed = true; } }
+      simTick();
+      for (const e of Sim.events) if (e.type === 'hit' && e.side === 0 && !land) {
+        const c = cloneBall(b); c.hitCd = 0;
+        for (let j = 0; j < 4000 && !land; j++) { const ev = []; ballSubstep(c, SUB_DT, ev); for (const x of ev) { if (x.type === 'net') land = {net:true}; else if (x.type === 'bounce' && !land) land = {x:x.x, z:x.z}; } }
+      }
+      Sim.events.length = 0;
+    }
+    if (!land) continue;
+    n++; if (land.net || Math.abs(land.x) > HW + BALL_R || Math.abs(land.z) > HL + BALL_R) out++;
+  }
+  __out('  full-charge rally hits (release within 0.08 s): ' + (n - out) + '/' + n + ' land in');
+  check('a well-timed full-charge hit lands where you aim', n >= 70 && out <= 2);
+}
 
 // ---------- 12. v2.2.1 hit registration: an early press while still running to the ball connects; a press on the
 // return never plans an illegal volley (it used to plan one - often a dive - and lose the point to the two-bounce rule)
