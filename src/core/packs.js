@@ -1,8 +1,8 @@
 // ======================= RANKED PACKS (v2.9): pure logic, tested in tools/sim-test.js =======================
 // Win ranked matches at Gold or above: every PACK_WINS wins earn a pack of your CURRENT rank (gold .. champion). A pack
 // holds PACK_CARDS rewards rolled by rarity (higher ranks roll rarer); an item you already own comes back as XP instead.
-// Items are cosmetics: top designs, shoe models and shoe finishes. Their ids are '<kind>:<value>' (kind = design |
-// shoes | finish) and match the look fields topDesign / shoes / shoeFinish. Progress lives in S.prof (packWins, packs,
+// Items are cosmetics. Their ids are '<kind>:<value>': design (tops, bottoms and socks) | shoes | finish | hair | head |
+// glasses | neck | ears | watch | paddle (face pattern) | ball (skin) | trail | winfx | walkfx (v2.10: every category). Progress lives in S.prof (packWins, packs,
 // items), so it syncs with the account like the rest of the profile.
 const PACK_WINS = 8, PACK_CARDS = 3;
 const PACK_TIERS = ['gold', 'platinum', 'diamond', 'ruby', 'champion'];   // = RANKS ids from index 2 up
@@ -24,7 +24,19 @@ const PACK_ITEMS = [
   ['design:flames', 'Flames', 'epic'], ['design:lightning', 'Lightning', 'epic'], ['shoes:chunky', 'Chunky Trainers', 'epic'],
   ['finish:metal', 'Metallic shoe finish', 'epic'],
   ['design:galaxy', 'Galaxy', 'legendary'], ['design:holo', 'Holographic', 'legendary'], ['design:gold', 'Gold Trim', 'legendary'],
-  ['finish:glow', 'Glow shoe finish', 'legendary']
+  ['finish:glow', 'Glow shoe finish', 'legendary'],
+  // v2.10: every category (cosmetics.js, fx.js, models.js)
+  ['glasses:aviator', 'Aviators', 'common'], ['neck:pearls', 'Pearl necklace', 'common'], ['ears:hoops', 'Hoop earrings', 'common'],
+  ['paddle:sunset', 'Sunset paddle', 'common'], ['ball:swirl', 'Swirl ball', 'common'], ['winfx:stars', 'Star burst', 'common'], ['walkfx:sparkles', 'Sparkle walkout', 'common'],
+  ['hair:afro', 'Afro', 'rare'], ['head:catears', 'Cat ears', 'rare'], ['glasses:heart', 'Heart glasses', 'rare'], ['glasses:star', 'Star glasses', 'rare'],
+  ['neck:cuban', 'Cuban link chain', 'rare'], ['ears:diamonds', 'Diamond earrings', 'rare'], ['watch:smart', 'Smart watch', 'rare'], ['paddle:tigerp', 'Tiger paddle', 'rare'],
+  ['paddle:neon', 'Neon Grid paddle', 'rare'], ['ball:rainbow', 'Rainbow ball', 'rare'], ['trail:fire', 'Fire trail', 'rare'], ['trail:gold', 'Gold trail', 'rare'],
+  ['winfx:fireworks', 'Fireworks', 'rare'], ['walkfx:flames', 'Flame walkout', 'rare'],
+  ['hair:mohawk', 'Mohawk', 'epic'], ['head:horns', 'Devil horns', 'epic'], ['head:viking', 'Viking helmet', 'epic'], ['glasses:shield', 'Shield shades', 'epic'],
+  ['neck:medallion', 'Medallion', 'epic'], ['watch:gold', 'Gold watch', 'epic'], ['paddle:graffiti', 'Graffiti paddle', 'epic'], ['paddle:circuit', 'Circuit paddle', 'epic'],
+  ['ball:glow', 'Glow ball', 'epic'], ['trail:rainbow', 'Rainbow trail', 'epic'], ['winfx:lightning', 'Lightning strike', 'epic'], ['walkfx:aura', 'Aura walkout', 'epic'],
+  ['head:halo', 'Halo', 'legendary'], ['paddle:holo', 'Hologram paddle', 'legendary'], ['ball:galaxy', 'Galaxy ball', 'legendary'], ['trail:electric', 'Electric trail', 'legendary'],
+  ['winfx:royal', 'Royal shower', 'legendary'], ['walkfx:storm', 'Storm walkout', 'legendary']
 ];
 const packItem = id => PACK_ITEMS.find(x => x[0] === id) || null;
 

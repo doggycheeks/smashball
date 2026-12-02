@@ -3,6 +3,13 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.10.0', 'Cosmetics for everything', [
+    'New hair: Afro, Curls, Mohawk and Spiky. New headwear: party hat, headphones, cat ears, devil horns, viking helmet and a halo.',
+    'Accessories (the old Extras tab): 6 kinds of glasses, 5 necklaces (gold, silver, pearls, Cuban link, medallion), earrings and watches. Necklaces now lie properly on whatever top you wear - the old chain floated off thick tops.',
+    'Designs now work on your bottoms and socks too. New paddle patterns (Marble, Pixel, Sunset, Neon Grid, Tiger, Graffiti, Circuit, Hologram), a paddle edge colour and ball designs.',
+    'New Effects tab: ball trails (Ice, Fire, Gold, Rainbow, Electric), point-win effects (Confetti, Sparks, Stars, Fireworks, Lightning, Royal shower) and walkout effects (Smoke, Sparkles, Flames, Aura, Storm). Plus 12 new emotes.',
+    'Lots of it is free; the rest comes from ranked packs, which now hold 58 different rewards.',
+    'Clothing and hair physics are gone - clothes stay neatly on the body.']],
   ['2.9.0', 'Ranked packs, new shoes and top designs', [
     'Ranked packs: from Gold up, every 8 ranked wins earns a pack of your rank (Gold, Platinum, Diamond, Ruby, Champion). Open them in Play → Ranked for 3 rewards each - higher ranks hold rarer ones. Duplicates turn into XP.',
     'New shoes: Hi-Top and Skate (free), plus Pro Court, Slip-On and Chunky Trainers from packs. Customize → Shoes now has its own tab with a close-up view.',

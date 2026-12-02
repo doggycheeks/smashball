@@ -190,9 +190,12 @@ function handleEvents() {
   if (typeof watchEvents === 'function' && Watch.viewers.size) watchEvents(Sim.events);   // (v2.8 to spectators)
   for (const e of Sim.events) {
     audioOnEvent(e);
-    if (e.type === 'hit') vfxOnHit(e.info);
+    if (e.type === 'hit') { vfxOnHit(e.info); cosTrailFrom(e.idx ?? e.side); }   // (v2.10 the hitter's trail cosmetic)
     else if (e.type === 'ball' && e.e.type === 'bounce') vfxOnBounce(e.e.x, e.e.z, e.e.impact);
-    else if (e.type === 'rallyEnd' && !e.tutorial && Sim.players[e.winner]) { const wp = Sim.players.find(p => p.side === e.winner); vfxConfetti(wp.pos.x, wp.pos.z); }
+    else if (e.type === 'rallyEnd' && !e.tutorial && Sim.players[e.winner]) {
+      const wp = Sim.players.find(p => p.side === e.winner); vfxConfetti(wp.pos.x, wp.pos.z);
+      Sim.players.forEach((p, i) => { const fx = p.side === e.winner && Visual.rigs[i] && Visual.rigs[i].look.winFx; if (fx) cosWinFx(i, fx); });   // v2.10 point-win effects
+    }
     if (Game.mode === 'tutorial') {   // practice: effects + the tutorial's own feedback, no match messages
       if (e.type === 'hit') { if (S.shake !== 'off') fxHit(e.info); hudHitResult(e.idx ?? e.side, e.info); }
       else if (e.type === 'ball' && e.e.type === 'bounce') fxBounce(e.e.x, e.e.z, e.e.impact);

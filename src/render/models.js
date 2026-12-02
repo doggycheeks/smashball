@@ -32,7 +32,10 @@ function srgb(hex) { return new THREE.Color(hex); }
 // (u across the face, v along it; the painter's y = 0 is the throat end), then the original carbon-weave map is multiplied over it.
 const PADDLE_PATTERNS = [['carbon', 'Carbon', 0], ['stripes', 'Stripes', 0], ['split', 'Two-tone', 0], ['dots', 'Polka dots', 0],
   ['checker', 'Checker', 0], ['chevron', 'Chevron', 0], ['waves', 'Waves', 0], ['gradient', 'Fade', 0], ['stars', 'Stars', 0],
-  ['hex', 'Honeycomb', 0], ['flames', 'Flames', 4], ['lightning', 'Lightning', 5], ['camo', 'Camo', 7], ['galaxy', 'Galaxy', 9]];
+  ['hex', 'Honeycomb', 0], ['flames', 'Flames', 4], ['lightning', 'Lightning', 5], ['camo', 'Camo', 7], ['galaxy', 'Galaxy', 9],
+  // v2.10: 'pack' = a ranked pack reward (item 'paddle:<id>')
+  ['marble', 'Marble', 0], ['pixelp', 'Pixel', 0], ['sunset', 'Sunset', 'pack'], ['neon', 'Neon Grid', 'pack'], ['tigerp', 'Tiger', 'pack'],
+  ['graffiti', 'Graffiti', 'pack'], ['circuit', 'Circuit', 'pack'], ['holo', 'Hologram', 'pack']];
 const _patCache = new Map();
 // v2.6 rank reward paddle finishes (unlocked by peak rank, src/core/ranking.js RANK_PADDLES). VFX (shine, smoke) later.
 const PADDLE_FINISH = {
@@ -111,6 +114,20 @@ function paintPaddlePattern(x, W, H, pat, base, acc) {
     for (let i = 0; i < 6; i++) { const cx = rnd() * W, cy = rnd() * H, r = 60 + rnd() * 90, g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, i % 2 ? acc : base); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = 0.55; x.fillStyle = g; x.fillRect(0, 0, W, H); }
     x.globalAlpha = 1; x.fillStyle = '#ffffff'; for (let i = 0; i < 140; i++) { x.globalAlpha = 0.4 + rnd() * 0.6; x.fillRect(rnd() * W, rnd() * H, rnd() < 0.1 ? 3 : 1.6, rnd() < 0.1 ? 3 : 1.6); } x.globalAlpha = 1;
   }
+  else if (pat === 'marble') { for (let i = 0; i < 26; i++) { x.globalAlpha = 0.35 + rnd() * 0.4; x.lineWidth = 1 + rnd() * 4; x.beginPath(); let px = rnd() * W, py = 0; x.moveTo(px, py);
+      while (py < H) { px += (rnd() - 0.5) * 40; py += 18 + rnd() * 20; x.lineTo(px, py); } x.stroke(); } x.globalAlpha = 1; }
+  else if (pat === 'pixelp') { const s = 32; for (let y = 0; y < H; y += s) for (let xx = 0; xx < W; xx += s) if (rnd() < 0.42) { x.globalAlpha = 0.5 + rnd() * 0.5; x.fillRect(xx, y, s, s); } x.globalAlpha = 1; }
+  else if (pat === 'sunset') { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2b1055'); g.addColorStop(0.45, '#d53a9d'); g.addColorStop(0.75, '#ff9a3c'); g.addColorStop(1, '#ffe08a'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#ffe9a8'; x.beginPath(); x.arc(W / 2, H * 0.62, W * 0.3, 0, 7); x.fill(); x.fillStyle = '#2b1055'; for (let k = 0; k < 6; k++) x.fillRect(0, H * 0.62 - W * 0.3 + k * 22 + 40, W, 4 + k * 2); }
+  else if (pat === 'neon') { x.fillStyle = '#07051a'; x.fillRect(0, 0, W, H); x.strokeStyle = acc; x.shadowColor = acc; x.shadowBlur = 12; x.lineWidth = 3;
+    for (let k = 0; k < 12; k++) { const y = H * (k / 12) ** 1.6; x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); } for (let k = -6; k <= 6; k++) { x.beginPath(); x.moveTo(W / 2 + k * 10, 0); x.lineTo(W / 2 + k * 60, H); x.stroke(); } x.shadowBlur = 0; }
+  else if (pat === 'tigerp') { x.fillStyle = '#111'; for (let k = 0; k < 18; k++) { const y = k / 18 * H + rnd() * 10, side = k % 2; x.beginPath(); x.moveTo(side ? W : 0, y); x.quadraticCurveTo(W / 2, y + 10 + rnd() * 20, side ? W * (0.2 + rnd() * 0.3) : W * (0.5 + rnd() * 0.3), y + 24); x.quadraticCurveTo(W / 2, y + 16, side ? W : 0, y + 14); x.fill(); } }
+  else if (pat === 'graffiti') { const cols = [acc, '#ff3d7f', '#22d3ee', '#a3e635', '#facc15']; for (let k = 0; k < 40; k++) { x.fillStyle = cols[k % cols.length]; x.globalAlpha = 0.85; const cx = rnd() * W, cy = rnd() * H, r = 6 + rnd() * 26; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+      for (let d = 0; d < 6; d++) { x.beginPath(); x.arc(cx + (rnd() - 0.5) * r * 3, cy + (rnd() - 0.5) * r * 3, 1 + rnd() * 4, 0, 7); x.fill(); } } x.globalAlpha = 1; }
+  else if (pat === 'circuit') { x.fillStyle = '#062016'; x.fillRect(0, 0, W, H); x.strokeStyle = acc === base ? '#3dffa8' : acc; x.fillStyle = x.strokeStyle; x.lineWidth = 3;
+    for (let k = 0; k < 34; k++) { let px = Math.round(rnd() * 8) * 32, py = Math.round(rnd() * 16) * 32; x.beginPath(); x.moveTo(px, py); for (let j = 0; j < 4; j++) { if (rnd() < 0.5) px += (rnd() < 0.5 ? -1 : 1) * 32; else py += (rnd() < 0.5 ? -1 : 1) * 32; x.lineTo(px, py); } x.stroke(); x.beginPath(); x.arc(px, py, 5, 0, 7); x.fill(); } }
+  else if (pat === 'holo') { const g = x.createLinearGradient(0, 0, W, H); ['#ff9ad5', '#9ad5ff', '#b6ffb0', '#fff59a', '#c7a6ff', '#ff9ad5'].forEach((c, i) => g.addColorStop(i / 5, c)); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.globalAlpha = 0.25; x.fillStyle = '#fff'; for (let k = 0; k < 20; k++) x.fillRect(0, k * 26, W, 6); x.globalAlpha = 1; }
   x.restore();
 }
 function paddlePatternTex(pat, base, acc, orig) {
@@ -154,6 +171,7 @@ function makePaddleModel(look) {
     if (o.material.name === 'PaddleGrip') o.material.color.set(look.gripColor);
     const fin2 = PADDLE_FINISH[look.paddleFinish];
     if (fin2 && (o.material.name === 'PaddleGuard' || o.material.name === 'PaddleCap')) { o.material.color.set(fin2.edge); o.material.metalness = 0.85; o.material.roughness = 0.3; o.material.needsUpdate = true; }
+    else if (look.edgeColor && (o.material.name === 'PaddleGuard' || o.material.name === 'PaddleCap')) o.material.color.set(look.edgeColor);   // v2.10 edge guard colour
     if (o.material.name === 'PaddleAccent') o.material.color.copy(trimColor(look.paddleColor));   // pinstripe, swoosh, collar
     if (/_decal/i.test(o.name) || (o.material.name === 'PaddleAccent' && !/collar/i.test(o.name))) o.visible = false;   // v2.3.1: no white outline / swoosh on the face (owner)
   });
@@ -167,9 +185,12 @@ function makePaddleModel(look) {
 const OUTFIT_MESHES = {
   top:{tee:'Shirt_tee', polo:'Polo', tank:'Shirt_tank', dress:'Dress', long:'Shirt_long', hoodie:'Hoodie', sweater:'Sweater', jersey:'Jersey'},
   bottom:{shorts:'Shorts', skort:'Skort', bball:'Shorts_bball', sweats:'Sweatpants', joggers:'Joggers'},
-  hair:{short:'Hair_short', buzz:'Hair_buzz', ponytail:'Hair_ponytail', bun:'Hair_bun', long:'Hair_long', none:null},
-  headwear:{hat:'Hat', backcap:'Hat', headband:'Headband', visor:'Visor', beanie:'Beanie', bucket:'Bucket', skimask:'SkiMask', none:null, crown:null},   // (crown: built in code, AthleteRig.buildCrown)
-  glasses:{on:'Sunglasses', off:null}, wristbands:{on:'Wristbands', off:null}, chain:{on:'Chain', off:null},
+  hair:{short:'Hair_short', buzz:'Hair_buzz', ponytail:'Hair_ponytail', bun:'Hair_bun', long:'Hair_long', none:null,
+    afro:'Hair_buzz', curls:'Hair_buzz', mohawk:'Hair_buzz', spiky:'Hair_short'},   // (v2.10 the procedural styles sit on a base: cosmetics.js)
+  headwear:{hat:'Hat', backcap:'Hat', headband:'Headband', visor:'Visor', beanie:'Beanie', bucket:'Bucket', skimask:'SkiMask', none:null, crown:null,
+    halo:null, catears:null, horns:null, partyhat:null, viking:null, headphones:null},   // (v2.10 built in code: cosmetics.js)   // (crown: built in code, AthleteRig.buildCrown)
+  glasses:{on:'Sunglasses', off:null, round:null, aviator:null, star:null, heart:null, shield:null}, wristbands:{on:'Wristbands', off:null},
+  chain:{off:null},   // (v2.10 every necklace - the gold chain too - is built in code, fitted to the top: the skinned Chain floated)
   shoes:{court:'Shoes', runner:'Shoes_runner', hightop:'Shoes_hightop', skate:'Shoes_skate', procourt:'Shoes_procourt', slipon:'Shoes_slipon', chunky:'Shoes_chunky'},
   sleeve:{on:'Sleeve', off:null}, knees:{on:'KneeSleeves', off:null}
 };
@@ -191,7 +212,7 @@ function topDesignColor(look) {
   return look.topDesign2 || d[2] || '#' + trimColor(look.shirt).getHexString();
 }
 const TOP_DESIGN_GLSL = `
-uniform int uDesign; uniform vec3 uD2; varying vec3 vRest;
+uniform int uDesign; uniform vec3 uD2; uniform vec3 uYR; varying vec3 vRest;
 float dH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float dN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(dH(i), dH(i + vec3(1, 0, 0)), f.x), mix(dH(i + vec3(0, 1, 0)), dH(i + vec3(1, 1, 0)), f.x), f.y),
@@ -203,8 +224,9 @@ vec3 dHsv(float h, float s, float v) { vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0
 const TOP_DESIGN_MAIN = `
 if (uDesign > 0) {
   vec3 p = vRest, c1 = diffuseColor.rgb, c2 = uD2, col = c2;
+  if (uYR.x > 0.5) p.y = 0.875 + (p.y - uYR.y) / max(uYR.z - uYR.y, 0.001) * 0.655;   // (v2.10 bottoms / socks: their height mapped onto a tee's)
   float ang = atan(p.x, -(p.z - 0.005)), u = ang * 0.13;          // round the body (0 = the front), as an arc length
-  float arm = smoothstep(0.165, 0.19, abs(p.x)) * step(1.0, p.y); // the sleeves (the rest pose holds the arms out)
+  float arm = smoothstep(0.165, 0.19, abs(p.x)) * step(1.0, p.y) * (1.0 - uYR.x); // the sleeves (the rest pose holds the arms out)
   float ua = arm > 0.5 ? p.x : u;
   float m = 0.0, gl = 0.0, met = -1.0, rgh = -1.0, star = 0.0;
   if (uDesign == 1) m = dBand(abs(fract(p.y / 0.1) - 0.5), 0.25);
@@ -246,7 +268,7 @@ if (uDesign > 0) {
 function applyTopDesign(o, look) {
   const m = o.material, g = o.geometry;
   if (!g.attributes.aRest) g.setAttribute('aRest', g.attributes.position);   // (the bind pose: shared by every rig)
-  const u = m.userData.design = m.userData.design || {uDesign:{value:0}, uD2:{value:new THREE.Color()}};
+  const u = m.userData.design = m.userData.design || {uDesign:{value:0}, uD2:{value:new THREE.Color()}, uYR:{value:new THREE.Vector3()}};
   u.uDesign.value = TOP_DESIGN_IDX[look.topDesign] | 0; u.uD2.value.set(topDesignColor(look));
   if (m.userData.designPatched) return;
   m.userData.designPatched = true;
@@ -267,7 +289,7 @@ function trimColor(hex) {
   return hsl.l > 0.62 ? c.clone().offsetHSL(0, 0.05, -0.42) : c.clone().lerp(new THREE.Color('#ffffff'), 0.86);
 }
 const HIDES_HAIR = {beanie:1, skimask:1};
-const FLATTENS_HAIR = {hat:1, backcap:1, bucket:1, headband:1, visor:1};
+const FLATTENS_HAIR = {hat:1, backcap:1, bucket:1, headband:1, visor:1, viking:1, headphones:1};
 const THICK_TOPS = {hoodie:1, sweater:1, jersey:1};
 const LONG_SLEEVES = {hoodie:1, sweater:1, long:1};
 // contact time of each swing clip (from blender/pb_anims.py); the clip is time-locked to the paddle's contact
@@ -329,6 +351,7 @@ class AthleteRig {
       }
     });
     for (const grp of Object.values(OUTFIT_MESHES)) for (const n of Object.values(grp)) if (n) this.meshes[n] = this.model.getObjectByName(n);
+    { const ch = this.model.getObjectByName('Chain'); if (ch) ch.visible = false; }   // (v2.10 replaced by the fitted necklaces in cosmetics.js)
     this.cloth = {};          // mesh name -> [ClothSim] (one per glTF primitive that has free vertices)
     const hat = this.meshes.Hat;
     if (hat && hat.isMesh) { this.hatGeo = hat.geometry; }
@@ -395,7 +418,8 @@ class AthleteRig {
       this.tuckOff = top - 0.035 - hp; this.tuckPlane = new THREE.Plane();
     }
     this.buildCrown(look);
-    this.setLook(look);
+    this.cosFit = typeof cosFit === 'function' ? cosFit(this) : null;   // v2.10 procedural cosmetics (cosmetics.js) are fitted at the bind pose
+    this.cosAtRest = true; this.setLook(look); this.cosAtRest = false;
   }
   // v2.6 the Pickle King's crown (headwear 'crown'): a gold band with points and jewels, parented to the head bone so it
   // follows every animation. v2.9 (owner: it sat on the forehead): it is fitted to the real skull - the body's
@@ -420,10 +444,11 @@ class AthleteRig {
     const seat = top - 0.3 * (top - bot), slab = [seat - 0.004, seat + 0.03];
     const pts = skull.filter(p => p.y >= slab[0] && p.y <= slab[1]);
     const hairM = this.meshes[OUTFIT_MESHES.hair[look && look.hair]];   // the crown sits on the hair, not through it
+    const ph = typeof PROC_HAIR !== 'undefined' && look && PROC_HAIR[look.hair];   // (v2.10 an afro etc. is wider: the crown sits higher / wider)
     if (hairM) hairM.traverse(m => { if (!m.isMesh) return; const n = m.geometry.attributes.position.count;
       for (let i = 0; i < n; i++) { const q = at(m, i); if (q.y >= slab[0] && q.y <= slab[1]) pts.push(q); } });
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2 + 0.005, rz = (z1 - z0) / 2 + 0.005;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = ((x1 - x0) / 2 + 0.005) * (ph ? ph.k : 1), rz = ((z1 - z0) / 2 + 0.005) * (ph ? ph.k : 1);
     const r = rx, h = r * 0.62, ez = rz / rx;   // (built round with radius rx, then stretched to the oval along z)
     const gold = new THREE.MeshStandardMaterial({color:0xf4c542, metalness:1, roughness:0.24, envMapIntensity:1.6});
     const g = new THREE.Group(), ring = new THREE.Group(); ring.scale.set(1, 1, ez); g.add(ring);
@@ -441,7 +466,7 @@ class AthleteRig {
       jewel.position.copy(onRing(a + Math.PI / 8, 1.045, h * 0.22)); jewel.scale.set(1, 1.2, 0.6); jewel.lookAt(0, h * 0.22, 0); g.add(jewel);
     }
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-    g.position.set(cx, seat, cz);
+    g.position.set(cx, seat + (ph ? ph.up * 0.55 : 0), cz);
     this.model.add(g); g.updateMatrixWorld(true);
     head.attach(g);   // keeps the world placement, follows the head from now on
     g.visible = false; this.crown = g;
@@ -537,18 +562,25 @@ class AthleteRig {
     }
     const topMesh = this.meshes[OUTFIT_MESHES.top[look.top in OUTFIT_MESHES.top ? look.top : 'tee']];
     if (topMesh) topMesh.traverse(o => { if (o.isMesh && /^Shirt_/.test(o.material.name) && o.material.name !== 'Shirt_stripe') applyTopDesign(o, look); });
+    // v2.10 designs on the bottoms and socks, and the procedural cosmetics
+    if (typeof applyGarmentDesign === 'function') {
+      const bm = this.meshes[OUTFIT_MESHES.bottom[look.bottom in OUTFIT_MESHES.bottom ? look.bottom : 'shorts']];
+      if (bm) bm.traverse(o => { if (o.isMesh && /^Shorts/.test(o.material.name)) applyGarmentDesign(o, look.bottomDesign || '', look.bottomDesign2 || '', 'bottom'); });
+      this.model.traverse(o => { if (o.isMesh && o.material.name === 'Socks_knit') applyGarmentDesign(o, look.sockDesign || '', look.sockDesign2 || '', 'socks'); });
+      cosApply(this, look);
+    }
     // physics: build sims for visible garments, hide the plain skinned copies they replace
     for (const [name, sims] of Object.entries(this.cloth)) for (const c of sims) { c.mesh.visible = false; c.src.visible = false; c.ready = false; }
     this.activeCloth = [];
     for (const name of show) {
       const obj = this.meshes[name]; if (!obj) continue;
-      if (!this.cloth[name]) {
+      if (!this.cloth[name] && Cloth.enabled) {   // (v2.10 clothing physics removed: no sims are built)
         this.cloth[name] = [];
         if (!CLOTH_RIGID[name]) obj.traverse(o => { if (o.isSkinnedMesh) { const c = ClothSim.create(o, this.root, CLOTH_PRESET_OF[name]); if (c) { this.cloth[name].push(c); this.root.add(c.mesh); } } });
       }
       obj.visible = true;
       obj.traverse(o => { if (o.isSkinnedMesh) o.visible = true; });
-      for (const c of this.cloth[name]) {
+      for (const c of this.cloth[name] || []) {
         c.src.visible = !Cloth.enabled; c.mesh.visible = Cloth.enabled; c.ready = false; this.activeCloth.push(c);
         // how far each garment may swing from the body: ribbed hems (sweater, hoodie) hug the hips instead of
         // hanging straight down like a skirt when the athlete leans into the ready stance; tops tuck into a skort
@@ -1271,9 +1303,31 @@ function makeCourtModel(themeInner, themeOuter) {
   return g;
 }
 
-function makeBallModel(color) {
+function makeBallModel(color, skin) {
   const src = Models.core.ball.scene.getObjectByName('ball') || Models.core.ball.scene;
   const b = src.clone(true); b.position.set(0, 0, 0);
-  b.traverse(o => { if (o.isMesh) { o.castShadow = true; o.material = o.material.clone(); o.material.color.set(color); } });
+  skin = skin === undefined ? (typeof S !== 'undefined' ? S.ballSkin || '' : '') : skin;
+  b.traverse(o => { if (o.isMesh) { o.castShadow = true; o.material = o.material.clone(); o.material.color.set(color); if (skin) applyBallSkin(o.material, skin, color); } });
   return b;
+}
+// v2.10 ball skins (S.ballSkin, local like the ball colour): a shader pattern from the object-space direction
+const BALL_SKINS = [['', 'Classic'], ['twotone', 'Two-tone'], ['stripe', 'Racing stripe'], ['swirl', 'Swirl'], ['rainbow', 'Rainbow'], ['glow', 'Glow'], ['galaxy', 'Galaxy']];
+function applyBallSkin(m, skin, color) {
+  const id = BALL_SKINS.findIndex(x => x[0] === skin); if (id <= 0) return;
+  const c2 = new THREE.Color(color).getHSL({}).l > 0.6 ? new THREE.Color(color).offsetHSL(0.5, 0, -0.25) : new THREE.Color('#ffffff');
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uBS = {value:id}; sh.uniforms.uB2 = {value:c2};
+    sh.vertexShader = 'varying vec3 vBP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBP = position;');
+    sh.fragmentShader = 'uniform int uBS; uniform vec3 uB2; varying vec3 vBP;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { vec3 d = normalize(vBP); float a = atan(d.x, d.z); vec3 c = diffuseColor.rgb; float star = 0.0;
+        if (uBS == 1) c = mix(c, uB2, smoothstep(-0.02, 0.02, d.y));
+        else if (uBS == 2) c = mix(c, uB2, 1.0 - smoothstep(0.17, 0.2, abs(d.y)));
+        else if (uBS == 3) c = mix(c, uB2, smoothstep(0.45, 0.55, 0.5 + 0.5 * sin(a * 3.0 + d.y * 6.0)));
+        else if (uBS == 4) { vec3 k = clamp(abs(mod(fract(a / 6.2832 + d.y * 0.3) * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); c = mix(vec3(1.0), k, 0.75); }
+        else if (uBS == 5) totalEmissiveRadiance += c * 0.9;
+        else if (uBS == 6) { c = mix(vec3(0.02, 0.02, 0.08), vec3(0.45, 0.2, 0.8), 0.5 + 0.5 * sin(a * 2.0 + d.y * 5.0)) * 0.7; vec3 q = floor(d * 22.0); star = step(0.93, fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453)); c += vec3(star); totalEmissiveRadiance += vec3(star) * 1.5; }
+        diffuseColor.rgb = c; }
+      #include <lights_physical_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'ballskin'; m.needsUpdate = true;
 }
