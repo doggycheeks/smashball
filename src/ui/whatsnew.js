@@ -3,6 +3,8 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.8.2', 'Official singles serving again', [
+    'Singles serving is back to the official rule: the server serves from the right on an even score and from the left on an odd score, so after a side out both players may change sides.']],
   ['2.8.1', 'Serve sides, rooftop lights', [
     'Singles: you and your opponent only change sides when the server wins a point. Losing your serve no longer moves anyone.',
     'City Rooftop: the string lights hang much higher, so they no longer glow in front of the court.']],

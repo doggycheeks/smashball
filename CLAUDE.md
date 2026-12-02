@@ -506,9 +506,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   previewed with `UI.tryOn` (menu.js `tryOn`, `#tryNote`); nothing is saved; it ends on any real pick / leaving.
 
 ## v2.8.1 (singles serve courts, rooftop lights)
-- Singles courts (owner's rule, replaces the rulebook's 5.A.1 for singles): `Match.sR` = the server is in the right
-  court; it flips only when the SERVER wins a point, a side out leaves both players where they are, every game starts
-  from the right (rules.js `serverInRight`; snapshots carry it as m[16]). Doubles is unchanged (5.B). sim-test models it.
+- (Reverted in v2.8.2 at the owner's request: singles follows the rulebook's 5.A.1 again - right on the server's even
+  score.) v2.8.1 had singles players change courts only when the server won a point (`Match.sR`).
 - Rooftop string lights (build_maps.py `build_rooftop`, PH 5.6 m): hung higher and no strands across the two ends
   (they ran past the match cameras and glowed in front of the far player). map_rooftop.glb rebuilt headless.
 
