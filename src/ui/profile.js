@@ -18,9 +18,9 @@ const TITLES = [
   ['duo', 'Doubles Duo', P => (P.dblWins || 0) >= 5, 'Win 5 doubles matches'],
   ['slayer', 'Legend Slayer', P => (P.legendWins || 0) >= 1, 'Beat a Legend'],
   ['local', 'Local Legend', () => S.career.trophies.includes('park'), 'Win the Sunnyside Open'],
-  ['gold', 'Gold Standard', P => (P.bestElo || 0) >= 1200, 'Reach Gold in ranked'],
+  ['gold', 'Gold Standard', P => (P.bestElo || 0) >= RANKS[2].min, 'Reach Gold in ranked'],
   ['tour', 'Tour Champion', () => S.career.trophies.length >= 5, 'Win every career tour'],
-  ['champ', 'Champion', P => (P.bestElo || 0) >= 2000, 'Reach Champion in ranked']];
+  ['champ', 'Champion', P => (P.bestElo || 0) >= RANKS[6].min, 'Reach Champion in ranked']];
 const titleName = id => (TITLES.find(t => t[0] === id) || TITLES[0])[1];
 const titleOpen = id => { const t = TITLES.find(x => x[0] === id); return !!t && t[2](S.prof); };
 // v2.2 unlockable colour packs (shirt / shorts / paddle), by level

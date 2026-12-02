@@ -132,7 +132,7 @@ const CATS = {
       const need = UI.editP2 ? 'Player 1 only' : 'Become the Pickle King';
       t.innerHTML = '🔒 👑 Pickle King crown<small>' + need + ' · click to preview</small>'; t.onclick = () => L.try('headwear', 'crown', need, 'Pickle King crown');
       tb.appendChild(t); L.el.appendChild(tb);
-      if (!S.prof.wasKing) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'Pickle King crown: become the Pickle King in ranked (the single top player at 2000+) to unlock it for good.'; L.el.appendChild(n); }
+      if (!S.prof.wasKing) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'Pickle King crown: become the Pickle King in ranked (the single top player, Platinum or above) to unlock it for good.'; L.el.appendChild(n); }
     }
     heading(L.el, 'Fun headwear'); itemTiles(L.el, 'head', COS_LISTS.head, L, 'headwear');   // v2.10 (cosmetics.js)
     heading(L.el, 'Color (also wristbands and sleeves)'); swatches(L.el, PALETTE.cloth, () => L.look.headColor, v => { L.set('headColor', v); renderCustom(); });

@@ -645,6 +645,20 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   `FXH.gen` and the delayed parts of a point-win effect use `fxLater` (dropped after a clear), so nothing overlaps.
   Leaving the tab restores the studio preview (lights, fov, sky, shadow box, canvas opacity).
 
+## v2.12.2 (ranks 1/4 lower, Pickle King from Platinum, softer curves, steady dives)
+- Owner: ranking up took too long. `RANKS` mins x0.75: Silver 750, Gold 900, Platinum 1050, Diamond 1200, Ruby 1350,
+  Champion 1500 (the v2.5 numbers above are the old ones). Players KEPT their ELO (owner's choice): `rankedRecord` lifts a
+  saved rank to `rankIndexOf(elo)` when that's higher, so old saves move up at once. Scaled with it: `CPU_ELO` 340 / 640 /
+  940 / 1240, `rankedCpuDiff` 600 / 900 / 1200, `PLACE_MAX` = Ruby - 1 (1349), `PLACE_TEST` 260, season squeeze pivot
+  `SEASON_PIVOT` 750, K 16 from Champion, titles use `RANKS[i].min`. ELO_START stays 500, K / buffer / shields unchanged.
+- Pickle King = the single top player who is Platinum or above (`PICKLE_KING.min = RANKS[3].min`; it was 2000+).
+- Curves (owner: too much): `CURVE_SPIN` 270 -> 165, `CURVE_KICK` 55 -> 34 (full-charge bow ~0.57 -> ~0.36 m, still more
+  than a soft one; sim-test 11c caps it at 0.45). The Banana signature keeps its old sidespin (432).
+- Dives (owner: they sped up and flew at the ball): one steady speed `DIVE.speed` 5 m/s after a `DIVE.ramp` 0.1 s
+  push-off (`makeDive` / `diveAt`); with time to spare the dive launches later (`dv.ts` = the launch, >= 0.25 s before
+  contact) instead of going faster. It was 1.5u^2 - 0.5u^3: accelerating up to ~7 m/s at contact. `canDiveTo` checks
+  D <= speed x (t - 0.03 - ramp / 2).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

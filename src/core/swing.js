@@ -66,8 +66,9 @@ function clampAim(a, aim, serving) {
   }
   return {x:clamp(aim.x, -HW + AIM_MARGIN, HW - AIM_MARGIN), z:s * clamp(aim.z * s, 0.3, HL - AIM_MARGIN)};
 }   // v2.3: seconds of 'effective timing' error (0.6 x the press error) that still count as a clean hit
-const CURVE_SPIN = 270;      // rad/s of sidespin for a curve shot (x (1 + 0.9 power), x1.25 on a drive: v2.11)
-const CURVE_KICK = 55;       // rad/s of corkscrew spin: the ball also kicks toward the curve when it bounces
+const CURVE_SPIN = 165;      // rad/s of sidespin for a curve shot (x (1 + 0.9 power), x1.25 on a drive: v2.11; v2.12.2 owner: it curved
+                             // too much - was 270, a full-charge bow of ~0.57 m, now ~0.35 m)
+const CURVE_KICK = 34;       // (was 55) rad/s of corkscrew spin: the ball also kicks toward the curve when it bounces
 const NO_MODS = {power:false, curve:0};
 const RECOVER = 0.2;
 
@@ -197,7 +198,7 @@ function diveReach() { return REACH + DIVE.reach * BODY_W; }
 function canDiveTo(a, body, pt, hd, volley) {
   const D = hd - REACH;
   if (hd > diveReach() || pt.y < 0.12 || pt.y > DIVE.maxY * BODY_S) return false;
-  if (1.5 * D > DIVE.speed * Math.max(0, pt.t - 0.03)) return false;   // the body can't get there in time
+  if (D > DIVE.speed * Math.max(0, pt.t - 0.03 - DIVE.ramp / 2)) return false;   // the body can't get there in time (v2.12.2 steady speed)
   if (volley) {   // a volley dive that's still in the kitchen at contact would be a fault: don't
     // (v2.2.1: the slide after contact no longer counts here - makeDive stops a volley dive at the kitchen line)
     const ez = body.z + (pt.z - body.z) / hd * D;
@@ -267,8 +268,12 @@ function chooseContact(a, t0, ball, bouncesSoFar, opts) {
 // back up at tDone. Positions are clamped to where an athlete may stand. side: +1 = to its right (the 'dive' clip).
 function makeDive(a, ts, body, C, tc, volley) {
   const dx = C.x - body.x, dz = C.z - body.z, hd = Math.hypot(dx, dz) || 1, ux = dx / hd, uz = dz / hd;
-  const D = Math.max(0, hd - REACH * 0.97), tB = Math.max(tc, ts + 0.12), T1 = tB - ts;
-  const vC = Math.max(1, 1.5 * D / T1), Ts = clamp(2 * clamp(0.1 + 0.035 * vC, 0.15, 0.35) / vC, 0.12, 0.4), slide = vC * Ts / 2;
+  const D = Math.max(0, hd - REACH * 0.97), tB = Math.max(tc, ts + 0.12);
+  // v2.12.2 one steady speed: the dive launches just in time to arrive at DIVE.speed (a short push-off ramp, then
+  // constant); with more time than it needs the body waits for the launch instead of flying at the ball faster
+  // (at least 0.25 s from launch to contact, so the push-off animation never rushes; a short dive is just slower)
+  ts = Math.max(ts, tB - Math.max(0.25, D / DIVE.speed + DIVE.ramp / 2));
+  const T1 = tB - ts, rp = Math.min(DIVE.ramp, T1 * 0.5), vC = Math.max(1, D / (T1 - rp / 2)), Ts = clamp(2 * clamp(0.1 + 0.035 * vC, 0.15, 0.35) / vC, 0.12, 0.4), slide = vC * Ts / 2;
   // (v2.2.1: a volley dive stops at the kitchen line - sliding in after the volley would be a momentum fault)
   const zMin = volley ? KITCHEN + FOOT_R + 0.04 : 0.35;
   const cl = (x, z) => { const s = a.side === 0 ? 1 : -1; return {x:clamp(x, -HW - 1.5, HW + 1.5), z:s * clamp(z * s, zMin, HL + 4)}; };
@@ -279,7 +284,9 @@ function makeDive(a, ts, body, C, tc, volley) {
 }
 function diveAt(dv, t) {
   if (t <= dv.ts) return {x:dv.x0, z:dv.z0};
-  if (t < dv.tB) { const u = (t - dv.ts) / (dv.tB - dv.ts), k = 1.5 * u * u - 0.5 * u * u * u; return {x:lerp(dv.x0, dv.x1, k), z:lerp(dv.z0, dv.z1, k)}; }
+  if (t < dv.tB) {   // (v2.12.2) push-off ramp, then a steady speed into the contact (it used to accelerate all the way)
+    const T = dv.tB - dv.ts, r = Math.min(DIVE.ramp, T * 0.5), e = t - dv.ts, s = e < r ? 0.5 * e * e / r : e - r / 2, k = s / (T - r / 2);
+    return {x:lerp(dv.x0, dv.x1, k), z:lerp(dv.z0, dv.z1, k)}; }
   if (t < dv.tl) { const u = (t - dv.tB) / (dv.tl - dv.tB), k = 2 * u - u * u; return {x:lerp(dv.x1, dv.x2, k), z:lerp(dv.z1, dv.z2, k)}; }
   return {x:dv.x2, z:dv.z2};
 }

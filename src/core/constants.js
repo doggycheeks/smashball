@@ -58,13 +58,16 @@ function setBodyStyle(name) {
 // v1.8.9 dives: a human swing at a ball out of reach becomes a layout dive (players only; the AI keeps its lunge).
 //   reach:   how much further than REACH a dive gets the paddle (x BODY_W: ~1.2 m for a 164 cm athlete), so the
 //            longest dive puts the paddle ~2.2 m from where the player stood
-//   speed:   top launch speed of the body (m/s): a late press can't dive far (the body has no time to get there)
+//   speed:   the body's speed through the air (m/s). v2.12.2 (owner: dives sped up and flew at the ball super fast): every
+//            dive travels at this one steady speed after a short push-off (ramp s); a press with time to spare waits and
+//            launches later instead of covering the gap faster. It was a launch that kept accelerating, up to ~7 m/s at
+//            contact. A late press can't dive far (the body has no time to get there)
 //   minGain: closer than REACH + this is a stretch, not a dive
 //   power:   how much of the shot's power a diving hit keeps; scatter: extra spread on it
 //   down / up: seconds lying on the court after the slide / getting back up
 //   tc:      the ideal press for a dive comes this long before the ball arrives (a dive needs a longer wind-up than a
 //            stroke's 0.2 s: load and push off), and the timing meter shows it
-const DIVE = {tc:0.3, reach:1.3, speed:7, minGain:0.15, maxY:1.25, power:0.6, scatter:1.35, down:0.3, up:0.65};   // (v2.12 down 0.45 / up 0.5 -> 0.3 / 0.65: the same recovery, a slower, smoother get-up)
+const DIVE = {tc:0.3, reach:1.3, speed:5, ramp:0.1, minGain:0.15, maxY:1.25, power:0.6, scatter:1.35, down:0.3, up:0.65};   // (v2.12 down 0.45 / up 0.5 -> 0.3 / 0.65: the same recovery, a slower, smoother get-up)
 // v2.2 signature moves. Each player has a meter (a.sig, 0..1) that fills from good hits and won points (SIG_GAIN); when it's full the player can arm the move (F) and the next hit uses it (then it's empty).
 // The move is part of the look (look.sig, chosen in Customize). DIFF.*.sigGain scales an AI's meter, sigUse = the
 // chance it arms a full meter on a swing.

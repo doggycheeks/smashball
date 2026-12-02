@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-02 · v2.12.2 · PR · ranks 1/4 lower, Pickle King from Platinum, softer curves, steady dives
+What: owner: ranking up took too long -> every rank threshold x0.75 (players keep their ELO and move up; CPU ELOs,
+placement cap, season pivot scaled too); Pickle King = top player at Platinum+ (was 2000+); curves bent too much ->
+CURVE_SPIN 165 / CURVE_KICK 34; dives sped up toward the ball -> one steady 5 m/s dive speed after a short push-off.
+Files: src/core/ranking.js, src/core/swing.js, src/core/sim.js, src/core/constants.js, src/ui/ranked.js, src/ui/profile.js,
+src/ui/menu.js, tools/sim-test.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the lowered RANKS / PICKLE_KING.min, CURVE_SPIN / CURVE_KICK, the steady-speed dive (owner).
+
 ## 2026-12-02 · v2.12.1 · PR · effects shown on a court
 What: owner: the Effects previews should play on a court - the ball flying over the net with the trail, the player
 celebrating with the point-win effect, the walkout with its effect - each separate, and switching effects must start a
