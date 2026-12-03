@@ -3,6 +3,11 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.13.0', 'New lobby look', [
+    'A brand-new look for every menu: bright arena colours, a tab bar across the top (Play, Multiplayer, Practice, Customize, Ranked, Stats, Settings) and your player card on every screen.',
+    'The home screen is a lobby: your player on a lit stage, cards for your rank, your career and the latest update, and a big PLAY button that starts a quick match (Change picks the format and level).',
+    'Play, Multiplayer and Practice choices are big colour tiles; Customize items look like shop cards with their rarity colour.',
+    'In a match: a new broadcast-style scoreboard, power bars, call-outs, pause menu, results screen and loading screen.']],
   ['2.12.3', 'Round-number ranks', [
     'Ranks now start at round numbers, 200 apart: Silver 600, Gold 800, Platinum 1000, Diamond 1200, Ruby 1400, Champion 1600. You keep your ELO.',
     'The Pickle King is the single top player at Platinum (1000) or above. Ranked computer opponents moved to match the new ranks.']],

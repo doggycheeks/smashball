@@ -591,6 +591,7 @@ function gameOver(w) {
   Game.careerNext = next;
   $('rematchBtn').textContent = Game.kind === 'career' ? (won && next ? 'Next match →' : won ? 'Play again' : 'Try again') : Game.lobby ? (Lobby.auto ? 'Queue again' : Lobby.host ? 'Back to lobby' : 'Waiting for the host…') : 'Rematch';
   $('rematchBtn').disabled = Game.lobby && !Lobby.host && !Lobby.auto;
+  $('results').classList.toggle('lost', !(won || Game.mode === 'local' || watching));   // v2.13 (win / loss banner colours)
   $('results').classList.add('on');
   if (!Game.recorded && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // v1.6: stats + leaderboard (once per match)
   Game.recorded = true;
