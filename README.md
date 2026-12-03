@@ -118,7 +118,7 @@ Re-bundling three.js (only when upgrading it): `ESBUILD=/path/to/esbuild python3
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc tools/sim-test.js
 ```
 (or `node tools/sim-test.js`). Covers net/ground/paddle tunnelling at up to 120 m/s, line calls,
-the shot solver, and three full bot-vs-AI matches.
+the shot solver, full bot-vs-AI matches, rules, ranked maths and the DEV hacks (56 tests).
 
 ## How assets load without a server
 Browsers block fetch/XHR on `file://`, so each asset is base64 inside a `.js` file. When a map is chosen,

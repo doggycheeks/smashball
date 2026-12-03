@@ -1,6 +1,15 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-03 · v2.16.0 · PR #32 · DEV hacks
+What: owner: hacks for the two developer accounts to troll friends. Secret panel (` key, isDev() only) with Hit from
+anywhere, Auto hit, Power-up always full, Full-power hits, Flying (R up / C down, anywhere, a ghost). Never in ranked
+(Sim.hackOK; the host ignores a guest's flags there). Works online (guest flags + height in 'in', height in snapshots).
+Hacked matches skip cloudRecordMatch. Camera rises with a flyer. sim-test 16 (56 tests).
+Files: src/ui/devhacks.js (new), index.html, src/core/sim.js, src/core/swing.js, src/core/rules.js, src/main.js, src/net.js,
+src/render/models.js, src/render/fx.js, tools/sim-test.js, README.md, CLAUDE.md, src/ui/whatsnew.js, src/version.js
+Don't undo: the DEV hacks (owner), their ranked lock-out and the no-record rule for hacked matches.
+
 ## 2026-12-03 · v2.15.2 · main · new website address
 What: owner: pickleball-3d-bkv1.onrender.com got blocked; the site is now https://dink-pickelball.onrender.com.
 SITE_URL (cloud.js, where password-reset links land) + README + CLAUDE.md point there. Match server unchanged.
