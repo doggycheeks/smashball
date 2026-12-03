@@ -3,6 +3,8 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.15.1', 'Password reset fix', [
+    'The link in the "reset your password" email now opens the game\'s website, where you choose a new password. (The 6-digit code in the email still works in the game too.)']],
   ['2.15.0', 'One character style', [
     'The Arcade character style is gone: everyone now plays as life-size athletes, and the Character style setting has been removed.']],
   ['2.14.0', 'Smoother players', [

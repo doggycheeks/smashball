@@ -64,10 +64,14 @@ async function cloudSignOut() { await Cloud.sb.auth.signOut(); }
 // v2.1 forgot password. Supabase emails a reset message: its 6-digit code works anywhere (also the downloaded file),
 // its link works on the website (it opens the game signed in, and the game asks for the new password). The code
 // needs {{ .Token }} in the "Reset password" email template (Supabase dashboard -> Authentication -> Emails).
+// v2.15.1: from the downloaded file the link used to go to Supabase's Site URL (it was still the default
+// http://localhost:3000, which doesn't open): it now always goes to the website. Supabase only follows a redirect that is
+// in Authentication -> URL Configuration -> Redirect URLs (else it uses the Site URL): keep the website there.
+const SITE_URL = 'https://pickleball-3d-bkv1.onrender.com/';
 async function cloudResetSend(email) {
   email = String(email || '').trim();
   if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter the email you signed up with');
-  const opts = /^https?:$/.test(location.protocol) ? {redirectTo:location.origin + location.pathname} : {};
+  const opts = {redirectTo:/^https?:$/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname) ? location.origin + location.pathname : SITE_URL};
   const {error} = await Cloud.sb.auth.resetPasswordForEmail(email, opts);
   if (error) throw new Error(cloudErr(error));
 }

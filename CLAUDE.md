@@ -270,6 +270,9 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   6-digit code works anywhere (needs `{{ .Token }}` in Supabase's "Reset password" email template); its link works on
   the website (detectSessionInUrl on http(s) -> PASSWORD_RECOVERY -> new-password form; needs the site in Supabase's
   URL configuration).
+- v2.15.1: the reset link always redirects to the website (`SITE_URL` in cloud.js) unless the game itself runs on a real
+  http(s) host. The project's Site URL was still Supabase's default http://localhost:3000, so the link "wouldn't open".
+  Supabase only honours redirectTo if it's listed in Authentication -> URL Configuration -> Redirect URLs.
 
 ## v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 - Hit registration: `chooseContact` (human swings) measures reach from where the athlete WILL stand when the ball

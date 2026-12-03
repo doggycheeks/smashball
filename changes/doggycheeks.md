@@ -1,7 +1,13 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
-Working on: password reset link opened localhost (from the downloaded file) - small fix on main
+## 2026-12-03 · v2.15.1 · main · password reset link
+What: owner: players couldn't open the reset email's link. Auth logs: the link verified, then redirected to Supabase's
+Site URL, still the default http://localhost:3000 (dead page); re-clicks then failed "One-time token not found" (the
+first click used it up; a school mail scanner also opened one). cloudResetSend now always passes redirectTo = the
+website (SITE_URL) when the game runs from the file or localhost. Dashboard (owner): Site URL + Redirect URLs = the website.
+Files: src/cloud.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: SITE_URL redirect for the reset email.
 
 ## 2026-12-03 · v2.15.0 · PR · Arcade character style removed
 What: owner: remove the arcade character option completely. Gone: BODY_STYLES.arcade, CHIBI bone scales, the arcade jump
