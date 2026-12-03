@@ -1,6 +1,8 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+Working on: DEV title for the two developer accounts (small fix on main)
+
 ## 2026-12-03 · v2.13.0 · PR #28 · AAA lobby UI redesign
 What: owner: make the UI look like a AAA game (picked: bright live-service lobby, everything, a game-lobby home).
 New theme tokens (court blue -> violet backdrop, pickleball-lime actions --accent #d4ff3a, cyan --accent2, pink --pop,
