@@ -102,11 +102,13 @@ function makeFrame(P, n, tipWish) {
   tip = vnorm(tip);
   return {P, n, tip, xa:vcross(tip, n)};
 }
+const READY = {fwd:0.34, side:0.40, turnIn:0.15, down:0.85, out:0.45, ahead:0.6};   // ready-stance paddle (see readyPose)
 function readyPose(a, t) {
   const body = bodyAt(a, t), f = fwdOf(a), r = rightOf(a);
-  // v1.2: a little higher and closer, inside the arm's comfortable reach (the old spot forced a ~40 deg hunch)
-  const P = vadd(body, vadd(vadd(vscale(f, 0.36 * BODY_W), vscale(r, 0.28 * BODY_W)), V3(0, BODY_STYLES.realistic.readyY * BODY_S, 0)));
-  return makeFrame(P, vadd(f, V3(0, 0.1, 0)), vadd(V3(0, 0.85, 0), vscale(r, 0.3)));
+  // v2.15.1: held low by the forehand side, head angled down toward the court, face to the net - ready to swing
+  // (it stood straight up in front of the chest, which looked like a stop sign). Hits don't use this pose.
+  const P = vadd(body, vadd(vadd(vscale(f, READY.fwd * BODY_W), vscale(r, READY.side * BODY_W)), V3(0, BODY_STYLES.realistic.readyY * BODY_S, 0)));
+  return makeFrame(P, vadd(f, vscale(r, -READY.turnIn)), vadd(vadd(V3(0, -READY.down, 0), vscale(r, READY.out)), vscale(f, READY.ahead)));
 }
 function pathPose(a, sw, t) {
   const st = STROKES[sw.type], tau = t - sw.tc, body = bodyAt(a, t);

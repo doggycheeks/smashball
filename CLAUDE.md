@@ -712,6 +712,12 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - Owner: remove the Arcade character option completely. See "Character style" below. The match / lobby cfg no longer
   carries `style`; `cloudRecordMatch` always records 'realistic'. sim-test's old section 8 (arcade match) is gone.
 
+## v2.15.3 (ready stance: paddle down by the side)
+- `readyPose` (swing.js): the paddle rests low on the forehand side, head angled down toward the court, face to the net
+  (`READY` = {fwd, side, turnIn, down, out, ahead}; `BODY_STYLES.realistic.readyY` 1.14 -> 0.64). It stood straight up
+  in front of the chest. Only the look between shots changes: hits use `pathPose`, and a swing still blends from this
+  pose into its wind-up.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

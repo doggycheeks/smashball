@@ -42,7 +42,7 @@ let OVERHEAD_Y = 1.7 * 0.92;   // contact above this is a smash
 let MAX_Y = 2.4 * 0.92;        // highest contact the athlete can reach
 let COMFY_Y = 1.5 * 0.92;      // above this a contact starts to be awkward
 const BODY_STYLES = {
-  realistic:{s:0.92, w:0.92, paddle:1.25, over:1.7 * 0.92, maxY:2.4 * 0.92, comfy:1.5 * 0.92, rig:0.92, readyY:1.14}
+  realistic:{s:0.92, w:0.92, paddle:1.25, over:1.7 * 0.92, maxY:2.4 * 0.92, comfy:1.5 * 0.92, rig:0.92, readyY:0.64}
 };
 const P_SPEED = 4.0;        // run speed m/s (v0.9.2: was 5.0, players felt too fast)
 const P_ACCEL = 20;         // m/s^2 (heavier starts and stops)

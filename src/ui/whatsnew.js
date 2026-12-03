@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.15.3', 'Ready stance', [
+    'Between shots your player now holds the paddle low by their side, head angled toward the court, ready to swing - not straight up in front of their chest.',
+  ]],
   ['2.15.2', 'New website address', [
     'The game\'s website has moved to dink-pickelball.onrender.com, and password reset emails now open it.']],
   ['2.15.1', 'Password reset fix', [
