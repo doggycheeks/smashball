@@ -662,6 +662,23 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   contact) instead of going faster. It was 1.5u^2 - 0.5u^3: accelerating up to ~7 m/s at contact. `canDiveTo` checks
   D <= speed x (t - 0.03 - ramp / 2).
 
+## v2.13.0 (AAA lobby UI)
+- Owner: "make the UI look like a AAA game"; picked a bright live-service lobby (Rocket League / Fortnite feel, not
+  copied), the whole UI, and a game-lobby home. Theme tokens at the top of index.html's <style>: --accent is pickleball
+  lime #d4ff3a (text on it = --ink), --accent2 cyan, --pop pink, --well / --tile / --line2; the backdrop is court blue ->
+  violet with a halftone sweep (.backdrop::before) and court-line beams (::after). Signature shape: skewed
+  parallelograms drawn by a ::before behind the text (isolation:isolate on the element, z-index -1) - tabs, .btn.primary,
+  .seg buttons, .back, Customize categories; regular .btn / tiles / cards have a 3D bottom edge (box-shadow 0 Npx 0).
+- `#topNav` (fixed, --navH 68px; every .page / .wrap pads for it) + `#profCard` compact top right: `navUpdate(id)` in
+  menu.js (called by showScreen / hideScreens; `NAV_TAB` maps screens to tabs; hidden while UI.fromPause). Under 1240 px
+  the card shrinks to the avatar.
+- Home (`sHome`): `#homeCards` filled by `renderHome()` (src/ui/lobbyhome.js: rank, career, what's new cards; the online
+  pill still appends to `#sHome .left`), the preview on `#homeStage` (spotlight ::before, floor disc ::after), `.homePlay`:
+  `#hpPlay` clicks `#qStart` (a quick match with the Quick match settings), `.hpMode` -> sQuick.
+- `.bigMenu` (Play / Multiplayer / Practice) = gradient tiles (colour by nth-of-type), ball watermark ::before.
+- HUD: skewed broadcast scoreboard (content counter-skewed), callout on a skewed band, lime / cyan / pink bars. Results:
+  `#results.lost` (set in gameOver) switches the banner colours. Loading has the logo (`.ldLogo`).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

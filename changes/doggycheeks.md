@@ -1,7 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
-Working on: AAA-style UI redesign (bright lobby look; menus, HUD, pause, results, loading) - PR doggycheeks/aaa-ui
+## 2026-12-03 · v2.13.0 · PR #28 · AAA lobby UI redesign
+What: owner: make the UI look like a AAA game (picked: bright live-service lobby, everything, a game-lobby home).
+New theme tokens (court blue -> violet backdrop, pickleball-lime actions --accent #d4ff3a, cyan --accent2, pink --pop,
+--ink text on lime), skewed court-line shapes for tabs / primary buttons / pickers, chunky 3D-edge buttons and cards.
+A fixed top tab bar (#topNav, navUpdate / NAV_TAB in menu.js) + compact player card on every menu screen (hidden in a
+match and when Settings is opened from pause). Home = lobby (src/ui/lobbyhome.js renderHome: rank / career / what's new
+cards, the player on a lit stage, PLAY = the Quick match start button, Change -> sQuick). .bigMenu screens are gradient
+tiles. HUD scoreboard / bars / call-outs, pause, results (.lost class from gameOver), loading restyled. Element ids unchanged.
+Files: index.html, src/ui/menu.js, src/ui/lobbyhome.js (new), src/main.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the lobby theme / top nav / home lobby layout (owner asked for it).
 
 ## 2026-12-02 · v2.12.3 · PR · round-number ranks
 What: owner: round numbers instead of 750 / 1050 / 1350. RANKS 600 / 800 / 1000 / 1200 / 1400 / 1600 (owner picked steps of

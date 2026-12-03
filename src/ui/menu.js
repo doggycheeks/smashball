@@ -8,7 +8,7 @@ function showScreen(id) {
   if (id !== 'sCustom') { UI.tryOn = null; if (typeof previewShowStop === 'function') previewShowStop(); }   // (v2.8 a try-on only lasts while you're in Customize)
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   UI.screen = id;
-  if (id === 'sHome') { UI.editP2 = false; mountPreview('homeStage', 'full'); refreshPreview(); }
+  if (id === 'sHome') { UI.editP2 = false; UI.fromPause = false; mountPreview('homeStage', 'full'); refreshPreview(); }
   if (id === 'sCustom') { mountPreview('customStage', CAT_VIEW[UI.cat] || 'full'); renderCustom(); refreshPreview(); }
   if (typeof courtPreview === 'function') courtPreview(id === 'sCustom' && UI.cat === 'Court');
   if (id === 'sSettings') renderSettings();
@@ -17,14 +17,23 @@ function showScreen(id) {
   if (id === 'sRanked' && typeof renderRanked === 'function') { renderRanked(); refreshRankedBoard(); }
   if (id === 'sMulti') { $('friendRow').classList.add('hidden'); if (typeof renderMultiBoard === 'function') renderMultiBoard(); }
   if ((id === 'sMulti' || id === 'sPlay') && typeof netServerWake === 'function') netServerWake();   // v2.1: wake the match server early
-  // v2.0: the player card sits top right on the main menus
-  $('profCard').classList.toggle('on', ['sHome', 'sPlay', 'sQuick', 'sMulti', 'sLocal', 'sPractice', 'sCareer'].includes(id));
+  // v2.13: the top tab bar + the player card sit on every menu screen (not on Settings opened from the pause menu)
+  navUpdate(id);
+  if (id === 'sHome' && typeof renderHome === 'function') renderHome();
   if (id === 'sLobby' && typeof renderLobby === 'function') renderLobby();
   if (id === 'sFriends' && typeof renderFriends === 'function') { renderFriends(); friendsLoad(); }   // v2.8
   if (id !== 'sFriends' && typeof Friends !== 'undefined') Friends.msg = '';
   if (typeof renderProfileCard === 'function') renderProfileCard();
 }
-function hideScreens() { if (typeof previewShowStop === 'function') previewShowStop(); document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; $('profCard').classList.remove('on'); }
+function hideScreens() { if (typeof previewShowStop === 'function') previewShowStop(); document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; navUpdate(null); }
+// v2.13 top navigation: which tab each screen belongs to
+const NAV_TAB = {sPlay:'play', sQuick:'play', sCareer:'play', sMulti:'multi', sFriends:'multi', sLobby:'multi', sLocal:'multi', sPractice:'practice', sHow:'practice',
+  sCustom:'custom', sRanked:'ranked', sAccount:'stats', sSettings:'set'};
+function navUpdate(id) {
+  const on = !!id && !UI.fromPause;
+  $('topNav').classList.toggle('on', on); $('profCard').classList.toggle('on', on);
+  for (const b of document.querySelectorAll('#topNav [data-tab]')) b.classList.toggle('on', on && NAV_TAB[id] === b.dataset.tab);
+}
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showScreen(b.dataset.go)));
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => {
   if (UI.fromPause) { UI.fromPause = false; hideScreens(); $('pause').classList.add('on'); } else showScreen(UI.prev || 'sHome');
