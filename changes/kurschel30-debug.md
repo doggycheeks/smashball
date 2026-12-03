@@ -1,5 +1,15 @@
 # Change log: kurschel30-debug
-Last read: doggycheeks.md up to 2026-12-03 · v2.15.0 (Arcade style removed)
+Last read: doggycheeks.md up to 2026-12-03 · v2.15.2 (new website address); open PR #32 (v2.16.0 DEV hacks) seen
+
+## 2026-12-03 · v2.16.1 · PR (Wimbledon) · Wimbledon map, championship venue, net fix
+What: new procedural map Wimbledon (src/render/map_wimbledon.js: striped grass, worn baselines, green walls, two-tier
+crowd, royal box, umpire chair, player chairs, scoreboards, clock, steel roof); career Championship Finals use it;
+net drawn as a cut-out + a NaN/clamp pass after the render pass (black blocks round the net).
+Why: owner's teammate (screenshot of the glitching net + a Centre Court reference photo).
+Version: 2.16.0 is taken by open PR #32 (DEV hacks), so this is 2.16.1 - #32 should bump past it when it lands.
+Files: src/render/map_wimbledon.js (new), src/render/maps.js, src/render/models.js, src/audio.js, src/settings.js,
+src/ui/career.js, assets/maps.json, index.html, src/version.js, src/ui/whatsnew.js, CLAUDE.md
+Don't undo: the career tour id 'stadium' (saves use it); NetCord alphaTest / alphaToCoverage; the CleanShader pass.
 
 ## 2026-12-03 · v2.15.3 · PR #31 · ready stance: paddle down by the side
 What: between shots the player holds the paddle low on the forehand side, head angled down toward the court, face to

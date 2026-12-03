@@ -1346,10 +1346,13 @@ function makeCourtModel(themeInner, themeOuter) {
       };
       m.customProgramCacheKey = () => 'courtmask2';
     } else if (nm === 'Apron') o.material.color.copy(outer);
-    else if (nm === 'NetCord') {   // woven-mesh texture with alpha (one surface): blend, no solid shadow
-      Object.assign(o.material, {side:THREE.DoubleSide, transparent:true, depthWrite:false});
+    else if (nm === 'NetCord') {   // woven-mesh texture with alpha (one surface), no solid shadow
+      // v2.15.4: a cut-out (alpha test + alpha-to-coverage on the 4x MSAA match buffer) instead of a blended
+      // transparent surface. Blended, it was sorted against the trail / particles / smoke behind and in front of it,
+      // and the see-through holes came out as black blocks on some GPUs (owner's screenshot).
+      Object.assign(o.material, {side:THREE.DoubleSide, transparent:false, depthWrite:true, alphaTest:0.35, alphaToCoverage:true});
       if (o.material.map) { o.material.map.anisotropy = 8; o.material.map.wrapS = o.material.map.wrapT = THREE.RepeatWrapping; }
-      o.castShadow = false; o.renderOrder = 2;
+      o.castShadow = false; o.renderOrder = 0;
     }
     else if (nm === 'NetTape' || nm === 'NetPost' || nm === 'PostCap') o.castShadow = true;
   });

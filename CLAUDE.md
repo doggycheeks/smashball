@@ -718,6 +718,19 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   in front of the chest. Only the look between shots changes: hits use `pathPose`, and a swing still blends from this
   pose into its wind-up.
 
+## v2.16.1 (Wimbledon map, net fix)
+- New map `wimbledon` (owner's teammate, from a Centre Court photo), built in code, no Blender asset: `src/render/map_wimbledon.js`
+  (`wimbledonScene()`, loaded before maps.js). `loadMapAssets` stores it as `Models.map_wimbledon = {scene}`, then
+  `buildMapWorld` treats it like an exported map (Jumbotron_* screens, `userData.crowd` seats + `crowdPalette` for
+  `buildCrowd(seats, pal)`, colliders from the merged boxes; the roof is above 14 m and named *Ceiling* = no shadow).
+  Lawn = striped canvas texture + a stripe overlay and a worn-patch overlay over the court / apron (bands phase-aligned).
+  `MAPS.wimbledon.court` forces grass court colours whatever the court-colour setting. maps.json lists only court.glb +
+  amb_stadium.m4a (ambience aliased in audio.js; every bounce is `bounce_soft`). No real logos or sponsor names.
+- Career: the Championship Finals tour (`id:'stadium'` kept - progress keys are 'stadium:N') plays at `venue:'wimbledon'`.
+- Net: `NetCord` is a cut-out (alphaTest 0.35 + alphaToCoverage, depth write) instead of a blended surface, and
+  `Post` runs `CleanShader` right after the render pass (NaN -> black, clamps to 64) so a bad half-float pixel can't be
+  smeared by bloom. Owner's teammate saw black blocks round the net (purple court); not reproducible on swiftshader.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

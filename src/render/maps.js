@@ -13,7 +13,11 @@ const MAPS = {
   beach:{name:'Beach Court', sun:[1, 0.34, -0.15], sunColor:0xffc392, sunI:2.4, hemi:[0xffd6b8, 0x8a7458, 0.5], fog:[0xcfb6a4, 140, 520],
     exposure:0.82, env:0.3, bgI:0.3, bloom:[0.28, 0.4, 0.95], grade:{sat:1.12, con:1.06, tint:[1.04, 0.98, 0.94], vig:0.3}, bg:'hdr', shadowBox:30},
   gym:{name:'Indoor Gym', sun:[0.1, 1, 0.15], sunColor:0xfff6ea, sunI:1.45, hemi:[0xfff2e0, 0x5a4632, 0.42], fog:null,   // v2.2.1: toned down (was washed out)
-    exposure:0.72, env:0.32, bgI:1, bloom:[0.08, 0.3, 0.99], grade:{sat:1.08, con:1.12, tint:[1.03, 1.0, 0.96], vig:0.35}, bg:0x2a241e, shadowBox:20}
+    exposure:0.72, env:0.32, bgI:1, bloom:[0.08, 0.3, 0.99], grade:{sat:1.08, con:1.12, tint:[1.03, 1.0, 0.96], vig:0.35}, bg:0x2a241e, shadowBox:20},
+  // v2.15.4: procedural grass championship court (src/render/map_wimbledon.js), summer daylight through the roof
+  wimbledon:{name:'Wimbledon', sun:[0.35, 1, 0.5], sunColor:0xfff4e4, sunI:2.5, hemi:[0xe2ebf2, 0x3f5a2f, 0.5], fog:null,
+    exposure:0.8, env:0.34, bgI:1, bloom:[0.1, 0.3, 0.97], grade:{sat:1.1, con:1.06, tint:[1.0, 1.01, 0.99], vig:0.28}, bg:0xd5dde4, shadowBox:30,
+    court:['#5c9a46', '#4f8c3b'], crowd:'summer'}
 };
 // Photoreal skies (v0.8, Poly Haven CC0 HDRIs, converted by blender/import_skies.py): the sharp background is
 // sky_<id>_bg.webp, stored at 1/scale of the sky's radiance; horizon = its mean colour just above the horizon,
@@ -37,7 +41,7 @@ async function loadMapAssets(id) {
     }
     MapFX.sky[id] = {bg, env:pmrem.fromEquirectangular(t).texture, scale};
   }
-  if (!Models['map_' + id]) Models['map_' + id] = await AssetLib.gltf('models/map_' + id + '.glb');
+  if (!Models['map_' + id]) Models['map_' + id] = id === 'wimbledon' ? {scene:wimbledonScene()} : await AssetLib.gltf('models/map_' + id + '.glb');
 }
 
 // A flat screen / banner: make it face the court and lay its UVs out as a viewer standing on the court
@@ -105,7 +109,7 @@ function drawJumbo() {
 }
 
 // stadium crowd: thousands of simple fans on the seat positions, animated on the GPU
-function buildCrowd(seats) {
+function buildCrowd(seats, pal) {
   const body = new THREE.CapsuleGeometry(0.17, 0.42, 3, 6); body.translate(0, 0.38, 0);
   const head = new THREE.SphereGeometry(0.12, 8, 6); head.translate(0, 0.86, 0);
   const geo = THREE.BufferGeometryUtils ? THREE.BufferGeometryUtils.mergeGeometries([body, head]) : mergeSimple(body, head);
@@ -123,7 +127,7 @@ function buildCrowd(seats) {
   mat.customProgramCacheKey = () => 'crowd';
   const im = new THREE.InstancedMesh(geo, mat, n);
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
-  const palette = [0xe63946, 0xf4c542, 0x2a9d8f, 0x1d4ed8, 0xffffff, 0x111827, 0xf97316, 0x7c3aed, 0x22c55e, 0xec4899];
+  const palette = pal || [0xe63946, 0xf4c542, 0x2a9d8f, 0x1d4ed8, 0xffffff, 0x111827, 0xf97316, 0x7c3aed, 0x22c55e, 0xec4899];
   seats.forEach(([x, y, z], i) => {
     const sx = x, sy = z - 0.03, sz = -y;                     // Blender (x, y, z) -> three (x, z, -y)
     m4.makeRotationY(Math.atan2(-sx, -sz)); m4.setPosition(sx, sy, sz);
@@ -238,7 +242,7 @@ function buildMapWorld(id, courtTheme) {
   if (src) {
     const m = src.scene.clone(true); grp.add(m);
     m.traverse(o => {
-      if (o.userData && o.userData.crowd) { try { grp.add(buildCrowd(JSON.parse(o.userData.crowd))); } catch (e) { console.warn(e); } }
+      if (o.userData && o.userData.crowd) { try { grp.add(buildCrowd(JSON.parse(o.userData.crowd), o.userData.crowdPalette ? JSON.parse(o.userData.crowdPalette) : null)); } catch (e) { console.warn(e); } }
       if (o.userData && o.userData.birds) { try { MapFX.birds = buildBirds(JSON.parse(o.userData.birds)); grp.add(MapFX.birds); } catch (e) {} }
       if (!o.isMesh) return;
       const nm = o.name, mn = o.material.name || '';
@@ -271,7 +275,8 @@ function buildMapWorld(id, courtTheme) {
     instanceShared(m, /^PH(Tree|Prop)/);
   } else setArenaColliders([]);
   // court on top (gym: painted straight onto the wooden floor; beach: sand-coloured surround)
-  const court = makeCourtModel((THEMES[courtTheme] || THEMES.bluegreen)[0], (THEMES[courtTheme] || THEMES.bluegreen)[1]);
+  const cc = P.court || THEMES[courtTheme] || THEMES.bluegreen;   // v2.15.4: a grass map always plays on grass
+  const court = makeCourtModel(cc[0], cc[1]);
   court.traverse(o => {
     if (!o.isMesh || o.material.name !== 'Apron') return;
     if (id === 'gym') o.visible = false;
@@ -331,6 +336,14 @@ const GradeShader = {
       float d = distance(vUv, vec2(0.5)); col *= 1.0 - vig * smoothstep(0.35, 0.85, d);
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a); }`
 };
+const CleanShader = {
+  uniforms:{tDiffuse:{value:null}},
+  vertexShader:'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader:`uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main() { vec4 c = texture2D(tDiffuse, vUv);
+      if (c.r != c.r || c.g != c.g || c.b != c.b || c.a != c.a) c = vec4(0.0, 0.0, 0.0, 1.0);   // NaN
+      gl_FragColor = vec4(clamp(c.rgb, 0.0, 64.0), clamp(c.a, 0.0, 1.0)); }`
+};
 const Post = {composer:null, bloom:null, grade:null, ao:null, on:false,
   init() {
     // v2.14: the composer's own targets are multisampled (4x MSAA): the renderer's antialias flag does nothing once a
@@ -338,6 +351,9 @@ const Post = {composer:null, bloom:null, grade:null, ao:null, on:false,
     const pr = renderer.getPixelRatio(), rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, {type:THREE.HalfFloatType, samples:4});
     const c = this.composer = new THREE.EffectComposer(renderer, rt);
     this.render = new THREE.RenderPass(scene, camera); c.addPass(this.render);
+    // v2.15.4: the half-float scene buffer can hold NaN / infinity / negative values (an effect blended past alpha 1, a
+    // degenerate normal); the bloom then smears them into black rectangles. Clean the buffer before anything reads it.
+    this.clean = new THREE.ShaderPass(CleanShader); c.addPass(this.clean);
     this.ao = new THREE.GTAOPass(scene, camera, innerWidth, innerHeight); this.ao.enabled = false; c.addPass(this.ao);
     this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 0.85); c.addPass(this.bloom);
     this.out = new THREE.OutputPass(); c.addPass(this.out);
