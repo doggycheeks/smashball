@@ -1,4 +1,4 @@
-// ======================= DEV HACKS (v2.16) =======================
+// ======================= DEV HACKS (v2.17) =======================
 // Owner: the developer accounts (isDev(): DEV_HASH in profile.js) get hacks to troll their friends. Never in ranked
 // (Sim.hackOK is false there and the host ignores a guest's flags), and a hacked match isn't recorded to the account
 // stats / leaderboard (Game.hacked). The ` key opens the panel during a match. The switches are kept in S.devHacks.
@@ -48,7 +48,7 @@ function hackBuild() {
   #devHacks button.on .sw{background:var(--accent)} #devHacks button.on .sw::after{left:18px;background:var(--ink)}
   #devHacks b{display:block;font-size:14px} #devHacks small{display:block;font-size:11px;opacity:.65;line-height:1.3}
   #devHacks .off{margin-top:10px;font-size:12px;color:var(--pop)}
-  #devHacksPill{position:fixed;left:18px;bottom:18px;z-index:59;padding:4px 10px;border-radius:6px;background:var(--accent);color:var(--ink);
+  #devHacksPill{position:fixed;left:18px;top:142px;z-index:59;padding:4px 10px;border-radius:6px;background:var(--accent);color:var(--ink);
     font:700 12px var(--font);letter-spacing:.04em;display:none;pointer-events:none}
   #devHacksPill.on{display:block}`;
   document.head.appendChild(css);

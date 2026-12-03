@@ -114,7 +114,7 @@ function rulesOnHit(a, info) {
   }
   if (Match.state !== 'rally') return true;
   if (Match.lastHitter === side) { fault(side, 'DOUBLE HIT'); return false; }
-  const volley = Match.bounces === 0, hack = info.hack || a.alt > 0.05;   // (v2.16 DEV hack hits / flyers: no volley faults)
+  const volley = Match.bounces === 0, hack = info.hack || a.alt > 0.05;   // (v2.17 DEV hack hits / flyers: no volley faults)
   if (volley && Match.shots <= 2 && !hack) { fault(side, 'TWO-BOUNCE RULE', 'The serve and the return must bounce'); return false; }
   if (volley && !hack && feetInKitchen(a)) { fault(side, 'KITCHEN VIOLATION', 'No volleys inside the non-volley zone'); return false; }
   if (volley && !hack) a.volleyT = 0.7; // momentum watch: stepping into the kitchen right after a volley is a fault

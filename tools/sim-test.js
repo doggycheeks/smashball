@@ -647,7 +647,7 @@ check('the AI dives for balls it cannot otherwise reach', aiDives > 0, aiDives +
   check('no duplicate while new items of that rarity are left; duplicates pay XP', dupWhileFresh === 0 && p2.xp > 0 && p2.packsOpened === 40);
 }
 
-// ---------- 16. v2.16 DEV hacks: auto / anywhere hits return every ball with no faults; flying; nothing in ranked
+// ---------- 16. v2.17 DEV hacks: auto / anywhere hits return every ball with no faults; flying; nothing in ranked
 {
   __out('\n[16] DEV hacks');
   const run = (hack, ok) => {

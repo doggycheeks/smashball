@@ -90,7 +90,7 @@ function swingPressed(k, forcePower, charge) {
   if (Game.mode === 'watch') return;
   const mods = heldMods(k, forcePower), idx = localSides()[k];
   mods.charge = clamp(charge == null ? 0.75 : charge, 0, 1);
-  const hk = Sim.hack[idx]; if (hk && hk.power && Sim.hackOK) mods.charge = 1;   // (v2.16 DEV hack: full-power hits)
+  const hk = Sim.hack[idx]; if (hk && hk.power && Sim.hackOK) mods.charge = 1;   // (v2.17 DEV hack: full-power hits)
   if (typeof tutorialOnSwing === 'function') tutorialOnSwing(k, mods);
   if (Game.mode === 'guest') return guestSwing(mods);
   if (idx == null || !Sim.inputs[idx]) return;
@@ -162,7 +162,7 @@ function keyAim(side, r, f) {
 }
 function readInputs() {
   if (Game.mode === 'watch') return;   // (v2.8 spectating)
-  hackSync();   // (v2.16 DEV hacks, src/ui/devhacks.js)
+  hackSync();   // (v2.17 DEV hacks, src/ui/devhacks.js)
   const pads = pollPads();
   if (Game.mode === 'local') {
     localSides().forEach((idx, k) => {
@@ -386,7 +386,7 @@ function guestFrame(dt) {
     } else driveHuman(me, myIn, TICK);
     if (tickCount % netEvery() === 0) netSend('state', {k:'in', mx:myIn.mx, mz:myIn.mz, aim:myIn.aim,
       x:me.pos.x, z:me.pos.z, vx:me.vel.x, vz:me.vel.z, g:Net.gen, lag:Math.round((netInterp() + Net.rtt / 2 + 0.04) * 1000) / 1000,
-      h:me.alt > 0.005 ? r3(me.alt) : 0, hk:hackNet(Sim.hack[mi])});   // (v2.16 DEV hacks)
+      h:me.alt > 0.005 ? r3(me.alt) : 0, hk:hackNet(Sim.hack[mi])});   // (v2.17 DEV hacks)
   }
   me.prev = {x:me.pos.x, z:me.pos.z, y:me.alt};
   Clock.tickStart = s0.t; Clock.span = Math.max(1e-3, s1.t - s0.t);
@@ -594,7 +594,7 @@ function gameOver(w) {
   $('rematchBtn').disabled = Game.lobby && !Lobby.host && !Lobby.auto;
   $('results').classList.toggle('lost', !(won || Game.mode === 'local' || watching));   // v2.13 (win / loss banner colours)
   $('results').classList.add('on');
-  if (!Game.recorded && !Game.hacked && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // v1.6: stats + leaderboard (once per match; v2.16: not a hacked one)
+  if (!Game.recorded && !Game.hacked && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // v1.6: stats + leaderboard (once per match; v2.17: not a hacked one)
   Game.recorded = true;
   Match.state = 'over';
 }

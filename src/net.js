@@ -385,7 +385,7 @@ function netSnapshotObj() {
   const b = Sim.ball;
   return {k:'st', t:r3(Sim.t), g:Sim.gen, ts:FX.slowmo, lz:b.laser ? [b.laser.s, r3(b.laser.g1), r3(b.laser.g2)] : 0,   // (v2.8 Super Strike laser: the guest's landing marker)
     b:(b.freeze && Sim.t >= b.freeze.at && Sim.t < b.freeze.until ? [b.p.x, b.p.y, b.p.z, 0, 0, 0, b.w.x, b.w.y, b.w.z] : [b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z]).map(r3),
-    P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing), d:diveToNet(a.dive), g:r3(a.sig), a:a.sigArmed ? 1 : 0, h:a.alt > 0.005 ? r3(a.alt) : undefined})),   // (h: v2.16 flying)
+    P:Sim.players.map(a => ({x:r3(a.pos.x), z:r3(a.pos.z), vx:r3(a.vel.x), vz:r3(a.vel.z), f:a.frozen ? 1 : 0, s:swingToNet(a.swing), d:diveToNet(a.dive), g:r3(a.sig), a:a.sigArmed ? 1 : 0, h:a.alt > 0.005 ? r3(a.alt) : undefined})),   // (h: v2.17 flying)
     m:[Match.state, Match.score[0], Match.score[1], Match.server, Match.serverX, Match.shots, Match.bounces, Match.target, Match.lastHitter,
       Match.serverIdx, Match.serverNum, Match.courtR[0], Match.courtR[1], Match.games[0], Match.games[1], Match.bestOf],   // (v2.2: doubles / best of 3)
     // v1.5.1: kitchen battle state, so the guest gets the quick-time ring and the grade pop-ups too
@@ -410,7 +410,7 @@ function netHostInput(m, idx) {   // guest -> host (v2.2: idx = that guest's pla
       Sim.remoteLag = Math.max(0, ...Sim.lagOf.filter(x => x != null));
     }
     if (m.g === Sim.gen) { inp.pos = {x:m.x, z:m.z}; inp.vel = {x:m.vx, z:m.vz}; inp.posT = Sim.t; }
-    // v2.16 DEV hacks: the guest's flags + its flying height (the host ignores them in ranked: Sim.hackOK)
+    // v2.17 DEV hacks: the guest's flags + its flying height (the host ignores them in ranked: Sim.hackOK)
     inp.alt = +m.h || 0;
     Sim.hack[idx == null ? 1 : idx] = m.hk ? {reach:!!m.hk.r, auto:!!m.hk.a, sig:!!m.hk.s, fly:!!m.hk.f} : null;
   } else if (m.k === 'arm') inp.arm = true;   // v2.2 the guest arms its signature move

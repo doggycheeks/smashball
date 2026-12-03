@@ -3,6 +3,8 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.17.0', 'Developer tools', [
+    'New tools for the game\'s developers (developer accounts only). They never work in ranked matches.']],
   ['2.16.1', 'Wimbledon', [
     'New venue: Wimbledon. A striped grass court with worn baselines, dark green walls, a packed two-tier bowl, a royal box, an umpire\'s chair and a steel roof.',
     'The career Championship Finals are now played at Wimbledon.',

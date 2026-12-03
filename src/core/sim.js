@@ -13,7 +13,7 @@ const Sim = {
   lastContact:null, stats:{hits:0, tunnelChecks:0}, gen:0,   // gen: bumps whenever players are repositioned for a serve
   remoteLag:0,  // online host: how far behind the guest sees the game (s); rally ends wait this long for its swing
   lagOf:[],     // v2.2: per remote player (lobbies)
-  hack:[], hackOK:false   // v2.16 DEV hacks: per player flags (see hackOf), allowed at all (main.js: never in ranked)
+  hack:[], hackOK:false   // v2.17 DEV hacks: per player flags (see hackOf), allowed at all (main.js: never in ranked)
 };
 
 // v2.0: simInit(cfg, [looks...], [ctrl...]) for any number of players (2 = singles, 4 = doubles: players 0 and 2
@@ -39,7 +39,7 @@ function swingRequest(a, t0) {
   inp.swingMods = null;
   if (Match.state === 'serve') { if (Match.serverIdx === a.idx) startServe(a, inp.aim, mods); return; }
   if (a.frozen || a.dive) return;
-  // v2.16 DEV hacks: 'hit from anywhere' (or a flyer with the ball near) hits the ball at once, wherever it is
+  // v2.17 DEV hacks: 'hit from anywhere' (or a flyer with the ball near) hits the ball at once, wherever it is
   const hk = hackOf(a);
   if (hk && hackReady(a) && (hk.reach || (a.alt > 0.05 && vlen(vsub(Sim.ball.p, vadd(bodyAt(a, Sim.t), V3(0, 1, 0)))) < FLY.reach))) { hackHit(a, mods); return; }
   if (a.alt > 0.05) return;   // (no normal strokes in the air: they're planned from the ground)
@@ -130,7 +130,7 @@ function moveAthlete(a, desX, desZ, dt, accelK) {
 // Court limits for a side (also used by the online guest to predict its own movement).
 function clampAthlete(a) {
   const s = a.side === 0 ? 1 : -1, hk = hackOf(a);
-  if (hk && hk.fly) { a.pos.x = clamp(a.pos.x, -FLY.x, FLY.x); a.pos.z = clamp(a.pos.z, -FLY.z, FLY.z); }   // (v2.16 a flyer goes anywhere, over the net too)
+  if (hk && hk.fly) { a.pos.x = clamp(a.pos.x, -FLY.x, FLY.x); a.pos.z = clamp(a.pos.z, -FLY.z, FLY.z); }   // (v2.17 a flyer goes anywhere, over the net too)
   else {
     a.pos.x = clamp(a.pos.x, -HW - 1.5, HW + 1.5);
     a.pos.z = s * clamp(a.pos.z * s, 0.35, HL + 4);
@@ -288,11 +288,11 @@ function simTick() {
       continue;
     }
     const hk = hackOf(a);
-    if (hk && hk.sig) a.sig = 1;   // v2.16 DEV hack: the signature meter stays full
+    if (hk && hk.sig) a.sig = 1;   // v2.17 DEV hack: the signature meter stays full
     if (inp.arm) { inp.arm = false; sigUse(a); }   // v2.2 signature move (F)
     if (inp.emote != null) { if (Match.state !== 'rally' && Match.state !== 'serving') emit('emote', {idx:a.idx, side:a.side, n:inp.emote | 0}); inp.emote = null; }   // v2.2 emotes, between points
     if (inp.swing) { inp.swing = false; swingRequest(a, inp.swingT); inp.swingT = null; }
-    if (hk && hk.auto && !a.dive && hackReady(a) && hackAutoNow(a)) hackHit(a, {power:false, curve:0, charge:1});   // v2.16 auto hit
+    if (hk && hk.auto && !a.dive && hackReady(a) && hackAutoNow(a)) hackHit(a, {power:false, curve:0, charge:1});   // v2.17 auto hit
     if (a.dive) { diveStep(a); continue; }
     if (c === 'remote' && inp.pos && !a.frozen) {   // the guest owns its own position (no input lag for them)
       // v1.8.8: its reports come 15-60 times a second (fewer through Supabase): carry it on at its reported speed
@@ -303,7 +303,7 @@ function simTick() {
       if (Math.hypot(ex, ez) > 1.5) { a.pos.x = tx; a.pos.z = tz; }
       else { const kk = Math.min(1, TICK * 18); a.pos.x += ex * kk; a.pos.z += ez * kk; }
       a.vel.x = inp.vel.x; a.vel.z = inp.vel.z; clampAthlete(a);
-      a.alt = hk && hk.fly ? clamp(+inp.alt || 0, 0, FLY.max) : 0;   // (v2.16 the guest flies itself, like it moves itself)
+      a.alt = hk && hk.fly ? clamp(+inp.alt || 0, 0, FLY.max) : 0;   // (v2.17 the guest flies itself, like it moves itself)
     } else driveHuman(a, inp, TICK);
   }
   for (const a of Sim.players) if (a.swing && swingOver(a.swing, Sim.t)) a.swing = null;
@@ -357,7 +357,7 @@ function simBall() {
   }
   if (Match.state === 'serve') {
     const s = Sim.players[Match.serverIdx];
-    b.p = handHoldPos(s, V3(s.pos.x, s.alt || 0, s.pos.z));   // (v2.16 a flying server holds it up there) b.v = V3(); b.w = V3(); b.laser = null;
+    b.p = handHoldPos(s, V3(s.pos.x, s.alt || 0, s.pos.z));   // (v2.17 a flying server holds it up there) b.v = V3(); b.w = V3(); b.laser = null;
   } else {
     for (let i = 0; i < SUBSTEPS; i++) {
       const ta = Sim.t + i * SUB_DT, tb = ta + SUB_DT;
@@ -398,7 +398,7 @@ function bodyCollide(b) {
   if (!live && !dead) return;
   const cap = BODY_CAP.realistic;
   for (const a of Sim.players) {
-    if (Sim.ctrl[a.idx] === 'machine' || a.alt > 0.05) continue;   // (v2.16 a flyer is a ghost)
+    if (Sim.ctrl[a.idx] === 'machine' || a.alt > 0.05) continue;   // (v2.17 a flyer is a ghost)
     if (live && a.side === Match.lastHitter && Match.sinceHit < 0.35) continue;
     const down = a.dive && Sim.t > a.dive.tB - 0.05;   // a diving player is (nearly) lying on the court
     const top = down ? 0.5 : cap.top * BODY_S * ((a.look && a.look.height) || 1), cy = clamp(b.p.y, 0.12, top - cap.r);
@@ -539,7 +539,7 @@ function applyHit(a, hit) {
   const target = !isAI ? clampAim(a, Sim.inputs[a.idx].aim, sw.type === 'serve') : sw.aimTarget || sw.aiTarget || {x:0, z:HL / 2};   // (v2.4.1 a player's aim is kept inside the court / service box)
   const skill = !isAI ? {scatter:1, power:1, human:true} : {scatter:DIFF[Sim.cfg.diff].scatter, power:DIFF[Sim.cfg.diff].power};
   let shot = contactShot(a, sw, hit, from, target, skill);
-  if (hit.hack) shot.hack = true;   // (v2.16 DEV hack hit: no two-bounce / kitchen faults)
+  if (hit.hack) shot.hack = true;   // (v2.17 DEV hack hit: no two-bounce / kitchen faults)
   // v1.5.6: any shot (dink, groundstroke or volley; not an overhead) with BOTH players up at the kitchen starts or
   // continues a battle. Volleys only was too rare: at the line you mostly let dinks bounce, so it never started.
   // (doubles: the receiver is the opponent at the kitchen nearest the hitter)
@@ -568,7 +568,7 @@ function applyHit(a, hit) {
   if (shot.sig) emit('sig', {side:a.side, idx:a.idx, id:shot.sig});
 }
 
-// ---------- v2.16 DEV hacks (owner: for the developer accounts, to troll friends; never in ranked)
+// ---------- v2.17 DEV hacks (owner: for the developer accounts, to troll friends; never in ranked)
 // main.js fills Sim.hack[idx] for its own players (the host gets a guest's flags in its 'in' messages) and sets
 // Sim.hackOK. Flags: reach = hit the ball from anywhere (a press hits it at once, wherever it is), auto = hits it by
 // itself once it's on your half, sig = signature meter always full, fly = R up / C down, hover, anywhere, a ghost.
