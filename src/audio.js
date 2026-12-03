@@ -107,7 +107,7 @@ function audioMusicTrack() {
 // Per-map ambience: decoded when the map loads (its file is part of that map's assets).
 async function audioAmbience(mapId) {
   if (!SND.ctx) return;
-  const name = 'amb_' + mapId;
+  const name = 'amb_' + (mapId === 'wimbledon' ? 'stadium' : mapId);   // v2.15.4: Wimbledon shares the stadium crowd bed
   if (SND.ambId === mapId && SND.amb) return;
   sndStop(SND.amb, 1.0); SND.amb = null; SND.ambId = mapId;
   if (!mapId) return;
@@ -118,7 +118,7 @@ async function audioAmbience(mapId) {
 }
 
 // ---------------------------------------------------------------- game events -> sounds
-const SURF_OUT = {park:'bounce_soft', beach:'bounce_soft', gym:'bounce_wood', stadium:'bounce_court', rooftop:'bounce_court'};
+const SURF_OUT = {park:'bounce_soft', beach:'bounce_soft', gym:'bounce_wood', stadium:'bounce_court', rooftop:'bounce_court', wimbledon:'bounce_soft'};
 function audioOnEvent(e) {
   if (!SND.ready) return;
   const map = MapFX.id || 'stadium';
@@ -133,7 +133,7 @@ function audioOnEvent(e) {
     const b = e.e;
     if (b.type === 'bounce') {
       const inCourt = Math.abs(b.x) <= HW + 0.6 && Math.abs(b.z) <= HL + 0.6;
-      const name = map === 'gym' ? 'bounce_wood' : inCourt ? 'bounce_court' : SURF_OUT[map] || 'bounce_court';
+      const name = map === 'gym' ? 'bounce_wood' : map === 'wimbledon' ? 'bounce_soft' : inCourt ? 'bounce_court' : SURF_OUT[map] || 'bounce_court';
       const imp = clamp((b.impact || 4) / 8, 0.12, 1);
       sndPlay(name, {pos:{x:b.x, y:0.05, z:b.z}, gain:imp, rate:0.92 + imp * 0.12});
     } else if (b.type === 'wall') {
@@ -141,7 +141,7 @@ function audioOnEvent(e) {
     } else if (b.type === 'net') sndPlay('net', {pos:{x:b.x, y:b.y || 0.5, z:0}, gain:0.9});
     else if (b.type === 'tape') sndPlay('net_tape', {pos:{x:b.x, y:b.y || 0.9, z:0}, gain:0.9});
   } else if (e.type === 'rallyEnd' && !e.tutorial) {
-    const crowdG = {stadium:1, gym:0.4, park:0.3, beach:0.3, rooftop:0.35}[map] || 0.3, long = Math.min(1, (Match.shots || 0) / 10);
+    const crowdG = {stadium:1, wimbledon:0.9, gym:0.4, park:0.3, beach:0.3, rooftop:0.35}[map] || 0.3, long = Math.min(1, (Match.shots || 0) / 10);
     if (e.final) sndPlay('crowd_cheer', {gain:crowdG * 1.1, bus:'amb'});
     else if (e.reason === 'POINT' || long > 0.5) sndPlay(map === 'stadium' ? 'crowd_cheer' : 'crowd_clap', {gain:crowdG * (0.55 + 0.45 * long), bus:'amb'});
     else if (map === 'stadium' && Math.random() < 0.6) sndPlay('crowd_aww', {gain:crowdG * 0.6, bus:'amb'});

@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.16.1', 'Wimbledon', [
+    'New venue: Wimbledon. A striped grass court with worn baselines, dark green walls, a packed two-tier bowl, a royal box, an umpire\'s chair and a steel roof.',
+    'The career Championship Finals are now played at Wimbledon.',
+    'Fixed the net sometimes showing black blocks around it.']],
   ['2.15.3', 'Ready stance', [
     'Between shots your player now holds the paddle low by their side, head angled toward the court, ready to swing - not straight up in front of their chest.',
   ]],

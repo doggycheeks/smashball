@@ -83,6 +83,13 @@
     "models/map_gym.glb",
     "audio/amb_gym.m4a"
    ]
+  },
+  "wimbledon": {
+   "name": "Wimbledon",
+   "assets": [
+    "models/court.glb",
+    "audio/amb_stadium.m4a"
+   ]
   }
  }
 }

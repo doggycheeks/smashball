@@ -19,7 +19,7 @@ const TOURS = [
     reward:{label:'Chrome paddle', key:'paddle', color:'#c0c7d1'},
     matches:[{round:'Quarterfinal', opp:'Iron Ivy', diff:'hard'}, {round:'Semifinal', opp:'Volley Vance', diff:'hard'},
       {round:'Final', opp:'The Professor', diff:'legend', bestOf:3}]},
-  {id:'stadium', name:'Championship Finals', venue:'stadium', blurb:'The big stage, under the lights. Only legends here.',
+  {id:'stadium', name:'Championship Finals', venue:'wimbledon', blurb:'Centre Court on the grass at Wimbledon. Only legends here.',
     reward:{label:'Champion gold paddle + shirt', key:'both', color:'#d4af37'},
     matches:[{round:'Quarterfinal', opp:'Ace Alvarez', diff:'hard'}, {round:'Semifinal', opp:'Erne Machine', diff:'legend'},
       {round:'Final', opp:'The Pickle King', diff:'legend', bestOf:3}]}
