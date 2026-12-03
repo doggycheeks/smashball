@@ -922,7 +922,7 @@ class AthleteRig {
   update(a, pose, ballPos, dt, backhand, ctx) {
     const st = this.state, t = pose.t, body = bodyAt(a, t), state = (ctx && ctx.state) || 'rally';
     const fwd = new THREE.Vector3(0, 0, a.facing), right = new THREE.Vector3(-a.facing, 0, 0), up = new THREE.Vector3(0, 1, 0);
-    this.root.position.set(body.x, 0, body.z);
+    this.root.position.set(body.x, body.y, body.z);   // (y: v2.17 flying)
     this.root.rotation.y = a.facing > 0 ? Math.PI : 0;
     const k = x => Math.min(1, dt * x);
     // ---------- v1.8.9 dive: the 'dive' / 'dive_l' clip plays on the dive's own timeline (push-off .. contact warped

@@ -82,7 +82,7 @@ function setupServe() {
   Match.serverX = courtX(Match.server, serverInRight());
   const sp = servePositions();
   for (const p of Sim.players) p.pos = {...sp[p.idx]};   // (they've usually walked there already)
-  for (const p of Sim.players) { p.prev = {x:p.pos.x, z:p.pos.z}; p.vel = {x:0, z:0}; p.swing = null; p.dive = null; p.volleyT = 0; p.frozen = false; }
+  for (const p of Sim.players) { p.prev = {x:p.pos.x, z:p.pos.z, y:p.alt}; p.vel = {x:0, z:0}; p.swing = null; p.dive = null; p.volleyT = 0; p.frozen = false; }
   Object.assign(Match, {lastHitter:-1, shots:0, bounces:0, sinceHit:0, pend:null});
   const b = Sim.ball;
   b.v = V3(); b.w = V3(); b.rolling = false; b.active = true; b.hitCd = 0; b.netCd = 0;
@@ -114,10 +114,10 @@ function rulesOnHit(a, info) {
   }
   if (Match.state !== 'rally') return true;
   if (Match.lastHitter === side) { fault(side, 'DOUBLE HIT'); return false; }
-  const volley = Match.bounces === 0;
-  if (volley && Match.shots <= 2) { fault(side, 'TWO-BOUNCE RULE', 'The serve and the return must bounce'); return false; }
-  if (volley && feetInKitchen(a)) { fault(side, 'KITCHEN VIOLATION', 'No volleys inside the non-volley zone'); return false; }
-  if (volley) a.volleyT = 0.7; // momentum watch: stepping into the kitchen right after a volley is a fault
+  const volley = Match.bounces === 0, hack = info.hack || a.alt > 0.05;   // (v2.17 DEV hack hits / flyers: no volley faults)
+  if (volley && Match.shots <= 2 && !hack) { fault(side, 'TWO-BOUNCE RULE', 'The serve and the return must bounce'); return false; }
+  if (volley && !hack && feetInKitchen(a)) { fault(side, 'KITCHEN VIOLATION', 'No volleys inside the non-volley zone'); return false; }
+  if (volley && !hack) a.volleyT = 0.7; // momentum watch: stepping into the kitchen right after a volley is a fault
   Object.assign(Match, {lastHitter:side, bounces:0, sinceHit:0});
   Match.shots++;
   return true;
