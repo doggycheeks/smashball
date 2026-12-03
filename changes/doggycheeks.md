@@ -1,6 +1,24 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+## 2026-12-03 · v2.14.0 · PR #29 · smooth clothes / hair / hats + anti-aliasing
+What: owner: clothes and character models had lots of small jagged edges; model them smooth in Blender.
+1) Matches had no anti-aliasing on Medium / High / Ultra: the EffectComposer's render targets ignore the renderer's
+antialias. Post.init (maps.js) now gives the composer a multisampled HalfFloat target (samples 4).
+2) tools/smooth_models.py (headless Blender): every garment, hair style, hat, shoe (athlete.glb) and every extra bottom
+(bottoms.glb) gets one level of Catmull-Clark (limit surface, creased hard edges), pushed back out to the original
+volume (plain subdivision shrank tops ~2 cm), kept 3 mm off the skin (BodyMx Skin, per body shape); tops' necklines
+are widened radially over the neck (neck_expand: the collar fronts ran ~2.5 cm inside the neck = ragged skin teeth),
+cuffs / hems lift up to 3 cm, socks / sleeves keep half the gap (they sit under other clothes), long bottoms' ankle hems
+5 mm more (over the socks). Weights, UVs, _CLOTH and every morph target carried over. Then the body's _HIDE_TOP mask is
+recomputed for the smoothed tops (same top_hide.py rules). Marks smooth_v214 / hidetop_v214. ~4x the triangles on
+clothes: athlete.glb 9.7 -> 19.2 MB, bottoms.glb 0.8 -> 2.0 MB (sparse morph targets, byte weights), game file 43 -> 57 MB. tools/patch_athlete_glb.py runs it after its own steps.
+Files: src/render/maps.js, tools/smooth_models.py (new), tools/patch_athlete_glb.py, assets/models/athlete.glb,
+assets/models/bottoms.glb, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the smoothed glbs / the composer MSAA target (owner). After a Blender export of athlete.glb run
+tools/patch_athlete_glb.py (it smooths too); after a PB_EXTRA_BOTTOMS export run smooth_models.py on bottoms.glb.
+The _HIDE_TOP mask (kurschel30-debug's v2.7.1 fix) is kept, only recomputed for the new tops.
+
 ## 2026-12-03 · v2.13.1 · main · DEV title
 What: owner: a DEV title for the two developer accounts. TITLES 'dev' unlocks only for accounts whose id hashes are in
 DEV_HASH (profile.js; hashes so no ids or names are in the public repo); hidden from everyone else's title list; worn

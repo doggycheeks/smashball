@@ -683,6 +683,26 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   (profile.js; one-way hashes, so the public repo holds no account ids or names). To add a developer, put the hash of
   their account id there. Others never see it in the list. Remote players' titles are shown as sent (trust-based).
 
+## v2.14.0 (smooth clothes / hair / hats, anti-aliased matches)
+- Owner: the clothes and character had lots of small jagged edges. Two causes: (1) matches had NO anti-aliasing on
+  Medium+ (the EffectComposer's targets ignore the renderer's antialias): `Post.init` gives it a multisampled HalfFloat
+  `WebGLRenderTarget` (samples 4). (2) the garments were coarse (a tee ~1.5k tris) and ran through the skin at shallow
+  angles (ragged skin / cloth lines, worst at the necklines where the collar fronts sat ~2.5 cm inside the neck).
+- `tools/smooth_models.py` (headless Blender, numpy, its own minimal .glb reader / writer): welds, joins quads, creases
+  split-normal edges, one Catmull-Clark level (limit surface), pushes the cage back out to the old volume (smoothed
+  field: fitting the exact old vertices rippled), keeps GAP off BodyMx 'Skin' per body shape (`Body`, BVH), widens
+  round necklines (`neck_expand`: radial from the neck axis, one field over angle x height so a folded rib collar's
+  layers move together - per-vertex skin-normal pushes crumpled it), lifts tops' cuffs / hems up to `OPEN_LIFT`
+  (not socks / bottoms: they'd poke through what's over them), half the gap for `UNDER` (socks, sleeves), +`ANKLE_GAP`
+  on long bottoms' ankle hems; carries weights / UVs / `_CLOTH` / morphs; then recomputes `_HIDE_TOP`
+  (`rehide_tops`, top_hide.py rules). Marks `smooth_v214` + `hidetop_v214`; never runs twice. Output: replaced data is
+  dropped on save (`Glb.compact`), morph deltas sparse / empty where few rows move (< 0.2 mm, normals < 0.03 left out),
+  WEIGHTS_0 normalized uint8: athlete.glb 9.7 -> 19.2 MB, bottoms.glb 0.8 -> 2.0 MB, game file 43 -> 57 MB.
+  `tools/patch_athlete_glb.py` calls it last (Blender at `$PB_BLENDER`). bottoms.glb: run it by hand after a
+  PB_EXTRA_BOTTOMS export (`... smooth_models.py -- assets/models/athlete.glb assets/models/bottoms.glb`).
+  build_character.py's `_mark_patched` must NOT list these marks. Tried and rejected: hiding skin that pokes through
+  the collar (showed the inside of the collar: the cloth was under the skin, not the other way).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

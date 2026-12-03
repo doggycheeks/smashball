@@ -15,9 +15,14 @@
    fully covers, which the game stops drawing (the chest poked through tight tops as skin-coloured specks).
    build_character.py doesn't make this one: run this tool after every Blender export of athlete.glb.
 
+5. Smooth clothes / hair / hats (v2.14): runs tools/smooth_models.py in headless Blender ($PB_BLENDER, default the
+   macOS app): one level of subdivision, fitted to the old volume, kept a few mm off the skin, necklines widened over the
+   neck, and step 4's mask recomputed for the smoothed tops. (Run it by hand on bottoms.glb after a PB_EXTRA_BOTTOMS
+   export.)
+
 Each step runs once: the glb records what was applied in asset.extras.patched.
 """
-import os, sys
+import os, subprocess, sys
 import numpy as np
 from pygltflib import GLTF2, Accessor, BufferView
 
@@ -153,6 +158,10 @@ def main():
         fn(G); done.add(name)
     extras['patched'] = sorted(done); G.g.asset.extras = extras
     G.save(PATH); print('wrote', PATH, os.path.getsize(PATH), 'bytes')
+    if 'smooth_v214' not in done:   # 5. (Blender: subdivision surfaces)
+        blender = os.environ.get('PB_BLENDER', '/Applications/Blender.app/Contents/MacOS/Blender')
+        subprocess.run([blender, '--background', '--factory-startup', '--python', os.path.join(ROOT, 'tools', 'smooth_models.py'),
+                        '--', PATH], check=True)
 
 
 if __name__ == '__main__':
