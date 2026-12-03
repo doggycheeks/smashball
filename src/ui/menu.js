@@ -230,7 +230,8 @@ const CATS = {
     heading(L.el, 'Title');
     const tb = document.createElement('div'); tb.className = 'tiles';
     for (const [id, name, , need] of TITLES) {
-      const open = titleOpen(id), t = document.createElement('button');
+      const open = titleOpen(id); if (id === 'dev' && !open) continue;   // (v2.13.1 only developers see the DEV title)
+      const t = document.createElement('button');
       t.className = 'tile' + ((L.look.title || 'rookie') === id ? ' on' : '') + (open ? '' : ' locked'); t.innerHTML = (open ? '' : '🔒 ') + name + '<small>' + need + '</small>';
       t.onclick = () => { if (!open) return; L.set('title', id); [...tb.children].forEach(x => x.classList.remove('on')); t.classList.add('on'); };
       tb.appendChild(t);

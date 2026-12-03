@@ -679,6 +679,10 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - HUD: skewed broadcast scoreboard (content counter-skewed), callout on a skewed band, lime / cyan / pink bars. Results:
   `#results.lost` (set in gameOver) switches the banner colours. Loading has the logo (`.ldLogo`).
 
+- v2.13.1 DEV title (owner): `TITLES` 'dev' opens only for accounts whose `devHash(account id)` is in `DEV_HASH`
+  (profile.js; one-way hashes, so the public repo holds no account ids or names). To add a developer, put the hash of
+  their account id there. Others never see it in the list. Remote players' titles are shown as sent (trust-based).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

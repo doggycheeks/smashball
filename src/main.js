@@ -518,7 +518,7 @@ function introShow() {
   $('introKick').textContent = mine ? 'You' : ai ? 'CPU · ' + lvl : myTeam ? 'Your partner' : 'Opponent';
   $('introName').textContent = name;
   const tid = mine && !titleOpen(look.title) ? 'rookie' : look.title || 'rookie';
-  $('introTitle').textContent = titleName(tid);
+  $('introTitle').textContent = titleName(tid); $('introTitle').classList.toggle('dev', tid === 'dev');
   let meta = '';
   if (mine) { const L = levelOf(S.prof.xp), md = matchRankMode(), rec = myRanked(md); meta = 'Level ' + L.level + ' · ' + rankLabel(rec, md) + ' · ' + rec.elo + ' ELO' + (md === '2v2' ? ' (2v2)' : ''); }
   else if (!ai && Game.mode !== 'local') {

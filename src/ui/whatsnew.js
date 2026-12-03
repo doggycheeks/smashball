@@ -3,6 +3,8 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.13.1', 'DEV title', [
+    'The game\'s developers now wear a DEV title in their walkout intro and on their player card.']],
   ['2.13.0', 'New lobby look', [
     'A brand-new look for every menu: bright arena colours, a tab bar across the top (Play, Multiplayer, Practice, Customize, Ranked, Stats, Settings) and your player card on every screen.',
     'The home screen is a lobby: your player on a lit stage, cards for your rank, your career and the latest update, and a big PLAY button that starts a quick match (Change picks the format and level).',

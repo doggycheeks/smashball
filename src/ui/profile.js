@@ -20,7 +20,18 @@ const TITLES = [
   ['local', 'Local Legend', () => S.career.trophies.includes('park'), 'Win the Sunnyside Open'],
   ['gold', 'Gold Standard', P => (P.bestElo || 0) >= RANKS[2].min, 'Reach Gold in ranked'],
   ['tour', 'Tour Champion', () => S.career.trophies.length >= 5, 'Win every career tour'],
-  ['champ', 'Champion', P => (P.bestElo || 0) >= RANKS[6].min, 'Reach Champion in ranked']];
+  ['champ', 'Champion', P => (P.bestElo || 0) >= RANKS[6].min, 'Reach Champion in ranked'],
+  ['dev', 'DEV', () => isDev(), 'Game developers only']];
+// v2.13.1 DEV title: only the game's developer accounts. The list holds one-way hashes of their account ids (the repo
+// is public: no ids or names in it); devHash(id) of a new developer's account id goes in DEV_HASH.
+const DEV_HASH = ['14x6kjq4khc', '2zeturnoeg'];
+function devHash(str, seed = 0x5eed) {   // cyrb53
+  let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+function isDev() { return typeof Cloud !== 'undefined' && !!Cloud.user && DEV_HASH.includes(devHash(String(Cloud.user.id))); }
 const titleName = id => (TITLES.find(t => t[0] === id) || TITLES[0])[1];
 const titleOpen = id => { const t = TITLES.find(x => x[0] === id); return !!t && t[2](S.prof); };
 // v2.2 unlockable colour packs (shirt / shorts / paddle), by level
@@ -55,9 +66,10 @@ function profileMatchEnd(won, myPts, kind) {
 
 function renderProfileCard() {
   const el = $('profCard'); if (!el) return;
+  if (isDev() && !S.devTitleV2131) { S.devTitleV2131 = true; if (!S.title || S.title === 'rookie') S.title = 'dev'; save(); }   // a developer's first sign-in: wear DEV once (they can change it)
   const L = levelOf(S.prof.xp);
   $('profAv').textContent = S.avatar || '🥒'; $('profAv').style.background = S.avatarBg || '#5ec4ad';
-  $('profName').textContent = profName().toUpperCase();
+  $('profName').innerHTML = esc0(profName().toUpperCase()) + (isDev() && S.title === 'dev' ? ' <span class="devTag">DEV</span>' : '');
   const rec = rankedRecord(S.prof), king = typeof isMeKingFor === 'function' && isMeKingFor(rec), rk = RANKS[rec.rank];
   $('profInfo').innerHTML = 'Level ' + L.level + ' · <b style="color:' + (king ? PICKLE_KING.col : rk.col) + '">' + (king ? '👑 Pickle King' : rk.name) + '</b> · ' + rec.elo + ' ELO';
   const pk = typeof packsTotal === 'function' ? packsTotal() : 0;   // v2.9 unopened ranked packs

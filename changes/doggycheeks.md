@@ -1,7 +1,12 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
-Working on: DEV title for the two developer accounts (small fix on main)
+## 2026-12-03 · v2.13.1 · main · DEV title
+What: owner: a DEV title for the two developer accounts. TITLES 'dev' unlocks only for accounts whose id hashes are in
+DEV_HASH (profile.js; hashes so no ids or names are in the public repo); hidden from everyone else's title list; worn
+automatically once on a developer's first sign-in (S.devTitleV2131); pink-violet badge in the intro + a DEV tag on the card.
+Files: src/ui/profile.js, src/ui/menu.js, src/main.js, index.html, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: DEV_HASH / the dev title (owner).
 
 ## 2026-12-03 · v2.13.0 · PR #28 · AAA lobby UI redesign
 What: owner: make the UI look like a AAA game (picked: bright live-service lobby, everything, a game-lobby home).
