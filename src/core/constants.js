@@ -35,23 +35,20 @@ const SUB_DT = TICK / SUBSTEPS;
 // Athletes
 // Body scale (v0.8): athletes are drawn and simulated at 92% of the 178 cm model (164 cm at height 1.0),
 // so they read smaller next to the regulation court. Every body-relative height and reach below uses it.
-// Two character styles (Settings -> Character style), applied with setBodyStyle() before a match:
-//   realistic: 164 cm athletes;  arcade: ~1.15 m chibi athletes (big head, short stubby limbs, big paddle) who
-//   jump for high balls. BODY_S scales the body's heights, BODY_W its sideways reach (arm + paddle).
-let BODY_S = 0.92, BODY_W = 0.92, BODY_STYLE = 'realistic';
+// v2.15: one body style (the v0.9 - v2.14 Arcade chibi style was removed, owner). setBodyStyle() resets the
+// body-relative numbers before a match. BODY_S scales the body's heights, BODY_W its sideways reach (arm + paddle).
+let BODY_S = 0.92, BODY_W = 0.92;
 let OVERHEAD_Y = 1.7 * 0.92;   // contact above this is a smash
-let MAX_Y = 2.4 * 0.92;        // highest contact the athlete can reach (arcade: with a jump)
+let MAX_Y = 2.4 * 0.92;        // highest contact the athlete can reach
 let COMFY_Y = 1.5 * 0.92;      // above this a contact starts to be awkward
 const BODY_STYLES = {
-  realistic:{s:0.92, w:0.92, paddle:1.25, over:1.7 * 0.92, maxY:2.4 * 0.92, comfy:1.5 * 0.92, rig:0.92, readyY:1.14},
-  arcade:   {s:0.565, w:0.76, paddle:1.0, over:1.4, maxY:1.95, comfy:1.05, rig:0.66, readyY:1.4}   // paddle in proportion to the small body
+  realistic:{s:0.92, w:0.92, paddle:1.25, over:1.7 * 0.92, maxY:2.4 * 0.92, comfy:1.5 * 0.92, rig:0.92, readyY:1.14}
 };
 const P_SPEED = 4.0;        // run speed m/s (v0.9.2: was 5.0, players felt too fast)
 const P_ACCEL = 20;         // m/s^2 (heavier starts and stops)
 let REACH = 1.1 * BODY_W;   // body axis -> paddle face centre at full stretch (arm + lean)
-function setBodyStyle(name) {
-  const st = BODY_STYLES[name] || BODY_STYLES.realistic;
-  BODY_STYLE = BODY_STYLES[name] ? name : 'realistic';
+function setBodyStyle() {
+  const st = BODY_STYLES.realistic;
   BODY_S = st.s; BODY_W = st.w; REACH = 1.1 * BODY_W; OVERHEAD_Y = st.over; MAX_Y = st.maxY; COMFY_Y = st.comfy;
   PADDLE_SCALE = st.paddle;
 }

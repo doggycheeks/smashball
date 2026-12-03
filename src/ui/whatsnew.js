@@ -3,6 +3,8 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.15.0', 'One character style', [
+    'The Arcade character style is gone: everyone now plays as life-size athletes, and the Character style setting has been removed.']],
   ['2.14.0', 'Smoother players', [
     'Clothes, hair and hats are smooth now: no more little jagged corners on sleeves, hems, hoods, ponytails and hat brims.',
     'Collars sit neatly around the neck, and skin no longer pokes through at necklines, straps and ankles.',

@@ -190,10 +190,8 @@ function handleEvents() {
   if (typeof watchEvents === 'function' && Watch.viewers.size) watchEvents(Sim.events);   // (v2.8 to spectators)
   for (const e of Sim.events) {
     audioOnEvent(e);
-    if (e.type === 'hit') { vfxOnHit(e.info); cosTrailFrom(e.idx ?? e.side); }   // (v2.10 the hitter's trail cosmetic)
-    else if (e.type === 'ball' && e.e.type === 'bounce') vfxOnBounce(e.e.x, e.e.z, e.e.impact);
+    if (e.type === 'hit') { cosTrailFrom(e.idx ?? e.side); }   // (v2.10 the hitter's trail cosmetic)
     else if (e.type === 'rallyEnd' && !e.tutorial && Sim.players[e.winner]) {
-      const wp = Sim.players.find(p => p.side === e.winner); vfxConfetti(wp.pos.x, wp.pos.z);
       Sim.players.forEach((p, i) => { const fx = p.side === e.winner && Visual.rigs[i] && Visual.rigs[i].look.winFx; if (fx) cosWinFx(i, fx); });   // v2.10 point-win effects
     }
     if (Game.mode === 'tutorial') {   // practice: effects + the tutorial's own feedback, no match messages
@@ -443,8 +441,8 @@ async function startMatch(mode, opts) {
   catch (err) { setLoading(1, 'Asset error: ' + err.message); console.error(err); return; }
   const cfg = opts.cfg || {diff:[opts.diff, S.diff, 'medium'].find(d => d in DIFF), target:11,   // v1.7.2: games to 11
     bestOf:mode === 'single' || mode === 'local' ? +(opts.bestOf || 1) : 1, format:doubles ? 'doubles' : 'singles', practice:!!opts.practice,
-    court:S.court, map:mapId, tutorial:mode === 'tutorial', style:S.style};
-  setBodyStyle(cfg.style || S.style);   // before the athletes are built: body proportions, reach and paddle size
+    court:S.court, map:mapId, tutorial:mode === 'tutorial'};
+  setBodyStyle();   // before the athletes are built: body proportions, reach and paddle size
   buildWorld(cfg.court, cfg.map);
   audioAmbience(cfg.map);
   // players: 0 = you (P1), 1 = opponent; doubles adds 2 = your partner (P2 locally), 3 = the second opponent
@@ -545,7 +543,7 @@ function quitToMenu() {
   if (typeof Lobby !== 'undefined' && Lobby.on) { lobbyLeave(true); }
   if (Net.role) netClose();
   tutorialStop(); audioAmbience(null); if (Game.intro) introEnd();
-  setBodyStyle(S.style);
+  setBodyStyle();
   app = 'menu'; Match.state = 'menu'; Game.paused = false;
   ['results', 'online', 'pause'].forEach(id => $(id).classList.remove('on'));
   hudShow(false);
@@ -803,7 +801,7 @@ requestAnimationFrame(loop);
     await loadCoreModels();
     setLoading(1, 'Sound'); await audioLoad();
   } catch (err) { setLoading(1, 'Asset error: ' + err.message); console.error(err); return; }
-  setBodyStyle(S.style); applyGraphics(); initPreview();
+  setBodyStyle(); applyGraphics(); initPreview();
   showLoading(false);
   app = 'menu'; showScreen('sHome');
   if (typeof rankedSeasonCheck === 'function' && rankedSeasonCheck()) renderProfileCard();   // v2.6 a new ranked season

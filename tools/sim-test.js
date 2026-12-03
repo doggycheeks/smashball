@@ -231,25 +231,7 @@ function sloppyMatch(assist) {
   __out('  roughly-positioned player: with magnet ' + on.perRally.toFixed(2) + ' hits/rally (avg ' + on.avg.toFixed(1) + ' shots), without ' + off.perRally.toFixed(2));
   check('magnet auto-move rescues roughly-right positioning', on.perRally > off.perRally * 1.3 && on.avg > 2.5);
 }
-// ---------- 8. Arcade style (short chibi athletes, big paddle, jump shots): the game still plays
-{
-  // three short matches pooled: a single match to 7 is too few rallies for a stable average (it failed ~1 run in 13)
-  setBodyStyle('arcade');
-  let rallies = 0, shots = 0, hits = 0, allOver = true; const bot = {timing:0.03, groundOnly:true};
-  for (let m = 0; m < 3; m++) {
-    simInit({diff:'medium', target:7}, LOOK, {paddleShape:'elongated'});
-    let ticks = 0;
-    while (Match.state !== 'over' && ticks < 120 * 60 * 25) {
-      botTick(bot); simTick(); ticks++;
-      for (const e of Sim.events) { if (e.type === 'hit') hits++; if (e.type === 'rallyEnd') { rallies++; shots += Match.shots; } }
-      Sim.events.length = 0;
-    }
-    allOver = allOver && Match.state === 'over';
-  }
-  setBodyStyle('realistic');
-  __out('  arcade matches (3): ' + rallies + ' rallies, ' + hits + ' hits, avg ' + (shots / Math.max(1, rallies)).toFixed(2) + ' shots/rally');
-  check('arcade-style match completes with real rallies', allOver && shots / Math.max(1, rallies) > 2.5);
-}
+// ---------- 8. (the v0.9 Arcade style test: the style was removed in v2.15)
 
 // ---------- 9. v1.8.9 dives + online lag compensation
 // A ball comes past player `side` at `off` metres to its right (after the bounce), and swing is pressed at the

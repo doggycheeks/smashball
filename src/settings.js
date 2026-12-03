@@ -39,7 +39,7 @@ try {
   Object.assign(S, saved); S.p2 = Object.assign({}, P2_DEF, saved.p2 || {});
 } catch (e) {}
 if (!S.mapRandomV155) { S.map = 'random'; S.mapRandomV155 = 1; }   // v1.5.5: maps are random by default now (one-time switch; pick one to pin it)
-if (!S.styleV18) { S.style = 'realistic'; S.styleV18 = 1; }
+S.style = 'realistic';   // v2.15: the Arcade style is gone (old saves that picked it play the one body style)
 delete S.meter; delete S.meterV22;   // v2.3: the timing meter is gone (you time the release by sight)
 if (!S.guestName) S.guestName = 'ROOKIE' + (100 + Math.floor(Math.random() * 900));   // the profile name until you sign in
 S.prof = Object.assign({}, DEF.prof, S.prof || {}); S.career = Object.assign({}, DEF.career, S.career || {});   // v1.8: realistic proportions are the default now (one-time switch; Arcade stays in Settings)
@@ -109,7 +109,6 @@ const OPTS = {
   onoff:[['off', 'Off'], ['on', 'On']],
   musicTrack:[['auto', 'Auto'], ['1', 'Sunny Serve'], ['2', 'Rally Drive']],
   shoes:[['court', 'Court'], ['runner', 'Runner'], ['hightop', 'Hi-Top'], ['skate', 'Skate'], ['procourt', 'Pro Court'], ['slipon', 'Slip-On'], ['chunky', 'Chunky Trainer']],
-  style:[['arcade', 'Arcade'], ['realistic', 'Realistic']],
   paddleShape:[['round', 'Round-edged'], ['elongated', 'Elongated'], ['wide', 'Wide body']],
   quality:[['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']],
   aimMode:[['mouse', 'Mouse'], ['keys', 'Keyboard']]

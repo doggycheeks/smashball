@@ -60,10 +60,9 @@ function fxUpdate(dt, ballPos, ballSpeed) {
 // v2.11.2 the trail as its own step (the Customize effect showcase drives it too, with its own ball)
 function fxTrailStep(dt, ballPos, ballSpeed, style, rally, force) {
   FX.trail.unshift(ballPos.clone()); if (FX.trail.length > TRAIL_N) FX.trail.pop();
-  const arc = BODY_STYLE === 'arcade';
   const ts = TRAILS[style];   // v2.10 the last hitter's trail cosmetic (look.ballTrail)
-  const show = S.trail === 'off' && !force ? 0 : clamp((ballSpeed - (ts ? 3 : arc ? 3 : 7)) / (arc || ts ? 5 : 8), 0, 1) * (rally ? 1 : 0.4);
-  const tc = arc ? VFX.trailCol : null, tw = ts ? 2.1 : arc ? 1.9 : 0.9, now = performance.now() / 1000;
+  const show = S.trail === 'off' && !force ? 0 : clamp((ballSpeed - (ts ? 3 : 7)) / (ts ? 5 : 8), 0, 1) * (rally ? 1 : 0.4);
+  const tw = ts ? 2.1 : 0.9, now = performance.now() / 1000;
   const blend = ts && !ts.additive ? THREE.NormalBlending : THREE.AdditiveBlending;   // (v2.10 a coloured trail washed out to white when added onto a bright court)
   if (trailMesh.material.blending !== blend) { trailMesh.material.blending = blend; trailMesh.material.toneMapped = !ts; trailMesh.material.needsUpdate = true; }
   const pos = trailGeo.attributes.position.array, col = trailGeo.attributes.color.array;
@@ -77,7 +76,7 @@ function fxTrailStep(dt, ballPos, ballSpeed, style, rally, force) {
     pos.set([p.x + side.x + jx, p.y + side.y + jy, p.z + side.z, p.x - side.x + jx, p.y - side.y + jy, p.z - side.z], i * 6);
     const al = show * (ts ? 0.85 : 0.55) * (1 - i / TRAIL_N) ** 1.5;
     if (ts) { const c = ts.col(i / TRAIL_N, now); col.set([c.r, c.g, c.b, al, c.r, c.g, c.b, al], i * 8); }
-    else if (tc) col.set([tc.r, tc.g, tc.b, al * 1.3, tc.r, tc.g, tc.b, al * 1.3], i * 8); else col.set([1, 0.95, 0.7, al, 1, 0.95, 0.7, al], i * 8);
+    else col.set([1, 0.95, 0.7, al, 1, 0.95, 0.7, al], i * 8);
   }
   trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
   if (ts && show > 0.3 && ts.fx) ts.fx(ballPos);   // (v2.12 particles.js)
@@ -105,9 +104,8 @@ function directCamera(cam, view, dt, splitScreen) {
   const team = Sim.players.filter(p => p.side === side);
   const a = {pos:{x:ps.reduce((t, p) => t + p.pos.x, 0) / (ps.length || 1) * (team.length > 1 ? 0.6 : 1), z:Math.max(...(team.length ? team : ps).map(p => p.pos.z * s), HL * (team.length > 1 ? 1 : 0)) * s}};
   // gentle follow: drifts with the player sideways and a little toward the net when they move up
-  // arcade: the small athletes get a closer, lower camera
   const cd = clamp(S.camDist || 1, 0.75, 1.5);   // (v2.2 Settings -> Camera distance)
-  const arc = BODY_STYLE === 'arcade', back = (arc ? 4.3 : 5.4) * cd, high = (arc ? 2.75 : 3.3) * Math.pow(cd, 0.8);
+  const back = 5.4 * cd, high = 3.3 * Math.pow(cd, 0.8);
   const tx = a.pos.x * 0.5, tz = s * (HL + back) + (a.pos.z - s * HL) * 0.3, ty = high + Math.max(0, (s * a.pos.z - HL)) * 0.15;
   cam.userData.base = cam.userData.base || new THREE.Vector3(tx, ty, tz);
   const b = cam.userData.base;
@@ -145,12 +143,9 @@ function directCamera(cam, view, dt, splitScreen) {
   FX.cam = cam;
 }
 
-// ======================= ARCADE VFX (Character style: Arcade) =======================
-// Colour-coded hit sparks + shockwave rings (normal / drive / curve / dink / smash / perfect), bounce rings,
-// a glowing coloured ball trail, a glow on power shots, and confetti when a point is won.
-const SHOT_COL = {normal:0xfff1b0, drive:0xff5a1f, curve:0xb46cff, dink:0x5ee08a, smash:0x4fc3ff, edge:0x9aa3ad, perfect:0xffd23f};
-const arcadeFx = () => BODY_STYLE === 'arcade';
-const VFX = {sparks:[], rings:[], conf:[], glow:null, trailCol:new THREE.Color(1, 0.95, 0.7), shot:'normal'};
+// ======================= VFX: bursts + rings (signature moves, cosmetic effects) =======================
+// (v2.15: the Arcade style's hit sparks, bounce rings, power-shot glow and point confetti went with the style)
+const VFX = {sparks:[], rings:[], conf:[]};
 const SPARK_N = 220, CONF_N = 160;
 function vfxPoints(n, size, additive, map) {
   const g = new THREE.BufferGeometry();
@@ -176,8 +171,6 @@ for (let i = 0; i < 14; i++) {
   const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({map:ringTex, color:0xffffff, transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending, toneMapped:false}));
   m.visible = false; m.frustumCulled = false; scene.add(m); VFX.rings.push({m, life:0, max:0.3, size:1, flat:false});
 }
-VFX.glow = new THREE.Sprite(new THREE.SpriteMaterial({map:puffTexture(), color:0xff8040, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}));
-VFX.glow.visible = false; scene.add(VFX.glow);
 
 // v2.12 a burst: hot streaks that stretch with their speed, glowing embers and a flash (particles.js)
 function vfxBurst(p, col, n, speed, up) {
@@ -197,40 +190,10 @@ function vfxRing(p, col, size, flat, life) {
   r.m.position.set(p.x, flat ? 0.02 : p.y, p.z); r.m.material.color.set(col); r.m.visible = true;
   if (flat) r.m.rotation.set(-Math.PI / 2, 0, 0);
 }
-function vfxShotKind(info) {
-  if (!info) return 'normal';
-  if (info.edge) return 'edge';
-  if (info.type === 'overhead') return 'smash';
-  if (info.drive) return 'drive';
-  if (info.curve) return 'curve';
-  if (info.type === 'dink') return 'dink';
-  return 'normal';
-}
-function vfxOnHit(info) {
-  if (!arcadeFx() || !info) return;
-  const kind = vfxShotKind(info), col = SHOT_COL[kind], p = info.p || Sim.ball.p, pw = info.power || 0.5;
-  const perfect = !info.edge && Math.abs(info.dtc || 1) <= 0.025;
-  VFX.shot = kind; VFX.trailCol.set(col);
-  vfxBurst(p, col, Math.round(14 + pw * 26 + (kind === 'smash' || kind === 'drive' ? 18 : 0)), 2.5 + pw * 4.5);
-  vfxRing(p, col, 0.45 + pw * 0.6 + (kind === 'smash' ? 0.6 : 0), false, 0.3);
-  if (perfect) { vfxBurst(p, SHOT_COL.perfect, 24, 5.5, 1.1); vfxRing(p, SHOT_COL.perfect, 1.3, false, 0.42); }
-  if (kind === 'smash' || kind === 'drive') FX.shake = Math.max(FX.shake, 0.03 + 0.03 * pw);
-}
-// v2.2 a signature move: a big burst + ring in the move's colour (in every character style), and the trail takes it on
+// v2.2 a signature move: a big burst + ring in the move's colour
 function vfxSig(id) {
   const sg = SIGS[id] || SIGS.super, p = Sim.ball.p;
   vfxBurst(p, sg.col, 60, 7, 1.2); vfxRing(p, sg.col, 1.8, false, 0.5); vfxRing(p, 0xffffff, 1.1, false, 0.35);
-  VFX.trailCol.set(sg.col); VFX.shot = 'drive';
-}
-function vfxOnBounce(x, z, impact) {
-  if (!arcadeFx()) return;
-  vfxRing({x, y:0, z}, VFX.trailCol.getHex(), 0.25 + Math.min(1, impact / 8) * 0.5, true, 0.45);
-  vfxBurst({x, y:0.04, z}, VFX.trailCol.getHex(), 6, 1.6, 0.6);
-}
-function vfxConfetti(x, z) {
-  if (!arcadeFx()) return;
-  cosConfetti(x, z, [0xff4d6d, 0xffd23f, 0x4fc3ff, 0x5ee08a, 0xb46cff, 0xffffff], 0, 90);
-  vfxBurst({x, y:1.0, z}, SHOT_COL.perfect, 30, 4, 1.4);
 }
 function vfxUpdate(dt, ballPos) {
   const cam = FX.cam || camera;
@@ -260,10 +223,6 @@ function vfxUpdate(dt, ballPos) {
     r.m.material.opacity = Math.max(0, r.life) * 0.9;
     if (!r.flat) r.m.quaternion.copy(cam.quaternion);
   }
-  // glow around the ball on power shots and smashes
-  const glowOn = arcadeFx() && (VFX.shot === 'drive' || VFX.shot === 'smash' || VFX.shot === 'curve') && Match.state === 'rally';
-  VFX.glow.visible = glowOn;
-  if (glowOn) { VFX.glow.position.copy(ballPos); VFX.glow.material.color.copy(VFX.trailCol); VFX.glow.scale.setScalar(0.45 + 0.08 * Math.sin(performance.now() / 60)); }
 }
 
 // ======================= v2.10 COSMETIC EFFECTS: ball trails, point-win effects, walkout effects =======================
@@ -292,7 +251,7 @@ function fxLater(fn, ms) { const g = FXH.gen; setTimeout(() => { if (FXH.gen ===
 function fxSetHost(h) {
   h = h || scene; if (FXH.host === h) return; FXH.host = h;
   PFX.init();
-  for (const o of [trailMesh, puffs, sparkPts, confPts, VFX.glow].concat(VFX.rings.map(r => r.m), PFX.meshes)) h.add(o);
+  for (const o of [trailMesh, puffs, sparkPts, confPts].concat(VFX.rings.map(r => r.m), PFX.meshes)) h.add(o);
 }
 function fxClearAll() {   // drop every live particle / ring / bolt and empty the trail (leaving the showcase)
   FXH.gen++;

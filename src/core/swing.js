@@ -6,7 +6,7 @@
 // Part 3 will drive the rig from these same paths (IK on the paddle bone), so the
 // animation stays in sync with the hit window.
 
-let PADDLE_SCALE = 1.25;   // drawn and collided 25% over regulation so it reads on screen (arcade: 50%)
+let PADDLE_SCALE = 1.25;   // drawn and collided 25% over regulation so it reads on screen
 const PADDLE_SHAPES = {   // face width / height incl. edge guard, handle length, superellipse exponent
   round:     {w:0.190, h:0.272, handle:0.135, n:3.0},
   elongated: {w:0.172, h:0.318, handle:0.140, n:4.5},
@@ -105,7 +105,7 @@ function makeFrame(P, n, tipWish) {
 function readyPose(a, t) {
   const body = bodyAt(a, t), f = fwdOf(a), r = rightOf(a);
   // v1.2: a little higher and closer, inside the arm's comfortable reach (the old spot forced a ~40 deg hunch)
-  const P = vadd(body, vadd(vadd(vscale(f, 0.36 * BODY_W), vscale(r, 0.28 * BODY_W)), V3(0, (BODY_STYLES[BODY_STYLE] || BODY_STYLES.realistic).readyY * BODY_S, 0)));
+  const P = vadd(body, vadd(vadd(vscale(f, 0.36 * BODY_W), vscale(r, 0.28 * BODY_W)), V3(0, BODY_STYLES.realistic.readyY * BODY_S, 0)));
   return makeFrame(P, vadd(f, V3(0, 0.1, 0)), vadd(V3(0, 0.85, 0), vscale(r, 0.3)));
 }
 function pathPose(a, sw, t) {
