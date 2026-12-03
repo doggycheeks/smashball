@@ -3,7 +3,7 @@
 Version: see `src/version.js` (also shown in the main menu).
 
 ## Play
-- **Online:** https://pickleball-3d-bkv1.onrender.com (updates itself on every push to `main`).
+- **Online:** https://dink-pickelball.onrender.com (updates itself on every push to `main`).
 - **Offline:** double-click `index.html` (or the one-file build `dist/pickleball.html`). It works from `file://`, no
   installs. Online matches need an account and an internet connection.
 

@@ -1,6 +1,12 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
-Working on: new website address (dink-pickelball.onrender.com) in the reset link + docs
+
+## 2026-12-03 · v2.15.2 · main · new website address
+What: owner: pickleball-3d-bkv1.onrender.com got blocked; the site is now https://dink-pickelball.onrender.com.
+SITE_URL (cloud.js, where password-reset links land) + README + CLAUDE.md point there. Match server unchanged.
+Note: PR #31 (ready stance) is also numbered v2.15.1 on its branch: bump it past 2.15.2 when it lands.
+Files: src/cloud.js, README.md, CLAUDE.md, src/ui/whatsnew.js, src/version.js
+Don't undo: SITE_URL = the dink-pickelball address (unless the owner moves the site again).
 
 ## 2026-12-03 · v2.15.1 · main · password reset link
 What: owner: players couldn't open the reset email's link. Auth logs: the link verified, then redirected to Supabase's

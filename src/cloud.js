@@ -67,7 +67,7 @@ async function cloudSignOut() { await Cloud.sb.auth.signOut(); }
 // v2.15.1: from the downloaded file the link used to go to Supabase's Site URL (it was still the default
 // http://localhost:3000, which doesn't open): it now always goes to the website. Supabase only follows a redirect that is
 // in Authentication -> URL Configuration -> Redirect URLs (else it uses the Site URL): keep the website there.
-const SITE_URL = 'https://pickleball-3d-bkv1.onrender.com/';
+const SITE_URL = 'https://dink-pickelball.onrender.com/';
 async function cloudResetSend(email) {
   email = String(email || '').trim();
   if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter the email you signed up with');

@@ -32,8 +32,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
     line at the top of your log and push it before you start; remove it (and add the finished entry) when done.
 - **Never** force-push main, rewrite its history, or delete the other person's branches.
 - Shared files both Claudes rely on: this CLAUDE.md (keep its sections current), README.md, `changes/`.
-- **The game online:** https://pickleball-3d-bkv1.onrender.com (Render static site, redeploys on every push to main;
-  NOT pickleball-3d.onrender.com, that's someone else's). Match server: wss://pickleball-3d-server.onrender.com
+- **The game online:** https://dink-pickelball.onrender.com (Render static site, redeploys on every push to main; since
+  v2.15.2 - the old pickleball-3d-bkv1.onrender.com got blocked; NOT pickleball-3d.onrender.com, that's someone else's). Match server: wss://pickleball-3d-server.onrender.com
   (`GAME_SERVER` in src/net.js). Render's dashboard belongs to the repo owner; deploy results show next to each commit
   on GitHub. If a push breaks the site, fix forward with a new commit.
 
@@ -273,6 +273,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - v2.15.1: the reset link always redirects to the website (`SITE_URL` in cloud.js) unless the game itself runs on a real
   http(s) host. The project's Site URL was still Supabase's default http://localhost:3000, so the link "wouldn't open".
   Supabase only honours redirectTo if it's listed in Authentication -> URL Configuration -> Redirect URLs.
+  v2.15.2: the site moved to https://dink-pickelball.onrender.com/ (`SITE_URL`); if it moves again, change SITE_URL,
+  README, the line at the top of this file, and Supabase's Site URL + Redirect URLs.
 
 ## v2.1.1 (hit registration, kitchen dives, menu pose, hats, chin)
 - Hit registration: `chooseContact` (human swings) measures reach from where the athlete WILL stand when the ball
