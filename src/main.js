@@ -90,6 +90,7 @@ function swingPressed(k, forcePower, charge) {
   if (Game.mode === 'watch') return;
   const mods = heldMods(k, forcePower), idx = localSides()[k];
   mods.charge = clamp(charge == null ? 0.75 : charge, 0, 1);
+  const hk = Sim.hack[idx]; if (hk && hk.power && Sim.hackOK) mods.charge = 1;   // (v2.16 DEV hack: full-power hits)
   if (typeof tutorialOnSwing === 'function') tutorialOnSwing(k, mods);
   if (Game.mode === 'guest') return guestSwing(mods);
   if (idx == null || !Sim.inputs[idx]) return;
@@ -161,6 +162,7 @@ function keyAim(side, r, f) {
 }
 function readInputs() {
   if (Game.mode === 'watch') return;   // (v2.8 spectating)
+  hackSync();   // (v2.16 DEV hacks, src/ui/devhacks.js)
   const pads = pollPads();
   if (Game.mode === 'local') {
     localSides().forEach((idx, k) => {
@@ -356,7 +358,7 @@ function guestFrame(dt) {
   for (let j = 0; j < Sim.players.length; j++) {
     if (j === mi || !s1.P[j] || !s0.P[j]) continue;
     const o = Sim.players[j];
-    o.prev = {x:s0.P[j].x, z:s0.P[j].z}; o.pos = {x:s1.P[j].x, z:s1.P[j].z}; o.vel = {x:s1.P[j].vx, z:s1.P[j].vz};
+    o.prev = {x:s0.P[j].x, z:s0.P[j].z, y:s0.P[j].h || 0}; o.pos = {x:s1.P[j].x, z:s1.P[j].z}; o.vel = {x:s1.P[j].vx, z:s1.P[j].vz}; o.alt = s1.P[j].h || 0;
     o.swing = swingFromNet(latest.P[j].s);
     o.dive = diveFromNet(latest.P[j].d) || (o.dive && rt < o.dive.tDone ? o.dive : null);
   }
@@ -383,9 +385,10 @@ function guestFrame(dt) {
       if (rt >= me.dive.tDone) { me.dive = null; me.vel = {x:0, z:0}; }
     } else driveHuman(me, myIn, TICK);
     if (tickCount % netEvery() === 0) netSend('state', {k:'in', mx:myIn.mx, mz:myIn.mz, aim:myIn.aim,
-      x:me.pos.x, z:me.pos.z, vx:me.vel.x, vz:me.vel.z, g:Net.gen, lag:Math.round((netInterp() + Net.rtt / 2 + 0.04) * 1000) / 1000});
+      x:me.pos.x, z:me.pos.z, vx:me.vel.x, vz:me.vel.z, g:Net.gen, lag:Math.round((netInterp() + Net.rtt / 2 + 0.04) * 1000) / 1000,
+      h:me.alt > 0.005 ? r3(me.alt) : 0, hk:hackNet(Sim.hack[mi])});   // (v2.16 DEV hacks)
   }
-  me.prev = {x:me.pos.x, z:me.pos.z};
+  me.prev = {x:me.pos.x, z:me.pos.z, y:me.alt};
   Clock.tickStart = s0.t; Clock.span = Math.max(1e-3, s1.t - s0.t);
   _bp.set(Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z);
   drawFrame(rt, _bp, dt);
@@ -457,7 +460,7 @@ async function startMatch(mode, opts) {
   simInit(cfg, looks, ctrl);
   if (mode === 'guest' || mode === 'watch') { Net.gen = Sim.gen; Net.snaps = []; }
   acc = 0; guestAcc = 0; tickCount = 0; Debug.trail.length = 0;
-  Game.startedAt = performance.now(); Game.recorded = mode === 'watch';   // (spectating records nothing)
+  Game.startedAt = performance.now(); Game.recorded = mode === 'watch'; Game.hacked = false;   // (spectating records nothing)
   Game.stats = {rallies:0, longest:0, hits:[0, 0], perfect:[0, 0], best:[0, 0], faults:[0, 0], winners:[0, 0]};
   Object.assign(FX, {finale:null, slowmo:1, shake:0, serveCam:0, trail:[]}); for (const c of cams) c.userData.base = null;
   // v2.4.1: draw the new court once BEHIND the loading screen before showing it. The first frame of a new map compiles
@@ -591,7 +594,7 @@ function gameOver(w) {
   $('rematchBtn').disabled = Game.lobby && !Lobby.host && !Lobby.auto;
   $('results').classList.toggle('lost', !(won || Game.mode === 'local' || watching));   // v2.13 (win / loss banner colours)
   $('results').classList.add('on');
-  if (!Game.recorded && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // v1.6: stats + leaderboard (once per match)
+  if (!Game.recorded && !Game.hacked && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // v1.6: stats + leaderboard (once per match; v2.16: not a hacked one)
   Game.recorded = true;
   Match.state = 'over';
 }
