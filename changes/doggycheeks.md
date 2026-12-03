@@ -1,6 +1,8 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+Working on: password reset link opened localhost (from the downloaded file) - small fix on main
+
 ## 2026-12-03 · v2.15.0 · PR · Arcade character style removed
 What: owner: remove the arcade character option completely. Gone: BODY_STYLES.arcade, CHIBI bone scales, the arcade jump
 shots / head tilt / strong morph / IK lift (models.js), the closer arcade camera and arcade-only VFX (hit sparks, bounce
