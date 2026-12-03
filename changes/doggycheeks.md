@@ -1,6 +1,8 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+Working on: smoother clothes / hair / hats (subdivided in Blender) + anti-aliasing in matches - PR doggycheeks/smooth-models
+
 ## 2026-12-03 · v2.13.1 · main · DEV title
 What: owner: a DEV title for the two developer accounts. TITLES 'dev' unlocks only for accounts whose id hashes are in
 DEV_HASH (profile.js; hashes so no ids or names are in the public repo); hidden from everyone else's title list; worn
