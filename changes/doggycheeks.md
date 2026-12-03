@@ -1,6 +1,8 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+Working on: AAA-style UI redesign (bright lobby look; menus, HUD, pause, results, loading) - PR doggycheeks/aaa-ui
+
 ## 2026-12-02 · v2.12.3 · PR · round-number ranks
 What: owner: round numbers instead of 750 / 1050 / 1350. RANKS 600 / 800 / 1000 / 1200 / 1400 / 1600 (owner picked steps of
 200); CPU_ELO 300 / 500 / 850 / 1250, rankedCpuDiff 500 / 800 / 1200, PLACE_MAX 1399, PLACE_TEST 300, SEASON_PIVOT 600.
