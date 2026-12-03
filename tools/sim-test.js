@@ -647,4 +647,55 @@ check('the AI dives for balls it cannot otherwise reach', aiDives > 0, aiDives +
   check('no duplicate while new items of that rarity are left; duplicates pay XP', dupWhileFresh === 0 && p2.xp > 0 && p2.packsOpened === 40);
 }
 
+// ---------- 16. v2.16 DEV hacks: auto / anywhere hits return every ball with no faults; flying; nothing in ranked
+{
+  __out('\n[16] DEV hacks');
+  const run = (hack, ok) => {
+    simInit({diff:'legend', target:11}, LOOK, {paddleShape:'elongated'});
+    Sim.hackOK = ok; Sim.hack[0] = hack;
+    let ticks = 0, hits = 0, lost = 0, faults = 0, serveT = 0.5;
+    while (Match.state !== 'over' && ticks < 120 * 60 * 20) {
+      Sim.input.mx = Sim.input.mz = 0; Sim.input.aim = {x:rand(-2.5, 2.5), z:rand(-6.2, -2.5)};
+      if (Match.state === 'serve' && Match.serverIdx === 0) { Sim.input.aim = {x:-Math.sign(Match.serverX) * 1.4, z:-4.5}; if ((serveT -= TICK) <= 0) { Sim.input.swing = true; serveT = 0.5; } }
+      simTick(); ticks++;
+      for (const e of Sim.events) {
+        if (e.type === 'hit' && e.side === 0) hits++;
+        if (e.type === 'rallyEnd' && e.winner === 1) { lost++; if (/TWO-BOUNCE|KITCHEN|DOUBLE/.test(e.reason || '')) faults++; }
+      }
+      Sim.events.length = 0;
+    }
+    return {hits, lost, faults, score:Match.score.slice(), over:Match.state === 'over'};
+  };
+  const auto = run({auto:true}, true);
+  __out('  auto hit, never moving, vs Legend: ' + JSON.stringify(auto));
+  check('auto hit wins a match against Legend without moving, no hack-caused faults', auto.over && auto.score[0] === 11 && auto.faults === 0);
+  const off = run({auto:true}, false);
+  check('hacks do nothing when not allowed (ranked)', off.score[1] === 11 && off.hits <= 12, JSON.stringify(off));
+  // hit from anywhere: a press hits the ball at once from the far corner
+  simInit({diff:'medium', target:11}, LOOK, {paddleShape:'elongated'}); Sim.hackOK = true; Sim.hack[0] = {reach:true};
+  let pressedHit = 0, presses = 0;
+  for (let k = 0; k < 120 * 60 && presses < 20; k++) {
+    const a = Sim.players[0]; a.pos.x = -HW - 1; a.pos.z = HL + 3;
+    Sim.input.aim = {x:0, z:-5};
+    if (Match.state === 'serve' && Match.serverIdx === 0 && k % 60 === 0) Sim.input.swing = true;
+    const ready = hackReady(a) && Sim.ball.p.z > -HL + 1 && Sim.ball.v.z > 0;
+    if (ready) { Sim.input.swing = true; presses++; }
+    simTick();
+    if (ready && Sim.events.some(e => e.type === 'hit' && e.side === 0)) pressedHit++;
+    Sim.events.length = 0;
+  }
+  check('hit from anywhere: every press hits the ball at once', presses >= 5 && pressedHit === presses, pressedHit + ' / ' + presses);
+  // flying: up with R, anywhere (over the net), the ball passes through
+  simInit({diff:'medium', target:11}, LOOK, {paddleShape:'elongated'}); Sim.hackOK = true; Sim.hack[0] = {fly:true};
+  const f = Sim.players[0]; Sim.input.fu = true;
+  for (let k = 0; k < 240; k++) simTick();
+  Sim.input.fu = false;
+  const flew = f.alt, bodyY = bodyAt(f, Sim.t).y;
+  const ms = Match.state; Match.state = 'rally'; f.pos.z = -5; f.pos.x = HW + 3; clampAthlete(f); Match.state = ms; const crossed = f.pos.z === -5 && f.pos.x === HW + 3;   // (not while serving: a server stays behind the line)
+  if (Match.serverIdx === 0) { f.pos.z = HL + 1; f.pos.x = Match.serverX; }
+  Sim.hack[0] = null; for (let k = 0; k < 600; k++) simTick();
+  check('flying: R lifts you, you can go anywhere (over the net), you float down when it\'s off', flew > 4 && crossed && Math.abs(bodyY - flew) < 0.1 && f.alt === 0,
+    'alt ' + flew.toFixed(2) + ' crossed ' + crossed + ' bodyY ' + bodyY.toFixed(2) + ' alt after ' + f.alt);
+}
+
 __out('\n' + passed + ' passed, ' + failed + ' failed');

@@ -77,7 +77,7 @@ const Clock = {tickStart:0, span:0};   // span 0 = one sim tick (online guest us
 
 function makeAthlete(side, look, idx) {   // idx: index in Sim.players (singles: = side; doubles partners are 2 and 3)
   const a = {side, idx:idx == null ? side : idx, facing:side === 0 ? -1 : 1, pos:{x:0, z:0}, prev:{x:0, z:0}, vel:{x:0, z:0},
-    swing:null, swingCd:0, volleyT:0, frozen:false, look:null, dims:null, sig:0, sigArmed:false};
+    swing:null, swingCd:0, volleyT:0, frozen:false, look:null, dims:null, sig:0, sigArmed:false, alt:0};   // (alt: v2.16 flying)
   setAthleteLook(a, look);
   return a;
 }
@@ -86,7 +86,7 @@ const fwdOf = a => V3(0, 0, a.facing);
 const rightOf = a => V3(-a.facing, 0, 0);
 function bodyAt(a, t) {
   const k = clamp((t - Clock.tickStart) / (Clock.span || TICK), 0, 1);
-  return V3(lerp(a.prev.x, a.pos.x, k), 0, lerp(a.prev.z, a.pos.z, k));
+  return V3(lerp(a.prev.x, a.pos.x, k), lerp(a.prev.y || 0, a.alt || 0, k), lerp(a.prev.z, a.pos.z, k));   // (y: v2.16 flying)
 }
 function shoulderOf(a, body) { return vadd(body, vadd(vscale(rightOf(a), 0.22 * BODY_W), V3(0, 1.42 * BODY_S, 0))); }
 function handHoldPos(a, body) { // where the server holds / drops the ball
