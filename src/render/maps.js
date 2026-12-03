@@ -333,7 +333,10 @@ const GradeShader = {
 };
 const Post = {composer:null, bloom:null, grade:null, ao:null, on:false,
   init() {
-    const c = this.composer = new THREE.EffectComposer(renderer);
+    // v2.14: the composer's own targets are multisampled (4x MSAA): the renderer's antialias flag does nothing once a
+    // scene goes through post-processing, so every edge in a match (clothes, lines, the net) was a stair step
+    const pr = renderer.getPixelRatio(), rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, {type:THREE.HalfFloatType, samples:4});
+    const c = this.composer = new THREE.EffectComposer(renderer, rt);
     this.render = new THREE.RenderPass(scene, camera); c.addPass(this.render);
     this.ao = new THREE.GTAOPass(scene, camera, innerWidth, innerHeight); this.ao.enabled = false; c.addPass(this.ao);
     this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 0.85); c.addPass(this.bloom);

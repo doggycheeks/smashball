@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.14.0', 'Smoother players', [
+    'Clothes, hair and hats are smooth now: no more little jagged corners on sleeves, hems, hoods, ponytails and hat brims.',
+    'Collars sit neatly around the neck, and skin no longer pokes through at necklines, straps and ankles.',
+    'Matches are anti-aliased on Medium, High and Ultra: court lines, the net and the players have clean edges instead of stair-steps.']],
   ['2.13.1', 'DEV title', [
     'The game\'s developers now wear a DEV title in their walkout intro and on their player card.']],
   ['2.13.0', 'New lobby look', [
