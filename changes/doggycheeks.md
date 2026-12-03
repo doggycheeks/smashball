@@ -1,6 +1,8 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
+Working on: removing the Arcade character style completely - PR doggycheeks/remove-arcade
+
 ## 2026-12-03 · v2.14.0 · PR #29 · smooth clothes / hair / hats + anti-aliasing
 What: owner: clothes and character models had lots of small jagged edges; model them smooth in Blender.
 1) Matches had no anti-aliasing on Medium / High / Ultra: the EffectComposer's render targets ignore the renderer's
