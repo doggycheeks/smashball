@@ -19,10 +19,8 @@ Working on the game with someone else? Read the "Working together" rules at the 
   default, Settings → Gameplay) is a magnet: you move, and within ~1.9 m of the right spot your player is pulled onto it
   as the ball arrives, on whichever side (forehand / backhand) is nearer (`assistPlan` in `src/core/sim.js`, same rules
   as the AI: the serve and return bounce, no volleys from the kitchen).
-- **Character style** (Settings → Graphics): **Arcade** (default) = ~1.15 m chibi athletes (bone scales `CHIBI` in
-  `src/render/models.js`, chunkier body morph), a 1.5x paddle, jump shots for high balls and arcade VFX (`src/render/fx.js`:
-  colour-coded sparks + shockwave rings, bounce rings, coloured trails, power glow, confetti); **Realistic** = 164 cm
-  athletes. `setBodyStyle()` in `src/core/constants.js` sets the matching reach / heights for the simulation.
+- **Body:** one style, life-size 164 cm athletes (the old Arcade chibi style was removed in v2.15). `setBodyStyle()` in
+  `src/core/constants.js` sets the reach / heights for the simulation.
 - **2 players, same keyboard** – split screen. P1: W A S D + Space (L-Shift power, Q/E curve). P2: arrow keys + Enter
   (R-Shift power, `,`/`.` curve). Hold a direction while hitting to aim (left/right = angle, up = deep, down = short).
 - **Play a friend (Host / Join)** – peer-to-peer WebRTC. The host gets a 6-character code and the friend types it in. The code is

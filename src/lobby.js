@@ -136,7 +136,7 @@ function lobbyStart() {
   if (!Lobby.host) return;
   const used = seatsUsed(), doubles = Lobby.format === 'doubles';
   let map = Lobby.map; if (!(map in MAPS)) { const ids = Object.keys(MAPS); map = ids[Math.floor(Math.random() * ids.length)]; }
-  const cfg = {diff:Lobby.diff, target:11, bestOf:+Lobby.bestOf || 1, format:doubles ? 'doubles' : 'singles', court:S.court, map, style:S.style};
+  const cfg = {diff:Lobby.diff, target:11, bestOf:+Lobby.bestOf || 1, format:doubles ? 'doubles' : 'singles', court:S.court, map};
   const looks = [], pnames = [], ctrl = [], assign = {}, ratings = [];
   for (const s of used) {
     const id = Lobby.seats[s], p = id >= 0 ? Lobby.people[id] : null;

@@ -169,7 +169,7 @@ async function cloudRecordMatch(winner) {
     mode, won:winner === me, my_score:Match.score[me] | 0, opp_score:Match.score[1 - me] | 0,
     opponent:String(mode === 'ai' ? (Game.names[1 - me] || 'AI') + ' (' + ((OPTS.diff.find(d => d[0] === Sim.cfg.diff) || [0, 'Amateur'])[1]) + ')' : Game.names[1 - me] || '').slice(0, 40),
     difficulty:mode === 'ai' ? Sim.cfg.diff || null : null, map:(Sim.cfg.map || MapFX.id || '').slice(0, 20) || null,
-    style:S.style === 'realistic' ? 'realistic' : 'arcade', rallies:Math.min(999, st.rallies | 0), longest_rally:Math.min(999, st.longest | 0),
+    style:'realistic', rallies:Math.min(999, st.rallies | 0), longest_rally:Math.min(999, st.longest | 0),
     duration_s:Math.max(0, Math.min(86400, Math.round((performance.now() - (Game.startedAt || performance.now())) / 1000)))
   };
   row.format = isDoubles() ? 'doubles' : 'singles';

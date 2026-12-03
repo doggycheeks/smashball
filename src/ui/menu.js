@@ -103,7 +103,7 @@ const CATS = {
   Body:L => {
     heading(L.el, 'Body type'); tiles(L.el, OPTS.body, () => L.look.body, v => L.set('body', v));
     heading(L.el, 'Skin tone'); slider(L.el, 0, 1, 0.01, () => L.look.skinT ?? 0.5, v => { L.look.skinT = v; L.set('skin', skinFromT(v)); }, () => '');
-    heading(L.el, 'Height'); slider(L.el, 0.94, 1.06, 0.005, () => L.look.height || 1, v => L.set('height', v), v => Math.round(178 * BODY_STYLES[BODY_STYLE].rig * (BODY_STYLE === 'arcade' ? 0.98 : 1) * v) + ' cm');
+    heading(L.el, 'Height'); slider(L.el, 0.94, 1.06, 0.005, () => L.look.height || 1, v => L.set('height', v), v => Math.round(178 * BODY_STYLES.realistic.rig * v) + ' cm');
   },
   Hair:L => {
     heading(L.el, 'Style'); tiles(L.el, OPTS.hair, () => L.look.hair, v => { L.set('hair', v); renderCustom(); });
@@ -331,7 +331,6 @@ function renderSettings() {
   const setChips = (key, opts, after) => c => { const d = document.createElement('div'); d.className = 'chips'; c.appendChild(d); chips(d, opts, () => S[key], v => { S[key] = v; save(); after && after(v); }); };
   const vol = key => c => { const d = document.createElement('div'); d.style.width = '100%'; c.appendChild(d); slider(d, 0, 1, 0.01, () => S[key], v => { S[key] = v; save(); }, v => Math.round(v * 100) + '%'); };
   heading(p, 'Graphics');
-  row('Character style', setChips('style', OPTS.style, v => { if (app !== 'game') { setBodyStyle(v); refreshPreview(); } }), 'Arcade: short, stubby players with big paddles, jump shots and extra hit effects · Realistic: life-size players (changes apply from the next match)');
   row('Quality', setChips('quality', OPTS.quality, () => applyGraphics()), 'Low: no shadows, 1x resolution · Ultra: sharpest shadows, full resolution');
   row('Rank effects', setChips('rankFx', OPTS.onoff), 'Smoke wisps and glints on rank reward paddles and the Pickle King crown (off on Low quality)');
   row('Ball trail', setChips('trail', OPTS.onoff));
@@ -498,7 +497,7 @@ function renderPreview(dt, now) {
   if (preview.rig) {
     preview.swayT = (preview.swayT || 0) + dt;
     if (preview.auto) preview.yaw = Math.PI + 0.42 * Math.sin(preview.swayT * 0.35);   // gentle sway, never spins round
-    const arc = BODY_STYLE === 'arcade', hgt = (preview.rig.look.height || 1) * (arc ? 0.62 : BODY_S), v = VIEWS[preview.view] || VIEWS.full, d = v.d * preview.zoom * (arc ? 0.66 : 1);
+    const hgt = (preview.rig.look.height || 1) * BODY_S, v = VIEWS[preview.view] || VIEWS.full, d = v.d * preview.zoom;
     let tgt = new THREE.Vector3(0, v.y * hgt, 0);
     if (preview.view === 'paddle' && preview.paddle) {   // v2.2.1: the relaxed menu stance holds the paddle low at the side: look at it
       preview.paddle.getWorldPosition(_pv); _pv.y += 0.12; preview.tgt = preview.tgt || _pv.clone(); preview.tgt.lerp(_pv, Math.min(1, dt * 6)); tgt = preview.tgt.clone();

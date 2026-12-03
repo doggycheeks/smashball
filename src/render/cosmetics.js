@@ -1,6 +1,5 @@
 // ======================= COSMETICS (v2.10): procedural headwear, hair, necklaces, glasses, earrings, watches =======================
-// Everything here is built in code and FITTED to each athlete at construction (bind pose, skinned vertex positions, so the
-// arcade style's big head works too): the skull (head-weighted body vertices), the eyes (the sunglasses mesh), the ears,
+// Everything here is built in code and FITTED to each athlete at construction (bind pose, skinned vertex positions): the skull (head-weighted body vertices), the eyes (the sunglasses mesh), the ears,
 // the left wrist (the wristbands mesh) and, per top, the surface round the neck (so a necklace lies ON the chosen top -
 // the old skinned chain floated off thick tops and swung loose with cloth physics). Each piece is one group attached
 // rigidly to a bone (head / chest / forearm.L), so it follows every animation. AthleteRig.setLook -> cosApply(rig, look).

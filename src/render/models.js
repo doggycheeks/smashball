@@ -354,10 +354,6 @@ function swingClipName(a, sw) {
 const DIVE_FLESH = [['head', 0.1], ['chest', 0.11], ['spine', 0.11], ['hips', 0.1], ['upperarm.R', 0.05], ['upperarm.L', 0.05],
   ['forearm.R', 0.04], ['forearm.L', 0.04], ['hand.R', 0.03], ['hand.L', 0.03], ['thigh.R', 0.07], ['thigh.L', 0.07],
   ['shin.R', 0.05], ['shin.L', 0.05], ['foot.R', 0.04], ['foot.L', 0.04], ['toe.R', 0.02], ['toe.L', 0.02]];
-// arcade proportions: each bone's scale relative to the body root (local scale = this / parent's)
-const CHIBI = {spine:1.05, chest:1.1, neck:0.7, head:1.6, 'clavicle.R':1.1, 'clavicle.L':1.1, 'upperarm.R':0.88, 'upperarm.L':0.88,
-  'forearm.R':0.88, 'forearm.L':0.88, 'hand.R':1.3, 'hand.L':1.3, 'grip.R':1.3, 'grip.L':1.3, 'thigh.R':0.78, 'thigh.L':0.78,
-  'shin.R':0.78, 'shin.L':0.78, 'foot.R':1.3, 'foot.L':1.3, 'toe.R':1.3, 'toe.L':1.3};
 // where the fist sits on the handle, measured from the face (0.5 = middle; pickleball players hold near the butt)
 const FABRIC_RE = /^(Shirt|Shorts|Trim|Headwear|Wristband|Socks|Shoe|Sleeve|Knee|Dress|Polo)/i;   // v2.3.2 matte clothes
 const SR_AFTER = 0.4;   // v2.3.2: seconds of sideways running before the athlete turns and runs (was 1.0)
@@ -403,17 +399,7 @@ class AthleteRig {
     this.cloth = {};          // mesh name -> [ClothSim] (one per glTF primitive that has free vertices)
     const hat = this.meshes.Hat;
     if (hat && hat.isMesh) { this.hatGeo = hat.geometry; }
-    // arcade style: big head, short stubby limbs, big hands and feet (bone scales; clothing is skinned, so it follows)
-    this.style = BODY_STYLE;
-    if (this.style === 'arcade') {
-      for (const [n, sc] of Object.entries(CHIBI)) {
-        const bone = this.b[n]; if (!bone) continue;
-        let pn = bone.parent && bone.parent.isBone ? bone.parent.name : null;
-        const parentS = pn && CHIBI[pn.replace(/([RL])$/, '.$1')] || 1;   // sanitized names drop the dot
-        bone.scale.setScalar(sc / parentS);
-      }
-    }
-    this.styleScale = BODY_STYLES[this.style].rig;
+    this.styleScale = BODY_STYLES.realistic.rig;
     // rest pose (model at the origin, unrotated)
     this.model.updateMatrixWorld(true);
     this.rest = {};
@@ -479,7 +465,7 @@ class AthleteRig {
     this.model.updateMatrixWorld(true);
     let body = null; this.model.traverse(o => { if (o.isSkinnedMesh && /^Body/i.test(o.name) && !body) body = o; });
     if (!body) return;
-    // (skinned positions: the arcade style scales the head bone 1.6x, and the crown must fit that head)
+    // (skinned positions, so the crown fits the head as it is drawn)
     const v = new THREE.Vector3(), skull = [], at = (m, i) => m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).clone();
     { const pos = body.geometry.attributes.position, si = body.geometry.attributes.skinIndex, sw = body.geometry.attributes.skinWeight;
       const hi = body.skeleton.bones.indexOf(head);
@@ -607,7 +593,7 @@ class AthleteRig {
       const c = colors[o.material.name.split('_')[0]];   // fabric materials are named e.g. Shirt_fleece
       if (c) o.material.color.set(c);
       if (o.morphTargetDictionary) {
-        const on = {[bodyKey]:1, ...(this.style === 'arcade' && bodyKey !== 'strong' ? {strong:0.65} : {}), flat:FLATTENS_HAIR[look.headwear] ? 1 : 0, low:look.headwear === 'backcap' ? 1 : 0,
+        const on = {[bodyKey]:1, flat:FLATTENS_HAIR[look.headwear] ? 1 : 0, low:look.headwear === 'backcap' ? 1 : 0,
           over:(o.name.startsWith('Chain') && THICK_TOPS[look.top]) || (o.name.startsWith('Wristbands') && LONG_SLEEVES[look.top]) ? 1
             : o.name.startsWith('Chain') ? (look.top === 'tank' || look.top === 'dress' ? 0.3 : 1) : 0};   // v2.4.1: a chain sits ON a thin top too (it sank into the tee)
         for (const [k, i] of Object.entries(o.morphTargetDictionary)) o.morphTargetInfluences[i] = on[k] || 0;
@@ -700,7 +686,7 @@ class AthleteRig {
 
   // Collision capsules around the body (slightly inside the skin; the backstop handles detail)
   capsules() {
-    const k = this.root.scale.x;   // capsules are in world units: follow the body (and per-bone arcade) scale
+    const k = this.root.scale.x;   // capsules are in world units: follow the body scale
     const ws = n => this.b[n].getWorldScale(_v4).x;
     const b = this.b, w = n => b[n].getWorldPosition(new THREE.Vector3()), s = this.capScale * ws('chest'), hs = this.hipScale * ws('hips');
     const caps = [], up = new THREE.Vector3(0, 1, 0);
@@ -921,7 +907,7 @@ class AthleteRig {
   static clips() {
     if (AthleteRig._clips) return AthleteRig._clips;
     const UPPER = /^(spine|chest|neck|head|clavicle|upperarm|forearm|hand|grip)/;
-    // scale tracks are constant 1 in every clip: drop them so they never undo the arcade body proportions
+    // scale tracks are constant 1 in every clip: drop them (they only cost time)
     const src = Models.core.athlete.animations.map(c => new THREE.AnimationClip(c.name, c.duration, c.tracks.filter(t => !/\.scale$/.test(t.name))));
     const out = src.slice();
     for (const c of src) {
@@ -936,13 +922,7 @@ class AthleteRig {
   update(a, pose, ballPos, dt, backhand, ctx) {
     const st = this.state, t = pose.t, body = bodyAt(a, t), state = (ctx && ctx.state) || 'rally';
     const fwd = new THREE.Vector3(0, 0, a.facing), right = new THREE.Vector3(-a.facing, 0, 0), up = new THREE.Vector3(0, 1, 0);
-    // arcade jump shots: a short athlete leaps for a ball above its comfortable reach
-    let jumpY = 0;
-    if (this.style === 'arcade' && a.swing && !swingOver(a.swing, t)) {
-      const s2 = a.swing, need = s2.C.y - 0.98, u = (t - (s2.tc - 0.24)) / 0.5;
-      if (need > 0 && u > 0 && u < 1) jumpY = Math.min(0.8, need * 1.1) * Math.sin(Math.PI * u);
-    }
-    this.root.position.set(body.x, jumpY, body.z);
+    this.root.position.set(body.x, 0, body.z);
     this.root.rotation.y = a.facing > 0 ? Math.PI : 0;
     const k = x => Math.min(1, dt * x);
     // ---------- v1.8.9 dive: the 'dive' / 'dive_l' clip plays on the dive's own timeline (push-off .. contact warped
@@ -1086,8 +1066,8 @@ class AthleteRig {
     this.mixer.update(0);
     for (let i = 0; i < B.length; i++) { this.animP[i].copy(B[i].position); this.animQ[i].copy(B[i].quaternion); }
     this.model.updateMatrixWorld(true);
-    // v1.8.9: a diving body never sinks into the court (the clips are grounded for the standard body; arcade
-    // proportions and body types differ a little): lift the root by however far the lowest joint + its flesh is under
+    // v1.8.9: a diving body never sinks into the court (the clips are grounded for the standard body; body
+    // types differ a little): lift the root by however far the lowest joint + its flesh is under
     if (wDive > 0.01) {
       const ks = this.root.scale.x; let lo = 9;
       for (const [n, r] of DIVE_FLESH) { const b = this.b[n]; if (b) lo = Math.min(lo, b.getWorldPosition(_v4).y - r * ks); }
@@ -1174,7 +1154,7 @@ class AthleteRig {
       const h = new THREE.Vector3(gap.x, 0, gap.z), hl = h.length(), maxH = 0.6 * this.styleScale / 0.92;
       if (hl > maxH) h.multiplyScalar(maxH / hl);
       need.copy(h);
-      if (gap.y > 0) need.y = Math.min(gap.y, this.style === 'arcade' ? 0.6 : 0.3);
+      if (gap.y > 0) need.y = Math.min(gap.y, 0.3);
       else lowNeed = Math.min(-gap.y, 0.3);
     }
     // a paddle path that runs into the chest (contact tight to the body): the body makes room instead
@@ -1243,7 +1223,7 @@ class AthleteRig {
       if (sw) { if (!st.leftRel) st.leftRel = tgt.clone().sub(this.root.position); tgt = st.leftRel.clone().add(this.root.position); }
       else st.leftRel = null;
       // (eased, body-relative: when a swing ends the target jumps from where the hand let go back onto the paddle,
-      // and a jump let the short arcade arm's elbow flip over)
+      // and a jump flipped the elbow over)
       const relT = tgt.clone().sub(this.root.position);
       st.leftTgt = st.leftTgt ? st.leftTgt.lerp(relT, k(10)) : relT;
       tgt = st.leftTgt.clone().add(this.root.position);
@@ -1271,7 +1251,7 @@ class AthleteRig {
     const pitchT = clamp(Math.atan2(tb.y, Math.hypot(tb.x, tb.z)), -0.45, 0.4) * (1 - st.wReact) * (play ? 1 : 0.3) * (1 - wDive);
     st.headYaw += (yawT - st.headYaw) * k(10); st.headPitch += (pitchT - st.headPitch) * k(10);
     this.rotWorld(head, up, -st.headYaw * 0.6);
-    this.rotWorld(head, right, st.headPitch * 0.45 + (this.style === 'arcade' ? 0.28 : 0));   // arcade: big heads look up, not at their shoes
+    this.rotWorld(head, right, st.headPitch * 0.45);
 
     if (this.custom) {   // v2.2 imported model: the rig keeps running hidden underneath (custom_model.js)
       this.model.visible = false;

@@ -1,7 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
 
-Working on: removing the Arcade character style completely - PR doggycheeks/remove-arcade
+## 2026-12-03 · v2.15.0 · PR · Arcade character style removed
+What: owner: remove the arcade character option completely. Gone: BODY_STYLES.arcade, CHIBI bone scales, the arcade jump
+shots / head tilt / strong morph / IK lift (models.js), the closer arcade camera and arcade-only VFX (hit sparks, bounce
+rings, power-shot glow, point confetti, coloured trail: fx.js, main.js), the Settings -> Character style row and OPTS.style,
+style in match / lobby cfg, the arcade sim-test (now 52 tests). setBodyStyle() takes no argument; S.style forced to
+'realistic' at load; cloudRecordMatch records 'realistic'.
+Files: src/core/constants.js, src/core/swing.js, src/core/sim.js, src/settings.js, src/main.js, src/lobby.js, src/cloud.js,
+src/ui/menu.js, src/render/models.js, src/render/fx.js, src/render/cosmetics.js, tools/sim-test.js, README.md, CLAUDE.md,
+src/ui/whatsnew.js, src/version.js
+Don't undo: the Arcade style's removal (owner).
 
 ## 2026-12-03 · v2.14.0 · PR #29 · smooth clothes / hair / hats + anti-aliasing
 What: owner: clothes and character models had lots of small jagged edges; model them smooth in Blender.

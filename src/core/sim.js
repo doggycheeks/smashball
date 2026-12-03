@@ -376,12 +376,12 @@ function simBall() {
 // Each athlete is a capsule from the feet to the top of the head. A ball in play that hits a player (anything but
 // their paddle) loses the rally for that player (the pickleball rule), and the ball bounces off them. The hitter is
 // ignored for a moment after their own contact (the ball starts out right beside them).
-const BODY_CAP = {realistic:{r:0.17, top:1.72}, arcade:{r:0.16, top:2.0}};
+const BODY_CAP = {realistic:{r:0.17, top:1.72}};
 function bodyCollide(b) {
   if (!b.active || b.rolling) return;
   const live = Match.state === 'rally', dead = Match.state === 'point' || Match.state === 'over';
   if (!live && !dead) return;
-  const cap = BODY_CAP[BODY_STYLE] || BODY_CAP.realistic;
+  const cap = BODY_CAP.realistic;
   for (const a of Sim.players) {
     if (Sim.ctrl[a.idx] === 'machine') continue;
     if (live && a.side === Match.lastHitter && Match.sinceHit < 0.35) continue;
