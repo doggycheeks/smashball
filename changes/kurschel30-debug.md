@@ -1,5 +1,12 @@
 # Change log: kurschel30-debug
-Last read: doggycheeks.md up to 2026-12-01 · v2.7.0 (rank smoke effects)
+Last read: doggycheeks.md up to 2026-12-03 · v2.15.0 (Arcade style removed)
+
+## 2026-12-03 · v2.15.3 · PR #31 · ready stance: paddle down by the side
+What: between shots the player holds the paddle low on the forehand side, head angled down toward the court, face to
+the net (`readyPose` + `READY` in swing.js, readyY 1.14 -> 0.64 in constants.js).
+Why: owner's teammate - the paddle stood straight up in front of the chest and looked odd.
+Files: src/core/swing.js, src/core/constants.js, src/version.js, src/ui/whatsnew.js, CLAUDE.md
+Don't undo: the low ready pose (asked for by the owner's teammate). Hits don't use it (pathPose).
 
 ## 2026-12-01 · v2.7.1 · PR #7 (squash-merged to main) · DINK! Pickleball, flat menu paddle, no skin through tops
 What: renamed the game "DINK! Pickleball" (title, menu brand, messages, stadium banner); the menu player holds the
