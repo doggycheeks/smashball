@@ -484,7 +484,7 @@ function doublesMatch(diff, target) {
     pw.rankedGames === 10 && !pw.place && pw.elo >= 1000 && pw.elo <= 1399 && pl.elo < 500 && pm.elo > pl.elo && pm.elo < pw.elo && last.placed && pw.rank === rankIndexOf(pw.elo)]);
   out.push(['during placement you play at your estimate', rankedStrength(r(fresh, true, 850).player) > 500 && rankedStrength({elo:1100, rankedGames:20}) === 1100]);
   const b = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, true, 1100);
-  out.push(['K 24 after placement', b.K === 24 && b.delta === 12]);
+  out.push(['K 24 after placement; a win pays double (v2.17.2)', b.K === 24 && b.delta === 24]);
   const c = r({elo:1700, rankedGames:30, rank:6, shieldGames:0}, false, 1700);
   out.push(['K 16 at Champion (1600+)', c.K === 16 && c.delta === -8]);
   const d = r({elo:10, rankedGames:13, rank:0, shieldGames:0}, false, 700);
@@ -499,7 +499,7 @@ function doublesMatch(diff, target) {
   out.push(['soft landing: Gold -> Silver at 775 with a 1-game shield', h.demoted && h.player.rank === 1 && h.after === 775 && h.player.shieldGames === 1]);
   const dbl = r({elo:1000, rankedGames:12, rank:2, shieldGames:0}, true, 1000, {teamElo:1000});
   const dbl2 = r({elo:1100, rankedGames:12, rank:3, shieldGames:0}, true, 1000, {teamElo:1000});
-  out.push(['doubles: team averages decide the change, both teammates get it', dbl.delta === dbl2.delta && dbl.delta === 12]);
+  out.push(['doubles: team averages decide the change, both teammates get it', dbl.delta === dbl2.delta && dbl.delta === 24]);
   const king = getPickleKing([{name:'a', elo:990}, {name:'b', elo:1300}, {name:'c', elo:1100}]), none = getPickleKing([{name:'x', elo:999}]);
   out.push(['Pickle King: the single top player, Platinum (1000) or above', king && king.name === 'b' && none === null]);
   out.push(['ranks: 599 Bronze, 600 Silver, 1000 Platinum, 1599 Ruby, 1600 Champion', getRank(599).id === 'bronze' && getRank(600).id === 'silver' && getRank(1000).id === 'platinum' && getRank(1599).id === 'ruby' && getRank(1600).id === 'champion']);
@@ -508,7 +508,11 @@ function doublesMatch(diff, target) {
   const sg = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, false, 1100, {lossStreak:3});
   out.push(['after 3 losses in a row a loss costs half', sg.streakGuard && sg.delta === -6]);
   const fw = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, true, 1100, {firstWinToday:true});
-  out.push(['first win of the day: +5 on top', fw.bonus === 5 && fw.delta === 17]);
+  out.push(['first win of the day: +20 on top', fw.bonus === 20 && fw.delta === 44]);
+  // v2.17.2: every win pays at least 15; a loss costs half of what that match would have paid for a win
+  const weak = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, true, 700), weakL = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, false, 700);
+  const strong = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, true, 1400), strongL = r({elo:1100, rankedGames:20, rank:3, shieldGames:0}, false, 1400);
+  out.push(['a win pays at least +15; a loss costs half the win', weak.delta === 15 && weakL.delta === -8 && strong.delta === 41 && strongL.delta === -21]);
   const s1 = seasonReset({elo:1550, rankedGames:40, rank:6, shieldGames:2}), s2 = seasonReset({elo:500, rankedGames:30, rank:0, shieldGames:0});
   out.push(['season reset: 1550 -> 1075 Platinum, 500 stays, 5 placement games', s1.elo === 1075 && s1.rank === 3 && s1.shieldGames === 0 && s1.rankedGames === 5 && s2.elo === 500 && s1.place && s1.place.prior === 1075 && inPlacement(s1)]);
   out.push(['season ids are calendar months', seasonId(new Date(Date.UTC(2026, 11, 31, 23))) === '2026-12' && seasonId(new Date(Date.UTC(2027, 0, 1))) === '2027-01' && seasonEnds(new Date(Date.UTC(2026, 11, 5))).getUTCMonth() === 0]);

@@ -82,7 +82,7 @@ function renderRanked() {
   $('rkNote').innerHTML = (placement ? `<div class="rkSeasonNote">Placement games don't move your ELO. After the last one your ELO and rank are set from how you did against who you played (${rec.place.n ? 'so far: ' + rec.place.won + ' win' + (rec.place.won === 1 ? '' : 's') + ' from ' + rec.place.n : 'beat strong opponents to place high'}).</div>` : '') + (Ranked.seasonNote ? `<div class="rkSeasonNote">${esc0(Ranked.seasonNote)}</div>` : '') +
     (last ? `<div>Last season (${seasonName(last[0])}): <b style="color:${last[1].king ? PICKLE_KING.col : RANKS[last[1].peak].col}">${last[1].king ? 'Pickle King' : 'peak ' + RANKS[last[1].peak].name}</b>, finished at ${last[1].elo} ELO.</div>` : '') +
     (mode === '2v2' ? 'Your 2v2 rank is separate from 1v1. In 2v2 each team\'s average ELO counts and both teammates move the same. The 2v2 queue finds up to 3 other players; if fewer are around, computer players fill the empty seats. ' : '') +
-    `Win to gain ELO, lose to drop it - beating a higher-rated opponent is worth more. You're only demoted once you're <b>${DEMOTE_BUFFER}</b> below your rank, and a promotion gives you a <b>${PROMO_SHIELD}-game shield</b>.`;
+    `Every win is worth at least <b>+${WIN_MIN}</b> ELO, and beating a higher-rated opponent is worth more. A loss only costs half of what that win would have paid. You're only demoted once you're <b>${DEMOTE_BUFFER}</b> below your rank, and a promotion gives you a <b>${PROMO_SHIELD}-game shield</b>.`;
   // the ladder, top to bottom
   const rows = [{r:PICKLE_KING, range:'#1 ' + mode + ' player, Platinum+', king:true}].concat(RANKS.slice().reverse().map((r, j) => {
     const i = RANKS.length - 1 - j, up = RANKS[i + 1];
