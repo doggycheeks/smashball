@@ -27,7 +27,7 @@ function showScreen(id) {
 }
 function hideScreens() { if (typeof previewShowStop === 'function') previewShowStop(); document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; navUpdate(null); }
 // v2.13 top navigation: which tab each screen belongs to
-const NAV_TAB = {sPlay:'play', sQuick:'play', sCareer:'play', sMulti:'multi', sFriends:'multi', sLobby:'multi', sLocal:'multi', sPractice:'practice', sHow:'practice',
+const NAV_TAB = {sPlay:'play', sQuick:'play', sCareer:'play', sModes:'play', sTour:'multi', sMulti:'multi', sFriends:'multi', sLobby:'multi', sLocal:'multi', sPractice:'practice', sHow:'practice',
   sCustom:'custom', sRanked:'ranked', sAccount:'stats', sSettings:'set'};
 function navUpdate(id) {
   const on = !!id && !UI.fromPause;
@@ -336,6 +336,7 @@ function renderSettings() {
   row('Ball trail', setChips('trail', OPTS.onoff));
   row('Camera shake', setChips('shake', OPTS.onoff));
   row('Cinematic camera', setChips('cine', OPTS.onoff), 'The match-winning replay');
+  row('Rally camera', setChips('rallyCam', OPTS.onoff), 'In long rallies the camera slowly swings to a lower, livelier angle');
   heading(p, 'Gameplay');
   row('Auto-move to the ball', setChips('autoMove', OPTS.onoff), 'Get close to the ball and your player is pulled onto the right spot (forehand or backhand), so near misses still connect');
   row('Landing marker', setChips('landMark', OPTS.onoff), 'Shows where a ball in the air will bounce');

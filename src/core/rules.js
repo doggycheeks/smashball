@@ -21,7 +21,7 @@ const partnerIdx = i => { const a = Sim.players[i], p = a && partnerOf(a); retur
 
 function matchReset(target, bestOf) {
   Object.assign(Match, {score:[0, 0], server:0, serverIdx:0, serverNum:isDoubles() ? 2 : 1, courtR:[0, 1], target, pendingWinner:-1,
-    lastCall:null, pend:null, games:[0, 0], bestOf:bestOf || 1, firstServer:0, nextGame:false});
+    lastCall:null, pend:null, games:[0, 0], bestOf:bestOf || 1, firstServer:0, nextGame:false, king:1});   // (v2.18 King of the Court: the computer holds the court first)
 }
 
 // Line calls. A ball touching any part of a line is IN, except the non-volley line on a
@@ -219,8 +219,9 @@ function endRallyNow(winner, reason, sub) {
     Match.state = 'point'; Match.timer = 1.1;
     return;
   }
-  let sideOut = winner !== Match.server, secondServer = false;
-  if (!sideOut) {
+  let sideOut = winner !== Match.server, secondServer = false, mode = null;
+  if (Sim.cfg.rally || Sim.cfg.koc) { mode = modeRallyEnd(winner); sideOut = mode.sideOut; }   // v2.18 rally scoring / King of the Court (modes.js)
+  else if (!sideOut) {
     Match.score[winner]++;
     if (isDoubles()) Match.courtR[winner] = partnerIdx(Match.courtR[winner]);   // the server's team swaps courts
   } else if (isDoubles() && Match.serverNum === 1) {   // the partner serves next (no side out yet)
@@ -231,7 +232,8 @@ function endRallyNow(winner, reason, sub) {
   }
   Match.pendingWinner = -1;
   let gameWon = -1;
-  for (const s of [0, 1]) if (Match.score[s] >= Match.target && Match.score[s] - Match.score[1 - s] >= 2) gameWon = s;
+  if (mode || Sim.cfg.winBy) gameWon = modeGameWon();
+  else for (const s of [0, 1]) if (Match.score[s] >= Match.target && Match.score[s] - Match.score[1 - s] >= 2) gameWon = s;
   if (gameWon >= 0) {
     Match.games[gameWon]++;
     if (Match.games[gameWon] >= Math.ceil((Match.bestOf || 1) / 2)) Match.pendingWinner = gameWon; else Match.nextGame = true;
@@ -241,6 +243,7 @@ function endRallyNow(winner, reason, sub) {
   for (const a of Sim.players) if (a.side === winner && Sim.ctrl[a.idx] === 'ai' && Math.random() < 0.22) emit('emote', {idx:a.idx, side:a.side, n:Math.floor(Math.random() * 4)});   // (v2.2 CPUs emote now and then)
   for (const a of Sim.players) if (a.side === winner) a.sig = Math.min(1, a.sig + SIG_GAIN.point * (Sim.ctrl[a.idx] === 'ai' ? (DIFF[Sim.cfg.diff].sigGain || 1) : 1));
   if (Sim.ball) Sim.ball.freeze = null;
-  emit('rallyEnd', {winner, reason, sub:sub || '', sideOut, secondServer, final:Match.pendingWinner >= 0, gameWon, games:Match.games.slice()});
+  emit('rallyEnd', {winner, reason, sub:sub || '', sideOut, secondServer, final:Match.pendingWinner >= 0, gameWon, games:Match.games.slice(),
+    crown:!!(mode && mode.crown), dethroned:!!(mode && mode.dethroned), king:Match.king});
   Match.state = 'point'; Match.timer = 2.7;   // ~0.9 s to react, then both walk back to their serve spots
 }

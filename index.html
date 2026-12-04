@@ -502,6 +502,32 @@
   .pkName{font:italic 800 20px var(--head);color:#fff;position:relative;line-height:1.05}
   .pkTag{position:relative;font-weight:900;font-size:12px;border-radius:7px;padding:3px 8px;background:var(--rc);color:#111} .pkCard .pkTag:not(:empty){}
   .pkBtns{display:flex;gap:10px;justify-content:center;margin-top:26px;position:relative;z-index:5;min-height:44px}
+
+  /* v2.18 weather badge, replays, MVP vote, game modes, target practice, tournaments */
+  .wxBadge{position:absolute;top:calc(14px + 64px);left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;padding:5px 12px;border-radius:999px;background:rgba(10,8,40,.62);color:#fff;font:700 13px var(--font);pointer-events:none;backdrop-filter:blur(4px)}
+  .wxBadge .wxW{display:flex;align-items:center;gap:5px;color:var(--accent2)} .wxArrow{display:inline-block;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:13px solid var(--accent2)}
+  .replayBar{position:absolute;left:50%;bottom:26px;transform:translateX(-50%) skewX(-8deg);display:none;align-items:center;gap:14px;padding:10px 20px;background:rgba(12,6,48,.82);border:2px solid var(--accent);color:#fff;font:700 14px var(--font);pointer-events:none;flex-wrap:wrap;max-width:min(92vw,820px);justify-content:center}
+  .replayBar.on{display:flex} .replayBar>*{transform:skewX(8deg)} .replayBar b{font:italic 900 22px var(--head);color:var(--accent);letter-spacing:1px}
+  .replayBar .rpWhy{color:var(--pop)} .replayBar small{opacity:.75;font-weight:600;width:100%;text-align:center}
+  .replayBar .rpProg{display:block;width:180px;height:6px;background:rgba(255,255,255,.18);border-radius:3px;overflow:hidden} .replayBar .rpProg i{display:block;height:100%;background:var(--accent)}
+  .mvpBox{margin:10px 0 12px;padding:12px;border-radius:12px;background:rgba(255,255,255,.07);text-align:center}
+  .mvpHead{font:italic 900 20px var(--head);text-transform:uppercase;color:var(--accent)} .mvpHead small{display:block;font:600 12px var(--font);color:rgba(255,255,255,.75);text-transform:none}
+  .mvpOpts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px} .mvpOpts .btn{display:flex;flex-direction:column;gap:2px;padding:8px} .mvpOpts small{font-size:11px;opacity:.8;font-weight:600}
+  .mvpWin{font:italic 900 30px var(--head);margin:4px 0}
+  .modeMenu{margin-bottom:18px} .modeMenu .mdBest{display:block;margin-top:8px;font:800 13px var(--font);color:#fff;opacity:.95}
+  .modeOpts{max-width:1180px}
+  #tutPanel.tgtSide{left:14px;top:84px;transform:none;width:min(330px,40vw)} #tutPanel.tgtSide .quizA .btn{padding:4px 8px;font-size:11px}
+  .tgtPanel{display:flex;gap:10px;margin:4px 0 6px} .tgtPanel>div{flex:1;text-align:center;background:rgba(255,255,255,.08);border-radius:10px;padding:6px 4px}
+  .tgtPanel b{display:block;font:italic 900 26px var(--head);color:var(--accent)} .tgtPanel small{font-size:11px;opacity:.8}
+  .trHome{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;max-width:1100px}
+  .trInfo{font:700 14px var(--font);opacity:.85;max-width:420px} .trPeople{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+  .trBracket{display:flex;gap:18px;overflow-x:auto;padding:6px 2px 16px;align-items:stretch}
+  .trRound{display:flex;flex-direction:column;justify-content:space-around;gap:12px;min-width:230px}
+  .trRoundName{font:italic 900 18px var(--head);text-transform:uppercase;color:var(--accent2)}
+  .trMatch{background:var(--tile,rgba(255,255,255,.08));border-radius:12px;padding:8px 10px;box-shadow:0 4px 0 rgba(10,4,50,.35);display:flex;flex-direction:column;gap:4px}
+  .trMatch.mine{outline:2px solid var(--accent)} .trMatch.tbd{opacity:.45}
+  .trE{display:flex;justify-content:space-between;gap:8px;font:700 14px var(--font)} .trE.win{color:var(--accent)} .trE.lose{opacity:.5} .trE.me span::after{content:' (you)';opacity:.7;font-weight:600}
+  .trSt{font-size:12px;opacity:.7} .trChamp{font:italic 900 26px var(--head);text-align:center;margin-bottom:12px}
 </style>
 </head>
 <body>
@@ -549,6 +575,7 @@
       <button data-go="sQuick"><b>Quick match</b><small>Singles or doubles against the computer</small></button>
       <button data-go="sRanked"><b>Ranked</b><small>Climb from Bronze to Pickle King · ELO rated</small></button>
       <button data-go="sCareer"><b>Career</b><small>Five tours, named rivals, trophies and gear</small></button>
+      <button data-go="sModes"><b>Game modes</b><small>King of the Court, Survival, Target Practice, Mini Pickleball and tournaments</small></button>
     </nav>
   </div></div>
   <div class="screen backdrop" id="sQuick"><div class="page">
@@ -557,8 +584,29 @@
     <div class="field"><label>Opponent difficulty</label><div class="seg" data-seg="diff"></div></div>
     <div class="field"><label>Venue</label><div class="seg" data-seg="venue"></div></div>
     <div class="field"><label>Length</label><div class="seg" data-seg="bestOf"></div></div>
+    <div class="field"><label>Weather</label><div class="seg" data-seg="weather"></div></div>
     <p class="note" id="qNote">In doubles you get a computer partner of the same level.</p>
     <button class="btn primary big" id="qStart">Start match →</button>
+  </div></div>
+  <div class="screen backdrop" id="sModes"><div class="page">
+    <button class="back" data-go="sPlay">← Back</button><h1 class="pageTitle">Game modes</h1>
+    <nav class="bigMenu modeMenu">
+      <button id="mdKoc"><b>King of the Court</b><small>Winners stay on, challengers rotate in. Win a rally on the court for a crown · first to 7 crowns</small><span class="mdBest" id="mdKocBest"></span></button>
+      <button id="mdSurv"><b>Survival</b><small>Short games to 5 against ever tougher opponents. One loss and it's over</small><span class="mdBest" id="mdSurvBest"></span></button>
+      <button id="mdTarget"><b>Target Practice</b><small>60 seconds, the ball machine feeds: land your shots in the targets. Bullseyes and streaks score more</small><span class="mdBest" id="mdTargetBest"></span></button>
+      <button id="mdMini"><b>Mini Pickleball</b><small>A smaller court, a faster game, rally scoring to 7</small></button>
+      <button id="mdTour"><b>Tournaments</b><small>Make a bracket with friends online: 1v1 or 2v2, computer players fill the empty spots</small></button>
+    </nav>
+    <div class="modeOpts">
+      <div class="field"><label>Opponent difficulty (King of the Court, Mini)</label><div class="seg" data-seg="diff"></div></div>
+      <div class="field"><label>Mini format</label><div class="seg" data-seg="format"></div></div>
+      <div class="field"><label>Venue</label><div class="seg" data-seg="venue"></div></div>
+      <div class="field"><label>Weather</label><div class="seg" data-seg="weather"></div></div>
+    </div>
+  </div></div>
+  <div class="screen backdrop" id="sTour"><div class="page">
+    <button class="back" id="trBack">← Back</button><h1 class="pageTitle">Tournaments</h1>
+    <div id="trBody"></div>
   </div></div>
   <div class="screen backdrop" id="sMulti"><div class="page">
     <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Multiplayer</h1><p class="note" id="mOnline"></p>
@@ -571,6 +619,7 @@
       <div class="note hidden" id="lobbyMsg"></div>
       <button id="mFriend"><b>Play a friend</b><small>A private online 1v1 with a 6-character code</small></button>
       <div class="subRow hidden" id="friendRow"><button class="btn primary" id="hostBtn">Host a game</button><button class="btn" id="joinBtn">Join with a code</button></div>
+      <button id="mTour"><b>Tournaments</b><small>A bracket with friends, 1v1 or 2v2, joined with a code</small></button>
       <button data-go="sLocal"><b>Local 2 players</b><small>One keyboard: split-screen singles, or doubles as a team</small></button>
     </nav><div class="card mBoard" id="mBoard"></div></div>
   </div></div>
@@ -712,6 +761,7 @@
 <div class="overlay" id="pause"><div class="card"><h2>Paused</h2><div class="sub" id="pauseSub"></div>
   <div class="menuList" style="margin-top:14px;width:100%">
     <button class="btn primary" id="resumeBtn">Resume</button>
+    <button class="btn" id="pauseReplay">Replay last point</button>
     <button class="btn" id="restartBtn">Restart match</button>
     <button class="btn" id="pauseSettings">Settings</button>
     <button class="btn" id="quitBtn">Quit to menu</button>
@@ -721,7 +771,8 @@
   <div style="font-size:28px;font-weight:900" id="resScore"></div>
   <div class="resProg hidden" id="resProg"></div>
   <div class="stats" id="resStats"></div>
-  <div class="row"><button class="btn primary" id="rematchBtn">Rematch</button><button class="btn" id="resMenuBtn">Main menu</button></div></div></div>
+  <div class="mvpBox hidden" id="mvpBox"></div>
+  <div class="row"><button class="btn primary" id="rematchBtn">Rematch</button><button class="btn" id="resReplay">Watch replay</button><button class="btn" id="resMenuBtn">Main menu</button></div></div></div>
 
 <div class="overlay" id="searching"><div class="card" style="text-align:center">
   <h2 style="margin:0 0 6px" id="srchTitle">Finding an opponent…</h2>
@@ -761,6 +812,7 @@
 <script src="src/core/physics.js"></script>
 <script src="src/core/swing.js"></script>
 <script src="src/core/rules.js"></script>
+<script src="src/core/modes.js"></script>
 <script src="src/core/ai.js"></script>
 <script src="src/core/sim.js"></script>
 <script src="src/core/ranking.js"></script>
@@ -775,6 +827,8 @@
 <script src="src/render/world.js"></script>
 <script src="src/render/map_wimbledon.js"></script>
 <script src="src/render/maps.js"></script>
+<script src="src/render/weather.js"></script>
+<script src="src/render/replay.js"></script>
 <script src="src/render/debug.js"></script>
 <script src="src/render/particles.js"></script>
 <script src="src/render/fx.js"></script>
@@ -797,5 +851,7 @@
 <script src="src/lobby.js"></script>
 <script src="src/spectate.js"></script>
 <script src="src/ui/devhacks.js"></script>
+<script src="src/ui/modes.js"></script>
+<script src="src/tour.js"></script>
 </body>
 </html>

@@ -26,7 +26,7 @@ const DEF = Object.assign({}, LOOK_DEF, {
   volMaster:0.8, volMusic:0.5, volSfx:0.9, volAmb:0.7, musicTrack:'auto',
   p2:P2_DEF,
   // v2.0 quick match setup, profile card, career
-  format:'singles', bestOf:'1', venue:'random', localFormat:'singles',
+  format:'singles', bestOf:'1', venue:'random', localFormat:'singles', weather:'random', rallyCam:'on',   // (v2.18 weather + rally camera)
   avatar:'🥒', avatarBg:'#5ec4ad', guestName:'',
   prof:{xp:0, rating:2.5, played:0, won:0, ranked:0, best:0, elo:500, rankedGames:0, rank:0, shieldGames:0, shieldKind:'', bestElo:500,
     season:'', seasons:{}, seasonPeak:0, seasonKing:false, wasKing:false, peakRank:0, lossStreak:0, lastWinDay:'', place:null,
@@ -98,6 +98,7 @@ const OPTS = {
   venue:[['random', 'Random'], ['park', 'Sunnyside Park · Day'], ['rooftop', 'Downtown Rooftop · Sunset'], ['stadium', 'Tournament Stadium · Night'],
     ['beach', 'Beach Court · Golden hour'], ['gym', 'Indoor Gym'], ['wimbledon', 'Wimbledon · Grass']],
   target:[['7', 'First to 7'], ['11', 'First to 11'], ['15', 'First to 15']],
+  weather:[['random', 'Random'], ['clear', 'Clear'], ['dusk', 'Sunset'], ['night', 'Night'], ['fog', 'Fog'], ['rain', 'Rain'], ['wind', 'Windy']],   // (v2.18)
   court:[['bluegreen', 'Blue / green'], ['redgray', 'Red / gray'], ['greentan', 'Green / tan'], ['purpleblack', 'Purple / black']],
   map:[['random', 'Random'], ['stadium', 'Tournament Stadium'], ['rooftop', 'City Rooftop'], ['park', 'Park Court'], ['beach', 'Beach Court'], ['gym', 'Indoor Gym'], ['wimbledon', 'Wimbledon']],
   body:[['athletic', 'Athletic'], ['slim', 'Slim'], ['strong', 'Strong'], ['curvy', 'Curvy']],

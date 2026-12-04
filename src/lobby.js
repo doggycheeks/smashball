@@ -32,7 +32,7 @@ function lobbyOpen(code, host) {
       if (Net.srv !== ws) return;
       Net.srv = null;
       if (ev.code === 4005 && host) { Lobby.code = lobbyCode(); return lobbyOpen(Lobby.code, true); }   // code clash: a new one
-      if (ev.code === 4006 && Lobby.auto && performance.now() - t0 < 15000) { Lobby.retryT = setTimeout(attempt, 1000); return; }   // (v2.8 queue: the captain's lobby is a moment away)
+      if (ev.code === 4006 && (Lobby.auto || Lobby.tour) && performance.now() - t0 < (Lobby.tour ? 40000 : 15000)) { Lobby.retryT = setTimeout(attempt, 1000); return; }   // (v2.8 queue: the captain's lobby is a moment away)
       if (ev.code === 4006) return lobbyFail(Lobby.auto ? 'The match could not be set up - try the queue again' : 'No lobby with code ' + code + ' (check it, or ask your friend to create a new one)');
       if (ev.code === 4002) return lobbyFail('That lobby is full');
       if (Lobby.inMatch || (opened && Lobby.myId != null)) return lobbyFail(host ? 'Lost the connection to the game server' : 'The host closed the lobby');
@@ -47,14 +47,18 @@ function lobbyOpen(code, host) {
 }
 function lobbyFail(msg) {
   const wasMatch = Lobby.inMatch;
+  const wasTour = !!Lobby.tour;
+  const tourDone = wasTour && wasMatch && app === 'game' && Match.state === 'over';   // (v2.18 the tournament match is over: stay on its results)
   lobbyLeave(true);
+  if (tourDone) return;
   if (wasMatch && app === 'game') quitToMenu();
+  if (wasTour && typeof tourOpenScreen === 'function') { Tour.playing = null; Tour.msg = msg; tourOpenScreen(); return; }   // (v2.18 a tournament match)
   showScreen('sMulti');
   Lobby.status = msg; $('lobbyMsg').textContent = msg; $('lobbyMsg').classList.remove('hidden');
 }
 function lobbyLeave(quiet) {
   clearTimeout(Lobby.retryT); clearInterval(Lobby.pingT); if (Lobby.auto) clearTimeout(Lobby.auto.timer); Lobby.auto = null;
-  Lobby.on = false; Lobby.inMatch = false; Net.multi = null; Net.myIdx = null; Net.myConn = null;
+  Lobby.on = false; Lobby.inMatch = false; Net.multi = null; Lobby.tour = null; Lobby.cpuNames = null; Lobby.target = null; Lobby.weatherPick = null; Net.myIdx = null; Net.myConn = null;
   Lobby.leaving = true; netClose(); Lobby.leaving = false;
   if (!quiet) showScreen('sMulti');
 }
@@ -91,7 +95,7 @@ function lobbyServer(m) {
       if (!Lobby.host && performance.now() - Net.lastMsg > 12000) lobbyFail('Lost the connection to the host');
     }, 1000);
     if (Lobby.host) { Lobby.people[0] = {name:profName(), elo:rankedStrength(S.prof), elo2:rankedStrength(rkObj('2v2')), look:lookOf(S), host:true}; Lobby.seats = [0, -1, -1, -1]; lobbyBroadcast(); lobbyAutoCheck(); }
-    else lobbySend({k:'lhello', name:profName(), elo:rankedStrength(S.prof), elo2:rankedStrength(rkObj('2v2')), look:lookOf(S), v:GAME_VERSION});   // (v2.8 elo2 = the 2v2 rank)
+    else lobbySend({k:'lhello', uid:typeof tourUid === 'function' ? tourUid() : null, name:profName(), elo:rankedStrength(S.prof), elo2:rankedStrength(rkObj('2v2')), look:lookOf(S), v:GAME_VERSION});   // (v2.8 elo2 = the 2v2 rank)
     renderLobby();
   } else if (m._srv === 'join') { /* waits for its lhello */ }
   else if (m._srv === 'leave' && Lobby.host) {
@@ -110,12 +114,12 @@ const lookOf = src => { const o = {}; for (const k of Object.keys(LOOK_DEF)) o[k
 function lobbyHello(id, m) {
   if (m.v !== GAME_VERSION) { lobbySend({k:'lerr', to:id, msg:'Your game is a different version (' + m.v + ' vs ' + GAME_VERSION + '): reload the page'}); return; }
   const num = v => v != null ? Math.max(0, Math.round(+v) || 0) : ELO_START;
-  Lobby.people[id] = {name:String(m.name || 'Player').slice(0, 20), elo:num(m.elo), elo2:num(m.elo2 != null ? m.elo2 : m.elo), look:m.look || P2_LOOK};
+  Lobby.people[id] = {uid:m.uid || null, name:String(m.name || 'Player').slice(0, 20), elo:num(m.elo), elo2:num(m.elo2 != null ? m.elo2 : m.elo), look:m.look || P2_LOOK};
   // first free seat, other team first (the usual "you + CPU vs your friend + CPU")
   const order = [1, 2, 3, 0].filter(s => seatsUsed().includes(s));
   const free = order.find(s => Lobby.seats[s] === -1);
   if (free != null) Lobby.seats[free] = id;
-  lobbyBroadcast(); renderLobby(); lobbyAutoCheck();
+  lobbyBroadcast(); renderLobby(); lobbyAutoCheck(); if (typeof tourLobbyCheck === 'function') tourLobbyCheck();
 }
 function lobbySeat(id, seat) {
   seat = seat | 0;
@@ -136,13 +140,13 @@ function lobbyStart() {
   if (!Lobby.host) return;
   const used = seatsUsed(), doubles = Lobby.format === 'doubles';
   let map = Lobby.map; if (!(map in MAPS)) { const ids = Object.keys(MAPS); map = ids[Math.floor(Math.random() * ids.length)]; }
-  const cfg = {diff:Lobby.diff, target:11, bestOf:+Lobby.bestOf || 1, format:doubles ? 'doubles' : 'singles', court:S.court, map};
+  const cfg = {diff:Lobby.diff, target:Lobby.target || 11, bestOf:+Lobby.bestOf || 1, format:doubles ? 'doubles' : 'singles', court:S.court, map, weather:Lobby.weatherPick || null};   // (v2.18 tournaments: length + weather)
   const looks = [], pnames = [], ctrl = [], assign = {}, ratings = [];
   for (const s of used) {
     const id = Lobby.seats[s], p = id >= 0 ? Lobby.people[id] : null;
     const teamShirt = s % 2 === 0 ? (Lobby.people[Lobby.seats[0]] || {look:S}).look.shirt : AI_LOOK.shirt;
     looks[s] = p ? p.look : aiLookFor(lobbyCpuName(s) + s, teamShirt, s % 2 === 0 ? S.shorts : AI_LOOK.shorts);
-    pnames[s] = p ? p.name : lobbyCpuName(s);
+    pnames[s] = p ? p.name : (Lobby.cpuNames && Lobby.cpuNames[s]) || lobbyCpuName(s);
     ctrl[s] = !p ? 'ai' : id === 0 ? 'human' : 'remote';
     if (p && id !== 0) assign[id] = s;
     ratings[s] = p ? (doubles ? (p.elo2 != null ? p.elo2 : p.elo) : p.elo) : CPU_ELO[cfg.diff];   // (v2.8 2v2 has its own rank)
@@ -179,7 +183,7 @@ function lobbyBackToRoom() {
 function renderLobby() {
   if (UI.screen !== 'sLobby') return;
   $('lbCode').textContent = Lobby.code || '·····';
-  $('lbStatus').textContent = Lobby.status || (Lobby.auto ? '🏆 Ranked 2v2 · match found! Waiting for everyone to connect (' + Object.keys(Lobby.people).length + '/' + (Lobby.auto.n || 4) + ')…' : Lobby.host ? 'Send your friends the code. Click a seat to move; empty seats are the computer.' : 'Click an open seat to take it. The host starts the match.');
+  $('lbStatus').textContent = Lobby.status || (Lobby.tour ? '🏆 Tournament match · waiting for everyone in this match to connect (' + Object.keys(Lobby.people).length + '/' + Lobby.tour.expect + ')… it starts by itself' : Lobby.auto ? '🏆 Ranked 2v2 · match found! Waiting for everyone to connect (' + Object.keys(Lobby.people).length + '/' + (Lobby.auto.n || 4) + ')…' : Lobby.host ? 'Send your friends the code. Click a seat to move; empty seats are the computer.' : 'Click an open seat to take it. The host starts the match.');
   $('lbRankedNote').innerHTML = Lobby.auto ? '🏆 <b>Ranked 2v2</b>: your 2v2 ELO counts (each team\'s average; computer players count at their level).' : Lobby.ranked ? (lobbyAllPlayers() ? '🏆 <b>Ranked</b>: ELO counts for everyone (doubles: each team\'s average ELO).' : '🏆 <b>Ranked</b> needs a player in every seat (no computer players).') : '';
   const used = seatsUsed(), lvl = (OPTS.diff.find(d => d[0] === Lobby.diff) || [0, 'Amateur'])[1];
   const seatHtml = s => {
@@ -195,7 +199,7 @@ function renderLobby() {
     if (Lobby.host) lobbySeat(0, s); else lobbySend({k:'lseat', seat:s});
   };
   const h = Lobby.host;
-  for (const el of document.querySelectorAll('#sLobby .hostOnly')) el.classList.toggle('hidden', !h || !!Lobby.auto);
+  for (const el of document.querySelectorAll('#sLobby .hostOnly')) el.classList.toggle('hidden', !h || !!Lobby.auto || !!Lobby.tour);   // (v2.18 a tournament match seats itself)
   $('lbGuestInfo').classList.toggle('hidden', h || !!Lobby.auto);
   $('lbCopy').classList.toggle('hidden', !!Lobby.auto);
   $('lbGuestInfo').textContent = h ? '' : (Lobby.format === 'doubles' ? 'Doubles' : 'Singles') + ' · computer: ' + lvl + ' · ' + ((OPTS.venue.find(v => v[0] === Lobby.map) || [0, 'Random'])[1]) + ' · ' + (Lobby.bestOf === '3' ? 'best of 3' : 'to 11');

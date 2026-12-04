@@ -3,6 +3,13 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.18.0', 'Game modes, weather, replays and tournaments', [
+    'New Game modes (Play -> Game modes): King of the Court (winners stay on, challengers rotate in), Survival (ever tougher opponents, one loss and you\'re out), Target Practice (60 seconds, land shots in the targets) and Mini Pickleball (a smaller court and a faster game).',
+    'Tournaments: make a 1v1 or 2v2 bracket with friends online and share the code. Computer players fill the empty spots.',
+    'MVP vote after every doubles match.',
+    'Weather and lighting: sunset, night under floodlights, fog, rain (lower bounces) and wind that pushes the ball. Pick it in Quick match, or Random.',
+    'Instant replays in slow motion: press T between points, or Watch replay after the match.',
+    'Long rallies get a livelier camera angle (Settings -> Rally camera).']],
   ['2.17.2', 'Bigger ranked gains', [
     'Ranked wins are worth twice as much ELO, and every win gives at least +15.',
     'A loss only costs half of what that match would have paid for a win.',

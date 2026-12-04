@@ -137,6 +137,9 @@ function directCamera(cam, view, dt, splitScreen) {
     cam.position.set(w.pos.x + Math.sin(ang) * r, 1.55, w.pos.z + Math.cos(ang) * r);
     look = new THREE.Vector3(w.pos.x, 1.15, w.pos.z); fov = 38;
   }
+  // v2.18 replays: a broadcast side camera on the ball · long rallies: the match camera swings to a livelier angle
+  if (FX.replay && !splitScreen && typeof replayCamera === 'function') fov = replayCamera(cam, look);
+  else if (!splitScreen && typeof rallyCamera === 'function') fov += rallyCamera(cam, look, s, dt, a.pos.x);
   if (FX.shake > 0) cam.position.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(FX.shake * 2));
   cam.lookAt(look);
   if (Math.abs(cam.fov - fov) > 0.01) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix(); }

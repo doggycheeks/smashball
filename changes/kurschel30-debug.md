@@ -1,5 +1,18 @@
 # Change log: kurschel30-debug
-Last read: doggycheeks.md up to 2026-12-03 · v2.17.0 (DEV hacks)
+Last read: doggycheeks.md up to 2026-12-04 · v2.17.2 (bigger ranked ELO gains)
+
+
+## 2026-12-04 · v2.18.0 · PR #37 · game modes, weather, replays, rally camera, tournaments, MVP vote
+What: King of the Court, Survival, Target Practice, Mini Pickleball (Play -> Game modes); online tournaments (1v1 / 2v2,
+code, CPUs fill); MVP vote after doubles; weather (sunset / night / fog / rain / wind; wind drifts the ball, rain lowers
+bounces; never in ranked); instant replays (T, pause menu, results); rally camera. See CLAUDE.md v2.18.0.
+Why: owner's teammate (asked for the whole list; chose online tournaments, gameplay weather, merge when done).
+Files: src/core/modes.js (new), src/render/weather.js (new), src/render/replay.js (new), src/ui/modes.js (new), src/tour.js
+(new), src/core/constants.js, src/core/physics.js, src/core/rules.js, src/core/sim.js, src/main.js, src/lobby.js, src/net.js,
+src/render/fx.js, src/render/maps.js, src/settings.js, src/ui/menu.js, src/ui/tutorial.js, index.html, tools/sim-test.js,
+src/version.js, src/ui/whatsnew.js, CLAUDE.md
+Don't undo: HW / HL / KITCHEN / NET_POST_X are `let` on purpose (Mini court); WEATHER in integrateFlight / bounceResponse;
+the replay capture-phase key handler.
 
 ## 2026-12-04 · v2.17.1 · PR (AI timing nerf) · computer players mistime more
 What: `DIFF.*.mistime` raised (0.28 / 0.2 / 0.16 / 0.13); AI timing error turns its shot at most AI_TIME_YAW 0.08 rad

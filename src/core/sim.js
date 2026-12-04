@@ -21,6 +21,7 @@ const Sim = {
 function simInit(cfg, look0, look1, ctrl) {
   const looks = Array.isArray(look0) ? look0 : [look0, look1];
   if (Array.isArray(look0)) ctrl = look1;
+  setCourtScale(cfg.mini ? MINI.scale : 1); setWeather(cfg.weather);   // v2.18 Mini Pickleball court + weather (before anyone is placed)
   Sim.cfg = cfg; Sim.t = 0; Clock.tickStart = 0; Sim.events = []; Sim.lastContact = null; Sim.remoteLag = 0; Sim.lagOf = []; Hist.length = 0;
   Sim.ctrl = looks.map((l, i) => (ctrl && ctrl[i]) || (i % 2 ? 'ai' : 'human'));
   Sim.hack = looks.map(() => null);

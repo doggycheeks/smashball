@@ -761,6 +761,48 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   match's win value (owner's choice); `FIRST_WIN_ELO` 5 -> 20. K, placement, shields, buffer and the tilt guard (halves a
   loss again) are unchanged. Equal opponents: +24 / -12. sim-test 14 checks it.
 
+## v2.18.0 (game modes, weather, replays, rally camera, tournaments, MVP vote)
+- Owner's teammate asked for all of these at once; his choices: online tournaments with a code, wind / rain change the
+  ball (not just looks), merge when done.
+- `src/core/modes.js` (pure, sim-test 17): `cfg.rally` rally scoring (winner serves next; `modeRallyEnd`), `cfg.winBy`,
+  `cfg.koc` King of the Court (`Match.king`, crowns only for the king, a winning challenger takes the court, the
+  challenger serves, first to `KOC.target` 7), `cfg.mini` (court x `MINI.scale` 0.72 via `setCourtScale`, games to 7,
+  `cfg.speed` 1.15 in main.js's loop), Survival ladder `survivalDiff(round)` (easy..legend, then generated 'surv<N>'
+  DIFF entries). rules.js `endRallyNow` calls modeRallyEnd / modeGameWon when those cfg flags are set.
+- Court size: `HW` / `HL` / `KITCHEN` / `NET_POST_X` are `let` now (constants.js); `setCourtScale(s)` in simInit (from
+  cfg.mini) and back to 1 in quitToMenu; `COURT_REG` keeps the regulation numbers. The court model is scaled in x / z
+  (`CourtModel`, maps.js); the serve box follows `COURT_S`.
+- Weather: physics.js `WEATHER` {wx, wz, wet} / `setWeather` (simInit, from cfg.weather): drag uses the ball's speed
+  through the air (wind drifts it); wet = 10% lower bounce, 30% less court friction; `solveShot` only counts
+  `WEATHER_READ` (half) of the wind, so windy shots land a little off. `src/render/weather.js`: `weatherPick` (once per
+  match in startMatch; `S.weather` 'random' default; indoor gym always clear; never in ranked / tutorial / practice),
+  `weatherApply` after buildWorld (light / sky / fog changes on top of the map's lighting, rain streaks = one
+  LineSegments, 4 floodlight SpotLights at night, rain hiss from a noise buffer), `#wxBadge` with a wind arrow.
+  cfg.weather travels to online guests in cfg; lobbies / quick match online / career pass no weather (clear).
+- Replays (`src/render/replay.js`): `replayTick` records `netSnapshotObj()` at 60 Hz (guest / spectator: the arriving
+  snapshots); a rally + 1.3 s is kept as `Replay.last`. `replayStart` saves the live sim state, pauses, draws snapshots
+  (`replayFrame`, like guestFrame's spectator branch) with `FX.replay` -> `replayCamera` (high side camera), restores
+  on stop. T between points (single / local only), pause menu (offline), results card "Watch replay" (any mode).
+  Keys are caught in the capture phase while a replay runs.
+- Rally camera (`rallyCamera`, called from directCamera; `S.rallyCam`): from shot 6, eased in by shot 12: lower,
+  closer, slow sideways sway.
+- `src/ui/modes.js`: Game modes screen (`sModes`), King of the Court challengers (a new computer player = new rig via
+  `replacePlayerLook`, same height so the sim reach doesn't change; swapped at the next serveSetup after the computer
+  loses a rally), Survival rounds (results button = next round / start again), Mini, Target Practice (free practice
+  kind 'target' in tutorial.js: 3 targets, 60 s, bullseye x2, streak up to x3, `S.prof.targetBest`), per-player
+  stats `Game.pstats` and the MVP vote after doubles (`mvpStart` from gameOver; CPUs vote by stats; online lobbies:
+  guests send 'mvpv', the host tallies after all votes or 15 s and sends 'mvp'; net.js netOnMsg routes them).
+  Mode matches (Game.modeId) are not sent to cloudRecordMatch. New S.prof fields: kocBest, survBest, targetBest, mvps.
+- Tournaments (`src/tour.js`): Supabase channel 'pb3d-tour-<CODE>' (presence = people, broadcasts 'state' from the
+  creator's game, 'hello' asks for it, 'result' reports a match). 4 / 8 entries, 1v1 / 2v2 (teams in join order),
+  CPUs fill entries and partners, humans seeded apart. A match with no humans is decided at once, one human plays it
+  offline (`startMatch('single', {tour})`), two or more get a match-server lobby whose code is
+  `tourMatchCode(code, round, match)`; its first human hosts, waits for everyone (or 30 s), seats by `seatsUid` and
+  starts (lobby.js: `Lobby.tour`, lhello carries `uid`, 4006 retried 40 s, host controls hidden, `Lobby.target` /
+  `weatherPick` / `cpuNames` in lobbyStart). The match host / lone player reports; results button = Back to tournament.
+  The creator's screen can "Decide by computer" a stuck match. Not tested live from the dev sandbox (no network to
+  Supabase / the match server there): bracket logic tested with a mocked channel.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
@@ -912,6 +954,6 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - **Screens and banners:** these are planes the game draws on (`Jumbotron*`, `Banner*`). `faceCourt()` in
   `src/render/maps.js` turns them toward the court and sets their UVs, so their export orientation doesn't matter.
 - **Simulation:** it runs on a fixed 1/120 s tick. The `src/core/` files have no THREE or DOM dependency and are tested
-  headlessly by `tools/sim-test.js`, which should report 56 passing tests.
+  headlessly by `tools/sim-test.js`, which should report 63 passing tests.
 - **Generated files:** `assets/js/` is generated by the build, and `src/audio_manifest.js` by `tools/make_audio.py`.
   Never edit them by hand.

@@ -278,6 +278,7 @@ function netOnMsg(m) {
   // (v2.2 lobbies: the host's reply reaches every guest, so it says whose ping it answers)
   if (m.k === 'ping') return netSend('ctrl', {k:'pong', c:m.c, t:Sim.t, to:m._from});
   if (m.k === 'pong') { if (m.to != null && Net.myConn != null && m.to !== Net.myConn) return; Net.rtt = Net.rtt * 0.7 + (performance.now() - m.c) / 1000 * 0.3; return; }
+  if ((m.k === 'mvpv' || m.k === 'mvp') && typeof mvpNet === 'function') return mvpNet(m);   // (v2.18 the MVP vote)
   Net.handlers.msg && Net.handlers.msg(m);
 }
 
