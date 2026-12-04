@@ -333,7 +333,7 @@ function guestSwing(mods) {
   netSend('ctrl', {k:'sw', t:netHostNow() - netInterp(), aim:Sim.inputs[Net.myIdx ?? 1].aim, mods:mods || NO_MODS});
 }
 function guestFrame(dt) {
-  const snaps = Net.snaps; if (snaps.length < 2) return;
+  const snaps = Net.snaps; if (snaps.length < 2) { if (Game.mode === 'watch') { _bp.set(Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z); drawFrame(Sim.t, _bp, dt); } return; }   // (v2.18.1 a spectator can walk about while the first snapshots arrive)
   const rt = netHostNow() - netInterp();
   let i = snaps.length - 2; while (i > 0 && snaps[i].t > rt) i--;
   const s0 = snaps[i], s1 = snaps[i + 1], latest = snaps[snaps.length - 1];
@@ -464,6 +464,7 @@ async function startMatch(mode, opts) {
   const ctrl = W ? looks.map(() => 'remote') : LB ? LB.ctrl : doubles ? (mode === 'local' ? ['human', 'ai', 'human', 'ai'] : ['human', 'ai', 'ai', 'ai'])
     : {single:['human', 'ai'], local:['human', 'human'], host:['human', 'remote'], guest:['remote', 'human'], tutorial:['human', 'machine']}[mode];
   simInit(cfg, looks, ctrl);
+  specReset(); if (mode === 'watch') specWalkStart();   // (v2.18.1 spectators on foot)
   if (typeof modesOnStart === 'function') modesOnStart();   // (v2.18 King of the Court names, per-player stats for the MVP vote)
   if (mode === 'guest' || mode === 'watch') { Net.gen = Sim.gen; Net.snaps = []; }
   acc = 0; guestAcc = 0; tickCount = 0; Debug.trail.length = 0;
@@ -481,7 +482,7 @@ async function startMatch(mode, opts) {
   hideScreens(); ['results', 'online', 'pause', 'callout'].forEach(id => $(id).classList.remove('on')); HUD.coT = 0;
   Game.paused = false; applyGraphics(); hudShow(true);
   if (mode === 'tutorial') { Sim.events.length = 0; tutorialStart(); }
-  else if (W) hudHint('<b>Spectating ' + esc0(W.who || 'a friend') + '</b><br>' + esc0(Game.names[0]) + ' vs ' + esc0(Game.names[1]) + '<br>Esc: menu (Quit stops watching)', 8);
+  else if (W) hudHint('<b>Spectating ' + esc0(W.who || 'a friend') + '</b><br>' + esc0(Game.names[0]) + ' vs ' + esc0(Game.names[1]) + '<br>You\'re courtside: WASD walk · Shift hurry · click to look round · V: broadcast camera<br>Esc: menu (Quit stops watching)', 10);
   else hudHint('<b>Controls</b><br>' + (doubles && mode === 'local' ? CONTROLS.local.replace(' (left)', '').replace(' (right)', '') : CONTROLS[mode]) +
     (doubles ? '<br>Doubles: each of you takes the balls on your half · ' + (mode === 'local' ? 'you two vs the computer team' : 'your partner takes theirs') : '') + '<br>Esc / P: pause · H: debug view', 10);
   app = 'game';
@@ -553,7 +554,7 @@ function quitToMenu() {
   if (typeof Lobby !== 'undefined' && Lobby.on) { lobbyLeave(true); }
   if (Net.role) netClose();
   tutorialStop(); audioAmbience(null); if (Game.intro) introEnd();
-  if (Replay.on) replayStop(); weatherClear(); setCourtScale(1); if (typeof targetStop === 'function') targetStop(); if (typeof modesQuit === 'function') modesQuit();   // (v2.18)
+  if (Replay.on) replayStop(); specReset(true); weatherClear(); setCourtScale(1); if (typeof targetStop === 'function') targetStop(); if (typeof modesQuit === 'function') modesQuit();   // (v2.18)
   setBodyStyle();
   app = 'menu'; Match.state = 'menu'; Game.paused = false;
   ['results', 'online', 'pause'].forEach(id => $(id).classList.remove('on'));
@@ -770,7 +771,7 @@ function loop(now) {
   readInputs();
   if (Game.intro) introUpdate(dt);
   if (Replay.on) { replayFrame(dt); if (Game.mode === 'guest' || Game.mode === 'watch') handleEvents(); return; }   // v2.18 replay (the match waits)
-  if (Game.mode === 'guest' || Game.mode === 'watch') { handleEvents(); guestFrame(dt); replayTick(); watchTick(); return; }
+  if (Game.mode === 'guest' || Game.mode === 'watch') { handleEvents(); guestFrame(dt); replayTick(); watchTick(); specTick(dt); return; }
   if (Game.intro || peersWaiting()) { handleEvents(); render(acc / TICK, dt); watchTick(); return; }   // (the walkout intro / v2.4.1 a player still loading: the match waits)
   // focus slow-mo: time eases down while a local player's ball is arriving (offline modes only)
   // v1.5.3: a kitchen-battle ball coming at you runs at half speed for its whole flight (the quick-time windows stay
@@ -803,6 +804,7 @@ function loop(now) {
   if (Game.mode === 'tutorial') tutorialUpdate(sdt);
   render(Match.state === 'over' ? 1 : acc / TICK, sdt);
   replayTick();   // (v2.18 the rally in progress, for replays)
+  specTick(dt);   // (v2.18.1 spectators walking round the court)
   watchTick();   // (v2.8 snapshots for spectators)
 }
 requestAnimationFrame(loop);
