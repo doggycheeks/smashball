@@ -202,8 +202,9 @@ function watchOpen() {
     let m; try { m = JSON.parse(d); } catch (err) { return; }
     if (m._srv === 'hello') { Watch.key = key; friendsTrack(); }
     else if (m._srv === 'join') { Watch.viewers.add(m.id); watchSendStart(); watchBadge(); }
-    else if (m._srv === 'leave') { Watch.viewers.delete(m.id); delete Watch.names[m.id]; watchBadge(); }
-    else if (m.k === 'whi' && from != null) { Watch.names[from] = String(m.n || 'Someone').slice(0, 20); watchBadge(); if (app === 'game') showMsg('👁 ' + Watch.names[from].toUpperCase(), 'is watching your match', 'info'); }
+    else if (m._srv === 'leave') { Watch.viewers.delete(m.id); delete Watch.names[m.id]; watchBadge(); specViewerLeft(m.id); }
+    else if (m.k === 'wpos' && from != null) specFromViewer(from, m);   // (v2.18.1 where they walk)
+    else if (m.k === 'whi' && from != null) { Watch.names[from] = String(m.n || 'Someone').slice(0, 20); watchBadge(); specFromViewer(from, m); if (app === 'game') showMsg('👁 ' + Watch.names[from].toUpperCase(), 'is watching your match', 'info'); }
   };
   ws.onclose = () => {
     if (Watch.ws !== ws) return;
@@ -258,11 +259,12 @@ function spectate(f) {
   ws.onmessage = e => {
     if (Spec.ws !== ws) return;
     let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-    if (m._srv === 'hello') { ws.send(JSON.stringify({k:'whi', n:(typeof cloudName === 'function' && cloudName()) || 'Someone'})); setLoading(0.15, 'Waiting for the match'); }
+    if (m._srv === 'hello') { ws.send(JSON.stringify({k:'whi', n:(typeof cloudName === 'function' && cloudName()) || 'Someone', sid:specSid(), look:lookOf(S)})); setLoading(0.15, 'Waiting for the match'); }
     else if (m._srv === 'left') spectateEnded(Spec.who + ' left the match.');
     else if (m.k === 'wstart') { clearTimeout(giveUp); if (m.id !== Spec.matchId) { Spec.matchId = m.id; specStart(m); } }
     else if (m.k === 'st') { if (Game.mode === 'watch' && app === 'game') netGuestSnapshot(m); }
     else if (m.k === 'ev') { if (Game.mode === 'watch' && app === 'game') for (const x of m.ev) Sim.events.push(x); }
+    else if (m.k === 'wspec' || m.k === 'wlook') specFromHost(m);   // (v2.18.1 the other spectators)
   };
   ws.onclose = ev => {
     if (Spec.ws !== ws) return;

@@ -98,6 +98,7 @@ const _fxv1 = new THREE.Vector3(), _fxv2 = new THREE.Vector3();
 
 // ---- camera director: follow, serve close-up, shake, finale orbit
 function directCamera(cam, view, dt, splitScreen) {
+  if (typeof specWalkCamera === 'function' && specWalkCamera(cam, dt)) return;   // (v2.18.1 a spectator on foot, first person)
   // v2.0: a view follows its local player(s) (local doubles: both teammates share one camera)
   const side = view.side, s = side === 0 ? 1 : -1, ps = (view.idxs || [side]).map(i => Sim.players[i]).filter(Boolean);
   // (depth: the deepest player of the team, so a doubles partner at the baseline stays in view when you go up to the net)

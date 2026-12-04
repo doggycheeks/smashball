@@ -803,6 +803,25 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   The creator's screen can "Decide by computer" a stuck match. Not tested live from the dev sandbox (no network to
   Supabase / the match server there): bracket logic tested with a mocked channel.
 
+## v2.18.1 (spectators on foot)
+- Owner's teammate: spectators walk round the court in first person (no own body drawn, to avoid clipping), everyone
+  else sees their body, and a border keeps them off the court. `src/specwalk.js` (after tour.js).
+- Spectator: `specWalkStart` (startMatch 'watch') spawns at x = rope + 0.9, z = HL x 0.45 (clear of the umpire's chair),
+  `specWalkCamera` (top of directCamera) = first-person camera, `specWalkStep` (WASD / arrows, Shift, Q / E turn; pointer
+  lock on click, or drag), `specCollide`: a 0.38 m circle kept outside the rope rectangle (`specBorderDims`: HW + 2.1 /
+  HL + 4.6, just outside where players can run: clampAthlete HW + 1.5 / HL + 4), out of `Arena.boxes` between 0.25 and
+  1.7 m high (walls, stands, chairs) and within +-18 / +-22 m. V toggles the broadcast camera. guestFrame now also draws
+  a spectator's frame before the first snapshots arrive (so they can walk about).
+- Bodies: `SPW.people` (sid -> x, z, yaw, name, look; looks cached in `SPW.looks` across rematches) drawn by
+  `specBodies` as AthleteRigs inside a turned wrapper (the rig faces -z, `facing = -1`, local velocity -> walk / shuffle
+  clips, state 'menu') + a name tag sprite. The spectator sends 'wpos' {sid, x, z, yaw} ~7 Hz on the watch lobby
+  ('whi' now carries sid + look). The watched player's game (`specFromViewer`) publishes 'wspec' (all positions) and
+  'wlook' to its spectators and 'specs' / 'speclook' (its own spectators) to the match's other players (net.js routes
+  them to `specNet`; a lobby host passes guests' on). Looks are re-sent every 5 s; people unseen for 3.5 s are dropped.
+- The rope border (`specBorderShow`: instanced gold posts every ~2.4 m + one merged sagging rope, `specMerge` because
+  the three bundle has no BufferGeometryUtils) shows for the spectator and for players while spectators are present.
+  It is not a ball collider.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

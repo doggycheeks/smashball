@@ -2,6 +2,14 @@
 Last read: doggycheeks.md up to 2026-12-04 · v2.17.2 (bigger ranked ELO gains)
 
 
+## 2026-12-04 · v2.18.1 · PR (spectator walk) · spectators on foot
+What: spectators stand courtside in first person (no own body), walk with WASD / mouse look, a rope border keeps them
+off the court, everyone else sees their bodies (positions via the watch lobby + 'specs' net messages). See CLAUDE.md.
+Why: owner's teammate.
+Files: src/specwalk.js (new), src/spectate.js, src/main.js, src/net.js, src/render/fx.js, index.html, src/version.js,
+src/ui/whatsnew.js, CLAUDE.md, README.md
+Don't undo: the first-person hook at the top of directCamera; guestFrame drawing a spectator's frame with < 2 snapshots.
+
 ## 2026-12-04 · v2.18.0 · PR #37 · game modes, weather, replays, rally camera, tournaments, MVP vote
 What: King of the Court, Survival, Target Practice, Mini Pickleball (Play -> Game modes); online tournaments (1v1 / 2v2,
 code, CPUs fill); MVP vote after doubles; weather (sunset / night / fog / rain / wind; wind drifts the ball, rain lowers

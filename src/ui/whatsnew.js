@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.18.1', 'Spectators on foot', [
+    'Spectating puts you courtside in first person: walk round the court with WASD (Shift to hurry), click to look round, V for the broadcast camera.',
+    'A rope border keeps spectators off the court, and the players (and other spectators) see you standing there.']],
   ['2.18.0', 'Game modes, weather, replays and tournaments', [
     'New Game modes (Play -> Game modes): King of the Court (winners stay on, challengers rotate in), Survival (ever tougher opponents, one loss and you\'re out), Target Practice (60 seconds, land shots in the targets) and Mini Pickleball (a smaller court and a faster game).',
     'Tournaments: make a 1v1 or 2v2 bracket with friends online and share the code. Computer players fill the empty spots.',
