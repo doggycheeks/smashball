@@ -4,11 +4,17 @@
 // tested headlessly (tools/sim-test.js).
 
 // Regulation court: 20 ft x 44 ft measured to the OUTSIDE edges of the lines.
-const HW = 3.048;           // half width  (10 ft)
-const HL = 6.706;           // half length (22 ft)
-const KITCHEN = 2.134;      // non-volley zone depth (7 ft), the line belongs to the zone
+// v2.18: `let`, so Mini Pickleball can shrink the court for one match (setCourtScale; everything reads them live)
+let HW = 3.048;             // half width  (10 ft)
+let HL = 6.706;             // half length (22 ft)
+let KITCHEN = 2.134;        // non-volley zone depth (7 ft), the line belongs to the zone
 const LINE_W = 0.0508;      // 2 in lines
-const NET_POST_X = 3.353;   // posts 22 ft apart
+let NET_POST_X = 3.353;     // posts 22 ft apart
+const COURT_REG = {HW, HL, KITCHEN, NET_POST_X};
+let COURT_S = 1;            // current court scale (1 = regulation; Mini Pickleball MINI.scale)
+function setCourtScale(s) {
+  COURT_S = s || 1; HW = COURT_REG.HW * COURT_S; HL = COURT_REG.HL * COURT_S; KITCHEN = COURT_REG.KITCHEN * COURT_S; NET_POST_X = COURT_REG.NET_POST_X * COURT_S;
+}
 const POST_R = 0.04;
 const NET_H_CENTER = 0.864; // 34 in at the centre
 const NET_H_POST = 0.914;   // 36 in at the posts

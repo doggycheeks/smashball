@@ -4,7 +4,7 @@
 (function () {
   const isNode = typeof require === 'function' && typeof process !== 'undefined';
   const out = isNode ? console.log : print;
-  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'ai', 'sim', 'ranking', 'packs'].map(f => 'src/core/' + f + '.js');
+  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs'].map(f => 'src/core/' + f + '.js');
   if (isNode) { const fs = require('fs'), vm = require('vm'); for (const f of files) vm.runInThisContext(fs.readFileSync(f, 'utf8'), {filename:f}); }
   else for (const f of files) load(f);
   globalThis.__out = out;
@@ -700,6 +700,59 @@ check('the AI dives for balls it cannot otherwise reach', aiDives > 0, aiDives +
   Sim.hack[0] = null; for (let k = 0; k < 600; k++) simTick();
   check('flying: R lifts you, you can go anywhere (over the net), you float down when it\'s off', flew > 4 && crossed && Math.abs(bodyY - flew) < 0.1 && f.alt === 0,
     'alt ' + flew.toFixed(2) + ' crossed ' + crossed + ' bodyY ' + bodyY.toFixed(2) + ' alt after ' + f.alt);
+}
+
+// ---------- 17. v2.18 game modes + weather
+__out('\n[17] game modes + weather');
+function aiMatch(cfg, ticksMax) {   // AI vs AI until the match is over; returns rally ends + the final match
+  simInit(Object.assign({diff:'hard', target:11}, cfg), [LOOK, LOOK], ['ai', 'ai']);
+  const ends = []; let t = 0, hits = 0;
+  while (Match.state !== 'over' && t++ < (ticksMax || 120 * 60 * 30)) {
+    simTick();
+    for (const e of Sim.events) { if (e.type === 'rallyEnd') ends.push(Object.assign({}, e, {score:Match.score.slice(), king:Match.king, server:Match.server})); if (e.type === 'hit') hits++; }
+    Sim.events.length = 0;
+  }
+  return {ends, over:Match.state === 'over', score:Match.score.slice(), hits};
+}
+{ // rally scoring: every rally scores once, the winner serves next; game to 5 win by 1
+  const r = aiMatch({rally:true, winBy:1, target:5});
+  let ok = r.over, prev = [0, 0];
+  for (const e of r.ends) { const d = [e.score[0] - prev[0], e.score[1] - prev[1]]; if (d[e.winner] !== 1 || d[1 - e.winner] !== 0 || e.server !== e.winner) ok = false; prev = e.score; }
+  check('rally scoring: each rally is one point for its winner, who serves next; first to 5', ok && Math.max(...r.score) === 5, JSON.stringify(r.score) + ' in ' + r.ends.length + ' rallies');
+}
+{ // King of the Court: only the king scores; winning as challenger takes the court; the challenger serves
+  const r = aiMatch({koc:true, target:7});
+  let ok = r.over, prev = [0, 0], prevKing = 1, crowns = 0, takes = 0;
+  for (const e of r.ends) {
+    const gained = [e.score[0] - prev[0], e.score[1] - prev[1]];
+    if (e.winner === prevKing) { crowns++; if (gained[e.winner] !== 1 || !e.crown) ok = false; }
+    else { takes++; if (gained[0] || gained[1] || e.king !== e.winner || !e.dethroned) ok = false; }
+    if (!e.final && e.server !== 1 - e.king) ok = false;
+    prev = e.score; prevKing = e.king;
+  }
+  check('King of the Court: crowns only for the king, a challenger who wins takes the court, the challenger serves, first to 7', ok && Math.max(...r.score) === 7,
+    JSON.stringify(r.score) + ' crowns ' + crowns + ' takeovers ' + takes);
+}
+{ // Mini Pickleball: a smaller court for that match only, and it plays to the end
+  const r = aiMatch({mini:true, rally:true, target:7}), hw = HW;
+  simInit({diff:'medium', target:11}, LOOK, {paddleShape:'elongated'});
+  check('Mini Pickleball: the court shrinks for the match (and is back to normal after)', r.over && Math.abs(hw - COURT_REG.HW * MINI.scale) < 1e-9 && HW === COURT_REG.HW,
+    'mini half width ' + hw.toFixed(2) + ' m, ' + r.hits + ' hits, ' + JSON.stringify(r.score));
+}
+{ // Survival: harder every round, past Legend too
+  const d9 = DIFF[survivalDiff(9)], d12 = DIFF[survivalDiff(12)];
+  check('Survival: rounds get harder (Rookie -> Legend, then boosted)', survivalDiff(1) === 'easy' && survivalDiff(7) === 'legend' && d12.speed > d9.speed && d9.speed > DIFF.legend.speed && d12.react < DIFF.legend.react);
+}
+{ // wind drifts the ball, a wet court bounces lower; both off again for the next match
+  const fly = w => { setWeather(w); const b = makeBall(); b.p = V3(0, 1, 5); b.v = V3(0, 3, -12); b.w = V3(); for (let i = 0; i < 480; i++) integrateFlight(b, 1 / 480); return b.p.x; };
+  const calm = fly(null), windy = fly({wx:4, wz:0});
+  const hop = w => { setWeather(w); const b = makeBall(); b.v = V3(0, -6, -5); b.w = V3(); bounceResponse(b, 6); return b.v.y; };
+  const dry = hop(null), wet = hop({wet:1}); setWeather(null);
+  check('weather: wind pushes the ball sideways, rain makes it bounce lower', Math.abs(calm) < 1e-6 && windy > 0.3 && wet < dry * 0.95, 'drift ' + windy.toFixed(2) + ' m, bounce ' + dry.toFixed(2) + ' -> ' + wet.toFixed(2));
+  const r = aiMatch({weather:{id:'wind', wx:3.5, wz:0}, target:5}, 120 * 60 * 20);
+  check('weather: a windy match plays to the end', r.over, JSON.stringify(r.score) + ' ' + r.hits + ' hits');
+  simInit({diff:'medium', target:11}, LOOK, {paddleShape:'elongated'});
+  check('weather: the next match is calm again', WEATHER.wx === 0 && WEATHER.wet === 0);
 }
 
 __out('\n' + passed + ' passed, ' + failed + ' failed');

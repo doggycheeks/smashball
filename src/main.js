@@ -191,7 +191,7 @@ function handleEvents() {
   if (Game.mode === 'host') netHostEvents(Sim.events);
   if (typeof watchEvents === 'function' && Watch.viewers.size) watchEvents(Sim.events);   // (v2.8 to spectators)
   for (const e of Sim.events) {
-    audioOnEvent(e);
+    audioOnEvent(e); replayOnEvent(e); if (typeof modesOnEvent === 'function') modesOnEvent(e);   // (v2.18 replays, game modes, MVP stats)
     if (e.type === 'hit') { cosTrailFrom(e.idx ?? e.side); }   // (v2.10 the hitter's trail cosmetic)
     else if (e.type === 'rallyEnd' && !e.tutorial && Sim.players[e.winner]) {
       Sim.players.forEach((p, i) => { const fx = p.side === e.winner && Visual.rigs[i] && Visual.rigs[i].look.winFx; if (fx) cosWinFx(i, fx); });   // v2.10 point-win effects
@@ -274,7 +274,7 @@ function drawFrame(tr, ballPos, dt) {
   shadow.position.set(ballPos.x, 0.012, ballPos.z); shadow.scale.setScalar(1 + ballPos.y * 0.3);
   for (let i = 0; i < Sim.players.length; i++) poseAthlete(i, Sim.players[i], tr, ballPos, dt);
   fxUpdate(dt, ballPos, vlen(Sim.ball.v));
-  mapUpdate(dt);
+  mapUpdate(dt); weatherUpdate(dt);
   audioFrame(dt);
 
   for (let k = 0; k < 2; k++) {   // aim rings for players controlled on this machine
@@ -297,6 +297,7 @@ function drawFrame(tr, ballPos, dt) {
     landMark.userData.ring.material.opacity = 0.55 + 0.4 * (1 - Math.min(1, left / 1.2));
   }
   serveBox.visible = Match.state === 'serve';
+  if (serveBox.visible) serveBox.scale.set(COURT_S, 1, COURT_S);
   if (serveBox.visible) serveBox.position.set(-Math.sign(Match.serverX) * HW / 2, 0.015, (Match.server === 0 ? -1 : 1) * (HL + KITCHEN) / 2);
 
   const sv = Match.server, call = Match.score[sv] + '-' + Match.score[1 - sv];
@@ -442,12 +443,17 @@ async function startMatch(mode, opts) {
   Game.lastMap = mapId;
   try { await AssetLib.loadMap(mapId in MAPS ? mapId : 'stadium', setLoading); await loadCourtModel(); await loadMapAssets(mapId); }
   catch (err) { setLoading(1, 'Asset error: ' + err.message); console.error(err); return; }
-  const cfg = opts.cfg || {diff:[opts.diff, S.diff, 'medium'].find(d => d in DIFF), target:11,   // v1.7.2: games to 11
+  const cfg = opts.cfg || Object.assign({diff:[opts.diff, S.diff, 'medium'].find(d => d in DIFF), target:11,   // v1.7.2: games to 11
     bestOf:mode === 'single' || mode === 'local' ? +(opts.bestOf || 1) : 1, format:doubles ? 'doubles' : 'singles', practice:!!opts.practice,
-    court:S.court, map:mapId, tutorial:mode === 'tutorial'};
+    court:S.court, map:mapId, tutorial:mode === 'tutorial'}, opts.modeCfg || {});   // (v2.18 game modes: modes.js)
+  // v2.18 weather (never in ranked, the tutorial or practice): picked once here, travels to online guests in cfg
+  if (!opts.cfg) cfg.weather = Game.kind === 'ranked' || mode === 'tutorial' || opts.practice || !opts.weather ? null : weatherPick(opts.weather, mapId);
+  Game.modeId = opts.modeId || null; replayReset();
   setBodyStyle();   // before the athletes are built: body proportions, reach and paddle size
   buildWorld(cfg.court, cfg.map);
+  if (cfg.mini) { const ct = world.getObjectByName('CourtModel'); if (ct) ct.scale.set(MINI.scale, 1, MINI.scale); }   // v2.18 Mini Pickleball
   audioAmbience(cfg.map);
+  weatherApply(cfg.weather);
   // players: 0 = you (P1), 1 = opponent; doubles adds 2 = your partner (P2 locally), 3 = the second opponent
   const oppLooks = opts.oppLooks || (doubles ? on.map(n => aiLookFor(n, AI_LOOK.shirt, AI_LOOK.shorts)) : [AI_LOOK]);
   const looks = W ? W.looks.map(l => Object.assign({}, LOOK_DEF, l)) : LB ? LB.looks.map((l, i) => i === LB.myIdx ? S : l) : doubles ? [S, oppLooks[0], mode === 'local' ? S.p2 : (opts.partnerLook || aiLookFor(partner, S.shirt, S.shorts)), oppLooks[1] || oppLooks[0]]
@@ -458,6 +464,7 @@ async function startMatch(mode, opts) {
   const ctrl = W ? looks.map(() => 'remote') : LB ? LB.ctrl : doubles ? (mode === 'local' ? ['human', 'ai', 'human', 'ai'] : ['human', 'ai', 'ai', 'ai'])
     : {single:['human', 'ai'], local:['human', 'human'], host:['human', 'remote'], guest:['remote', 'human'], tutorial:['human', 'machine']}[mode];
   simInit(cfg, looks, ctrl);
+  if (typeof modesOnStart === 'function') modesOnStart();   // (v2.18 King of the Court names, per-player stats for the MVP vote)
   if (mode === 'guest' || mode === 'watch') { Net.gen = Sim.gen; Net.snaps = []; }
   acc = 0; guestAcc = 0; tickCount = 0; Debug.trail.length = 0;
   Game.startedAt = performance.now(); Game.recorded = mode === 'watch'; Game.hacked = false;   // (spectating records nothing)
@@ -546,6 +553,7 @@ function quitToMenu() {
   if (typeof Lobby !== 'undefined' && Lobby.on) { lobbyLeave(true); }
   if (Net.role) netClose();
   tutorialStop(); audioAmbience(null); if (Game.intro) introEnd();
+  if (Replay.on) replayStop(); weatherClear(); setCourtScale(1); if (typeof targetStop === 'function') targetStop(); if (typeof modesQuit === 'function') modesQuit();   // (v2.18)
   setBodyStyle();
   app = 'menu'; Match.state = 'menu'; Game.paused = false;
   ['results', 'online', 'pause'].forEach(id => $(id).classList.remove('on'));
@@ -594,7 +602,8 @@ function gameOver(w) {
   $('rematchBtn').disabled = Game.lobby && !Lobby.host && !Lobby.auto;
   $('results').classList.toggle('lost', !(won || Game.mode === 'local' || watching));   // v2.13 (win / loss banner colours)
   $('results').classList.add('on');
-  if (!Game.recorded && !Game.hacked && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // v1.6: stats + leaderboard (once per match; v2.17: not a hacked one)
+  if (typeof modesGameOver === 'function') modesGameOver(w, won);   // (v2.18 modes: next round / best scores; the MVP vote after doubles)
+  if (!Game.recorded && !Game.hacked && !Game.modeId && typeof cloudRecordMatch === 'function') { Game.recorded = true; cloudRecordMatch(w); }   // (v2.18 not the extra modes)   // v1.6: stats + leaderboard (once per match; v2.17: not a hacked one)
   Game.recorded = true;
   Match.state = 'over';
 }
@@ -602,6 +611,7 @@ function togglePause() {
   if (app !== 'game') return;
   const on = !$('pause').classList.contains('on');
   $('pause').classList.toggle('on', on);
+  $('pauseReplay').style.display = on && (Game.mode === 'single' || Game.mode === 'local') && (Replay.last || Replay.cur.length > 10) ? '' : 'none';   // (v2.18 offline only: a replay pauses the match)
   Game.paused = on && (Game.mode === 'single' || Game.mode === 'local' || Game.mode === 'tutorial');
   $('pauseSub').textContent = Game.paused ? '' : 'Online matches keep running while this menu is open.';
 }
@@ -610,6 +620,7 @@ $('restartBtn').addEventListener('click', () => { $('pause').classList.remove('o
 $('pauseSettings').addEventListener('click', () => { $('pause').classList.remove('on'); UI.fromPause = true; showScreen('sSettings'); });
 $('quitBtn').addEventListener('click', quitToMenu);
 $('rematchBtn').addEventListener('click', () => {
+  if (typeof modesRematch === 'function' && modesRematch()) return;   // (v2.18 Survival's next round, tournaments)
   if (Game.lobby && Lobby.auto) { quitToMenu(); quickMatch('ranked2'); }   // (v2.8 the 2v2 queue: queue again)
   else if (Game.lobby) { if (Lobby.host) lobbyBackToRoom(); }
   else if (Game.mode === 'guest') netSend('ctrl', {k:'rematch'});
@@ -671,7 +682,7 @@ async function quickMatchGo(ranked) {
   } catch (err) { qmToAI('Online matchmaking is unavailable'); }
 }
 $('mFind').addEventListener('click', () => quickMatch(false));
-$('qStart').addEventListener('click', () => startMatch('single', {format:S.format, diff:S.diff, map:S.venue, bestOf:+S.bestOf}));
+$('qStart').addEventListener('click', () => startMatch('single', {format:S.format, diff:S.diff, map:S.venue, bestOf:+S.bestOf, weather:S.weather}));
 $('srchAI').addEventListener('click', () => qmToAI());
 $('srchCancel').addEventListener('click', () => { QM.done = true; mmStop(); if (!Net.open) netClose(); qmClose(); });
 for (const id of ['tutBtn', 'howTutBtn']) if ($(id)) $(id).addEventListener('click', () => { TUT.free = null; startMatch('tutorial'); });
@@ -758,7 +769,8 @@ function loop(now) {
   if (app !== 'game') { renderPreview(dt, now); audioFrame(0); return; }
   readInputs();
   if (Game.intro) introUpdate(dt);
-  if (Game.mode === 'guest' || Game.mode === 'watch') { handleEvents(); guestFrame(dt); watchTick(); return; }
+  if (Replay.on) { replayFrame(dt); if (Game.mode === 'guest' || Game.mode === 'watch') handleEvents(); return; }   // v2.18 replay (the match waits)
+  if (Game.mode === 'guest' || Game.mode === 'watch') { handleEvents(); guestFrame(dt); replayTick(); watchTick(); return; }
   if (Game.intro || peersWaiting()) { handleEvents(); render(acc / TICK, dt); watchTick(); return; }   // (the walkout intro / v2.4.1 a player still loading: the match waits)
   // focus slow-mo: time eases down while a local player's ball is arriving (offline modes only)
   // v1.5.3: a kitchen-battle ball coming at you runs at half speed for its whole flight (the quick-time windows stay
@@ -777,7 +789,7 @@ function loop(now) {
   // v1.5.1: move faster in game time while time is slowed (0.55x slow-mo -> your player runs at ~0.8x real speed)
   const boost = Math.pow(FX.focus, -0.6);
   for (const i of localSides()) if (Sim.inputs[i]) Sim.inputs[i].boost = boost;   // (player indices)
-  const sdt = Game.paused ? 0 : dt * FX.slowmo * FX.focus;
+  const sdt = Game.paused ? 0 : dt * FX.slowmo * FX.focus * (Sim.cfg.speed || 1);   // (v2.18 Mini Pickleball runs faster)
   if (Match.state !== 'over') {
     acc += sdt;
     let n = 0;
@@ -790,6 +802,7 @@ function loop(now) {
   handleEvents();
   if (Game.mode === 'tutorial') tutorialUpdate(sdt);
   render(Match.state === 'over' ? 1 : acc / TICK, sdt);
+  replayTick();   // (v2.18 the rally in progress, for replays)
   watchTick();   // (v2.8 snapshots for spectators)
 }
 requestAnimationFrame(loop);

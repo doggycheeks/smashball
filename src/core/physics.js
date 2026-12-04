@@ -17,6 +17,11 @@ function copyBallInto(dst, src) {
 // v2.8 Super Strike "laser" (sim.js sigShot): no drag, no spin; flies dead straight (gravity g1, usually 0) until it
 // crosses the net (z sign = s), then gravity g2 brings it down onto its target. Ends at its first contact of any kind.
 
+// v2.18 weather for the current match (set by simInit from cfg.weather): wind in m/s, wet 0..1 (rain: lower, skiddier
+// bounces). Shared by the sim, the shot solver and predictPath, so the AI and the landing marker read the wind too.
+const WEATHER = {wx:0, wz:0, wet:0}, WEATHER_READ = 0.5;
+function setWeather(w) { WEATHER.wx = (w && +w.wx) || 0; WEATHER.wz = (w && +w.wz) || 0; WEATHER.wet = (w && +w.wet) || 0; }
+
 // Free flight only (no collisions). Used by the step below and by the shot solver.
 function integrateFlight(b, h) {
   if (b.laser) {
@@ -24,10 +29,11 @@ function integrateFlight(b, h) {
     b.v.y -= g * h; b.p.x += b.v.x * h; b.p.y += b.v.y * h; b.p.z += b.v.z * h;
     return;
   }
-  const v = b.v, w = b.w, sp = Math.hypot(v.x, v.y, v.z);
-  const ax = -AIR_K * sp * v.x + MAGNUS_K * (w.y * v.z - w.z * v.y);
+  // v2.18 weather: drag acts on the ball's speed through the AIR, so wind (WEATHER.wx / wz, m/s) drifts it
+  const v = b.v, w = b.w, rx = v.x - WEATHER.wx, rz = v.z - WEATHER.wz, sp = Math.hypot(rx, v.y, rz);
+  const ax = -AIR_K * sp * rx + MAGNUS_K * (w.y * v.z - w.z * v.y);
   const ay = -GRAV - AIR_K * sp * v.y + MAGNUS_K * (w.z * v.x - w.x * v.z);
-  const az = -AIR_K * sp * v.z + MAGNUS_K * (w.x * v.y - w.y * v.x);
+  const az = -AIR_K * sp * rz + MAGNUS_K * (w.x * v.y - w.y * v.x);
   v.x += ax * h; v.y += ay * h; v.z += az * h;
   b.p.x += v.x * h; b.p.y += v.y * h; b.p.z += v.z * h;
   const sd = 1 - SPIN_DECAY * h; w.x *= sd; w.y *= sd; w.z *= sd;
@@ -48,12 +54,12 @@ function bounceResponse(b, impact) {
   const v = b.v, w = b.w, R = BALL_R;
   const cx = v.x + R * w.z, cz = v.z - R * w.x, cs = Math.hypot(cx, cz); // contact-point slip
   if (cs > 1e-6) {
-    const j = Math.min(BOUNCE_MU * (1 + BOUNCE_E) * impact, 0.4 * cs); // 0.4*slip = reaches rolling
+    const j = Math.min(BOUNCE_MU * (1 - 0.3 * WEATHER.wet) * (1 + BOUNCE_E) * impact, 0.4 * cs); // 0.4*slip = reaches rolling
     const jx = -j * cx / cs, jz = -j * cz / cs;
     v.x += jx; v.z += jz;
     w.x += -1.5 * jz / R; w.z += 1.5 * jx / R;
   }
-  if (impact > 0.45) v.y = impact * BOUNCE_E;
+  if (impact > 0.45) v.y = impact * BOUNCE_E * (1 - 0.1 * WEATHER.wet);   // (v2.18 a wet court: ~10% lower bounce)
   else { v.y = 0; b.rolling = true; }
 }
 
@@ -197,6 +203,8 @@ function predictPath(b0, maxT, h = 1 / 240, maxBounces = 2) {
 // clearing the net by `margin`.
 function solveShot(from, tgt, T, spin, margin) {
   const h = SUB_DT, b = makeBall(); // same step as the live sim, so the solution is exact
+  // v2.18: hitters only half-read the wind (WEATHER.read), so a windy day pushes shots off target a little
+  const wx0 = WEATHER.wx, wz0 = WEATHER.wz; WEATHER.wx *= WEATHER_READ; WEATHER.wz *= WEATHER_READ;
   let vx = (tgt.x - from.x) / T, vz = (tgt.z - from.z) / T;
   let vy = (BALL_R - from.y + 0.5 * GRAV * T * T) / T;
   const crosses = Math.sign(tgt.z) !== Math.sign(from.z);
@@ -225,6 +233,7 @@ function solveShot(from, tgt, T, spin, margin) {
     if (!netOk) vy += (margin - netClear) / Math.max(0.12, tNet) + 0.01;
     vx += ex / land.t * 1.05; vz += ez / land.t * 1.05;
   }
+  WEATHER.wx = wx0; WEATHER.wz = wz0;
   if (!res) res = {v:V3(vx, vy, vz), w:vcopy(spin), tLand:T, netClear:0, err:99};
   const sp = vlen(res.v);
   if (sp > 34) res.v = vscale(res.v, 34 / sp);

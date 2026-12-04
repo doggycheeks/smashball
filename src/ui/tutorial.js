@@ -127,7 +127,7 @@ function tutorialStart() {
 }
 function tutorialStop() {
   if (!TUT.on) return;
-  TUT.on = false; TUT.free = null; tutShowProps(false);
+  TUT.on = false; TUT.free = null; tutShowProps(false); if (typeof targetStop === 'function') targetStop(); $('tutPanel').classList.remove('tgtSide');
   if (Visual.rigs[1]) Visual.rigs[1].root.visible = true;
   if (Visual.paddles[1]) Visual.paddles[1].visible = true;
   $('hud').classList.remove('tut'); $('tutPanel').classList.remove('on');
@@ -166,7 +166,7 @@ function quizNext() {
 }
 
 // ---------------------------------------------------------------- v2.2 free practice (the ball machine, no lessons)
-const FREE_FEEDS = [['mixed', 'Mixed'], ['ground', 'Groundstrokes'], ['dink', 'Dinks'], ['volley', 'Volleys'], ['high', 'High balls'], ['serve', 'Serves']];
+const FREE_FEEDS = [['target', 'Targets'], ['mixed', 'Mixed'], ['ground', 'Groundstrokes'], ['dink', 'Dinks'], ['volley', 'Volleys'], ['high', 'High balls'], ['serve', 'Serves']];
 function practiceFree(kind) { TUT.free = {kind:kind || 'mixed', hits:0, ins:0, perfect:0}; startMatch('tutorial'); }
 function freeEnter() {
   const F = TUT.free, a = Sim.players[0];
@@ -175,14 +175,17 @@ function freeEnter() {
   Match.state = 'drill'; TUT.wait = 0.8; TUT.attempt = null;
   tutSetZone(null); TUT.ring.visible = false; TUT.machine.visible = F.kind !== 'serve';
   if (F.kind === 'serve') { Match.score = [0, 0]; Match.server = 0; Match.serverIdx = 0; setupServe(); }
+  if (F.kind === 'target') targetStart(); else targetStop();   // (v2.18 Target Practice, src/ui/modes.js)
   freeRender();
 }
 function freeRender() {
   const F = TUT.free;
-  $('tutStep').textContent = 'Free practice'; $('tutTitle').textContent = 'Ball machine';
+  $('tutPanel').classList.toggle('tgtSide', F.kind === 'target');   // (v2.18 out of the way of the targets)
+  $('tutStep').textContent = F.kind === 'target' ? 'Game mode' : 'Free practice'; $('tutTitle').textContent = F.kind === 'target' ? 'Target Practice' : 'Ball machine';
   $('tutText').innerHTML = '<div class="row quizA">' + FREE_FEEDS.map(([k, l]) => '<button class="btn small' + (k === F.kind ? ' primary' : '') + '" data-f="' + k + '">' + l + '</button>').join('') + '</div>' +
-    '<div style="margin-top:8px">' + (F.kind === 'serve' ? 'Serves in: <b>' + F.ins + '</b>' : 'Hits: <b>' + F.hits + '</b> · in: <b>' + F.ins + '</b> · sweet spot: <b>' + F.perfect + '</b>') + '</div>';
-  for (const b of $('tutText').querySelectorAll('button')) b.onclick = () => { F.kind = b.dataset.f; F.hits = F.ins = F.perfect = 0; freeEnter(); };
+    (F.kind === 'target' ? '<div style="margin-top:8px">' + targetPanel() + '</div>' : '<div style="margin-top:8px">' + (F.kind === 'serve' ? 'Serves in: <b>' + F.ins + '</b>' : 'Hits: <b>' + F.hits + '</b> · in: <b>' + F.ins + '</b> · sweet spot: <b>' + F.perfect + '</b>') + '</div>');
+  for (const b of $('tutText').querySelectorAll('button[data-f]')) b.onclick = () => { F.kind = b.dataset.f; F.hits = F.ins = F.perfect = 0; freeEnter(); };
+  if ($('tgtAgain')) $('tgtAgain').onclick = () => freeEnter();
   $('tutDots').innerHTML = ''; $('tutSkip').style.display = 'none'; $('tutPlay').style.display = 'none';
   $('tutExit').textContent = 'Exit practice';
 }
@@ -217,8 +220,9 @@ function tutorialUpdate(dt) {
   if (!TUT.on || Game.paused) return;
   if (TUT.free) {   // v2.2 free practice: keep feeding (or serving)
     if (TUT.free.kind === 'serve') { if (Match.state === 'drill') setupServe(); return; }
+    if (TUT.free.kind === 'target') { targetUpdate(dt); if (TGT.over) return; }
     if (Match.state === 'drill' && (TUT.wait -= dt) <= 0) {
-      const k = TUT.free.kind === 'mixed' ? ['ground', 'deep', 'high', 'dink', 'volley'][Math.floor(Math.random() * 5)] : TUT.free.kind;
+      const k = TUT.free.kind === 'target' ? ['ground', 'deep', 'high', 'dink', 'ground'][Math.floor(Math.random() * 5)] : TUT.free.kind === 'mixed' ? ['ground', 'deep', 'high', 'dink', 'volley'][Math.floor(Math.random() * 5)] : TUT.free.kind;
       TUT.machine.visible = true; tutFeed(k); TUT.wait = 0.6;
     }
     return;
@@ -248,7 +252,8 @@ function tutorialEvent(e) {
   if (TUT.free) {
     const F = TUT.free;
     if (e.type === 'hit' && e.side === 0) { F.hits++; if (!(e.info || {}).edge && (e.info || {}).sweet >= 0.85 && (e.info || {}).qT >= 0.9) F.perfect++; freeRender(); }
-    else if (e.type === 'in' && Match.lastHitter === 0) { F.ins++; freeRender(); }
+    else if (e.type === 'in' && Match.lastHitter === 0) { F.ins++; if (F.kind === 'target') targetOnIn(e.call); freeRender(); }
+    else if (e.type === 'rallyEnd' && F.kind === 'target' && Match.lastHitter === 0 && e.winner !== 0) targetOnMiss();
     else if (e.type === 'drillReady') TUT.wait = Math.max(TUT.wait, 0.4);
     return;
   }

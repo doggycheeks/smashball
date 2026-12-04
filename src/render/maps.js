@@ -277,6 +277,7 @@ function buildMapWorld(id, courtTheme) {
   // court on top (gym: painted straight onto the wooden floor; beach: sand-coloured surround)
   const cc = P.court || THEMES[courtTheme] || THEMES.bluegreen;   // v2.15.4: a grass map always plays on grass
   const court = makeCourtModel(cc[0], cc[1]);
+  court.name = 'CourtModel';   // (v2.18 Mini Pickleball scales it)
   court.traverse(o => {
     if (!o.isMesh || o.material.name !== 'Apron') return;
     if (id === 'gym') o.visible = false;
