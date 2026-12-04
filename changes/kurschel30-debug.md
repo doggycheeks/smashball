@@ -1,5 +1,7 @@
 # Change log: kurschel30-debug
-Last read: doggycheeks.md up to 2026-12-03 · v2.17.0 (DEV hacks)
+Last read: doggycheeks.md up to 2026-12-04 · v2.17.2 (bigger ranked ELO gains)
+
+Working on: game modes (King of the Court, Target Practice, Survival, Mini), weather, rally camera, replays, online tournaments + MVP vote (PR draft)
 
 ## 2026-12-04 · v2.17.1 · PR (AI timing nerf) · computer players mistime more
 What: `DIFF.*.mistime` raised (0.28 / 0.2 / 0.16 / 0.13); AI timing error turns its shot at most AI_TIME_YAW 0.08 rad
