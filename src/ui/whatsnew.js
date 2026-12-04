@@ -3,6 +3,8 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.17.1', 'Fairer computer players', [
+    'Computer players mistime their shots much more often, so they no longer rack up far more Perfect timing hits than you. Their mistimed shots are softer and less accurate, and they make a few more errors.']],
   ['2.17.0', 'Developer tools', [
     'New tools for the game\'s developers (developer accounts only). They never work in ranked matches.']],
   ['2.16.1', 'Wimbledon', [

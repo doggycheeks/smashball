@@ -1,5 +1,12 @@
 # Change log: kurschel30-debug
-Last read: doggycheeks.md up to 2026-12-03 · v2.15.2 (new website address); open PR #32 (v2.16.0 DEV hacks) seen
+Last read: doggycheeks.md up to 2026-12-03 · v2.17.0 (DEV hacks)
+
+## 2026-12-04 · v2.17.1 · PR (AI timing nerf) · computer players mistime more
+What: `DIFF.*.mistime` raised (0.28 / 0.2 / 0.16 / 0.13); AI timing error turns its shot at most AI_TIME_YAW 0.08 rad
+and errors < AI_FREE 0.02 s still count as clean (swing.js). AI "Perfect timing" hits ~90% -> ~49% at Amateur.
+Why: owner's teammate - the AI always had more perfect shots than him.
+Files: src/core/constants.js, src/core/swing.js, src/version.js, src/ui/whatsnew.js, CLAUDE.md
+Don't undo: the higher mistime + the AI yaw cap (without the cap the extra mistime sprays balls out, see v2.8.4).
 
 ## 2026-12-03 · v2.16.1 · PR (Wimbledon) · Wimbledon map, championship venue, net fix
 What: new procedural map Wimbledon (src/render/map_wimbledon.js: striped grass, worn baselines, green walls, two-tier

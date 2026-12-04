@@ -748,6 +748,13 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - A match where a hack was on (`Game.hacked`) isn't sent to `cloudRecordMatch` (leaderboard / stats stay fair); XP,
   career and local stats still count. sim-test 16.
 
+## v2.17.1 (AI timing nerf)
+- Owner's teammate: the AI got far more "Perfect timing" hits (results card: !edge && |dtc| <= 0.05) than a player.
+  `DIFF.*.mistime` 0.045 / 0.032 / 0.024 / 0.018 -> 0.28 / 0.2 / 0.16 / 0.13. To keep its shots from spraying out, the
+  AI's timing turns the ball at most `AI_TIME_YAW` (0.08 rad) and errors under `AI_FREE` (0.02 s) still give a clean qT
+  (swing.js). AI vs AI, 3 games per level: perfect 73 / 90 / 95 / 97% -> 42 / 49 / 59 / 66%, mean qT 0.77-0.90 ->
+  0.58-0.82, outs ~5-10% per point (was 4-15%). Measure with an AI-vs-AI harness counting hit events' info.dtc / qT.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

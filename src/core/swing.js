@@ -357,6 +357,9 @@ function toLocal(fr, p) { const q = vsub(p, fr.P); return {x:vdot(q, fr.xa), y:v
 
 // Outgoing ball from a contact: direction/power depend on timing and where it met the face.
 // skill: {scatter, power} (human uses 1/1).
+// v2.17.1 (owner's teammate: the AI got far more "Perfect timing" hits than a player): the AI mistimes more
+// (DIFF.*.mistime), but a small error (AI_FREE) still counts as clean and its timing turns the ball at most AI_TIME_YAW
+const AI_FREE = 0.02, AI_TIME_YAW = 0.08;
 function contactShot(a, sw, hit, from, target, skill) {
   const st = STROKES[sw.type], d = a.dims, r = rightOf(a), mods = sw.mods || NO_MODS, pw = !!mods.power, cv = mods.curve || 0;
   // effective timing: how far the press was from ideal (early press = negative) + contact offset
@@ -365,7 +368,7 @@ function contactShot(a, sw, hit, from, target, skill) {
   // a power drive has a tighter window. v2.3: there is no timing meter, a player times the release by sight, so a
   // release within ~HUMAN_FREE of the ideal moment is a clean hit and later / earlier ones fade gently (never below 0.35)
   const qT = human0 ? clamp(1 - Math.max(0, Math.abs(dtc) - HUMAN_FREE * (pw ? 0.7 : 1)) / (pw ? 0.2 : 0.26), 0.35, 1)
-    : clamp(1 - Math.abs(dtc) / (pw ? 0.11 : 0.15), 0, 1);
+    : clamp(1 - Math.max(0, Math.abs(dtc) - AI_FREE) / (pw ? 0.11 : 0.15), 0, 1);
   const sweet = clamp(1 - Math.hypot(hit.lx / d.a, (hit.ly - SWEET_Y * d.b) / d.b), 0, 1);
   const pose = pathPose(a, sw, hit.t);
   const info = {type:sw.type, dtc, qT, sweet, edge:hit.edge, lx:hit.lx, ly:hit.ly, drive:pw, curve:cv};
@@ -390,7 +393,8 @@ function contactShot(a, sw, hit, from, target, skill) {
   // early pulls across the body, late pushes it wide; off-centre contact twists the face
   // v1.8: for a human the error is small - a mistimed shot still goes roughly where you aimed (it used to swing off
   // by up to ~30 deg and scatter metres), it's just softer / shorter. (The AI keeps its difficulty-based errors.)
-  let yaw = sw.side * dtc * 2.6 + 0.3 * (hit.lx / d.a) * vdot(pose.xa, r);
+  // v2.17.1: the AI's timing error turns its shot by at most AI_TIME_YAW (its larger mistime would spray balls out)
+  let yaw = clamp(sw.side * dtc * 2.6, -AI_TIME_YAW, AI_TIME_YAW) + 0.3 * (hit.lx / d.a) * vdot(pose.xa, r);
   // v2.8.5 (owner: full-charge hits still went wild): inside the forgiving timing window the release no longer turns
   // the ball at all - only the part of the error beyond it does, and less (cap ~4 deg, was ~5 deg from any error)
   if (human) {
