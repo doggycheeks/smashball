@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.17.2', 'Bigger ranked gains', [
+    'Ranked wins are worth twice as much ELO, and every win gives at least +15.',
+    'A loss only costs half of what that match would have paid for a win.',
+    'First win of the day: +20 ELO (was +5).']],
   ['2.17.1', 'Fairer computer players', [
     'Computer players mistime their shots much more often, so they no longer rack up far more Perfect timing hits than you. Their mistimed shots are softer and less accurate, and they make a few more errors.']],
   ['2.17.0', 'Developer tools', [
