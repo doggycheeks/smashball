@@ -1,5 +1,12 @@
 # Change log: doggycheeks
-Last read: kurschel30-debug.md up to 2026-12-01 · v2.7.1 (DINK! Pickleball name, flat menu paddle, no skin through tops)
+Last read: kurschel30-debug.md up to 2026-12-04 · v2.17.1 (computer players mistime more)
+
+## 2026-12-04 · v2.17.2 · PR #36 · bigger ranked ELO gains
+What: owner: a ranked win gave only +10 with the daily bonus. Wins pay 2x the plain Elo gain, at least +15
+(WIN_MULT / WIN_MIN / winValue in ranking.js); a loss costs half of what that match would have paid for a win
+(LOSS_SHARE, owner's choice); first win of the day +20 (was +5). Ranked screen text updated. sim-test 14 updated.
+Files: src/core/ranking.js, src/ui/ranked.js, tools/sim-test.js, src/ui/whatsnew.js, src/version.js, CLAUDE.md
+Don't undo: the bigger win values and the half-of-a-win losses (owner).
 
 ## 2026-12-03 · v2.17.0 · PR #34 · DEV hacks
 What: owner: hacks for the two developer accounts to troll friends. Secret panel (` key, isDev() only) with Hit from

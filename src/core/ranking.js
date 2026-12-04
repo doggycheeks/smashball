@@ -56,7 +56,11 @@ function clampRank(r) { return Math.max(0, Math.min(RANKS.length - 1, r | 0)); }
 
 // v2.6 extras: after LOSS_STREAK_AT losses in a row a loss only costs half ("tilt guard", until you win again); the
 // first ranked win of the day adds FIRST_WIN_ELO.
-const LOSS_STREAK_AT = 3, FIRST_WIN_ELO = 5, FIRST_WIN_XP = 100;
+const LOSS_STREAK_AT = 3, FIRST_WIN_ELO = 20, FIRST_WIN_XP = 100;   // (v2.17.2: the first win of the day was +5)
+// v2.17.2 (owner: a win gave far too little ELO): a win pays WIN_MULT x the plain Elo gain, at least WIN_MIN; a loss
+// costs LOSS_SHARE of what that same match would have paid for a win (so ELO grows faster than it falls).
+const WIN_MULT = 2, WIN_MIN = 15, LOSS_SHARE = 0.5;
+function winValue(K, expected) { return Math.max(WIN_MIN, Math.round(WIN_MULT * K * (1 - expected))); }
 
 // One ranked result. p: the player's record; o: {won, oppElo, teamElo?, lossStreak?, firstWinToday?} - in doubles
 // teamElo / oppElo are the two teams' average ELO and both teammates get the same change. lossStreak = ranked losses
@@ -74,7 +78,8 @@ function applyMatchResult(p, o) {
   }
   const mine = o.teamElo != null ? o.teamElo : p.elo;
   const expected = calcExpected(mine, o.oppElo), K = kFactor(p);
-  let raw = Math.round(K * ((o.won ? 1 : 0) - expected));
+  const win = winValue(K, expected);
+  let raw = o.won ? win : -Math.round(win * LOSS_SHARE);
   const streakGuard = !o.won && (o.lossStreak || 0) >= LOSS_STREAK_AT && raw < 0;
   if (streakGuard) raw = Math.round(raw / 2);
   const bonus = o.won && o.firstWinToday ? FIRST_WIN_ELO : 0;

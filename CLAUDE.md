@@ -755,6 +755,12 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   (swing.js). AI vs AI, 3 games per level: perfect 73 / 90 / 95 / 97% -> 42 / 49 / 59 / 66%, mean qT 0.77-0.90 ->
   0.58-0.82, outs ~5-10% per point (was 4-15%). Measure with an AI-vs-AI harness counting hit events' info.dtc / qT.
 
+## v2.17.2 (bigger ranked ELO gains)
+- Owner: a ranked win only gave +10 with the daily bonus. `applyMatchResult` (ranking.js): a win pays
+  `winValue(K, E)` = max(`WIN_MIN` 15, round(`WIN_MULT` 2 x K x (1 - E))); a loss costs `LOSS_SHARE` (half) of that
+  match's win value (owner's choice); `FIRST_WIN_ELO` 5 -> 20. K, placement, shields, buffer and the tilt guard (halves a
+  loss again) are unchanged. Equal opponents: +24 / -12. sim-test 14 checks it.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
