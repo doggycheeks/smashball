@@ -52,6 +52,8 @@ function perfShow() {
   if (!on || Perf.t0 - Perf.shown < 250) return;
   Perf.shown = Perf.t0;
   const s = Perf.stats, ms = Math.max(s.cpuMs, s.gpuMs || 0);
+  // (the menus' 3D preview runs on its own renderer, which isn't timed: there the timing would be meaningless)
+  if (app !== 'game') { el.textContent = Math.round(s.fps) + ' FPS · timing shows in a match'; return; }
   el.textContent = Math.round(s.fps) + ' FPS · ' + ms.toFixed(1) + ' ms · could run ~' + Math.min(999, Math.round(s.could)) +
     (Perf.scale < 1 ? ' · ' + Math.round(Perf.scale * 100) + '% res' : '') + (Perf.gpu ? '' : ' · CPU only');
 }
