@@ -777,7 +777,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   through the air (wind drifts it); wet = 10% lower bounce, 30% less court friction; `solveShot` only counts
   `WEATHER_READ` (half) of the wind, so windy shots land a little off. `src/render/weather.js`: `weatherPick` (once per
   match in startMatch; `S.weather` 'random' default; indoor gym always clear; never in ranked / tutorial / practice),
-  `weatherApply` after buildWorld (light / sky / fog changes on top of the map's lighting, rain streaks = one
+  `weatherApply` after buildWorld (v2.23.2, owner: no player choice any more - `weatherPick(mapId)` always rolls
+  `WEATHER_RANDOM`; callers pass `weather:true` to mean "this match has weather"; `S.weather` is deleted from saves) (light / sky / fog changes on top of the map's lighting, rain streaks = one
   LineSegments, 4 floodlight SpotLights at night, rain hiss from a noise buffer), `#wxBadge` with a wind arrow.
   cfg.weather travels to online guests in cfg; lobbies / quick match online / career pass no weather (clear).
 - Replays (`src/render/replay.js`): `replayTick` records `netSnapshotObj()` at 60 Hz (guest / spectator: the arriving

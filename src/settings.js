@@ -26,7 +26,7 @@ const DEF = Object.assign({}, LOOK_DEF, {
   volMaster:0.8, volMusic:0.5, volSfx:0.9, volAmb:0.7, musicTrack:'auto',
   p2:P2_DEF,
   // v2.0 quick match setup, profile card, career
-  format:'singles', bestOf:'1', venue:'random', localFormat:'singles', weather:'random', rallyCam:'on',   // (v2.18 weather + rally camera)
+  format:'singles', bestOf:'1', venue:'random', localFormat:'singles', rallyCam:'on',   // (v2.18 rally camera)
   avatar:'🥒', avatarBg:'#5ec4ad', guestName:'',
   prof:{xp:0, rating:2.5, played:0, won:0, ranked:0, best:0, elo:500, rankedGames:0, rank:0, shieldGames:0, shieldKind:'', bestElo:500,
     season:'', seasons:{}, seasonPeak:0, seasonKing:false, wasKing:false, peakRank:0, lossStreak:0, lastWinDay:'', place:null,
@@ -41,6 +41,7 @@ try {
 if (!S.mapRandomV155) { S.map = 'random'; S.mapRandomV155 = 1; }   // v1.5.5: maps are random by default now (one-time switch; pick one to pin it)
 S.style = 'realistic';   // v2.15: the Arcade style is gone (old saves that picked it play the one body style)
 delete S.meter; delete S.meterV22;   // v2.3: the timing meter is gone (you time the release by sight)
+delete S.weather;   // v2.23.2: the weather is always random (no picker any more)
 if (S.quality === 'ultra') S.quality = 'high';   // v2.23.1: Ultra is gone (half the frame rate of High for no visible difference)
 if (!S.guestName) S.guestName = 'ROOKIE' + (100 + Math.floor(Math.random() * 900));   // the profile name until you sign in
 S.prof = Object.assign({}, DEF.prof, S.prof || {}); S.career = Object.assign({}, DEF.career, S.career || {});   // v1.8: realistic proportions are the default now (one-time switch; Arcade stays in Settings)
@@ -99,7 +100,6 @@ const OPTS = {
   venue:[['random', 'Random'], ['park', 'Sunnyside Park · Day'], ['rooftop', 'Downtown Rooftop · Sunset'], ['stadium', 'Tournament Stadium · Night'],
     ['beach', 'Beach Court · Golden hour'], ['gym', 'Indoor Gym'], ['wimbledon', 'Wimbledon · Grass']],
   target:[['7', 'First to 7'], ['11', 'First to 11'], ['15', 'First to 15']],
-  weather:[['random', 'Random'], ['clear', 'Clear'], ['dusk', 'Sunset'], ['night', 'Night'], ['fog', 'Fog'], ['rain', 'Rain'], ['wind', 'Windy']],   // (v2.18)
   court:[['bluegreen', 'Blue / green'], ['redgray', 'Red / gray'], ['greentan', 'Green / tan'], ['purpleblack', 'Purple / black']],
   map:[['random', 'Random'], ['stadium', 'Tournament Stadium'], ['rooftop', 'City Rooftop'], ['park', 'Park Court'], ['beach', 'Beach Court'], ['gym', 'Indoor Gym'], ['wimbledon', 'Wimbledon']],
   body:[['athletic', 'Athletic'], ['slim', 'Slim'], ['strong', 'Strong'], ['curvy', 'Curvy']],

@@ -446,8 +446,9 @@ async function startMatch(mode, opts) {
   const cfg = opts.cfg || Object.assign({diff:[opts.diff, S.diff, 'medium'].find(d => d in DIFF), target:11,   // v1.7.2: games to 11
     bestOf:mode === 'single' || mode === 'local' ? +(opts.bestOf || 1) : 1, format:doubles ? 'doubles' : 'singles', practice:!!opts.practice,
     court:S.court, map:mapId, tutorial:mode === 'tutorial'}, opts.modeCfg || {});   // (v2.18 game modes: modes.js)
-  // v2.18 weather (never in ranked, the tutorial or practice): picked once here, travels to online guests in cfg
-  if (!opts.cfg) cfg.weather = Game.kind === 'ranked' || mode === 'tutorial' || opts.practice || !opts.weather ? null : weatherPick(opts.weather, mapId);
+  // v2.18 weather (never in ranked, the tutorial or practice): rolled once here (opts.weather = this match has weather;
+  // v2.23.2: always random, no player choice), travels to online guests in cfg
+  if (!opts.cfg) cfg.weather = Game.kind === 'ranked' || mode === 'tutorial' || opts.practice || !opts.weather ? null : weatherPick(mapId);
   Game.modeId = opts.modeId || null; replayReset();
   setBodyStyle();   // before the athletes are built: body proportions, reach and paddle size
   buildWorld(cfg.court, cfg.map);
@@ -683,7 +684,7 @@ async function quickMatchGo(ranked) {
   } catch (err) { qmToAI('Online matchmaking is unavailable'); }
 }
 $('mFind').addEventListener('click', () => quickMatch(false));
-$('qStart').addEventListener('click', () => startMatch('single', {format:S.format, diff:S.diff, map:S.venue, bestOf:+S.bestOf, weather:S.weather}));
+$('qStart').addEventListener('click', () => startMatch('single', {format:S.format, diff:S.diff, map:S.venue, bestOf:+S.bestOf, weather:true}));
 $('srchAI').addEventListener('click', () => qmToAI());
 $('srchCancel').addEventListener('click', () => { QM.done = true; mmStop(); if (!Net.open) netClose(); qmClose(); });
 for (const id of ['tutBtn', 'howTutBtn']) if ($(id)) $(id).addEventListener('click', () => { TUT.free = null; startMatch('tutorial'); });

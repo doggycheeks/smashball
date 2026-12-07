@@ -1,6 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-06 · v2.23.2 · weather always random (no picker)
+What: owner: the weather should be random for each map and players shouldn't be able to pick it. **Your v2.18 weather
+(kurschel30-debug):** the physics, looks, badge and which matches get weather are unchanged. Only the choice is gone:
+the Weather pickers on Quick match and Game modes are removed, `weatherPick(mapId)` (was `(choice, mapId)`) always rolls
+`WEATHER_RANDOM` (gym still clear), callers pass `weather:true` (quick match, KOC / Survival / Mini, tournaments:
+`T.weather` is now `true`), `S.weather` / `OPTS.weather` are gone (deleted from saves).
+Files: src/render/weather.js, src/main.js, src/ui/modes.js, src/tour.js, src/settings.js, index.html, CLAUDE.md,
+src/version.js, src/ui/whatsnew.js
+Don't undo: don't bring back a weather picker unless the owner asks.
+
 ## 2026-12-06 · v2.23.1 · Ultra quality removed
 What: owner: Ultra ran at 30 FPS vs High's 60 on Park with no visible difference -> removed. Quality is Low / Medium /
 High; saves on Ultra move to High once; the GTAO pass is gone from Post (maps.js); the automatic resolution now runs

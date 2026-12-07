@@ -1,6 +1,6 @@
 // ======================= WEATHER + LIGHTING CONDITIONS (v2.18) =======================
-// cfg.weather = {id, wx, wz, wet} is chosen once per match by weatherPick (the host's choice travels to online guests
-// in cfg). The physics side (wind drift, wet bounces) is in src/core/physics.js (WEATHER / setWeather); this file
+// cfg.weather = {id, wx, wz, wet} is rolled at random once per match by weatherPick (it travels to online guests in cfg).
+// v2.23.2 (owner): players can't pick the weather any more; every match that has weather rolls it for its map. The physics side (wind drift, wet bounces) is in src/core/physics.js (WEATHER / setWeather); this file
 // does the looks: light / sky / fog changes on top of the map's own lighting, rain streaks, night floodlights, a
 // wind badge in the HUD and a soft rain hiss. Ranked, the tutorial and practice always play in clear weather.
 const WEATHERS = {
@@ -13,8 +13,8 @@ const WEATHERS = {
 };
 const WEATHER_RANDOM = ['clear', 'clear', 'clear', 'dusk', 'night', 'fog', 'rain', 'wind'];
 const INDOOR_MAPS = ['gym'];   // no rain / wind / fog indoors (lighting moods still change the outdoors through windows: none, so clear)
-function weatherPick(choice, mapId) {
-  let id = choice && choice !== 'random' ? choice : WEATHER_RANDOM[Math.floor(Math.random() * WEATHER_RANDOM.length)];
+function weatherPick(mapId) {
+  let id = WEATHER_RANDOM[Math.floor(Math.random() * WEATHER_RANDOM.length)];
   if (!WEATHERS[id] || INDOOR_MAPS.includes(mapId)) id = 'clear';
   const W = WEATHERS[id], out = {id, wx:0, wz:0, wet:W.wet || 0};
   if (W.wind) {   // mostly across the court (so it bends shots sideways), sometimes along it
