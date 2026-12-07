@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.19.0', 'Beach resort', [
+    'The Beach Court has a whole resort round it now: beachside hotels with balconies and pools, towers behind the dunes, piers out into the sea, tiki bars, beach huts, loungers under umbrellas, a volleyball net and sailboats.',
+    'Auto-move no longer holds you in place: near the ball your own keys always win, so you can chase a curving shot. Let go and it still pulls you onto the ball.',
+    'Rank paddles and the Pickle King crown: much shorter smoke trails, plus sparkles and little puffs of smoke in the paddle\'s colours.']],
   ['2.18.1', 'Spectators on foot', [
     'Spectating puts you courtside in first person: walk round the court with WASD (Shift to hurry), click to look round, V for the broadcast camera.',
     'A rope border keeps spectators off the court, and the players (and other spectators) see you standing there.']],

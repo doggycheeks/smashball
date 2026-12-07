@@ -169,7 +169,9 @@ function driveHuman(a, inp, dt) {
     const g = assistGoal(a);
     if (g) {
       const dx = g.x - a.pos.x, dz = g.z - a.pos.z, dl = Math.hypot(dx, dz);
-      const w = smooth01((MAGNET_R - dl) / (MAGNET_R - 0.45)) * g.urgency;   // 0 beyond MAGNET_R .. 1 within 45 cm
+      // v2.19 (owner: auto-move sometimes wouldn't let you move - bad on a curving ball): while you press a direction
+      // the magnet only nudges (MAGNET_KEYS of its pull), so your keys always move you; hands off, it still pulls you in
+      const w = smooth01((MAGNET_R - dl) / (MAGNET_R - 0.45)) * g.urgency * (keys ? MAGNET_KEYS : 1);   // 0 beyond MAGNET_R .. 1 within 45 cm
       if (w > 0 && dl > 0.02) {
         const sp = Math.min(P_SPEED * slow, dl * 7);
         vx = lerp(vx, dx / dl * sp, w); vz = lerp(vz, dz / dl * sp, w);
@@ -195,6 +197,7 @@ function driveHuman(a, inp, dt) {
   clampAthlete(a);
 }
 const MAGNET_R = 1.9;   // metres: how close you must get before the magnet helps
+const MAGNET_KEYS = 0.25;   // v2.19: the magnet's share while you steer yourself
 
 // ---------------- auto-move (like the arcade tennis games: you time and aim, your player runs)
 // The plan is the same kind the AI makes: predict the ball, pick a contact point at a comfortable height that

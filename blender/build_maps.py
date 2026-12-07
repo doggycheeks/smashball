@@ -683,6 +683,159 @@ def build_park():
     return c
 
 
+def tex_hotel(name, wall, S=512, glass=(0.32, 0.5, 0.6)):
+    """v2.19 beach hotel facade (daytime): pastel render, 6 x 6 bays of 3 m (one tile = 18 m), tinted glass with
+    a frame, a light floor band, some curtains drawn. Row 0 = the bottom (the ground floor starts at z 0)."""
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32) / S
+    cx, cy = (x * 6) % 1.0, (y * 6) % 1.0
+    win = (cx > 0.16) & (cx < 0.84) & (cy > 0.2) & (cy < 0.86)
+    frame = (cx > 0.13) & (cx < 0.87) & (cy > 0.17) & (cy < 0.89) & ~win
+    band = cy < 0.07
+    cell = np.floor(x * 6) * 31 + np.floor(y * 6) * 17
+    rnd = (np.sin(cell * 12.9898 + len(name)) * 43758.5453) % 1.0
+    n = fbm(S, S, 4, 8, seed=len(name) * 7)
+    col = np.stack([wall[0] * (0.93 + 0.1 * n), wall[1] * (0.93 + 0.1 * n), wall[2] * (0.93 + 0.1 * n)], -1)
+    g = np.array(glass)[None, None, :] * (0.75 + 0.5 * cy[..., None])       # sky reflected toward the top of each pane
+    curtain = np.array([0.92, 0.88, 0.8])[None, None, :] * np.ones_like(col)
+    out = np.where(win[..., None], np.where((rnd < 0.28)[..., None] & (cx > 0.5)[..., None], curtain, g), col)
+    out = np.where(frame[..., None], 0.95, out)
+    out = np.where(band[..., None], np.minimum(1.0, col * 1.12 + 0.06), out)
+    return make_image(name, np.clip(out, 0, 1))
+
+
+def beach_resort(c, make_palm, M_umb, M_pole, M_board):
+    """v2.19 (owner: fill the blank sand with decorations and buildings like beachside hotels). A strip of hotels behind
+    each end of the court, towers behind the dunes, a pier at each end, a tiki bar, beach huts, loungers under umbrellas,
+    a volleyball net and sailboats. Everything stays well away from where players / spectators can go (|y| < 26)."""
+    Q = np.random.default_rng(219)   # (its own random stream: the older beach props keep their places)
+    PASTEL = [(0.97, 0.78, 0.68), (0.72, 0.9, 0.86), (0.98, 0.93, 0.78), (0.96, 0.96, 0.94), (0.74, 0.86, 0.97), (0.98, 0.8, 0.84)]
+    M_walls = [material('HotelWall%d' % i, base_tex=tex_hotel('hotel%d' % i, w), rough=0.75) for i, w in enumerate(PASTEL)]
+    M_trim = material('HotelTrim', color=(0.97, 0.97, 0.95), rough=0.5)
+    M_rail = material('HotelRail', color=(0.55, 0.75, 0.82), rough=0.15, metal=0.3)
+    M_roof = material('HotelRoof', color=(0.62, 0.6, 0.58), rough=0.8)
+    M_signs = [material('HotelSign%d' % i, color=col, rough=0.4, emissive=(col, 0.6)) for i, col in
+               enumerate([(0.1, 0.55, 0.85), (0.95, 0.4, 0.3), (0.2, 0.7, 0.55), (0.95, 0.7, 0.15)])]
+    M_awn = material('Awning', base_tex=tex_stripes('awn_c', [(0.1, 0.5, 0.75), (0.97, 0.96, 0.92)], n=10), rough=0.7, double_sided=True)
+    M_pool = material('PoolWater', color=(0.1, 0.62, 0.78), rough=0.05)
+    parts = []
+
+    def hotel(x, y, w, d, floors, face, setback=False):
+        """w along x, d along y; face = (fx, fy) unit direction toward the court (balconies on that side)."""
+        H = floors * 3.0; mw = M_walls[int(Q.integers(len(M_walls)))]
+        b = box('HotelBody', (w, d, H), (x, y, H / 2), mw, c); box_uv(b, 1 / 18); parts.append(b)
+        parts.append(box('HotelCap', (w + 0.4, d + 0.4, 0.5), (x, y, H + 0.25), M_trim, c))
+        parts.append(box('HotelRoofTop', (w - 0.6, d - 0.6, 0.1), (x, y, H + 0.52), M_roof, c))
+        top = H + 0.5
+        if setback:   # a narrower upper block (a stepped silhouette)
+            f2 = int(Q.integers(3, 6)); H2 = f2 * 3.0
+            b2 = box('HotelBody', (w * 0.6, d * 0.6, H2), (x, y, H + H2 / 2), mw, c); box_uv(b2, 1 / 18); parts.append(b2)
+            parts.append(box('HotelCap', (w * 0.6 + 0.4, d * 0.6 + 0.4, 0.5), (x, y, H + H2 + 0.25), M_trim, c))
+            top = H + H2 + 0.5
+        fx, fy = face; L = (w if fx == 0 else d) - 1.2; D = 1.3
+        cx, cy = (x + fx * (w / 2 + D / 2), y) if fx else (x, y + fy * (d / 2 + D / 2))
+        for k in range(1, floors):   # balconies: a slab + a glass rail on every floor facing the beach
+            z = k * 3.0
+            sz = (D, L, 0.18) if fx else (L, D, 0.18); parts.append(box('HotelBalc', sz, (cx, cy, z), M_trim, c))
+            rx, ry = (cx + fx * D / 2, cy) if fx else (cx, cy + fy * D / 2)
+            rz = (0.06, L, 0.9) if fx else (L, 0.06, 0.9); parts.append(box('HotelRailing', rz, (rx, ry, z + 0.55), M_rail, c))
+        # a coloured sign panel on the roof edge facing the court (no text: no real names)
+        ww, dd = (w * 0.6, d * 0.6) if setback else (w, d)   # (on the top block's edge)
+        sw = min(ww if fx == 0 else dd, 10) * 0.6
+        sx, sy = (x + fx * (ww / 2 - 0.3), y) if fx else (x, y + fy * (dd / 2 - 0.3))
+        sz = (0.25, sw, 2.2) if fx else (sw, 0.25, 2.2)
+        parts.append(box('HotelSign', sz, (sx, sy, top + 1.3), M_signs[int(Q.integers(len(M_signs)))], c))
+        # ground-floor awning
+        az = (1.8, L, 0.08) if fx else (L, 1.8, 0.08)
+        ax, ay = (x + fx * (w / 2 + 0.9), y) if fx else (x, y + fy * (d / 2 + 0.9))
+        parts.append(box('HotelAwning', az, (ax, ay, 2.7), M_awn, c, rot=((0, math.radians(-12 * fx), 0) if fx else (math.radians(12 * fy), 0, 0))))
+
+    for sgn in (1, -1):   # the strip behind each end, facing the court
+        xs = [-62, -44, -26, -8, 10]
+        for i, x0 in enumerate(xs):
+            w = float(Q.uniform(13, 17)); d = float(Q.uniform(12, 16)); fl = int(Q.integers(5, 11))
+            y0 = sgn * float(78 + Q.uniform(-4, 6) + (6 if i % 2 else 0))
+            hotel(x0 + float(Q.uniform(-1.5, 1.5)), y0, w, d, fl, (0, -sgn), setback=(i == 2))
+            # a pool + loungers in front of every other hotel, palms either side
+            if i % 2 == 0:
+                py = y0 - sgn * (d / 2 + 9)
+                parts.append(box('PoolEdge', (10, 6, 0.3), (x0, py, 0.12), M_trim, c))
+                pw = box('PoolWater', (8.8, 4.8, 0.06), (x0, py, 0.25), M_pool, c); parts.append(pw)
+            for dx in (-w / 2 - 2.5, w / 2 + 2.5):
+                make_palm(x0 + dx, y0 - sgn * (d / 2 + 4), float(Q.uniform(7, 11)), float(Q.uniform(-0.3, 0.3)))
+    for y0 in (-38, 2, 42):   # towers behind the dunes (peek over them on the inland side)
+        hotel(-80, y0 + float(Q.uniform(-4, 4)), 14, 22, int(Q.integers(10, 15)), (1, 0), setback=True)
+
+    # pier into the sea at each end
+    M_pier = M_board
+    for py, L in ((60, 70), (-66, 55)):
+        parts.append(box('PierDeck', (L, 4.0, 0.3), (32 + L / 2, py, 1.6), M_pier, c))
+        for k in range(0, int(L) + 1, 5):
+            for s in (-1, 1):
+                parts.append(cyl('PierPost', 0.16, 4.2, (32 + k, py + s * 1.8, 0.2), M_pier, c, 8))
+                parts.append(box('PierRail', (0.1, 0.1, 1.0), (32 + k, py + s * 1.9, 2.25), M_pier, c))
+        for s in (-1, 1):
+            parts.append(box('PierRail', (L, 0.1, 0.1), (32 + L / 2, py + s * 1.9, 2.75), M_pier, c))
+        parts.append(box('PierHut', (5, 6, 3), (32 + L - 2, py, 3.25), M_walls[0], c))
+        parts.append(box('PierHutRoof', (6, 7, 0.3), (32 + L - 2, py, 4.9), M_trim, c))
+
+    # tiki bar on the dry sand at each end
+    M_straw = material('Thatch', color=(0.72, 0.58, 0.32), rough=0.95)
+    M_wood = material('TikiWood', color=(0.45, 0.3, 0.18), rough=0.85)
+    for (bx, by) in ((-14, 40), (12, -44)):
+        for dx in (-2.2, 2.2):
+            for dy in (-1.6, 1.6):
+                parts.append(cyl('TikiPost', 0.12, 3.0, (bx + dx, by + dy, 1.5), M_wood, c, 8))
+        roof = cyl('TikiRoof', 3.9, 1.6, (bx, by, 3.7), M_straw, c, 4, r2=0.05); roof.rotation_euler = (0, 0, math.pi / 4); parts.append(roof)
+        parts.append(box('TikiBar', (4.2, 0.6, 1.1), (bx, by - 1.2 * (1 if by > 0 else -1), 0.55), M_wood, c))
+        for k in range(4):
+            parts.append(cyl('TikiStool', 0.22, 0.75, (bx - 1.5 + k, by - 2.1 * (1 if by > 0 else -1), 0.38), M_wood, c, 10))
+
+    # beach huts (changing cabins), a row at each end
+    HUT = [(0.95, 0.35, 0.35), (0.25, 0.6, 0.9), (0.98, 0.85, 0.3), (0.35, 0.78, 0.55), (0.95, 0.55, 0.75), (0.98, 0.98, 0.96)]
+    M_huts = [material('BeachHut%d' % i, color=col, rough=0.7) for i, col in enumerate(HUT)]
+    for sgn in (1, -1):
+        for k in range(7):
+            hx, hy = -34 + k * 3.2, sgn * 54
+            parts.append(box('BeachHutBody', (2.6, 2.4, 2.4), (hx, hy, 1.2), M_huts[k % len(M_huts)], c))
+            r = cyl('BeachHutRoof', 2.1, 1.0, (hx, hy, 2.9), M_trim, c, 4, r2=0.02); r.rotation_euler = (0, 0, math.pi / 4); parts.append(r)
+
+    # loungers under umbrellas, rows at each end on the sea side
+    M_lng = material('Lounger', color=(0.97, 0.97, 0.95), rough=0.6)
+    M_umb2 = material('Umbrella2', base_tex=tex_stripes('umb2_c', [(0.98, 0.78, 0.2), (0.97, 0.95, 0.9)], n=8), rough=0.6, double_sided=True)
+    for sgn in (1, -1):
+        for i in range(4):
+            for j in range(3):
+                ux, uy = 8 + i * 5.5 + float(Q.uniform(-0.6, 0.6)), sgn * (32 + j * 6 + float(Q.uniform(-0.6, 0.6)))
+                parts.append(cyl('UmbPole2', 0.03, 2.3, (ux, uy, 1.15), M_pole, c, 8))
+                parts.append(cyl('UmbCanopy2', 1.3, 0.5, (ux, uy, 2.35), M_umb2 if (i + j) % 2 else M_umb, c, 16, r2=0.02))
+                for dx in (-0.8, 0.8):
+                    parts.append(box('LoungerSeat', (0.6, 1.3, 0.08), (ux + dx, uy - 0.4, 0.3), M_lng, c))
+                    parts.append(box('LoungerBack', (0.6, 0.7, 0.08), (ux + dx, uy + 0.55, 0.52), M_lng, c, rot=(math.radians(40), 0, 0)))
+
+    # beach volleyball net
+    for (vx, vy) in ((-2, 46),):
+        for dx in (-4.6, 4.6):
+            parts.append(cyl('VbPole', 0.06, 2.6, (vx + dx, vy, 1.3), M_pole, c, 8))
+        parts.append(box('VbNet', (9.2, 0.03, 0.9), (vx, vy, 2.0), material('VbNet', color=(0.15, 0.15, 0.18), rough=0.8), c))
+        parts.append(box('VbBand', (9.2, 0.05, 0.08), (vx, vy, 2.48), M_trim, c))
+
+    # sailboats out at sea
+    M_hull = material('BoatHull', color=(0.95, 0.95, 0.96), rough=0.4)
+    M_sail = material('BoatSail', color=(0.98, 0.97, 0.93), rough=0.7, double_sided=True)
+    for (sx, sy, sc) in ((110, 30, 1.0), (150, -60, 1.4), (95, -18, 0.8), (190, 85, 1.8)):
+        parts.append(box('BoatHull', (2.0 * sc, 7.0 * sc, 0.9 * sc), (sx, sy, 0.2), M_hull, c, bevel=0.3 * sc))
+        parts.append(cyl('BoatMast', 0.06 * sc, 9 * sc, (sx, sy, 4.9 * sc), M_pole, c, 6))
+        sv = [(sx, sy - 0.2 * sc, 1.0 * sc), (sx, sy - 0.2 * sc, 9.0 * sc), (sx, sy - 3.2 * sc, 1.2 * sc)]
+        parts.append(put(mesh_object('BoatSail', sv, [(0, 1, 2)], mat=M_sail, smooth=False), c))
+
+    # join by material (few draw calls)
+    groups = {}
+    for o in alive(parts):
+        groups.setdefault(o.data.materials[0].name, []).append(o)
+    for mn, objs in groups.items():
+        join(objs, 'Resort_' + mn)
+
+
 def build_beach():
     c = coll('map_beach')
     sc_, sn = tex_sand()
@@ -745,9 +898,7 @@ def build_beach():
     join(rp, 'RopePosts')
     # palms
     palm = []
-    for i in range(16):
-        x = R.choice([R.uniform(-40, -AW - 13), R.uniform(AW + 7, 30)]); y = R.uniform(-45, 45)
-        h = R.uniform(6, 9); lean = R.uniform(-0.4, 0.4)
+    def make_palm(x, y, h, lean):
         segs = 8; pts = [(x + lean * (k / segs) ** 2 * h * 0.3, y, k / segs * h) for k in range(segs + 1)]
         for k in range(segs):
             p0, p1 = Vector(pts[k]), Vector(pts[k + 1]); mid = (p0 + p1) / 2; d = p1 - p0
@@ -765,6 +916,11 @@ def build_beach():
             for j in range(6):
                 ff.append((j * 2, j * 2 + 1, j * 2 + 3, j * 2 + 2))
             fr = mesh_object('frond', fv, ff, mat=M_frond); put(fr, c); palm.append(fr)
+    for i in range(16):
+        x = R.choice([R.uniform(-40, -AW - 13), R.uniform(AW + 7, 30)]); y = R.uniform(-45, 45)
+        h = R.uniform(6, 9); lean = R.uniform(-0.4, 0.4)
+        make_palm(x, y, h, lean)
+    beach_resort(c, make_palm, M_umb, M_pole, M_board)   # v2.19
     join(pick(palm, M_palm), 'PalmTrunks'); join(pick(palm, M_frond), 'PalmFronds')
     # umbrellas + towels
     um = []

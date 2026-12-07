@@ -192,7 +192,7 @@ function instanceShared(root, re) {
 // The maps are built from boxes / cylinders that get joined into a few big meshes (all stand steps = one
 // object), so the whole-mesh bounds would be a giant invisible block. Splitting each mesh into its
 // connected pieces gives one tight box per step, wall, board, post, canopy, chair...
-const COLLIDE_SKIP = /Floor|Ground|Grass|Sand|Ocean|Foam|Sky|Hills|Skyline|Cloud|Crowd|PHTree|Leaf|Frond|Bird|Water|FloodLamp|Bulb|Glow|Wire/i;
+const COLLIDE_SKIP = /Resort_|Floor|Ground|Grass|Sand|Ocean|Foam|Sky|Hills|Skyline|Cloud|Crowd|PHTree|Leaf|Frond|Bird|Water|FloodLamp|Bulb|Glow|Wire/i;
 function mapColliders(root) {
   const out = [], v = new THREE.Vector3();
   root.updateMatrixWorld(true);

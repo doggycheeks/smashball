@@ -15,7 +15,7 @@ const RANKFX_STYLE = {
   champion: {cols:['#b77bff', '#f4c542', '#9050ff'], glint:'#ffe9a6', glints:6},
   crown:    {cols:['#f4c542', '#9be15d', '#fff1b0'], glint:'#fff6cf', glints:5}
 };
-const RankFX = {tex:null, star:null, t:0};
+const RankFX = {tex:null, star:null, puff:null, t:0};
 const PADDLE_WISPS = 5;   // smoke wisps sliding round a rank paddle's rim (v2.8.6; 3 before)
 const rankFxOn = () => S.rankFx !== 'off' && S.quality !== 'low';
 
@@ -217,6 +217,96 @@ class Glints {
   }
 }
 
+// v2.19 (owner: add sparkle and particle smoke, coloured like the paddle): soft smoke puffs that swell, rise and fade
+// (premultiplied, like the wisps) and tiny twinkling sparkles that spray off and drift down (additive). World-space
+// points; each size is in metres (the shader turns it into pixels from the viewport it's drawn in).
+const RPART_VS = `
+  attribute float aSize; attribute float aA; attribute vec3 aCol; attribute float aRot;
+  uniform float uH;
+  varying float vA; varying vec3 vCol; varying float vRot;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = max(0.0, aSize * projectionMatrix[1][1] * uH * 0.5 / max(0.05, -mv.z));
+    vA = aA; vCol = aCol; vRot = aRot;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const RPART_FS = `
+  uniform sampler2D uTex; uniform float uPremul;
+  varying float vA; varying vec3 vCol; varying float vRot;
+  void main() {
+    vec2 c = gl_PointCoord - 0.5; float cs = cos(vRot), sn = sin(vRot);
+    vec4 s = texture2D(uTex, vec2(cs * c.x - sn * c.y, sn * c.x + cs * c.y) + 0.5);
+    float a = s.a * vA; if (a < 0.004) discard;
+    gl_FragColor = uPremul > 0.5 ? vec4(vCol * s.rgb * a, a * 0.5) : vec4(vCol * s.rgb, a);
+  }`;
+function rankFxPuffTex() {   // a soft, lumpy smoke puff
+  if (RankFX.puff) return RankFX.puff;
+  const S2 = 64, cv = document.createElement('canvas'); cv.width = cv.height = S2;
+  const x = cv.getContext('2d'); let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 9; i++) {
+    const a = rnd() * 6.283, r = rnd() * 12, cx = 32 + Math.cos(a) * r, cy = 32 + Math.sin(a) * r, R = 10 + rnd() * 12;
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, 'rgba(255,255,255,.42)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, S2, S2);
+  }
+  const t = new THREE.CanvasTexture(cv); t.needsUpdate = true;
+  return (RankFX.puff = t);
+}
+class RankParticles {
+  constructor(cols, o) {
+    this.cols = cols.map(c => new THREE.Color(c)); this.o = o; this.acc = [0, 0]; this.group = new THREE.Group();
+    this.sets = [this.make(o.puffs * 1.0 | 0, rankFxPuffTex(), true), this.make(o.sparks * 0.8 | 0, rankFxStarTex(), false)];
+    for (const st of this.sets) this.group.add(st.mesh);
+  }
+  make(n, tex, premul) {
+    n = Math.max(4, n);
+    const g = new THREE.BufferGeometry(), st = {n, p:new Float32Array(n * 3), v:new Float32Array(n * 3), age:new Float32Array(n).fill(9), life:new Float32Array(n).fill(1),
+      size:new Float32Array(n), a:new Float32Array(n), col:new Float32Array(n * 3), rot:new Float32Array(n), spin:new Float32Array(n), base:new Float32Array(n), next:0, premul};
+    g.setAttribute('position', new THREE.BufferAttribute(st.p, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aSize', new THREE.BufferAttribute(st.size, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aA', new THREE.BufferAttribute(st.a, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aCol', new THREE.BufferAttribute(st.col, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aRot', new THREE.BufferAttribute(st.rot, 1).setUsage(THREE.DynamicDrawUsage));
+    const mat = new THREE.ShaderMaterial({vertexShader:RPART_VS, fragmentShader:RPART_FS, transparent:true, depthWrite:false, toneMapped:false,
+      uniforms:{uTex:{value:tex}, uH:{value:800}, uPremul:{value:premul ? 1 : 0}},
+      ...(premul ? {blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcAlphaFactor, blendEquation:THREE.AddEquation} : {blending:THREE.AdditiveBlending})});
+    st.mesh = new THREE.Points(g, mat); st.mesh.frustumCulled = false; st.mesh.renderOrder = premul ? 3 : 7;
+    const vp = new THREE.Vector4();
+    st.mesh.onBeforeRender = r => { r.getCurrentViewport(vp); mat.uniforms.uH.value = vp.w || 800; };
+    return st;
+  }
+  spawn(st, e, puff) {
+    const i = st.next; st.next = (st.next + 1) % st.n; const k = i * 3, c = this.cols[(Math.random() * this.cols.length) | 0];
+    st.p[k] = e.x; st.p[k + 1] = e.y; st.p[k + 2] = e.z;
+    const sp = puff ? 0.05 + Math.random() * 0.06 : 0.25 + Math.random() * 0.45, j = puff ? 0.04 : 0.25;
+    st.v[k] = e.ox * sp + (Math.random() - 0.5) * j; st.v[k + 1] = e.oy * sp + (Math.random() - 0.5) * j + (puff ? 0.12 : 0.25); st.v[k + 2] = e.oz * sp + (Math.random() - 0.5) * j;
+    st.age[i] = 0; st.life[i] = puff ? 0.45 + Math.random() * 0.35 : 0.3 + Math.random() * 0.35;
+    st.base[i] = (puff ? this.o.puffSize : this.o.sparkSize) * (0.7 + Math.random() * 0.6);
+    st.rot[i] = Math.random() * 6.283; st.spin[i] = (Math.random() - 0.5) * (puff ? 1.5 : 4);
+    const w = puff ? 0.85 : 1.25; st.col[k] = Math.min(1.6, c.r * w + (puff ? 0 : 0.25)); st.col[k + 1] = Math.min(1.6, c.g * w + (puff ? 0 : 0.25)); st.col[k + 2] = Math.min(1.6, c.b * w + (puff ? 0 : 0.25));
+  }
+  // smokeAt / sparkAt() -> an emission point {x, y, z, ox, oy, oz} (world, ox.. = outward direction)
+  update(dt, t, smokeAt, sparkAt) {
+    const rates = [this.o.puffs, this.o.sparks], at = [smokeAt, sparkAt];
+    this.sets.forEach((st, s) => {
+      for (this.acc[s] += dt * rates[s]; this.acc[s] >= 1; this.acc[s]--) this.spawn(st, at[s](), st.premul);
+      const damp = Math.exp(-(st.premul ? 2.2 : 1.2) * dt);
+      for (let i = 0; i < st.n; i++) {
+        const k = i * 3;
+        if (st.age[i] >= st.life[i]) { st.a[i] = 0; st.size[i] = 0; continue; }
+        st.age[i] += dt; const u = Math.min(1, st.age[i] / st.life[i]);
+        st.v[k] *= damp; st.v[k + 2] *= damp;
+        st.v[k + 1] = st.v[k + 1] * damp + (st.premul ? 0.35 : -0.9) * dt;   // smoke rises, sparkles arc down
+        st.p[k] += st.v[k] * dt; st.p[k + 1] += st.v[k + 1] * dt; st.p[k + 2] += st.v[k + 2] * dt;
+        st.rot[i] += st.spin[i] * dt;
+        if (st.premul) { st.size[i] = st.base[i] * (0.6 + 1.6 * u); st.a[i] = 0.7 * Math.sin(Math.PI * Math.min(1, u * 1.2 + 0.05)) * (1 - u * 0.4); }
+        else { st.size[i] = st.base[i] * (1 - 0.5 * u); st.a[i] = (1 - u) * (0.55 + 0.45 * Math.sin(t * 38 + i * 2.7)); }   // twinkle
+      }
+      const G = st.mesh.geometry.attributes;
+      G.position.needsUpdate = G.aSize.needsUpdate = G.aA.needsUpdate = G.aCol.needsUpdate = G.aRot.needsUpdate = true;
+    });
+  }
+}
+
 // Everything for one player: wisps + glints for the paddle finish and / or the crown.
 class PlayerRankFX {
   constructor(look, parent) {
@@ -225,10 +315,13 @@ class PlayerRankFX {
     const fin = RANKFX_STYLE[look.paddleFinish];
     if (fin) this.paddle = {style:fin, glints:new Glints(fin.glint, fin.glints), phase:Math.random() * 6.28,
       // v2.8.6 (owner: a little more smoke): 5 wisps (was 3, one per colour), longer trails, a touch denser; still skinny
-      wisps:Array.from({length:PADDLE_WISPS}, (_, i) => new SmokeWisp(fin.cols[i % fin.cols.length], {life:1.45, width:0.0055, buoy:0.55, turb:0.55, opacity:i % 3 === 1 ? 0.78 : 1}))};
+      // v2.19 (owner: the trails got very long and distracting): life 1.45 -> 0.6 s and the young smoke sticks to the paddle
+      wisps:Array.from({length:PADDLE_WISPS}, (_, i) => new SmokeWisp(fin.cols[i % fin.cols.length], {life:0.6, width:0.0055, buoy:0.55, turb:0.55, follow:0.85, opacity:i % 3 === 1 ? 0.78 : 1})),
+      parts:new RankParticles(fin.cols, {puffs:16, sparks:22, puffSize:0.05, sparkSize:0.022})};
     if (look.headwear === 'crown') { const st = RANKFX_STYLE.crown;
-      this.crown = {glints:new Glints(st.glint, st.glints), wisps:st.cols.map((c, i) => new SmokeWisp(c, {life:0.95, width:0.0045, buoy:0.38, turb:0.95, opacity:0.8}))}; }
-    for (const part of [this.paddle, this.crown]) if (part) { for (const w of part.wisps) this.group.add(w.mesh); this.group.add(part.glints.mesh); }
+      this.crown = {glints:new Glints(st.glint, st.glints), wisps:st.cols.map((c, i) => new SmokeWisp(c, {life:0.5, width:0.0045, buoy:0.38, turb:0.95, follow:0.85, opacity:0.8})),   // (v2.19 life 0.95 -> 0.5)
+        parts:new RankParticles(st.cols, {puffs:9, sparks:14, puffSize:0.04, sparkSize:0.018})}; }
+    for (const part of [this.paddle, this.crown]) if (part) { for (const w of part.wisps) this.group.add(w.mesh); this.group.add(part.glints.mesh); this.group.add(part.parts.group); }
   }
   // vis: the drawn paddle pose {P, xa, tip, n}; dims: {a, b} half width / length; rig: for the crown
   update(dt, vis, dims, rig) {
@@ -245,6 +338,11 @@ class PlayerRankFX {
         const o = {x:xa.x * ca + tp.x * sa, y:xa.y * ca + tp.y * sa, z:xa.z * ca + tp.z * sa};
         w.update(dt, t, e, o, true);
       });
+      // v2.19 particle smoke + sparkles: from random points on the rim (smoke) and the face (sparkles)
+      this.paddle.parts.update(dt, t, () => { const a = Math.random() * 6.2832, ca = Math.cos(a), sa = Math.sin(a);
+        return {x:P.x + xa.x * A * ca + tp.x * B * sa, y:P.y + xa.y * A * ca + tp.y * B * sa, z:P.z + xa.z * A * ca + tp.z * B * sa, ox:xa.x * ca + tp.x * sa, oy:xa.y * ca + tp.y * sa, oz:xa.z * ca + tp.z * sa}; },
+        () => { const a = Math.random() * 6.2832, r = Math.sqrt(Math.random()), u = Math.cos(a) * r * A, v = Math.sin(a) * r * B, sd = Math.random() < 0.5 ? -1 : 1;
+          return {x:P.x + xa.x * u + tp.x * v + n.x * 0.01 * sd, y:P.y + xa.y * u + tp.y * v + n.y * 0.01 * sd, z:P.z + xa.z * u + tp.z * v + n.z * 0.01 * sd, ox:n.x * sd, oy:n.y * sd, oz:n.z * sd}; });
       this.paddle.glints.update(dt, (u, v) => ({x:P.x + xa.x * A * u + tp.x * B * v + n.x * 0.006, y:P.y + xa.y * A * u + tp.y * B * v + n.y * 0.006, z:P.z + xa.z * A * u + tp.z * B * v + n.z * 0.006}), true);
     }
     if (this.crown && rig && rig.crown && rig.crown.visible && !rig.custom && rig.crownTips) {
@@ -259,6 +357,9 @@ class PlayerRankFX {
         w.update(dt, t, q, {x:ox / ol * 0.7, y:0.8, z:oz / ol * 0.7}, true);
       });
       const c = cc, r = (rig.crownR || 0.08) * rig.root.scale.x;
+      const tipAt = () => { const q = this.group.parent.worldToLocal(tips[(Math.random() * tips.length) | 0].clone().applyMatrix4(rig.crown.matrixWorld)), ox = q.x - c.x, oz = q.z - c.z, ol = Math.hypot(ox, oz) || 1;
+        return {x:q.x, y:q.y, z:q.z, ox:ox / ol * 0.6, oy:0.8, oz:oz / ol * 0.6}; };
+      this.crown.parts.update(dt, t, tipAt, tipAt);
       this.crown.glints.update(dt, (u, v) => ({x:c.x + u * r, y:c.y + 0.02 + (v + 1) * r * 0.35, z:c.z + v * r * 0.5}), true);
     }
   }

@@ -231,6 +231,24 @@ function sloppyMatch(assist) {
   __out('  roughly-positioned player: with magnet ' + on.perRally.toFixed(2) + ' hits/rally (avg ' + on.avg.toFixed(1) + ' shots), without ' + off.perRally.toFixed(2));
   check('magnet auto-move rescues roughly-right positioning', on.perRally > off.perRally * 1.3 && on.avg > 2.5);
 }
+// ---------- 7b. v2.19 the magnet never locks you: pressing a direction near the ball still moves you that way
+{
+  simInit({diff:'medium', target:7}, LOOK, {paddleShape:'elongated'});
+  let tests = 0, moved = 0, st = {};
+  for (let k = 0; k < 120 * 60 * 3 && tests < 30; k++) {
+    const a = Sim.players[0], inp = Sim.input;
+    sloppyTick(st, true);
+    const g = Match.state === 'rally' && Match.lastHitter === 1 ? assistGoal(a) : null;
+    if (g && g.urgency > 0.9 && Math.hypot(g.x - a.pos.x, g.z - a.pos.z) < 0.6 && !(a.swing && !swingOver(a.swing, Sim.t))) {
+      // steer straight away from the magnet's spot for 0.4 s (from whatever speed you had): you end up running that way
+      const dx = a.pos.x - g.x || 0.01, x0 = a.pos.x, sx = Math.sign(dx); tests++;
+      for (let j = 0; j < 48; j++) { inp.mx = sx; inp.mz = 0; inp.swing = false; simTick(); Sim.events.length = 0; }
+      if (a.vel.x * sx > P_SPEED * 0.4 || Match.state !== 'rally') moved++;
+      st.plan = null;
+    } else { simTick(); Sim.events.length = 0; }
+  }
+  check('auto-move never locks you: steering away from its spot near the ball moves you', tests >= 5 && moved === tests, moved + ' / ' + tests);
+}
 // ---------- 8. (the v0.9 Arcade style test: the style was removed in v2.15)
 
 // ---------- 9. v1.8.9 dives + online lag compensation
