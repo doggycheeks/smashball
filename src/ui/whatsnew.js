@@ -3,6 +3,11 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.23.0', 'Live touches', [
+    'Every player now has a soft shadow right under their feet, even on Low quality, so nobody looks like they float.',
+    'In the gym, sunbeams slant in through the windows over the stands, with dust drifting in the light.',
+    'Pollen drifts over the park and fine sand specks over the beach (Medium quality and up).',
+    'That finishes the graphics upgrade: players, maps and effects.']],
   ['2.22.0', 'Deeper maps', [
     'Every court has soft shading where things meet: bleacher steps, stands, benches and walls sit on the ground instead of floating.',
     'Grass, sand, concrete and floors have gentle natural patches, so they no longer look like one flat repeated texture.',
