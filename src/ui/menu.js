@@ -28,8 +28,9 @@ function showScreen(id) {
 function hideScreens() { if (typeof previewShowStop === 'function') previewShowStop(); document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; navUpdate(null); }
 // v2.13 top navigation: which tab each screen belongs to
 const NAV_TAB = {sTour:'multi',   // (v2.23.3: no Play tab: the home screen's PLAY button opens sPlay)
+  sHome:'home',   // (v2.23.5 Lobby tab, owner: a way back to the home lobby)
   sMulti:'multi', sLobby:'multi', sLocal:'multi', sPractice:'practice', sHow:'practice',
-  sCustom:'custom', sRanked:'ranked', sAccount:'stats', sSettings:'set'};
+  sCustom:'custom', sAccount:'stats', sSettings:'set'};
 function navUpdate(id) {
   const on = !!id && !UI.fromPause;
   $('topNav').classList.toggle('on', on); $('profCard').classList.toggle('on', on);

@@ -30,7 +30,9 @@ const DEF = Object.assign({}, LOOK_DEF, {
   avatar:'🥒', avatarBg:'#5ec4ad', guestName:'',
   prof:{xp:0, rating:2.5, played:0, won:0, ranked:0, best:0, elo:500, rankedGames:0, rank:0, shieldGames:0, shieldKind:'', bestElo:500,
     season:'', seasons:{}, seasonPeak:0, seasonKing:false, wasKing:false, peakRank:0, lossStreak:0, lastWinDay:'', place:null,
-    packWins:0, packs:{}, items:{}, packsOpened:0},   // v2.9 ranked packs (src/core/packs.js)   // v2.6 seasons + rewards   // v2.5 ranked ELO (src/core/ranking.js)   // level comes from xp; rating 2.00-8.00 (pickleball style)
+    packWins:0, packs:{}, items:{}, packsOpened:0,
+    // v2.23.5 lifetime career stats (counted from v2.23.5 on; older saves start at 0)
+    hits:0, perfectHits:0, ralliesWon:0, ralliesLost:0, winners:0, errors:0, longestRally:0, bestPower:0, streak:0, bestStreak:0, timePlayed:0},   // v2.9 ranked packs (src/core/packs.js)   // v2.6 seasons + rewards   // v2.5 ranked ELO (src/core/ranking.js)   // level comes from xp; rating 2.00-8.00 (pickleball style)
   career:{done:[], trophies:[], cur:null}                         // done: 'tour:match' keys won; trophies: tour ids won
 });
 let S = JSON.parse(JSON.stringify(DEF));

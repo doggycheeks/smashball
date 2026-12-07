@@ -3,6 +3,11 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.23.5', 'Career stats', [
+    'New Career stats tab in the top bar: matches played, won and lost, win rate, win streaks, hits, perfect-timing hits, winners, errors, longest rally, best shot power, time played and more.',
+    'Your ranked 1v1 and 2v2 ranks, mode bests and career trophies are there too. Ranked is still in Play, on the home screen card and on this page.',
+    'New Lobby tab in the top bar takes you straight back to the home screen.',
+    'The Ranked and Stats tabs left the top bar. Hits, rallies and streaks count from this update on.']],
   ['2.23.4', 'Friends on home', [
     'Friends now has its own card on the home screen: see how many players are online and who is in a match, then tap it to watch them play.',
     'Friends is no longer on the Multiplayer screen.']],

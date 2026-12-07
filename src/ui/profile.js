@@ -64,6 +64,19 @@ function profileMatchEnd(won, myPts, kind) {
   return out;
 }
 
+// v2.23.5 lifetime Career stats (top bar -> Career stats): added once per finished match, from the same block as
+// profileMatchEnd (not local two-player, not the tutorial, not spectating). `my` = Game.my (your own hits, rallies).
+function profileStatsAdd(won, my, winners, errors, secs) {
+  const P = S.prof, m = my || {}, n = v => (+v || 0);
+  P.hits = n(P.hits) + n(m.hits); P.perfectHits = n(P.perfectHits) + n(m.perfect);
+  P.ralliesWon = n(P.ralliesWon) + n(m.won); P.ralliesLost = n(P.ralliesLost) + n(m.lost);
+  P.winners = n(P.winners) + n(winners); P.errors = n(P.errors) + n(errors);
+  P.longestRally = Math.max(n(P.longestRally), n(m.longest)); P.bestPower = Math.max(n(P.bestPower), n(m.best));
+  P.streak = won ? n(P.streak) + 1 : 0; P.bestStreak = Math.max(n(P.bestStreak), P.streak);
+  P.timePlayed = n(P.timePlayed) + Math.max(0, Math.min(3600, n(secs)));
+  save();
+}
+
 function renderProfileCard() {
   const el = $('profCard'); if (!el) return;
   if (isDev() && !S.devTitleV2131) { S.devTitleV2131 = true; if (!S.title || S.title === 'rookie') S.title = 'dev'; save(); }   // a developer's first sign-in: wear DEV once (they can change it)
@@ -95,7 +108,7 @@ function openProfile() {
   const L = levelOf(S.prof.xp), P = S.prof;
   $('avStats').innerHTML = `<b>${esc0(profName())}</b> · Level ${L.level} (${L.into} / ${L.need} XP) · ${RANKS[rankedRecord(P).rank].name} ${rankedRecord(P).elo} ELO` +
     `<br><span class="dim">${P.played} matches · ${P.won} wins · best ELO ${P.bestElo || rankedRecord(P).elo} · ${S.career.trophies.length} trophies</span>` +
-    (typeof cloudName === 'function' && cloudName() ? '' : '<br><span class="dim">Sign in (Statistics → Account) to keep your name, level and rating on every computer.</span>');
+    (typeof cloudName === 'function' && cloudName() ? '' : '<br><span class="dim">Sign in (Career stats → Account) to keep your name, level and rating on every computer.</span>');
   $('profile').classList.add('on');
 }
 const esc0 = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));

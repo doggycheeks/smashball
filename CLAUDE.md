@@ -679,7 +679,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   .seg buttons, .back, Customize categories; regular .btn / tiles / cards have a 3D bottom edge (box-shadow 0 Npx 0).
 - `#topNav` (fixed, --navH 68px; every .page / .wrap pads for it) + `#profCard` compact top right: `navUpdate(id)` in
   menu.js (called by showScreen / hideScreens; `NAV_TAB` maps screens to tabs; hidden while UI.fromPause). Under 1240 px
-  the card shrinks to the avatar.
+  the card shrinks to the avatar. v2.23.5 tabs: Lobby (sHome) / Multiplayer / Practice / Customize / Career stats (sAccount) /
+  gear; no Ranked or Stats tab (owner).
 - Home (`sHome`): `#homeCards` filled by `renderHome()` (src/ui/lobbyhome.js: rank, career, what's new, friends cards), the preview on `#homeStage` (spotlight ::before, floor disc ::after), `.homePlay`:
   `#hpPlay` = data-go sPlay. v2.23.3 (owner: too many ways to Play): it is the ONLY way into the Play screen, where you pick
   the mode; the top bar has no Play tab and the `.hpMode` quick-match box is gone. Don't add another Play entry.
@@ -898,6 +899,17 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   poseAthlete: a soft radial patch at the rig root, scaled by look.height, fading / widening as the root lifts.
 - (v2.23.1) Ultra is removed: `OPTS.quality` is low / medium / high, saves on 'ultra' move to 'high' once (settings.js),
   the GTAO pass is gone from `Post`, and the automatic resolution runs on every level. Owner's Mac, Park: High ~75 could-run.
+
+## v2.23.5 (Career stats tab, Lobby tab)
+- Owner: the top bar's Ranked and Stats tabs became one "Career stats" tab (sAccount, sub-tabs Career stats / Match history
+  / Account - Account holds sign-in, keep it), plus a "Lobby" tab first that goes home. Ranked (sRanked) is reached from
+  Play -> Ranked, the home rank card and the page's "Ranked ladder" button. Don't bring the Ranked / Stats tabs back.
+- `renderProfileTab` (cloud.js) = the stats page: record, on court, ranked 1v1 / 2v2, modes, career trophies (`.csTile` /
+  `.csRank` CSS). New S.prof fields (DEF.prof defaults, 0 on old saves): hits, perfectHits, ralliesWon / ralliesLost,
+  winners, errors (your team's, from Game.stats), longestRally, bestPower, streak / bestStreak, timePlayed (s). Your own
+  hits / perfect (!edge && |dtc| <= 0.05, like the results card) / best power / rallies go into `Game.my` (main.js hit +
+  rallyEnd) and `profileStatsAdd` (profile.js) adds them once per match beside profileMatchEnd (same skips: local, tutorial,
+  spectating).
 
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
