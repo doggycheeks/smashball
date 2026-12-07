@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-06 · v2.23.0 · graphics update 4: live effects (contact shadows, gym sunbeams, motes)
+What: last step of the graphics upgrade. src/render/livefx.js (new): a soft contact shadow under every player (all
+quality levels), sunbeams through the gym's right-hand windows + dust, pollen over the park, sand specks over the beach
+(Medium+). One draw call each, no extra pass. Not on Wimbledon (nothing added to your map).
+Files: src/render/livefx.js (new), index.html (script tag), src/render/maps.js (buildMapWorld / mapUpdate hooks),
+src/render/world.js (rebuildPlayers / poseAthlete hooks), CLAUDE.md, src/version.js, src/ui/whatsnew.js
+Don't undo: the clamps in the beam shader (without them NaNs show as black dashes after CleanShader).
+
 ## 2026-12-06 · v2.22.0 · graphics update 3: maps (baked AO, ground detail, rooftop props, haze)
 What: owner: maps looked flat. (1) blender/bake_lightmap.py bakes ambient-occlusion lightmaps for stadium, rooftop,
 park, beach and gym (2nd UV + assets/lightmaps/lm_<map>.webp); maps.js uses them (mapSurfaceMat). (2) ground textures

@@ -387,11 +387,13 @@ function buildMapWorld(id, courtTheme) {
   hemi.color.setHex(P.hemi[0]); hemi.groundColor.setHex(P.hemi[1]); hemi.intensity = P.hemi[2] * Math.PI;
   renderer.toneMappingExposure = P.exposure;
   Post.configure(P);
+  if (typeof liveFxBuild === 'function') liveFxBuild(id, grp);   // v2.23 gym light shafts + dust, pollen (livefx.js)
   return grp;
 }
 
 function mapUpdate(dt) {
   MapFX.t += dt;
+  if (typeof liveFxStep === 'function') liveFxStep(dt);
   if (MapFX.crowdU) { MapFX.crowdU.uTime.value = MapFX.t; MapFX.excite = Math.max(0, MapFX.excite - dt * 0.35); MapFX.crowdU.uExcite.value = MapFX.excite; }
   if (MapFX.adTex) MapFX.adTex.offset.x = (MapFX.adTex.offset.x + dt * 0.04) % 1;
   if (MapFX.oceanTex) { MapFX.oceanTex.offset.x = (MapFX.t * 0.012) % 1; MapFX.oceanTex.offset.y = (MapFX.t * 0.007) % 1; }

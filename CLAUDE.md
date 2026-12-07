@@ -883,6 +883,17 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - `rooftop_fill()` (build_maps.py, own RNG): walkways, benches, pergola bar + stools, stair hut, solar panels, potted
   trees, all outside the run-off. Fog starts nearer on park (70 m), beach / rooftop (90 m).
 
+## v2.23.0 (graphics update 4: cheap live effects)
+- `src/render/livefx.js` (after maps.js): only one-draw-call effects, no extra render pass (High keeps its 120 FPS budget).
+  `LIVE_FX` per map: gym `shafts` (additive boxes from the right-hand windows, x 11.84 / y 7.4, along `dir`, fading with
+  length and at grazing angles; `a` 0.6 - at 0.08 they were invisible, at 3 they washed the stands white) + dust `motes`;
+  park pollen, beach sand specks (`liveMotes`: Points moved in the vertex shader by `uTime`, wrapped in their box).
+  `liveFxBuild(id, grp)` from buildMapWorld (not on Low), `liveFxStep(dt)` from mapUpdate. Shader inputs to `pow` are
+  clamped: a value a hair below 0 gives NaN, which `CleanShader` turns black (thin dark dashes along the beam edges).
+- Contact shadows (every quality level): `contactShadowsBuild(n)` from rebuildPlayers, `contactShadowUpdate(i, rig)` from
+  poseAthlete: a soft radial patch at the rig root, scaled by look.height, fading / widening as the root lifts.
+- GTAO stays Ultra-only (its cost can't be measured on a real GPU from the sandbox).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

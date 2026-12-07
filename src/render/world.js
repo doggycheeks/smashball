@@ -72,6 +72,7 @@ function rebuildPlayers(looks) {   // one rig + paddle per player (2 singles, 4 
   for (const f of Visual.fx) if (f) f.dispose();
   Visual.fx = looks.map(l => rankFxFor(l, scene));   // v2.7 smoke + glints for rank paddles / the crown
   Visual.rigs.length = looks.length; Visual.paddles.length = looks.length;
+  if (typeof contactShadowsBuild === 'function') contactShadowsBuild(looks.length);   // v2.23 soft shadow under each player
   for (let i = 0; i < looks.length; i++) {
     Visual.rigs[i] = new AthleteRig(looks[i]); scene.add(Visual.rigs[i].root);
     Visual.paddles[i] = makePaddleModel(looks[i]); scene.add(Visual.paddles[i]);
@@ -84,4 +85,5 @@ function poseAthlete(i, a, tr, ballPos, dt) {
   const vis = Visual.rigs[i].update(a, pose, ballPos, dt, backhand, {state:Match.state, server:Match.serverIdx});
   applyPose(Visual.paddles[i], vis);
   if (Visual.fx[i]) Visual.fx[i].update(dt, vis, a.dims, Visual.rigs[i]);
+  if (typeof contactShadowUpdate === 'function') contactShadowUpdate(i, Visual.rigs[i]);   // v2.23 (livefx.js)
 }
