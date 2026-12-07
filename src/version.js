@@ -1,3 +1,3 @@
 // Game version, shown in the main menu. Bump on every delivered update.
-const GAME_VERSION = '2.18.1';
-const GAME_BUILD = 'Spectators on foot';
+const GAME_VERSION = '2.19.0';
+const GAME_BUILD = 'Beach resort';

@@ -1,5 +1,15 @@
 # Change log: doggycheeks
-Last read: kurschel30-debug.md up to 2026-12-04 · v2.17.1 (computer players mistime more)
+Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+
+## 2026-12-06 · v2.19.0 · PR #39 · auto-move never locks you, beach resort, shorter rank smoke + sparkles
+What: owner: (1) auto-move sometimes wouldn't let you move toward a curving ball: while a direction key is held the
+magnet only nudges (MAGNET_KEYS 0.25 of its pull), hands off it pulls as before; sim-test 7b (64 tests). (2) the beach's
+empty sand: hotels at both ends, towers behind the dunes, piers, tiki bars, beach huts, loungers, volleyball net,
+sailboats (beach_resort in build_maps.py, map_beach.glb rebuilt). (3) rank paddle / crown smoke trails much shorter
+(life 0.6 / 0.5 s) + new RankParticles: sparkles and smoke puffs in the paddle's colours.
+Files: src/core/sim.js, tools/sim-test.js, src/render/rankfx.js, src/render/maps.js (COLLIDE_SKIP Resort_),
+blender/build_maps.py, assets/models/map_beach.glb, src/version.js, src/ui/whatsnew.js, CLAUDE.md
+Don't undo: MAGNET_KEYS (keys must always move you), the short rank trails + particles, the beach resort (owner).
 
 ## 2026-12-04 · v2.17.2 · PR #36 · bigger ranked ELO gains
 What: owner: a ranked win gave only +10 with the daily bonus. Wins pay 2x the plain Elo gain, at least +15
