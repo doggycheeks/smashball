@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.23.2', 'Random weather', [
+    'The weather is now a surprise: every quick match, game mode and tournament match rolls its own weather for the court you play on (sun, sunset, night, fog, rain or wind).',
+    'The weather picker is gone. The Indoor Gym is always clear; ranked, career, practice and the tutorial stay clear too.']],
   ['2.23.1', 'Three quality levels', [
     'The Ultra graphics setting is gone: it ran at half the frame rate of High and looked the same. If you had it on, you\'re on High now.',
     'High is the sharpest setting, and on every level the resolution drops a touch when frames run late, then sharpens again.']],

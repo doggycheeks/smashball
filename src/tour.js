@@ -27,7 +27,7 @@ function tourRender() {
     el.innerHTML = '<div class="trHome"><div class="card"><h3>Create a tournament</h3>' +
       '<div class="field"><label>Format</label><div class="seg" id="trFmt"></div></div><div class="field"><label>Size</label><div class="seg" id="trSize"></div></div>' +
       '<div class="field"><label>Computer players</label><div class="seg" id="trDiff"></div></div><div class="field"><label>Length</label><div class="seg" id="trLen"></div></div>' +
-      '<p class="note">Venue and weather: your Quick match choices (' + esc0((OPTS.venue.find(v => v[0] === S.venue) || [0, 'Random'])[1]) + ' · ' + esc0((OPTS.weather.find(v => v[0] === S.weather) || [0, 'Random'])[1]) + ').</p>' +
+      '<p class="note">Venue: your Quick match choice (' + esc0((OPTS.venue.find(v => v[0] === S.venue) || [0, 'Random'])[1]) + '). The weather is random for every match.</p>' +
       '<button class="btn primary big" id="trCreate">Create tournament</button></div>' +
       '<div class="card"><h3>Join a tournament</h3><p class="note">Ask your friend for the 5-character code.</p><div class="row"><input class="codein small" id="trCode" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false"><button class="btn" id="trJoin">Join</button></div>' +
       '<p class="note' + (Tour.msg ? '' : ' hidden') + '" id="trMsg">' + esc0(Tour.msg) + '</p></div></div>';
@@ -98,7 +98,7 @@ function tourChannel(code, onReady) {
 function tourCreate() {
   tourLeave(true);
   const code = lobbyCode(); Tour.code = code; Tour.isHost = true;
-  Tour.T = {code, v:GAME_VERSION, host:tourUid(), format:Tour.opt.format, size:+Tour.opt.size, diff:Tour.opt.diff, target:+Tour.opt.len, map:S.venue || 'random', weather:S.weather || 'clear',
+  Tour.T = {code, v:GAME_VERSION, host:tourUid(), format:Tour.opt.format, size:+Tour.opt.size, diff:Tour.opt.diff, target:+Tour.opt.len, map:S.venue || 'random', weather:true,
     people:{[tourUid()]:tourMyInfo()}, order:[tourUid()], status:'lobby', rounds:[], round:0, entrants:[], started:0};
   Tour.ch = tourChannel(code, () => tourBroadcast());
   tourRender();
@@ -202,7 +202,7 @@ function tourPlay(r, m) {
   Lobby.tour = Object.assign(info, {seatsUid:seats, expect:order.length, t0:performance.now()});
   lobbyOpen(tourMatchCode(T.code, r, m), host);
   Lobby.tour = info;
-  if (host) Object.assign(Lobby, {format:doubles ? 'doubles' : 'singles', diff:T.diff, map:T.map, bestOf:'1', ranked:false, target:T.target, weatherPick:weatherPick(T.weather, T.map)});
+  if (host) Object.assign(Lobby, {format:doubles ? 'doubles' : 'singles', diff:T.diff, map:T.map, bestOf:'1', ranked:false, target:T.target, weatherPick:T.weather ? weatherPick(T.map) : null});
   clearTimeout(Tour.startT);
   if (host) Tour.startT = setTimeout(() => tourLobbyStart(true), 30000);   // whoever made it in 30 s (the rest: computer)
 }

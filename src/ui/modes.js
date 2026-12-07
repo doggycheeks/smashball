@@ -16,7 +16,7 @@ function renderModes() {
 $('mdKoc').addEventListener('click', () => kocStart());
 $('mdSurv').addEventListener('click', () => survStart(1));
 $('mdTarget').addEventListener('click', () => practiceFree('target'));
-$('mdMini').addEventListener('click', () => startMatch('single', {modeId:'mini', format:S.format, diff:S.diff, map:S.venue, weather:S.weather,
+$('mdMini').addEventListener('click', () => startMatch('single', {modeId:'mini', format:S.format, diff:S.diff, map:S.venue, weather:true,
   modeCfg:{mini:true, rally:true, target:MINI.target, speed:MINI.speed}}));
 for (const id of ['mdTour', 'mTour']) $(id).addEventListener('click', () => { if (needAccount()) tourOpenScreen(); });
 { const old = typeof showScreen === 'function' ? showScreen : null; if (old) { window.showScreen = showScreen = function (id) { const r = old.apply(this, arguments); if (id === 'sModes') renderModes(); return r; }; } }
@@ -26,7 +26,7 @@ const KOC_NAMES = ['Blaze', 'Dash', 'Nova', 'Rocco', 'Juno', 'Kai', 'Mira', 'Tes
 function kocStart() {
   MODES.koc = {n:1, beaten:0, pool:KOC_NAMES.slice().sort(() => Math.random() - 0.5)};
   const nm = MODES.koc.pool[0];
-  startMatch('single', {modeId:'koc', diff:S.diff, map:S.venue, weather:S.weather, oppNames:[nm, nm], modeCfg:{koc:true, target:KOC.target}});
+  startMatch('single', {modeId:'koc', diff:S.diff, map:S.venue, weather:true, oppNames:[nm, nm], modeCfg:{koc:true, target:KOC.target}});
 }
 function kocNames() {
   const K = MODES.koc; if (!K || !Sim.cfg.koc) return;
@@ -60,7 +60,7 @@ function replacePlayerLook(i, look) {
 function survStart(round) {
   MODES.surv = {round};
   const nm = AI_NAMES[(round * 5) % AI_NAMES.length];
-  startMatch('single', {modeId:'survival', diff:survivalDiff(round), map:'random', weather:S.weather, oppNames:[nm, nm],
+  startMatch('single', {modeId:'survival', diff:survivalDiff(round), map:'random', weather:true, oppNames:[nm, nm],
     modeCfg:{rally:true, winBy:1, target:SURV.target}, survival:{round}});
 }
 
