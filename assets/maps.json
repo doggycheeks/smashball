@@ -81,7 +81,8 @@
    "assets": [
     "models/court.glb",
     "models/map_gym.glb",
-    "audio/amb_gym.m4a"
+    "audio/amb_gym.m4a",
+    "lightmaps/lm_gym.webp"
    ]
   },
   "wimbledon": {

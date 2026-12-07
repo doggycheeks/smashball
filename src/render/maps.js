@@ -3,17 +3,19 @@
 // (assets/hdri/sky_<id>.hdr, Blender physical sky + clouds/stars). This file loads them, sets the
 // lighting/fog/grading for the map, and runs the live parts: stadium crowd (cheers on points),
 // jumbotron score, scrolling LED ads, gym banners, ocean waves, birds.
+// v2.22 (graphics update 3): the outdoor maps' haze starts nearer (park 70 m, beach / rooftop 90 m) so far scenery fades
+// into the sky and depth reads; lmDirect = how much of the baked AO also darkens direct light (default 0.35).
 const MAPS = {
   stadium:{name:'Tournament Stadium', sun:[0.25, 1, 0.35], sunColor:0xfff1de, sunI:2.4, hemi:[0x8fa2c8, 0x1a1f2a, 0.35], fog:[0x0b1222, 80, 260],
     exposure:1.0, env:0.3, bgI:0.9, bloom:[0.55, 0.45, 0.9], grade:{sat:1.08, con:1.08, tint:[0.98, 1.0, 1.06], vig:0.35}, bg:'hdr', shadowBox:28},
-  rooftop:{name:'City Rooftop', sun:[-0.85, 0.32, 0.45], sunColor:0xffb27a, sunI:2.0, hemi:[0xffc8a0, 0x2a2440, 0.45], fog:[0x40364a, 110, 460],
+  rooftop:{name:'City Rooftop', sun:[-0.85, 0.32, 0.45], sunColor:0xffb27a, sunI:2.0, hemi:[0xffc8a0, 0x2a2440, 0.45], fog:[0x40364a, 90, 400],
     exposure:0.82, env:0.25, bgI:0.34, bloom:[0.42, 0.4, 0.92], grade:{sat:1.1, con:1.08, tint:[1.04, 0.98, 0.96], vig:0.4}, bg:'hdr', shadowBox:24},
-  park:{name:'Park Court', sun:[0.6, 1.1, 0.5], sunColor:0xfff4e2, sunI:2.8, hemi:[0xcfe6ff, 0x4e6b3a, 0.55], fog:[0xc4d6e4, 140, 480],
+  park:{name:'Park Court', sun:[0.6, 1.1, 0.5], sunColor:0xfff4e2, sunI:2.8, hemi:[0xcfe6ff, 0x4e6b3a, 0.55], fog:[0xc4d6e4, 70, 400],
     exposure:0.82, env:0.32, bgI:0.5, bloom:[0.12, 0.3, 0.97], grade:{sat:1.12, con:1.06, tint:[1.0, 1.0, 1.0], vig:0.25}, bg:'hdr', shadowBox:30},
-  beach:{name:'Beach Court', sun:[1, 0.34, -0.15], sunColor:0xffc392, sunI:2.4, hemi:[0xffd6b8, 0x8a7458, 0.5], fog:[0xcfb6a4, 140, 520],
+  beach:{name:'Beach Court', sun:[1, 0.34, -0.15], sunColor:0xffc392, sunI:2.4, hemi:[0xffd6b8, 0x8a7458, 0.5], fog:[0xcfb6a4, 90, 440],
     exposure:0.82, env:0.3, bgI:0.3, bloom:[0.28, 0.4, 0.95], grade:{sat:1.12, con:1.06, tint:[1.04, 0.98, 0.94], vig:0.3}, bg:'hdr', shadowBox:30},
   gym:{name:'Indoor Gym', sun:[0.1, 1, 0.15], sunColor:0xfff6ea, sunI:1.45, hemi:[0xfff2e0, 0x5a4632, 0.42], fog:null,   // v2.2.1: toned down (was washed out)
-    exposure:0.72, env:0.32, bgI:1, bloom:[0.08, 0.3, 0.99], grade:{sat:1.08, con:1.12, tint:[1.03, 1.0, 0.96], vig:0.35}, bg:0x2a241e, shadowBox:20},
+    exposure:0.72, env:0.32, bgI:1, bloom:[0.08, 0.3, 0.99], grade:{sat:1.08, con:1.12, tint:[1.03, 1.0, 0.96], vig:0.35}, bg:0x2a241e, shadowBox:20, lmDirect:0.6},   // (v2.22 indoors the lamps are soft light: more of the baked AO)
   // v2.15.4: procedural grass championship court (src/render/map_wimbledon.js), summer daylight through the roof
   wimbledon:{name:'Wimbledon', sun:[0.35, 1, 0.5], sunColor:0xfff4e4, sunI:2.5, hemi:[0xe2ebf2, 0x3f5a2f, 0.5], fog:null,
     exposure:0.8, env:0.34, bgI:1, bloom:[0.1, 0.3, 0.97], grade:{sat:1.1, con:1.06, tint:[1.0, 1.01, 0.99], vig:0.28}, bg:0xd5dde4, shadowBox:30,
@@ -24,7 +26,7 @@ const MAPS = {
 // used for the distance fog so far-away scenery melts into the sky.
 const SKY_BG = {park:{scale:12.1016, horizon:'#575a64'}, beach:{scale:5.4241, horizon:'#aaa290'},
   rooftop:{scale:4.1904, horizon:'#72757a'}, stadium:{scale:0.1243, horizon:'#848f9d'}};
-const MapFX = {id:null, group:null, crowd:null, crowdMat:null, excite:0, jumbo:[], jumboCtx:null, jumboTex:null, lastScore:'',
+const MapFX = {lm:{}, id:null, group:null, crowd:null, crowdMat:null, excite:0, jumbo:[], jumboCtx:null, jumboTex:null, lastScore:'',
   ads:[], adTex:null, ocean:null, oceanTex:null, birds:null, birdState:[], t:0, sky:{}};
 
 async function loadMapAssets(id) {
@@ -40,6 +42,12 @@ async function loadMapAssets(id) {
       bg.flipY = false; bg.anisotropy = 4; bg.needsUpdate = true; scale = SKY_BG[id].scale;
     }
     MapFX.sky[id] = {bg, env:pmrem.fromEquirectangular(t).texture, scale};
+  }
+  const lmName = 'lightmaps/lm_' + id + '.webp';   // v2.22 baked ambient occlusion (blender/bake_lightmap.py)
+  if (!MapFX.lm[id] && AssetLib.buffer(lmName)) {
+    const bmp = await createImageBitmap(new Blob([AssetLib.buffer(lmName)], {type:'image/webp'}));
+    const t = new THREE.Texture(bmp); t.flipY = false; t.channel = 1; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true;
+    MapFX.lm[id] = t;
   }
   if (!Models['map_' + id]) Models['map_' + id] = id === 'wimbledon' ? {scene:wimbledonScene()} : await AssetLib.gltf('models/map_' + id + '.glb');
 }
@@ -234,11 +242,85 @@ function mapColliders(root) {
   return out;
 }
 
+// v2.22 (graphics update 3): the maps looked flat. Two material patches, one clone per material per build (the cached
+// glTF's materials stay untouched), combined in mapSurfaceMat:
+// - baked ambient occlusion (blender/bake_lightmap.py: one grey atlas on the meshes' second UV set) darkens the ambient
+//   light where surfaces meet (bleacher steps, stands on the ground, props, corners) and part of the sun / lamp light
+//   (P.lmDirect, default 0.35);
+// - ground detail (MAP_GROUND): large soft patches of lighter / darker colour across the ground, and on natural ground
+//   (grass, sand, concrete) the texture blended with a turned, rescaled copy of itself under a noise mask, so its repeat
+//   no longer shows as a grid. Wood / tiles keep their pattern (colour patches only).
+const MAP_GROUND = [[/^(Grass|Sand|WetSand|StadConcrete|Path)$/, {amp:0.09, tile:true}], [/^(GymFloor|RoofDeck|LoungeDeck|Boardwalk)$/, {amp:0.06}],
+  [/^Apron$/, {amp:0.05}]];
+const MAP_NOISE_GLSL = `varying vec3 vMapW;
+float mapHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float mapNoise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mapHash(i), mapHash(i + vec2(1, 0)), f.x), mix(mapHash(i + vec2(0, 1)), mapHash(i + vec2(1, 1)), f.x), f.y); }
+`;
+function mapGroundSpec(name) { for (const [re, v] of MAP_GROUND) if (re.test(name)) return v; return null; }
+function mapSurfaceMat(m, lm, P, cache) {
+  const g = mapGroundSpec(m.name || '');
+  if (!lm && !g) return m;
+  const key = m.uuid + (lm ? 'L' : '') + (g ? 'G' : '');
+  let c = cache.get(key);
+  if (c) return c;
+  c = m.clone();
+  const k = P.lmDirect != null ? P.lmDirect : 0.35;
+  if (lm) { c.aoMap = lm; c.aoMapIntensity = P.lmI != null ? P.lmI : 1; }
+  const tile = !!(g && g.tile && c.map), prev = c.onBeforeCompile;
+  c.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    if (lm) sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>',
+      '#include <aomap_fragment>\n reflectedLight.directDiffuse *= mix(1.0, ambientOcclusion, ' + k.toFixed(2) + ');');
+    if (!g) return;
+    sh.vertexShader = 'varying vec3 vMapW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vMapW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = MAP_NOISE_GLSL + sh.fragmentShader.replace('#include <map_fragment>', (tile ? `
+ vec4 mapS = texture2D(map, vMapUv);
+ vec4 mapS2 = texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.71 + vec2(0.37, 0.61));
+ diffuseColor *= mix(mapS, mapS2, smoothstep(0.3, 0.7, mapNoise(vMapW.xz * 0.09 + 3.1)));` : '#include <map_fragment>') + `
+ { float mapN = mapNoise(vMapW.xz * 0.045) * 0.65 + mapNoise(vMapW.xz * 0.21 + 7.0) * 0.35;
+   diffuseColor.rgb *= (1.0 + ${g.amp.toFixed(3)} * (mapN * 2.0 - 1.0)) * mix(vec3(1.0), vec3(1.03, 1.0, 0.95), mapNoise(vMapW.xz * 0.03 + 11.0)); }`);
+  };
+  c.customProgramCacheKey = () => 'mapsurf' + (lm ? 'L' + k.toFixed(2) : '') + (g ? 'G' + g.amp + (tile ? 't' : '') : '');
+  cache.set(key, c);
+  return c;
+}
+
+// v2.22 Wimbledon (the teammate's map, built in code: no Blender bake): contact shading worked out from its layout (WIM in
+// map_wimbledon.js), added on top of its materials: the grass darkens toward the foot of the surround walls and the
+// stands' parapets, and those walls darken toward the ground. Nothing in map_wimbledon.js changes.
+function wimContactMat(m, cache) {
+  const kind = /^WimGrass$/.test(m.name) ? 'g' : /^(WimWall|WimSurroundPanel|WimFascia|WimPanel)$/.test(m.name) ? 'w' : null;
+  if (!kind || typeof WIM === 'undefined') return m;
+  let c = cache.get(m.uuid + kind);
+  if (c) return c;
+  c = m.clone();
+  const f = v => v.toFixed(3);
+  const glsl = kind === 'g' ? `
+ { vec2 wq = abs(vMapW.xz) - vec2(${f(WIM.wallX)}, ${f(WIM.wallZ)});
+   float dW = max(abs(length(max(wq, 0.0)) + min(max(wq.x, wq.y), 0.0)) - 0.125, 0.0);
+   vec2 pq = abs(vMapW.xz) - vec2(${f(WIM.standX - 0.15)}, ${f(WIM.standZ - 0.15)});
+   float dP = max(abs(length(max(pq, 0.0)) + min(max(pq.x, pq.y), 0.0)) - 0.15, 0.0);
+   float wimAo = 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.75, min(dW, dP)));
+   diffuseColor.rgb *= wimAo; }` : `
+ diffuseColor.rgb *= 1.0 - 0.38 * (1.0 - smoothstep(0.0, 0.5, vMapW.y));`;
+  const prev = c.onBeforeCompile;
+  c.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.vertexShader = 'varying vec3 vMapW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vMapW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vMapW;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + glsl);
+  };
+  c.customProgramCacheKey = () => 'wimcontact' + kind;
+  cache.set(m.uuid + kind, c);
+  return c;
+}
+
 // ---------- build the map into the scene ----------
 function buildMapWorld(id, courtTheme) {
   const P = MAPS[id] || MAPS.stadium; MapFX.id = id;
   const grp = new THREE.Group();
   const src = Models['map_' + id];
+  const lm = MapFX.lm[id], lmMats = new Map();
   if (src) {
     const m = src.scene.clone(true); grp.add(m);
     m.traverse(o => {
@@ -248,6 +330,8 @@ function buildMapWorld(id, courtTheme) {
       const nm = o.name, mn = o.material.name || '';
       o.receiveShadow = true;
       o.castShadow = !/Floor|Ground|Deck|Sand|Ocean|Hills|Skyline|Ceiling|Grass/.test(nm + mn);
+      o.material = mapSurfaceMat(o.material, o.geometry.attributes.uv1 ? lm : null, P, lmMats);   // v2.22 baked AO + ground detail
+      if (id === 'wimbledon') o.material = wimContactMat(o.material, lmMats);   // (v2.22 contact shading in code)
       if (/ChainLink/.test(mn)) { o.material = o.material.clone(); o.material.alphaTest = 0.4; o.material.transparent = false; o.material.side = THREE.DoubleSide; o.castShadow = true; }
       if (/PalmFrond|Umbrella/.test(mn)) { o.material.side = THREE.DoubleSide; }
       if (mn === 'Bulb' || /^FloodLight|GymLight/.test(mn)) { o.material = o.material.clone(); o.material.emissiveIntensity *= mn === 'Bulb' ? 0.22 : 0.5; o.castShadow = false; }
@@ -282,6 +366,7 @@ function buildMapWorld(id, courtTheme) {
     if (!o.isMesh || o.material.name !== 'Apron') return;
     if (id === 'gym') o.visible = false;
     if (id === 'beach') { o.material.color.set('#d9c29a'); }
+    if (id !== 'wimbledon') o.material = mapSurfaceMat(o.material, null, P, lmMats);   // (v2.22 soft colour patches)
   });
   grp.add(court);
   // lighting for this map
