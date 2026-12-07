@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-06 · v2.23.1 · Ultra quality removed
+What: owner: Ultra ran at 30 FPS vs High's 60 on Park with no visible difference -> removed. Quality is Low / Medium /
+High; saves on Ultra move to High once; the GTAO pass is gone from Post (maps.js); the automatic resolution now runs
+on every level (perf.js). Owner's Park numbers added to the graphics baseline doc.
+Files: src/settings.js, src/ui/menu.js, src/render/maps.js, src/render/perf.js, src/core/dynres.js (comment),
+docs/superpowers/specs/2026-12-06-graphics-baseline.md, CLAUDE.md, src/version.js, src/ui/whatsnew.js
+Don't undo: don't re-add an Ultra level unless the owner asks and it looks clearly better than High.
+
 ## 2026-12-06 · v2.23.0 · graphics update 4: live effects (contact shadows, gym sunbeams, motes)
 What: last step of the graphics upgrade. src/render/livefx.js (new): a soft contact shadow under every player (all
 quality levels), sunbeams through the gym's right-hand windows + dust, pollen over the park, sand specks over the beach

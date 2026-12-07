@@ -3,18 +3,17 @@
 // query (EXT_disjoint_timer_query_webgl2) read back a few frames later, where the browser offers one (not in headless
 // Chrome / Safari: the readout then says "CPU only"). "could run" = 1000 / the larger of the two: how fast the game would
 // go on a faster screen (the owner's screen is 60 Hz; the target is 120 FPS on High = ~8.3 ms a frame).
-// Settings -> Show FPS (S.showFps, kept on this computer). On High / Medium / Low the controller in src/core/dynres.js
-// lowers the render resolution (renderer pixel ratio x Perf.scale) when frames run late; Ultra always stays at 1.
+// Settings -> Show FPS (S.showFps, kept on this computer). The controller in src/core/dynres.js lowers the render
+// resolution (renderer pixel ratio x Perf.scale) when frames run late (every level; Ultra, which never scaled, is gone since v2.23.1).
 const Perf = {scale:1, basePr:1, dyn:dynresNew(), stats:{fps:60, cpuMs:0, gpuMs:null, could:0, scale:1}, gpu:false,
   t0:0, last:0, ext:null, gl:null, queries:[], open:null, el:null, shown:0};
 (function perfInit() {
   try { Perf.gl = renderer.getContext(); Perf.ext = Perf.gl.getExtension('EXT_disjoint_timer_query_webgl2'); Perf.gpu = !!Perf.ext; } catch (e) { Perf.ext = null; }
   const el = Perf.el = document.createElement('div'); el.id = 'fpsMeter'; document.body.appendChild(el);
 })();
-const perfDynOn = () => app === 'game' && S.quality !== 'ultra';
-// the render scale on top of the quality level's pixel ratio (applyGraphics sets Perf.basePr); Ultra is never scaled
+const perfDynOn = () => app === 'game';
+// the render scale on top of the quality level's pixel ratio (applyGraphics sets Perf.basePr)
 function perfSetScale(s) {
-  if (S.quality === 'ultra') s = 1;
   Perf.scale = s; Perf.dyn.scale = s; Perf.stats.scale = s;
   renderer.setPixelRatio(Perf.basePr * s); renderer.setSize(innerWidth, innerHeight);
   if (typeof Post !== 'undefined') Post.apply();

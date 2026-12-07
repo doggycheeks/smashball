@@ -41,6 +41,7 @@ try {
 if (!S.mapRandomV155) { S.map = 'random'; S.mapRandomV155 = 1; }   // v1.5.5: maps are random by default now (one-time switch; pick one to pin it)
 S.style = 'realistic';   // v2.15: the Arcade style is gone (old saves that picked it play the one body style)
 delete S.meter; delete S.meterV22;   // v2.3: the timing meter is gone (you time the release by sight)
+if (S.quality === 'ultra') S.quality = 'high';   // v2.23.1: Ultra is gone (half the frame rate of High for no visible difference)
 if (!S.guestName) S.guestName = 'ROOKIE' + (100 + Math.floor(Math.random() * 900));   // the profile name until you sign in
 S.prof = Object.assign({}, DEF.prof, S.prof || {}); S.career = Object.assign({}, DEF.career, S.career || {});   // v1.8: realistic proportions are the default now (one-time switch; Arcade stays in Settings)
 // v2.2.1 progress safety net: a second copy of the progress (level / rating / counters, career) under its own key.
@@ -111,7 +112,7 @@ const OPTS = {
   musicTrack:[['auto', 'Auto'], ['1', 'Sunny Serve'], ['2', 'Rally Drive']],
   shoes:[['court', 'Court'], ['runner', 'Runner'], ['hightop', 'Hi-Top'], ['skate', 'Skate'], ['procourt', 'Pro Court'], ['slipon', 'Slip-On'], ['chunky', 'Chunky Trainer']],
   paddleShape:[['round', 'Round-edged'], ['elongated', 'Elongated'], ['wide', 'Wide body']],
-  quality:[['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']],
+  quality:[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],   // (v2.23.1: Ultra removed, owner)
   aimMode:[['mouse', 'Mouse'], ['keys', 'Keyboard']]
 };
 const PALETTE = {
