@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.23.4', 'Friends on home', [
+    'Friends now has its own card on the home screen: see how many players are online and who is in a match, then tap it to watch them play.',
+    'Friends is no longer on the Multiplayer screen.']],
   ['2.23.3', 'One Play button', [
     'One way in: the big PLAY button on the home screen opens the game modes (Quick match, Ranked, Career, Game modes). Pick one there.',
     'The Play tab in the top bar and the quick-match shortcut box are gone.']],

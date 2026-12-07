@@ -484,7 +484,9 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   'anon-...' id signed out), tracking {id, anon, n, v, st:'menu'|'queue'|'match'|'watch', q (queue: casual / ranked /
   ranked2 / lobby), d (text), wk (watch code)}; `friendsTrack()` re-sends it (startMatch, quitToMenu, quickMatch,
   qmClose). `onlineSummary` / `onlineText` = the count on the home pill (`#onlinePill`), Multiplayer (`#mOnline`),
-  Friends and the Ranked tabs. Friends (`sFriends`, Multiplayer -> Friends) = every profile + presence (accounts only).
+  Friends and the Ranked tabs. Friends (`sFriends`) = every profile + presence (accounts only). v2.23.4 (owner): it opens
+  from the home screen's Friends card (lobbyhome.js `.hCard.friends`, its online line from `homeFriendsText`, called by
+  `friendsCounts`); the Multiplayer button and the `#onlinePill` are gone; its Back goes home.
 - Spectating: a signed-in player in a match hosts a match-server lobby with a 'w...' code (`watchOpen`; relay.py
   allows 12 spectators on 'w' codes) and puts it in presence (wk). Nothing is sent until someone joins; then
   'wstart' (cfg, looks, names with 'You' replaced, watched idx; resent per new viewer / new match, so spectators follow
@@ -678,8 +680,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - `#topNav` (fixed, --navH 68px; every .page / .wrap pads for it) + `#profCard` compact top right: `navUpdate(id)` in
   menu.js (called by showScreen / hideScreens; `NAV_TAB` maps screens to tabs; hidden while UI.fromPause). Under 1240 px
   the card shrinks to the avatar.
-- Home (`sHome`): `#homeCards` filled by `renderHome()` (src/ui/lobbyhome.js: rank, career, what's new cards; the online
-  pill still appends to `#sHome .left`), the preview on `#homeStage` (spotlight ::before, floor disc ::after), `.homePlay`:
+- Home (`sHome`): `#homeCards` filled by `renderHome()` (src/ui/lobbyhome.js: rank, career, what's new, friends cards), the preview on `#homeStage` (spotlight ::before, floor disc ::after), `.homePlay`:
   `#hpPlay` = data-go sPlay. v2.23.3 (owner: too many ways to Play): it is the ONLY way into the Play screen, where you pick
   the mode; the top bar has no Play tab and the `.hpMode` quick-match box is gone. Don't add another Play entry.
 - `.bigMenu` (Play / Multiplayer / Practice) = gradient tiles (colour by nth-of-type), ball watermark ::before.

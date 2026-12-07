@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-07 · v2.23.4 · Friends card on the home screen
+What: owner: put Friends on the home screen (under the ranked / career / what's new cards) and take it off Multiplayer.
+New `.hCard.friends` in renderHome (online count + players in a match, `homeFriendsText`, refreshed by friendsCounts);
+the Multiplayer Friends button (`mFriends` / `mFriendsSub`) and the home `#onlinePill` are removed; sFriends' Back goes
+to the home screen; sFriends no longer lights the Multiplayer tab.
+Files: index.html, src/ui/lobbyhome.js, src/spectate.js, src/ui/menu.js, CLAUDE.md, src/version.js, src/ui/whatsnew.js
+Don't undo: Friends lives on the home screen now (owner), not on Multiplayer.
+
 ## 2026-12-07 · v2.23.3 · one Play button
 What: owner: there were three ways to "Play" (top-bar Play tab, the home PLAY button that started a quick match at once,
 the "Quick match · Change" box). Now the home screen's PLAY button (bottom right) opens the Play screen (sPlay: Quick
