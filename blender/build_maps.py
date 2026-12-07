@@ -321,6 +321,10 @@ def extras_empty(name, data, c):
 
 
 def export_map(map_id, c):
+    # v2.22: bake the ambient-occlusion lightmap first (adds the 2nd UV the game reads; PB_LIGHTMAP=0 skips it)
+    if os.environ.get('PB_LIGHTMAP', '1') != '0':
+        import bake_lightmap
+        bake_lightmap.bake(c, map_id, os.path.join(ROOT, 'assets', 'lightmaps'), int(os.environ.get('PB_LIGHTMAP_RES', '4096')))
     objs = list(c.all_objects)
     path = os.path.join(MODELS, 'map_%s.glb' % map_id)
     bpy.ops.object.select_all(action='DESELECT')
@@ -568,8 +572,74 @@ def build_rooftop():
         lg.append(box('loungerback', (0.7, 0.6, 0.08), (8.8 + k * 1.3, -14.4, 0.5), M_cush, c, rot=(math.radians(55), 0, 0)))
     lg.append(cyl('lumb', 1.6, 0.4, (10.5, -12.5, 2.4), M_cush, c, 16, r2=0.05)); lg.append(cyl('lumbpole', 0.04, 2.4, (10.5, -12.5, 1.2), M_metal, c, 8))
     join(pick(lg, M_cush), 'Lounge')
+    rooftop_fill(c, M_deck, M_metal, M_dark, M_pot, M_plant, M_cush)
     extras_empty('RooftopData', {'bulbs': [list(map(lambda v: round(v, 3), p)) for p in bulbs], 'kind': 'rooftop'}, c)
     return c
+
+
+def rooftop_fill(c, M_deck, M_metal, M_dark, M_pot, M_plant, M_cush):
+    """v2.22 (graphics update 3): the rooftop's deck was a big empty concrete slab. Wooden walkways along both long sides,
+    a pergola bar with stools at the far end, a stair-access hut, solar panels, benches facing the court and potted
+    trees. Own RNG (the skyline after it keeps its places); everything stays outside the run-off (|x| > 6.8 or
+    |y| > 12.2, Blender coordinates) so players and the ball's play area are untouched."""
+    rng = np.random.default_rng(31)
+    M_wood = material('RoofWood', color=(0.36, 0.24, 0.15), rough=0.75)
+    M_solar = material('SolarPanel', color=(0.05, 0.09, 0.2), rough=0.22, metal=0.35)
+    M_hut = material('RoofHut', color=(0.62, 0.6, 0.56), rough=0.85)
+    M_door = material('RoofDoor', color=(0.2, 0.32, 0.42), rough=0.5)
+    M_bark = material('RoofBark', color=(0.25, 0.17, 0.1), rough=0.9)
+    parts = []
+    # wooden walkways along the long sides (over the concrete, between the light poles and the planters)
+    for s_ in (1, -1):
+        parts.append(plane_uv('RoofWalk', 3.2, 26, (s_ * 10.9, 0, 0.012), M_deck, c, uv_scale=0.6))
+    # benches facing the court, two per side
+    for s_ in (1, -1):
+        for y in (-5.0, 5.0):
+            x = s_ * 7.6
+            parts.append(box('bseat', (0.45, 1.8, 0.06), (x, y, 0.45), M_wood, c))
+            parts.append(box('bback', (0.06, 1.8, 0.4), (x + s_ * 0.24, y, 0.72), M_wood, c))
+            for dy in (-0.75, 0.75):
+                parts.append(box('bleg', (0.42, 0.06, 0.45), (x + s_ * 0.02, y + dy, 0.22), M_metal, c))
+    # pergola bar at the far end: posts, roof slats, counter, stools, a fridge
+    bx, by = -3.0, 17.4
+    for dx in (-3.2, 3.2):
+        for dy in (-1.4, 1.4):
+            parts.append(box('pgpost', (0.14, 0.14, 2.7), (bx + dx, by + dy, 1.35), M_wood, c))
+    for dy in (-1.4, 1.4):
+        parts.append(box('pgbeam', (6.8, 0.16, 0.18), (bx, by + dy, 2.75), M_wood, c))
+    for k in range(13):
+        parts.append(box('pgslat', (0.08, 3.3, 0.1), (bx - 3.1 + k * 0.52, by, 2.9), M_wood, c))
+    parts.append(box('bar', (4.6, 0.6, 1.05), (bx, by + 0.5, 0.525), M_wood, c))
+    parts.append(box('bartop', (4.8, 0.75, 0.06), (bx, by + 0.45, 1.08), M_dark, c))
+    parts.append(box('fridge', (0.7, 0.65, 1.6), (bx + 2.7, by + 1.0, 0.8), M_metal, c, bevel=0.02))
+    for k in range(5):
+        x = bx - 1.8 + k * 0.9
+        parts.append(cyl('stool', 0.03, 0.72, (x, by - 0.25, 0.36), M_metal, c, 8))
+        parts.append(cyl('stoolseat', 0.19, 0.06, (x, by - 0.25, 0.75), M_cush, c, 14))
+    # stair-access hut in the near corner
+    parts.append(box('hut', (3.0, 2.6, 2.7), (-11.6, -17.2, 1.35), M_hut, c, bevel=0.02))
+    parts.append(box('hutroof', (3.3, 2.9, 0.15), (-11.6, -17.2, 2.78), M_dark, c))
+    parts.append(box('hutdoor', (0.9, 0.05, 2.0), (-11.0, -15.88, 1.0), M_door, c))
+    # solar panels on low frames by the far corner
+    for k in range(3):
+        y = 13.6 + k * 1.9
+        p = box('solar', (3.2, 1.5, 0.05), (-10.4, y, 0.75), M_solar, c, rot=(math.radians(-25), 0, 0)); parts.append(p)
+        for dx in (-1.4, 1.4):
+            parts.append(box('sleg', (0.06, 0.06, 0.7), (-10.4 + dx, y + 0.45, 0.35), M_metal, c))
+            parts.append(box('sleg', (0.06, 0.06, 0.4), (-10.4 + dx, y - 0.45, 0.2), M_metal, c))
+    # potted trees at the four corners of the run-off
+    for (x, y) in ((7.4, 13.5), (-7.4, 13.5), (7.4, -13.5), (-7.4, -13.5)):
+        parts.append(cyl('tpot', 0.5, 0.75, (x, y, 0.375), M_pot, c, 16, r2=0.42))
+        parts.append(cyl('ttrunk', 0.07, 1.6, (x, y, 1.5), M_bark, c, 8))
+        for k in range(4):
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.55 * rng.uniform(0.85, 1.15),
+                                                  location=(x + rng.uniform(-0.35, 0.35), y + rng.uniform(-0.35, 0.35), 2.35 + rng.uniform(0, 0.5)))
+            f = bpy.context.object; f.data.materials.append(M_plant); put(f, c); parts.append(f)
+    for m, nm in ((M_wood, 'RoofWoodwork'), (M_metal, 'RoofFittings'), (M_dark, 'RoofBarTop'), (M_cush, 'RoofStools'),
+                  (M_hut, 'RoofHut'), (M_door, 'RoofDoor'), (M_solar, 'RoofSolar'), (M_pot, 'RoofTreePots'),
+                  (M_bark, 'RoofTrunks'), (M_plant, 'RoofTreeTops'), (M_deck, 'RoofWalk')):
+        ps = pick(parts, m)
+        if ps: join(ps, nm)
 
 
 def make_conifer(c, M_bark, M_leaf, x, y, s=1.0):

@@ -3,6 +3,11 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.22.0', 'Deeper maps', [
+    'Every court has soft shading where things meet: bleacher steps, stands, benches and walls sit on the ground instead of floating.',
+    'Grass, sand, concrete and floors have gentle natural patches, so they no longer look like one flat repeated texture.',
+    'The City Rooftop has a bar under a pergola, benches, wooden walkways, solar panels, a stair hut and potted trees.',
+    'A little more haze in the distance on the park, beach and rooftop.']],
   ['2.21.0', 'Lifelike players', [
     'Players look less like plastic: skin is softer, with light that glows through at the edges and a little natural colour variation; clothes have a soft fabric sheen; hair catches the light; eyes and lips look wet.',
     'Soft shading in the creases: under the chin, round the eyes and ears, inside collars, cuffs and shoes.',

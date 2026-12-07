@@ -43,7 +43,8 @@
     "models/map_stadium.glb",
     "hdri/sky_stadium.hdr",
     "hdri/sky_stadium_bg.webp",
-    "audio/amb_stadium.m4a"
+    "audio/amb_stadium.m4a",
+    "lightmaps/lm_stadium.webp"
    ]
   },
   "rooftop": {
@@ -53,7 +54,8 @@
     "models/map_rooftop.glb",
     "hdri/sky_rooftop.hdr",
     "hdri/sky_rooftop_bg.webp",
-    "audio/amb_rooftop.m4a"
+    "audio/amb_rooftop.m4a",
+    "lightmaps/lm_rooftop.webp"
    ]
   },
   "park": {
@@ -63,7 +65,8 @@
     "models/map_park.glb",
     "hdri/sky_park.hdr",
     "hdri/sky_park_bg.webp",
-    "audio/amb_park.m4a"
+    "audio/amb_park.m4a",
+    "lightmaps/lm_park.webp"
    ]
   },
   "beach": {
@@ -73,7 +76,8 @@
     "models/map_beach.glb",
     "hdri/sky_beach.hdr",
     "hdri/sky_beach_bg.webp",
-    "audio/amb_beach.m4a"
+    "audio/amb_beach.m4a",
+    "lightmaps/lm_beach.webp"
    ]
   },
   "gym": {
@@ -81,7 +85,8 @@
    "assets": [
     "models/court.glb",
     "models/map_gym.glb",
-    "audio/amb_gym.m4a"
+    "audio/amb_gym.m4a",
+    "lightmaps/lm_gym.webp"
    ]
   },
   "wimbledon": {
