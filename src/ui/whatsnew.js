@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.21.0', 'Lifelike players', [
+    'Players look less like plastic: skin is softer, with light that glows through at the edges and a little natural colour variation; clothes have a soft fabric sheen; hair catches the light; eyes and lips look wet.',
+    'Soft shading in the creases: under the chin, round the eyes and ears, inside collars, cuffs and shoes.',
+    'Low quality keeps the old, faster look. Maps are next in the graphics upgrade.']],
   ['2.20.0', 'Smoother frames', [
     'Settings -> Show FPS: see your frame rate, and how fast your computer could run the game on a faster screen.',
     'On High quality and below, the game now lowers the resolution a touch when it starts to stutter, then sharpens again. Ultra always stays full sharpness.',
