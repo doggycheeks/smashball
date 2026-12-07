@@ -867,6 +867,22 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - Shader chaining: `charHook` gives a material one onBeforeCompile (= `userData.charPatch`) + cache key `charMatKey`;
   the skin hide patch calls `charPatch` first, applyTopDesign chains `prev` and adds charMatKey to 'topdesign'.
 
+## v2.22.0 (graphics update 3: maps)
+- Baked AO lightmaps: `blender/bake_lightmap.py`, run by `export_map` itself (the usual rebuild command bakes too;
+  PB_LIGHTMAP=0 skips, PB_LIGHTMAP_RES sets the size): static meshes within
+  `REACH` 70 m (not Poly Haven `PH*` props / trees - instanced in the game - nor glass / leaves / screens) get a 2nd UV
+  'LM' (Lightmap Pack, one atlas), Cycles AO (`AO_DIST` 2.5 m, 128 samples) -> `assets/lightmaps/lm_<id>.webp`
+  (listed in maps.json per map). Bake 3-5 min per map at 4096. maps.js `loadMapAssets` loads it (`MapFX.lm`), and
+  `mapSurfaceMat` gives meshes with `uv1` (not the stadium AdBoards: their own 2nd UV) the aoMap + `P.lmDirect` of it
+  on direct light (gym 0.6). **A map rebuilt without the bake loses its 2nd UV: always bake when re-exporting.**
+- `MAP_GROUND` (maps.js): ground materials get soft colour patches (world-space noise); natural ground (Grass, Sand,
+  WetSand, StadConcrete, Path) also an anti-tiling blend with a turned / rescaled copy of its texture. Court Apron too
+  (not on Wimbledon).
+- Wimbledon (teammate's, in code): `wimContactMat` darkens grass toward the surround walls / parapets and those walls
+  toward the ground, from `WIM`; map_wimbledon.js unchanged.
+- `rooftop_fill()` (build_maps.py, own RNG): walkways, benches, pergola bar + stools, stair hut, solar panels, potted
+  trees, all outside the run-off. Fog starts nearer on park (70 m), beach / rooftop (90 m).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

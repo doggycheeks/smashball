@@ -330,7 +330,7 @@ function buildMapWorld(id, courtTheme) {
       const nm = o.name, mn = o.material.name || '';
       o.receiveShadow = true;
       o.castShadow = !/Floor|Ground|Deck|Sand|Ocean|Hills|Skyline|Ceiling|Grass/.test(nm + mn);
-      o.material = mapSurfaceMat(o.material, o.geometry.attributes.uv1 ? lm : null, P, lmMats);   // v2.22 baked AO + ground detail
+      o.material = mapSurfaceMat(o.material, o.geometry.attributes.uv1 && !/^AdBoard/.test(mn) ? lm : null, P, lmMats);   // v2.22 baked AO + ground detail (the stadium ad boards have a 2nd UV of their own)
       if (id === 'wimbledon') o.material = wimContactMat(o.material, lmMats);   // (v2.22 contact shading in code)
       if (/ChainLink/.test(mn)) { o.material = o.material.clone(); o.material.alphaTest = 0.4; o.material.transparent = false; o.material.side = THREE.DoubleSide; o.castShadow = true; }
       if (/PalmFrond|Umbrella/.test(mn)) { o.material.side = THREE.DoubleSide; }

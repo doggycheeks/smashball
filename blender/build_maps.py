@@ -321,6 +321,10 @@ def extras_empty(name, data, c):
 
 
 def export_map(map_id, c):
+    # v2.22: bake the ambient-occlusion lightmap first (adds the 2nd UV the game reads; PB_LIGHTMAP=0 skips it)
+    if os.environ.get('PB_LIGHTMAP', '1') != '0':
+        import bake_lightmap
+        bake_lightmap.bake(c, map_id, os.path.join(ROOT, 'assets', 'lightmaps'), int(os.environ.get('PB_LIGHTMAP_RES', '4096')))
     objs = list(c.all_objects)
     path = os.path.join(MODELS, 'map_%s.glb' % map_id)
     bpy.ops.object.select_all(action='DESELECT')

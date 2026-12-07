@@ -1,6 +1,6 @@
 """Baked ambient occlusion lightmaps for the Blender-built maps (v2.22, graphics update 3).
 
-Called by build_maps.export_map() before the glTF export (PB_LIGHTMAP=0 skips it). The maps looked flat: nothing went
+Called by build_maps.export_map() before the glTF export (PB_LIGHTMAP=0 skips it, PB_LIGHTMAP_RES sets the size). The maps looked flat: nothing went
 darker where surfaces meet (stands on the ground, steps of the bleachers, props on the deck, corners of walls). For every
 static mesh near the court this adds a second UV map 'LM' (Blender's Lightmap Pack: every face its own island, all
 objects in one atlas), bakes Cycles ambient occlusion (distance AO_DIST) into one grey image and saves it as

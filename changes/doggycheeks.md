@@ -1,6 +1,19 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-06 · v2.22.0 · graphics update 3: maps (baked AO, ground detail, rooftop props, haze)
+What: owner: maps looked flat. (1) blender/bake_lightmap.py bakes ambient-occlusion lightmaps for stadium, rooftop,
+park, beach and gym (2nd UV + assets/lightmaps/lm_<map>.webp); maps.js uses them (mapSurfaceMat). (2) ground textures
+get soft patches + anti-tiling (MAP_GROUND). (3) rooftop deck props (rooftop_fill in build_maps.py). (4) haze nearer.
+**Wimbledon (your map):** I did NOT edit src/render/map_wimbledon.js. In maps.js, `wimContactMat` adds contact shading on
+top of your materials when the map is built: WimGrass darkens within ~0.75 m of the surround walls / parapets, and
+WimWall / WimSurroundPanel / WimFascia / WimPanel darken in their bottom 0.5 m. It reads your `WIM` numbers, so if you
+move the walls it follows. Remove the one line calling wimContactMat in buildMapWorld if you don't want it.
+Files: blender/bake_lightmap.py (new), blender/build_maps.py, src/render/maps.js, assets/maps.json,
+assets/models/map_{stadium,rooftop,park,beach,gym}.glb, assets/lightmaps/*.webp, docs/superpowers/plans/*, CLAUDE.md,
+src/version.js, src/ui/whatsnew.js
+Don't undo: rebuilding a Blender map must bake its lightmap too (else it loses the 2nd UV the game reads).
+
 ## 2026-12-06 · v2.21.0 · graphics update 2: players (materials + baked AO)
 What: owner: players looked plasticky. (1) src/render/charmat.js: at rig build time the athlete's materials become
 MeshPhysicalMaterial with values from one table (CHARMAT: skin, lips, hair, eyes, fabrics) + a skin shader patch
