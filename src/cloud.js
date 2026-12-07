@@ -434,7 +434,7 @@ function renderAccount() {
   tabs.innerHTML = ''; const d = document.createElement('div'); d.className = 'chips'; tabs.appendChild(d);
   if (!Cloud.tab || Cloud.tab === 'account' && !Cloud.tabSet) Cloud.tab = 'profile';
   if (Cloud.tab === 'board') Cloud.tab = 'profile';   // (v2.1: the leaderboard lives on the Multiplayer screen)
-  chips(d, [['profile', 'Profile'], ['stats', 'Match history'], ['account', 'Account']], () => Cloud.tab, v => { Cloud.tab = v; Cloud.tabSet = true; Cloud.msg = ''; renderAccount(); });
+  chips(d, [['profile', 'Career stats'], ['stats', 'Match history'], ['account', 'Account']], () => Cloud.tab, v => { Cloud.tab = v; Cloud.tabSet = true; Cloud.msg = ''; renderAccount(); });
   if (Cloud.tab === 'profile') return renderProfileTab(panel);   // v2.0: level, rating, record, trophies (no account needed)
   if (!Cloud.sb) { panel.innerHTML = '<p>Cloud features are unavailable (the Supabase library could not start). Offline play works as usual.</p>'; return; }
   if (Cloud.tab === 'account') return renderAccountTab(panel);
@@ -443,15 +443,37 @@ function renderAccount() {
   cloudStats().then(renderStats)
     .catch(e => { panel.innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; });
 }
+// v2.23.5 Career stats (owner: one top-bar tab with games played / won / lost, perfect hits...; it replaced the Ranked +
+// Stats tabs). Every number is local (S.prof, synced with the account like the rest of prof). The shot / rally numbers
+// count from v2.23.5 on (profileStatsAdd); played / won and the other counters are older.
 function renderProfileTab(panel) {
-  const P = S.prof, L = levelOf(P.xp), pct = P.played ? Math.round(P.won / P.played * 100) : 0;
+  const P = S.prof, L = levelOf(P.xp), n = v => (+v || 0), fmt = v => n(v).toLocaleString('en-US');
+  const lost = Math.max(0, n(P.played) - n(P.won)), pct = P.played ? Math.round(P.won / P.played * 100) : 0;
+  const pctOf = (a, b) => b ? ' <small>' + Math.round(a / b * 100) + '%</small>' : '';
+  const hrs = n(P.timePlayed) / 3600, time = hrs >= 1 ? hrs.toFixed(1) + ' h' : Math.round(n(P.timePlayed) / 60) + ' min';
+  const tile = (label, val, hi) => `<div class="csTile${hi ? ' hi' : ''}"><b>${val}</b><span>${label}</span></div>`;
+  const rk = mode => { try {
+    const rec = myRanked(mode), r = RANKS[rec.rank], king = typeof isMeKingFor === 'function' && isMeKingFor(rec, mode);
+    const sub = rec.place ? 'Placement · ' + (PLACEMENT_GAMES - rec.rankedGames) + ' games left' : 'Best ' + (rec.bestElo || rec.elo) + ' ELO · ' + n(rec.rankedGames) + ' games';
+    return `<div class="csRank">${rankIcon(king ? 'king' : r.id, 54)}<div><small>${mode === '2v2' ? 'Ranked 2v2' : 'Ranked 1v1'}</small>
+      <b style="color:${king ? PICKLE_KING.col : r.col}">${king ? 'Pickle King' : r.name}</b><span>${rec.elo} ELO · ${sub}</span></div></div>`;
+  } catch (e) { return ''; } };
   const tro = TOURS.map(T => `<div class="trophy${S.career.trophies.includes(T.id) ? ' on' : ''}"><span>${S.career.trophies.includes(T.id) ? '🏆' : '🔒'}</span><b>${esc(T.name)}</b><small>${esc(T.reward.label)}</small></div>`).join('');
-  panel.innerHTML = `<div class="profHead"><div class="profAv" style="background:${esc(S.avatarBg)}">${esc(S.avatar)}</div><div><div class="big">${esc(profName().toUpperCase())}</div>
-      <div class="dim">Level ${L.level} · ${L.into} / ${L.need} XP · ${RANKS[rankedRecord(P).rank].name} ${rankedRecord(P).elo} ELO (best ${P.bestElo || rankedRecord(P).elo})</div></div></div>
-    <div class="stats accstats"><span>Matches played</span><b>${P.played}</b><span>Wins</span><b>${P.won} (${pct}%)</b><span>Ranked matches</span><b>${P.ranked}</b>
-      <span>Career</span><b>${S.career.done.length} matches won · ${S.career.trophies.length} / ${TOURS.length} tours</b></div>
-    <h3>Trophies</h3><div class="trophies">${tro}</div>
-    <p class="dim">Rating moves in Ranked (online) and Career matches only. ${Cloud.user ? 'Saved to your account.' : 'Sign in on the Account tab to keep it on every computer.'}</p>`;
+  panel.innerHTML = `<div class="profHead"><div class="profAv" style="background:${esc(S.avatarBg)}">${esc(S.avatar)}</div><div style="flex:1;min-width:0"><div class="big">${esc(profName().toUpperCase())}</div>
+      <div class="dim">Level ${L.level} · ${L.into} / ${L.need} XP to level ${L.level + 1}</div><div class="csXp"><i style="width:${Math.round(L.into / L.need * 100)}%"></i></div></div></div>
+    <h3>Record</h3><div class="csGrid big">${tile('Matches played', fmt(P.played))}${tile('Won', fmt(P.won), 1)}${tile('Lost', fmt(lost))}${tile('Win rate', pct + '%')}
+      ${tile('Win streak', fmt(P.streak))}${tile('Best streak', fmt(P.bestStreak))}</div>
+    <h3>On court</h3><div class="csGrid">${tile('Hits', fmt(P.hits))}${tile('Perfect timing', fmt(P.perfectHits) + pctOf(n(P.perfectHits), n(P.hits)), 1)}
+      ${tile('Sweet-spot hits', fmt(P.perf))}${tile('Winners', fmt(P.winners))}${tile('Errors', fmt(P.errors))}
+      ${tile('Rallies won', fmt(P.ralliesWon) + pctOf(n(P.ralliesWon), n(P.ralliesWon) + n(P.ralliesLost)))}${tile('Rallies lost', fmt(P.ralliesLost))}
+      ${tile('Longest rally', fmt(P.longestRally) + ' <small>shots</small>')}${tile('Best shot power', Math.round(n(P.bestPower) * 100) + '%')}
+      ${tile('Dives', fmt(P.dives))}${tile('Signature moves', fmt(P.sigs))}${tile('Time played', time)}</div>
+    <h3>Ranked</h3><div class="csRanks">${rk('1v1')}${rk('2v2')}<div class="csRankBtn">${tile('Ranked matches', fmt(P.ranked))}<button class="btn small" id="csRanked">Ranked ladder</button></div></div>
+    <h3>Modes</h3><div class="csGrid">${tile('Doubles wins', fmt(P.dblWins))}${tile('Legend wins', fmt(P.legendWins))}${tile('MVP awards', fmt(P.mvps))}
+      ${tile('King of the Court best', fmt(P.kocBest))}${tile('Survival best round', fmt(P.survBest))}${tile('Target practice best', fmt(P.targetBest))}</div>
+    <h3>Career · ${S.career.done.length} matches won · ${S.career.trophies.length} / ${TOURS.length} tours</h3><div class="trophies">${tro}</div>
+    <p class="dim">Hits, rallies and streaks count from v2.23.5 on. Local two-player matches and the tutorial don't count. ${Cloud.user ? 'Saved to your account.' : 'Sign in on the Account tab to keep your stats on every computer.'}</p>`;
+  const b = $('csRanked'); if (b) b.onclick = () => showScreen('sRanked');
 }
 function renderAccountTab(panel) {
   const msg = Cloud.msg ? '<p class="accmsg">' + esc(Cloud.msg) + '</p>' : '';
@@ -459,7 +481,7 @@ function renderAccountTab(panel) {
   if (Cloud.user) {
     panel.innerHTML = `<p>Signed in as <b>${esc(cloudName() || '…')}</b> <span class="dim">(${esc(Cloud.user.email || '')})</span></p>
       <p class="dim">Your character, paddle and settings are saved to your account and load on any computer you sign in on.
-      Finished matches go to your Stats and the Leaderboard.</p>
+      Finished matches go to your Match history and the Leaderboard.</p>
       <div class="accform"><label>Change username<input id="accName" maxlength="20" value="${esc(cloudName() || '')}" autocomplete="off"></label>
       <div class="row"><button class="btn small" id="accRename">Save name</button><button class="btn small ghost" id="accOut">Sign out</button></div></div>${msg}`;
     $('accRename').onclick = () => { const n = $('accName').value; cloudAct(() => cloudRename(n).then(() => 'Username saved')); };

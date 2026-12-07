@@ -419,6 +419,20 @@
   .accform input{font-size:15px;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--well);color:#fff}
   .accmsg{font-weight:700;color:var(--accent)}
   .accstats{grid-template-columns:1fr auto;max-width:460px}
+  /* v2.23.5 Career stats */
+  #accPanel h3{margin:18px 0 8px;font:italic 800 20px/1 var(--head);text-transform:uppercase;letter-spacing:.5px}
+  .csXp{height:7px;border-radius:4px;background:rgba(255,255,255,.12);margin-top:8px;max-width:340px;overflow:hidden} .csXp i{display:block;height:100%;background:var(--accent)}
+  .csGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .csTile{padding:12px 14px;border-radius:12px;background:var(--tile,rgba(255,255,255,.06));box-shadow:0 3px 0 rgba(10,4,50,.35);display:flex;flex-direction:column;gap:3px;min-width:0}
+  .csTile b{font:italic 900 28px/1 var(--head);color:#fff;white-space:nowrap} .csTile b small{font-size:15px;color:var(--dim);font-weight:800}
+  .csTile span{font-size:12.5px;color:var(--dim);font-weight:700}
+  .csTile.hi{background:linear-gradient(160deg,rgba(212,255,58,.2),rgba(212,255,58,.06));border:1px solid rgba(212,255,58,.4)} .csTile.hi b{color:var(--accent)}
+  .csGrid.big .csTile b{font-size:36px}
+  .csRanks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+  .csRank{display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;background:var(--tile,rgba(255,255,255,.06));box-shadow:0 3px 0 rgba(10,4,50,.35)}
+  .csRank svg{flex:none} .csRank div{display:flex;flex-direction:column;gap:2px;min-width:0} .csRank small{font-size:12px;color:var(--dim);font-weight:700}
+  .csRank b{font:italic 900 24px/1 var(--head);text-transform:uppercase} .csRank span{font-size:12.5px;color:var(--dim)}
+  .csRankBtn{display:flex;flex-direction:column;gap:8px} .csRankBtn .csTile{flex:1} .csRankBtn .btn{align-self:stretch}
   .acctable{width:100%;border-collapse:collapse;font-size:14px} .acctable th{color:var(--dim);font-size:12px;text-align:left;font-weight:700;padding:4px 6px}
   .acctable td{padding:5px 6px;border-top:1px solid var(--line)} .acctable tr.me td{background:rgba(255,190,60,.12)}
   .stats .h{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:1px}
@@ -682,7 +696,7 @@
   </div></div>
 
   <div class="screen backdrop" id="sAccount"><div class="wrap" style="flex-direction:column;max-width:860px;margin:0 auto">
-    <div class="topbar"><h2>Statistics</h2><button class="btn small ghost" data-back>← Back</button></div>
+    <div class="topbar"><h2>Career stats</h2><button class="btn small ghost" data-back>← Back</button></div>
     <div id="accTabs" style="margin-bottom:12px"></div>
     <div class="card" id="accPanel"></div>
   </div></div>
@@ -730,11 +744,11 @@
 <nav id="topNav">
   <button class="tnLogo" data-go="sHome" title="Home"><span class="tnBall"></span><b>DINK!</b><small>PICKLEBALL</small></button>
   <div class="tnTabs">
+    <button data-go="sHome" data-tab="home">Lobby</button>
     <button data-go="sMulti" data-tab="multi">Multiplayer</button>
     <button data-go="sPractice" data-tab="practice">Practice</button>
     <button data-go="sCustom" data-tab="custom">Customize</button>
-    <button data-go="sRanked" data-tab="ranked">Ranked</button>
-    <button data-go="sAccount" data-tab="stats">Stats</button>
+    <button data-go="sAccount" data-tab="stats">Career stats</button>
     <button class="tnGear" data-go="sSettings" data-tab="set" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width="3.6" stroke-dasharray="3.1 2.87"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button>
   </div>
 </nav>

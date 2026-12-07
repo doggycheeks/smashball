@@ -207,6 +207,7 @@ function handleEvents() {
       if (localSides().includes(e.idx) && Game.mode !== 'local' && Game.mode !== 'watch' && e.info) {   // (v2.2 counters behind the titles)
         if (!e.info.edge && e.info.sweet >= 0.85 && e.info.qT >= 0.9) S.prof.perf = (S.prof.perf || 0) + 1;   // v2.3: sweet-spot hits (no timing grades)
         if (e.info.dive) S.prof.dives = (S.prof.dives || 0) + 1;
+        const my = Game.my; if (my) { my.hits++; if (!e.info.edge && Math.abs(e.info.dtc ?? 1) <= 0.05) my.perfect++; my.best = Math.max(my.best, e.info.power || 0); }
       }
       Sim.players.forEach((p, i) => { if (p.side !== e.side && Visual.rigs[i]) Visual.rigs[i].splitStep(); });
       const st = Game.stats, i = e.side, inf = e.info || {};
@@ -241,6 +242,7 @@ function handleEvents() {
       const w = e.winner;
       Game.stats.rallies++; Game.stats.longest = Math.max(Game.stats.longest, Match.shots);
       if (e.reason !== 'POINT') Game.stats.faults[1 - w]++; else Game.stats.winners[w]++;
+      if (Game.my && Game.mode !== 'local' && Game.mode !== 'watch') { const me = Sim.players[localSides()[0]]; if (me) { if (w === me.side) Game.my.won++; else Game.my.lost++; Game.my.longest = Math.max(Game.my.longest, Match.shots); } }
       const res = e.secondServer ? 'Second server' : e.sideOut ? 'Side out · ' + N(w) + ' ' + verb(w, 'serve', 'serves') : 'Point to ' + N(w);
       const kind = Game.mode === 'local' ? 'info' : (w === Game.localSide ? 'good' : 'bad');
       showMsg(e.reason, (e.sub ? e.sub + ' · ' : '') + res, kind);
@@ -471,6 +473,7 @@ async function startMatch(mode, opts) {
   acc = 0; guestAcc = 0; tickCount = 0; Debug.trail.length = 0;
   Game.startedAt = performance.now(); Game.recorded = mode === 'watch'; Game.hacked = false;   // (spectating records nothing)
   Game.stats = {rallies:0, longest:0, hits:[0, 0], perfect:[0, 0], best:[0, 0], faults:[0, 0], winners:[0, 0]};
+  Game.my = {hits:0, perfect:0, best:0, won:0, lost:0, longest:0};   // v2.23.5 your own numbers for the lifetime Career stats
   Object.assign(FX, {finale:null, slowmo:1, shake:0, serveCam:0, trail:[]}); for (const c of cams) c.userData.base = null;
   // v2.4.1: draw the new court once BEHIND the loading screen before showing it. The first frame of a new map compiles
   // its shaders (a second or more on a slow machine) and the canvas kept showing the last match's frozen final frame
@@ -585,6 +588,7 @@ function gameOver(w) {
     if (won && isDoubles()) S.prof.dblWins = (S.prof.dblWins || 0) + 1;
     if (won && Game.mode === 'single' && Sim.cfg.diff === 'legend') S.prof.legendWins = (S.prof.legendWins || 0) + 1;
     const r = profileMatchEnd(won, Match.score[mySide], Game.kind);
+    profileStatsAdd(won, Game.my, Game.stats.winners[mySide], Game.stats.faults[mySide], Sim.t);   // v2.23.5 lifetime Career stats
     prog += `<div><b>+${r.xp} XP</b>${r.levelUp ? ` · <span class="good">Level up! Level ${r.level}</span>` : ''}</div>`;
     if (Game.kind === 'ranked') {   // v2.5 ELO: the CPU's ELO for its level, an online opponent's from their hello
       let oppElo = Game.mode === 'single' ? CPU_ELO[Sim.cfg.diff] || 850 : (Net.peerElo != null ? Net.peerElo : ELO_START), teamElo;
