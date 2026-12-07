@@ -7,7 +7,7 @@ const CLOUD_KEY = 'sb_publishable_MMw24RXd49hNcGnxROXF6Q_Pz53m0Ks';
 const Cloud = {sb:null, user:null, profile:null, applying:false, saveT:null, tab:'account', signup:false, msg:'', busy:false,
   statsCache:null, boardCache:null};
 // settings that follow you between computers (graphics quality stays per computer)
-const CLOUD_LOCAL_ONLY = new Set(['quality', 'p2', 'mapRandomV155', 'map', 'customModel', 'customYaw', 'customSize', 'seenVersion']);   // the .glb itself stays in this browser
+const CLOUD_LOCAL_ONLY = new Set(['quality', 'showFps', 'p2', 'mapRandomV155', 'map', 'customModel', 'customYaw', 'customSize', 'seenVersion']);   // the .glb itself stays in this browser
 
 function cloudInit() {
   if (!window.supabase || !supabase.createClient) { console.warn('cloud: supabase library missing'); return; }

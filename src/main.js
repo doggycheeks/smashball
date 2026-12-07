@@ -763,8 +763,13 @@ addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight));
 
 // Fixed-timestep loop: physics always advances in 1/120 s ticks, independent of frame rate.
 let last = performance.now();
+// v2.20: perfBegin / perfEnd time every frame (src/render/perf.js: FPS readout + automatic resolution)
 function loop(now) {
   requestAnimationFrame(loop);
+  perfBegin(now);
+  try { loopFrame(now); } finally { perfEnd(); }
+}
+function loopFrame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (dt > 0) fpsAvg += (1 / dt - fpsAvg) * 0.05;
   if (app !== 'game') { renderPreview(dt, now); audioFrame(0); return; }

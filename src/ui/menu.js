@@ -331,7 +331,8 @@ function renderSettings() {
   const setChips = (key, opts, after) => c => { const d = document.createElement('div'); d.className = 'chips'; c.appendChild(d); chips(d, opts, () => S[key], v => { S[key] = v; save(); after && after(v); }); };
   const vol = key => c => { const d = document.createElement('div'); d.style.width = '100%'; c.appendChild(d); slider(d, 0, 1, 0.01, () => S[key], v => { S[key] = v; save(); }, v => Math.round(v * 100) + '%'); };
   heading(p, 'Graphics');
-  row('Quality', setChips('quality', OPTS.quality, () => applyGraphics()), 'Low: no shadows, 1x resolution · Ultra: sharpest shadows, full resolution');
+  row('Quality', setChips('quality', OPTS.quality, () => applyGraphics()), 'Low: no shadows, 1x resolution · Ultra: sharpest shadows, full resolution · High and below lower the resolution a little when frames run late');
+  row('Show FPS', setChips('showFps', OPTS.onoff), 'Frame rate, time per frame and how fast it could run on a faster screen');
   row('Rank effects', setChips('rankFx', OPTS.onoff), 'Smoke wisps and glints on rank reward paddles and the Pickle King crown (off on Low quality)');
   row('Ball trail', setChips('trail', OPTS.onoff));
   row('Camera shake', setChips('shake', OPTS.onoff));
@@ -392,7 +393,7 @@ function renderSettings() {
       if (!B || B.game !== 'pickleball-3d' || !B.S || !B.S.prof) { alert('That file is not a DINK! Pickleball backup.'); return; }
       const Lb = levelOf(B.S.prof.xp || 0), Lc = levelOf(S.prof.xp);
       if (!confirm('Restore this backup?\n\nBackup: level ' + Lb.level + ', ' + (B.S.prof.played || 0) + ' matches, ' + ((B.S.career || {}).trophies || []).length + ' trophies\nNow: level ' + Lc.level + ', ' + S.prof.played + ' matches, ' + S.career.trophies.length + ' trophies\n\nIt replaces your current progress, look and settings on this computer.')) return;
-      const keepLocal = {quality:S.quality};
+      const keepLocal = {quality:S.quality, showFps:S.showFps};
       for (const k of Object.keys(DEF)) if (k in B.S) S[k] = B.S[k];
       S.prof = Object.assign({}, DEF.prof, B.S.prof); S.career = Object.assign({}, DEF.career, B.S.career || {}); S.p2 = Object.assign({}, P2_DEF, B.S.p2 || {});
       Object.assign(S, keepLocal);
@@ -414,7 +415,7 @@ addEventListener('keydown', e => {
 function applyGraphics() {
   const q = S.quality, dpr = window.devicePixelRatio || 1;
   const cfg = {low:{pr:1, sh:0, env:0.35}, medium:{pr:1, sh:1024, env:0.45}, high:{pr:Math.min(dpr, 1.5), sh:2048, env:0.5}, ultra:{pr:Math.min(dpr, 2), sh:4096, env:0.55}}[q] || {pr:1, sh:2048, env:0.5};
-  renderer.setPixelRatio(cfg.pr); renderer.setSize(innerWidth, innerHeight);
+  Perf.basePr = cfg.pr; perfReset(); perfSetScale(1);   // (v2.20 perf.js: the automatic resolution scales this pixel ratio)
   const on = cfg.sh > 0;
   if (renderer.shadowMap.enabled !== on) { renderer.shadowMap.enabled = on; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
   renderer.shadowMap.type = q === 'medium' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
