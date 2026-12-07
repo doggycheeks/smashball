@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.20.0', 'Smoother frames', [
+    'Settings -> Show FPS: see your frame rate, and how fast your computer could run the game on a faster screen.',
+    'On High quality and below, the game now lowers the resolution a touch when it starts to stutter, then sharpens again. Ultra always stays full sharpness.',
+    'First step of a bigger graphics upgrade: better-looking players and maps are next.']],
   ['2.19.0', 'Beach resort', [
     'The Beach Court has a whole resort round it now: beachside hotels with balconies and pools, towers behind the dunes, piers out into the sea, tiki bars, beach huts, loungers under umbrellas, a volleyball net and sailboats.',
     'Auto-move no longer holds you in place: near the ball your own keys always win, so you can chase a curving shot. Let go and it still pulls you onto the ball.',
