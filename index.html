@@ -247,6 +247,7 @@
   .hCard .hBar{height:7px;border-radius:4px;background:rgba(10,4,50,.4);margin-top:7px;overflow:hidden} .hCard .hBar i{display:block;height:100%;border-radius:4px;background:#fff}
   .hCard .hTag{position:absolute;top:10px;right:12px;font:900 11px var(--font);background:var(--accent);color:var(--ink);border-radius:6px;padding:2px 7px}
   .hCard.rank{--g:linear-gradient(135deg,#ff4f9a,#7b2cf0)} .hCard.career{--g:linear-gradient(135deg,#ffb020,#ff4d5a)} .hCard.news{--g:linear-gradient(135deg,#17c4ff,#2a52e8)}
+  .hCard.friends{--g:linear-gradient(135deg,#2bd68f,#0b8f86)} .hCard .hOn{display:inline-block;width:9px;height:9px;border-radius:50%;background:#b9ffd8;box-shadow:0 0 8px #b9ffd8;margin-right:7px;vertical-align:1px}
   .hDots{display:flex;gap:5px;margin-top:7px} .hDots i{flex:1;height:6px;border-radius:3px;background:rgba(10,4,50,.35)} .hDots i.on{background:#fff} .hDots i.cur{background:var(--accent)}
   .homePlay{position:absolute;right:clamp(18px,3vw,44px);bottom:clamp(18px,4vh,40px);display:flex;flex-direction:column;align-items:flex-end;gap:12px;z-index:2}
   .hpPlay{all:unset;pointer-events:auto;cursor:pointer;position:relative;isolation:isolate;overflow:visible;padding:14px clamp(64px,7vw,100px) 18px;
@@ -257,7 +258,6 @@
   @keyframes hpSheen{0%,70%{background-position:-220% 0,0 0}100%{background-position:320% 0,0 0}}
   .hpPlay:hover{transform:translateY(-3px) scale(1.02)} .hpPlay:active{transform:translateY(5px)} .hpPlay:active::before{box-shadow:0 2px 0 var(--accentD)}
   @media (prefers-reduced-motion:reduce){.hpPlay::before{animation:none}}
-  #onlinePill{margin-top:0!important}
   /* play */
   .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;align-content:start;width:100%}
   .modeCard h2{margin-bottom:4px}
@@ -407,8 +407,6 @@
   #watchers{position:fixed;top:78px;right:16px;z-index:6;background:rgba(12,18,32,.75);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:5px 10px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
   #watchers.on{opacity:1}
   .frRow.queue .frSt i, .frSt.queue i{background:#60a5fa;box-shadow:0 0 8px #60a5fa} .frRow.queue .frSt, .frSt.queue{color:#bfdbfe}
-  #onlinePill{all:unset;pointer-events:auto;cursor:pointer;display:none;align-items:center;gap:8px;margin-top:clamp(8px,2vh,22px);font-size:13px;color:#c9d6ea;background:rgba(10,16,28,.55);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:6px 14px;max-width:min(520px,90vw)}
-  #onlinePill.on{display:inline-flex} #onlinePill:hover{background:rgba(255,255,255,.1)} #onlinePill i{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80;flex:none}
   #mOnline{margin:-6px 0 12px}
   .rkTabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
   .rkTab{all:unset;box-sizing:border-box;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
@@ -607,7 +605,6 @@
   <div class="screen backdrop" id="sMulti"><div class="page">
     <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Multiplayer</h1><p class="note" id="mOnline"></p>
     <div class="multiWrap"><nav class="bigMenu">
-      <button id="mFriends"><b>Friends</b><small id="mFriendsSub">Everyone in the game · see who's playing and spectate</small></button>
       <button id="mFind"><b>Find an opponent</b><small>Casual online 1v1 · the AI steps in if nobody is around</small></button>
       <button id="mLobby"><b>Lobby · 2v2</b><small>Up to 4 friends: any mix of players and computer teammates</small></button>
       <div class="subRow hidden" id="lobbyRow"><button class="btn primary" id="lobbyCreate">Create a lobby</button>
@@ -620,7 +617,7 @@
     </nav><div class="card mBoard" id="mBoard"></div></div>
   </div></div>
   <div class="screen backdrop" id="sFriends"><div class="page">
-    <button class="back" data-go="sMulti">← Back</button><h1 class="pageTitle">Friends</h1>
+    <button class="back" data-go="sHome">← Back</button><h1 class="pageTitle">Friends</h1>
     <div class="frTop"><p class="note" id="frNote"></p><button class="btn small" id="frRefresh">Refresh</button></div>
     <div class="frList" id="frList"></div>
   </div></div>

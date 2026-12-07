@@ -92,11 +92,7 @@ function onlineText(long) {
   return o.n + ' player' + (o.n === 1 ? '' : 's') + ' online' + (o.playing ? ' · ' + o.playing + ' in a match' : '') + (long && qs ? ' · queuing: ' + qs : '');
 }
 function friendsCounts() {   // the online count on the home menu, the Multiplayer screen, Friends and Ranked
-  const on = friendsOnlineList(), n = on.length, txt = onlineText(false);
-  const sub = $('mFriendsSub'); if (sub) sub.textContent = n ? 'Everyone in the game · ' + n + ' online · spectate their matches' : 'Everyone in the game · see who\'s playing and spectate';
-  let pill = $('onlinePill');
-  if (!pill) { const host = document.querySelector('#sHome .left'); if (host) { pill = document.createElement('button'); pill.id = 'onlinePill'; pill.onclick = () => showScreen('sFriends'); host.appendChild(pill); } }
-  if (pill) { pill.innerHTML = '<i></i>' + esc0(onlineText(true) || ''); pill.classList.toggle('on', !!txt); }
+  if (typeof homeFriendsText === 'function') homeFriendsText();   // v2.23.4: the home screen's Friends card (was the online pill + a Multiplayer button)
   const mc = $('mOnline'); if (mc) mc.textContent = onlineText(true);
   if (UI.screen === 'sRanked' && typeof renderRanked === 'function' && !friendsCounts.busy) { friendsCounts.busy = true; try { renderRanked(); } finally { friendsCounts.busy = false; } }
 }
@@ -295,7 +291,6 @@ function spectateEnded(msg) {
 }
 
 // ---------------- wiring ----------------
-$('mFriends').addEventListener('click', () => showScreen('sFriends'));
 $('frRefresh').addEventListener('click', () => friendsLoad(true));
 $('frCard').addEventListener('click', e => { if (e.target === $('frCard')) { $('frCard').classList.remove('on'); Friends.sel = null; } });
 setInterval(() => { if (UI.screen === 'sFriends') renderFriends(); }, 15000);

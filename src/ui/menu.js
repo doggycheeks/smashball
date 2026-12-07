@@ -28,7 +28,7 @@ function showScreen(id) {
 function hideScreens() { if (typeof previewShowStop === 'function') previewShowStop(); document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); UI.screen = null; navUpdate(null); }
 // v2.13 top navigation: which tab each screen belongs to
 const NAV_TAB = {sTour:'multi',   // (v2.23.3: no Play tab: the home screen's PLAY button opens sPlay)
-  sMulti:'multi', sFriends:'multi', sLobby:'multi', sLocal:'multi', sPractice:'practice', sHow:'practice',
+  sMulti:'multi', sLobby:'multi', sLocal:'multi', sPractice:'practice', sHow:'practice',
   sCustom:'custom', sRanked:'ranked', sAccount:'stats', sSettings:'set'};
 function navUpdate(id) {
   const on = !!id && !UI.fromPause;
