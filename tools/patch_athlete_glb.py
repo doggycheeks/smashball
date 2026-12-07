@@ -19,6 +19,8 @@
    macOS app): one level of subdivision, fitted to the old volume, kept a few mm off the skin, necklines widened over the
    neck, and step 4's mask recomputed for the smoothed tops. (Run it by hand on bottoms.glb after a PB_EXTRA_BOTTOMS
    export.)
+6. Bake ambient occlusion (v2.21): tools/bake_ao.py in headless Blender stores how closed-in each vertex is (`_AO`).
+   (Run it by hand on bottoms.glb / shoes.glb after re-exporting them, with athlete.glb for the body.)
 
 Each step runs once: the glb records what was applied in asset.extras.patched.
 """
@@ -161,6 +163,10 @@ def main():
     if 'smooth_v214' not in done:   # 5. (Blender: subdivision surfaces)
         blender = os.environ.get('PB_BLENDER', '/Applications/Blender.app/Contents/MacOS/Blender')
         subprocess.run([blender, '--background', '--factory-startup', '--python', os.path.join(ROOT, 'tools', 'smooth_models.py'),
+                        '--', PATH], check=True)
+    if 'ao_v221' not in done:   # 6. (Blender: baked ambient occlusion, v2.21; skipped by the tool itself if already there)
+        blender = os.environ.get('PB_BLENDER', '/Applications/Blender.app/Contents/MacOS/Blender')
+        subprocess.run([blender, '--background', '--factory-startup', '--python', os.path.join(ROOT, 'tools', 'bake_ao.py'),
                         '--', PATH], check=True)
 
 

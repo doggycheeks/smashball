@@ -316,7 +316,7 @@ function applyTopDesign(o, look) {
     sh.vertexShader = 'attribute vec3 aRest; varying vec3 vRest;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = aRest;');
     sh.fragmentShader = TOP_DESIGN_GLSL + sh.fragmentShader.replace('#include <lights_physical_fragment>', TOP_DESIGN_MAIN + '#include <lights_physical_fragment>');
   };
-  m.customProgramCacheKey = () => 'topdesign';
+  m.customProgramCacheKey = () => 'topdesign' + (m.userData.charHooked ? charMatKey(m) : '');
   m.needsUpdate = true;
 }
 const OFF_BY_DEFAULT = {glasses:1, wristbands:1, chain:1, sleeve:1, knees:1};
@@ -392,7 +392,7 @@ class AthleteRig {
         // v2.3.2: clothes are fully matte (owner: no shine) - no specular highlight, no environment glint
         if (o.material.name === 'Chain') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -2; o.material.polygonOffsetUnits = -8; }   // v2.4.1 drawn over the shirt it lies on
         if (FABRIC_RE.test(o.material.name)) { o.material.roughness = 1; o.material.metalness = 0; o.material.envMapIntensity = 0.35; o.material.needsUpdate = true; }
-        if (typeof charMatUpgrade === 'function') o.material = charMatUpgrade(o.material);   // v2.21 skin / cloth / hair / eyes (charmat.js)
+        if (typeof charMatUpgrade === 'function') { o.material = charMatUpgrade(o.material); charMeshAO(o); }   // v2.21 skin / cloth / hair / eyes + baked AO (charmat.js)
       }
     });
     for (const grp of Object.values(OUTFIT_MESHES)) for (const n of Object.values(grp)) if (n) this.meshes[n] = this.model.getObjectByName(n);
@@ -520,6 +520,7 @@ class AthleteRig {
       m.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.bindMatrix);
       m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
       m.material.roughness = 1; m.material.metalness = 0; m.material.envMapIntensity = 0.35;   // (matte like every garment)
+      if (typeof charMatUpgrade === 'function') { m.material = charMatUpgrade(m.material); charMeshAO(m); }   // (v2.21)
       g.add(m);
     });
     home.parent.add(g); this.meshes[name] = g;
@@ -540,6 +541,7 @@ class AthleteRig {
       m.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.bindMatrix);
       m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
       m.material.roughness = Math.max(0.55, m.material.roughness); m.material.metalness = 0; m.material.envMapIntensity = 0.35;
+      if (typeof charMeshAO === 'function') charMeshAO(m);   // (v2.21 baked AO)
       g.add(m);
     });
     home.parent.add(g); this.meshes[name] = g;
@@ -677,7 +679,7 @@ class AthleteRig {
               (top ? '\n if (uHideTop >= 0.0 && mod(floor((_hide_top + 0.5) / exp2(uHideTop)), 2.0) > 0.5) vHide = 1.0;' : ''));
           sh.fragmentShader = 'varying float vHide;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vHide > 0.5) discard;');
         };
-        m.customProgramCacheKey = () => 'skinhide' + (o.geometry.attributes._hide_top ? 't' : '') + (m.userData.charPatch ? 'c' : '');
+        m.customProgramCacheKey = () => 'skinhide' + (o.geometry.attributes._hide_top ? 't' : '') + (m.userData.charPatch ? charMatKey(m) : '');
         m.needsUpdate = true;
       }
     });

@@ -853,6 +853,20 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   `applyGraphics` sets `Perf.basePr` and `perfSetScale(1)`; the controller scales the pixel ratio on High / Medium /
   Low only (Ultra = 1), in a match only. The owner's screen is 60 Hz: "could run ~N" shows the 120 FPS headroom.
 
+## v2.21.0 (graphics update 2: players)
+- `src/render/charmat.js` (after models.js): `charMatUpgrade(m)` (AthleteRig constructor + attachBottom, right after the
+  clone) turns athlete materials into MeshPhysicalMaterial with the values in `CHARMAT` (skin: rough 0.62, spec 0.42,
+  sheen 0.18; lips / eyes clearcoat; hair sheen; fabrics sheen, deeper weave normal; fabrics stay roughness 1). Skin
+  patch `charSkinPatch`: wrap lighting from the sun with a warm edge (`CHAR_SSS`), faint colour blotches + grain and
+  roughness noise on the rest-pose position. Low quality: no upgrade. Plain PBR numbers so they carry over to Unreal.
+- Baked AO: `tools/bake_ao.py` (headless Blender, imports `Glb` from smooth_models.py) casts 48 rays per vertex at the
+  bind pose (occluders: the mesh + BodyMx; hits on a surface's back are ignored) -> attribute `_AO` (three `_ao`,
+  0 = open, so a mesh without it gets nothing), mark 'ao_v221'. `charMeshAO(o)` darkens indirect light by
+  `CHAR_AO` (eyes 0.35, skin 0.8, hair 0.9, rest 0.85) and direct light by 35% of that. patch_athlete_glb.py runs it as
+  step 6; **after re-exporting bottoms.glb / shoes.glb run it on them by hand** (with athlete.glb for the body).
+- Shader chaining: `charHook` gives a material one onBeforeCompile (= `userData.charPatch`) + cache key `charMatKey`;
+  the skin hide patch calls `charPatch` first, applyTopDesign chains `prev` and adds charMatKey to 'topdesign'.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

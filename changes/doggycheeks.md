@@ -1,6 +1,19 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-06 · v2.21.0 · graphics update 2: players (materials + baked AO)
+What: owner: players looked plasticky. (1) src/render/charmat.js: at rig build time the athlete's materials become
+MeshPhysicalMaterial with values from one table (CHARMAT: skin, lips, hair, eyes, fabrics) + a skin shader patch
+(soft light wrap with a warm edge, faint colour blotches / grain, roughness variation). (2) tools/bake_ao.py (headless
+Blender) bakes ambient occlusion per vertex into athlete.glb / bottoms.glb / shoes.glb (`_AO`, mark 'ao_v221');
+charMeshAO darkens each mesh's ambient light by it. Low quality keeps the old materials. No measurable GPU cost.
+Files: src/render/charmat.js (new), src/render/models.js (rig constructor, attachBottom / attachShoe, skin hide patch +
+topdesign cache keys), tools/bake_ao.py (new), tools/smooth_models.py (main guarded so bake_ao can import Glb),
+tools/patch_athlete_glb.py (step 6), assets/models/athlete.glb, bottoms.glb, shoes.glb, index.html, docs/superpowers/*,
+src/version.js, src/ui/whatsnew.js, CLAUDE.md
+Don't undo: the skin hide patch must keep calling m.userData.charPatch (skin shading + AO); after a Blender re-export of
+athlete.glb / bottoms.glb / shoes.glb run tools/bake_ao.py on them (patch_athlete_glb.py does athlete.glb).
+
 ## 2026-12-06 · v2.20.0 · PR #40 · graphics update 1: FPS readout, automatic resolution
 What: owner: upgrade the graphics (players look plasticky, maps flat), 120 FPS where possible, no Unreal for now but keep
 the work portable to it. Approved plan in docs/superpowers/specs/2026-12-06-graphics-upgrade-design.md (4 updates).

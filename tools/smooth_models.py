@@ -588,8 +588,9 @@ def run(path, body):
     G.save(path); print('  wrote', path)
 
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-ath = next((p for p in args if p.endswith('athlete.glb')), None)
-BODY = Body(Glb(ath)) if ath else None   # (bottoms.glb has no body: give athlete.glb too, it is skipped if already done)
-for p in args: run(p, BODY)
+if __name__ == '__main__':   # (tools/bake_ao.py imports the Glb reader / writer from here)
+  bpy.ops.wm.read_factory_settings(use_empty=True)
+  args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+  ath = next((p for p in args if p.endswith('athlete.glb')), None)
+  BODY = Body(Glb(ath)) if ath else None   # (bottoms.glb has no body: give athlete.glb too, it is skipped if already done)
+  for p in args: run(p, BODY)
