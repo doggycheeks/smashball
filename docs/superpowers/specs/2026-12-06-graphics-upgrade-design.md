@@ -1,6 +1,6 @@
 # Graphics upgrade: less plastic players, less flat maps, 120 FPS
 
-Date: 2026-12-06 · Owner's request · Status: waiting for the owner's approval
+Date: 2026-12-06 · Owner's request · Status: approved by the owner (2026-12-06)
 
 ## Why
 
