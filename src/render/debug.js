@@ -92,5 +92,6 @@ function updateDebug(tr, dt, ballPos, fps) {
     s += `  power ${Math.round(lc.power * 100)}%  face ${lc.faceSide > 0 ? 'front' : 'back'}\n`;
   }
   if (call) s += `\nline call: ${call.in === false ? 'OUT' : 'IN'}  ${(Math.abs(call.margin) * 100).toFixed(1)} cm ${call.margin >= 0 ? 'inside' : 'outside'}`;
+  if (typeof perfDebugLine === 'function') s += '\n' + perfDebugLine();   // (v2.20 frame timing)
   Debug.panel.textContent = s;
 }

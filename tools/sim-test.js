@@ -4,7 +4,7 @@
 (function () {
   const isNode = typeof require === 'function' && typeof process !== 'undefined';
   const out = isNode ? console.log : print;
-  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs'].map(f => 'src/core/' + f + '.js');
+  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'dynres'].map(f => 'src/core/' + f + '.js');
   if (isNode) { const fs = require('fs'), vm = require('vm'); for (const f of files) vm.runInThisContext(fs.readFileSync(f, 'utf8'), {filename:f}); }
   else for (const f of files) load(f);
   globalThis.__out = out;
@@ -771,6 +771,28 @@ function aiMatch(cfg, ticksMax) {   // AI vs AI until the match is over; returns
   check('weather: a windy match plays to the end', r.over, JSON.stringify(r.score) + ' ' + r.hits + ' hits');
   simInit({diff:'medium', target:11}, LOOK, {paddleShape:'elongated'});
   check('weather: the next match is calm again', WEATHER.wx === 0 && WEATHER.wet === 0);
+}
+{ // v2.20 automatic resolution (dynres.js)
+  const run = (st, sec, dt, work, gpu) => { for (let t = 0; t < sec; t += dt) dynresUpdate(st, {dt, workMs:work, gpuMs:gpu ?? null}); return st; };
+  let st = run(dynresNew(), 10, 1 / 60, 4);
+  check('dynres: a light game at 60 Hz stays at full resolution', st.scale === 1);
+  st = run(run(dynresNew(), 2, 1 / 60, 4), 0.6, 1 / 30, 20);
+  check('dynres: missed frames lower the resolution one step', st.scale === 0.9, 'scale ' + st.scale);
+  st = run(st, 20, 1 / 30, 20);
+  check('dynres: never below the floor', st.scale === 0.7, 'scale ' + st.scale);
+  st = run(st, 3.5, 1 / 60, 3);
+  check('dynres: headroom raises it back one step', st.scale === 0.8, 'scale ' + st.scale);
+  st = run(dynresNew(), 3, 1 / 120, 2);
+  check('dynres: learns a 120 Hz screen', Math.abs(st.refresh - 1 / 120) < 0.1 / 120, (1 / st.refresh).toFixed(1) + ' Hz');
+  run(st, 0.6, 1 / 60, 12);
+  check('dynres: 60 FPS on a 120 Hz screen counts as slow', st.scale === 0.9, 'scale ' + st.scale);
+  st = run(run(dynresNew(), 2, 1 / 60, 4), 2, 1 / 60, 4, 16);
+  check('dynres: a GPU near its budget lowers it before frames are missed', st.scale < 1, 'scale ' + st.scale);
+  st = run(dynresNew(), 2, 1 / 60, 4); dynresUpdate(st, {dt:0.1, workMs:90, gpuMs:null}); run(st, 0.4, 1 / 60, 4);
+  check('dynres: one long hitch (loading, hidden tab) changes nothing', st.scale === 1 && Math.abs(st.refresh - 1 / 60) < 1e-3);
+  st = run(run(dynresNew(), 1, 1 / 60, 4), 0.6, 1 / 30, 20); const h0 = st.hold, low = st.scale;
+  run(st, h0 + 0.2, 1 / 60, 3); const up = st.scale; run(st, 0.6, 1 / 30, 20);
+  check('dynres: a raise that brings the misses back makes it wait longer next time', low === 0.9 && up === 1 && st.scale === 0.9 && st.hold === h0 * 2, 'hold ' + h0 + ' -> ' + st.hold);
 }
 
 __out('\n' + passed + ' passed, ' + failed + ' failed');

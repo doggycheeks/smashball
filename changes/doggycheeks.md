@@ -1,6 +1,18 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-06 · v2.20.0 · PR #40 · graphics update 1: FPS readout, automatic resolution
+What: owner: upgrade the graphics (players look plasticky, maps flat), 120 FPS where possible, no Unreal for now but keep
+the work portable to it. Approved plan in docs/superpowers/specs/2026-12-06-graphics-upgrade-design.md (4 updates).
+This one: Settings -> Show FPS (FPS, ms per frame, "could run ~N"), automatic resolution on High and below (pure
+controller src/core/dynres.js, sim-test 73), whole-frame draw-call / triangle counts, baseline numbers per map.
+Heads-up for the teammate: the owner chose to include YOUR Wimbledon map in the map upgrades (update 3). I'll keep
+everything you built (layout, lawn stripes / wear, crowd, roof, royal box, umpire's chair) and only add on top; each
+change will be listed here.
+Files: src/core/dynres.js, src/render/perf.js (new), src/main.js (loop -> loopFrame), src/ui/menu.js, src/settings.js,
+src/cloud.js, src/render/debug.js, index.html, tools/sim-test.js, docs/superpowers/*, CLAUDE.md, whatsnew, version
+Don't undo: perfBegin / perfEnd around loopFrame, renderer.info.autoReset = false (perf.js counts whole frames).
+
 ## 2026-12-06 · v2.19.0 · PR #39 · auto-move never locks you, beach resort, shorter rank smoke + sparkles
 What: owner: (1) auto-move sometimes wouldn't let you move toward a curving ball: while a direction key is held the
 magnet only nudges (MAGNET_KEYS 0.25 of its pull), hands off it pulls as before; sim-test 7b (64 tests). (2) the beach's
