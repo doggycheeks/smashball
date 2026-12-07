@@ -22,6 +22,9 @@ function perfSetScale(s) {
 function perfReset() { Perf.dyn = dynresNew(); Perf.scale = 1; Perf.stats.scale = 1; }
 function perfBegin(now) {
   Perf.t0 = performance.now();
+  // the frame's draw calls / triangles: three.js resets its counters on every render call (each post pass is one), so
+  // count the whole frame instead (perfDebugLine, the baseline numbers)
+  const info = renderer.info; info.autoReset = false; info.reset();
   Perf.dt = Perf.last ? (now - Perf.last) / 1000 : 0; Perf.last = now;
   const gl = Perf.gl, ext = Perf.ext;
   if (ext && app === 'game' && !Perf.open && Perf.queries.length < 4) {
@@ -29,7 +32,8 @@ function perfBegin(now) {
   }
 }
 function perfEnd() {
-  const s = Perf.stats, gl = Perf.gl, ext = Perf.ext, cpu = performance.now() - Perf.t0;
+  const s = Perf.stats, gl = Perf.gl, ext = Perf.ext, cpu = performance.now() - Perf.t0, ri = renderer.info.render;
+  Perf.frameInfo = {calls:ri.calls, triangles:ri.triangles};
   if (Perf.open) { gl.endQuery(ext.TIME_ELAPSED_EXT); Perf.queries.push(Perf.open); Perf.open = null; }
   // finished GPU queries (oldest first); a disjoint event (GPU reset, power state change) spoils them: drop
   while (Perf.queries.length && gl.getQueryParameter(Perf.queries[0], gl.QUERY_RESULT_AVAILABLE)) {
@@ -53,6 +57,6 @@ function perfShow() {
 }
 // one line for the H debug panel
 function perfDebugLine() {
-  const s = Perf.stats, r = renderer.info.render;
+  const s = Perf.stats, r = Perf.frameInfo || renderer.info.render;
   return `gpu ${s.gpuMs == null ? '-' : s.gpuMs.toFixed(2)} ms · cpu ${s.cpuMs.toFixed(2)} ms · res ${Math.round(Perf.scale * 100)}% · calls ${r.calls} · tris ${r.triangles}`;
 }
