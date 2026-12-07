@@ -392,6 +392,7 @@ class AthleteRig {
         // v2.3.2: clothes are fully matte (owner: no shine) - no specular highlight, no environment glint
         if (o.material.name === 'Chain') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -2; o.material.polygonOffsetUnits = -8; }   // v2.4.1 drawn over the shirt it lies on
         if (FABRIC_RE.test(o.material.name)) { o.material.roughness = 1; o.material.metalness = 0; o.material.envMapIntensity = 0.35; o.material.needsUpdate = true; }
+        if (typeof charMatUpgrade === 'function') o.material = charMatUpgrade(o.material);   // v2.21 skin / cloth / hair / eyes (charmat.js)
       }
     });
     for (const grp of Object.values(OUTFIT_MESHES)) for (const n of Object.values(grp)) if (n) this.meshes[n] = this.model.getObjectByName(n);
@@ -667,6 +668,7 @@ class AthleteRig {
       if (!m.userData.hidePatched) {
         m.userData.hidePatched = true;
         m.onBeforeCompile = sh => {
+          if (m.userData.charPatch) m.userData.charPatch(sh);   // (v2.21 the skin shading, charmat.js)
           Object.assign(sh.uniforms, m.userData.hide);
           const top = !!o.geometry.attributes._hide_top;   // (an older athlete.glb has no per-top mask)
           sh.vertexShader = 'attribute float _hide_legs; attribute float _hide_arms; uniform float uHideLegs; uniform float uHideArms; varying float vHide;\n' +
@@ -675,7 +677,7 @@ class AthleteRig {
               (top ? '\n if (uHideTop >= 0.0 && mod(floor((_hide_top + 0.5) / exp2(uHideTop)), 2.0) > 0.5) vHide = 1.0;' : ''));
           sh.fragmentShader = 'varying float vHide;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vHide > 0.5) discard;');
         };
-        m.customProgramCacheKey = () => 'skinhide' + (o.geometry.attributes._hide_top ? 't' : '');
+        m.customProgramCacheKey = () => 'skinhide' + (o.geometry.attributes._hide_top ? 't' : '') + (m.userData.charPatch ? 'c' : '');
         m.needsUpdate = true;
       }
     });
