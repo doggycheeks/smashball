@@ -680,7 +680,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   the card shrinks to the avatar.
 - Home (`sHome`): `#homeCards` filled by `renderHome()` (src/ui/lobbyhome.js: rank, career, what's new cards; the online
   pill still appends to `#sHome .left`), the preview on `#homeStage` (spotlight ::before, floor disc ::after), `.homePlay`:
-  `#hpPlay` clicks `#qStart` (a quick match with the Quick match settings), `.hpMode` -> sQuick.
+  `#hpPlay` = data-go sPlay. v2.23.3 (owner: too many ways to Play): it is the ONLY way into the Play screen, where you pick
+  the mode; the top bar has no Play tab and the `.hpMode` quick-match box is gone. Don't add another Play entry.
 - `.bigMenu` (Play / Multiplayer / Practice) = gradient tiles (colour by nth-of-type), ball watermark ::before.
 - HUD: skewed broadcast scoreboard (content counter-skewed), callout on a skewed band, lime / cyan / pink bars. Results:
   `#results.lost` (set in gameOver) switches the banner colours. Loading has the logo (`.ldLogo`).

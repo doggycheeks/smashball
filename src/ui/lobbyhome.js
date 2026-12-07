@@ -1,10 +1,9 @@
 // ======================= HOME LOBBY (v2.13) =======================
 // The home screen is a game lobby: featured cards on the left (ranked, career, what's new), the player on a lit stage,
-// and a big PLAY button bottom right that starts a quick match with the Quick match settings ("Change" opens them).
+// and a big PLAY button bottom right: the ONE way into a match (v2.23.3, owner) - it opens the Play screen (sPlay), where
+// you pick the game mode (Quick match / Ranked / Career / Game modes). The top bar has no Play tab.
 function renderHome() {
   const box = $('homeCards'); if (!box) return;
-  const optName = (list, v) => ((OPTS[list] || []).find(o => o[0] === String(v)) || [0, v])[1];
-  $('hpModeTxt').textContent = optName('format', S.format) + ' · ' + optName('diff', S.diff) + (S.venue && S.venue !== 'random' ? ' · ' + optName('venue', S.venue).split(' · ')[0] : '');
   let html = '';
   // ranked: your 1v1 rank, ELO and the way to the next rank
   try {
@@ -31,4 +30,3 @@ function renderHome() {
   box.innerHTML = html;
   for (const b of box.querySelectorAll('[data-h]')) b.onclick = () => b.dataset.h === 'news' ? whatsNewOpen() : showScreen(b.dataset.h);
 }
-$('hpPlay').addEventListener('click', () => $('qStart').click());
