@@ -9,12 +9,15 @@ on the CPU (SwiftShader), so its "GPU ms" says nothing about a real graphics car
 |---|---|---|---|---|---|
 | Stadium   | 59 | 197 | 1,161,532 | 2.1 | |
 | Rooftop   | 36 | 175 |   451,810 | 1.9 | |
-| Park      | 38 | 181 | 1,597,312 | 1.6 | |
+| Park      | 38 | 181 | 1,597,312 | 1.6 | ~75 (steady 60 on its 60 Hz screen) / 30, on v2.23.0 |
 | Beach     | 71 | 224 |   482,832 | 2.1 | |
 | Gym       | 38 | 177 |   437,810 | 2.0 | |
 | Wimbledon | 40 | 168 | 1,444,894 | 2.0 | |
 
 ## What the numbers say
+- **Owner, after update 4 (v2.23.0):** Park on High runs a smooth 60 and "could run 75"; Ultra ran 30 with no difference
+  the owner could see, so Ultra was removed in v2.23.1. 120 FPS on High isn't reached on the heaviest map (Park): the
+  triangle count below is the place to win it back if it's ever needed.
 - **CPU is not the problem** (~2 ms a frame, a quarter of a 120 FPS frame). The plan's "static map objects skip matrix
   updates" step was dropped: a map is only 36-71 objects, so it would save microseconds.
 - **Triangles are the thing to watch.** Park (1.6 M), Wimbledon (1.4 M) and Stadium (1.2 M) draw 2.5-3.5x more than the

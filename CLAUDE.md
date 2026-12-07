@@ -52,7 +52,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   load through `Object.assign` over `DEF`). `PROG_KEY` is a second copy of prof + career that wins if the main save comes
   back behind; signed-in players also sync through their account (further-along record wins); Settings -> Progress has a
   backup file download / restore (v2.2.2).
-- Aim for 60 FPS. Graphics quality has four levels: Low, Medium, High and Ultra.
+- Aim for 60 FPS. Graphics quality has three levels: Low, Medium and High (Ultra was removed in v2.23.1, owner: it ran
+  at half High's frame rate - 30 vs 60 on Park - with no visible difference. Don't bring it back unless it looks clearly better).
 - If a requirement is unclear, ask in a list of questions instead of guessing.
 - The project was built in six parts: (1) hits and physics, (2) Blender models, (3) animations and effects, (4) UI,
   (5) five maps, (6) audio. All six are done (v0.8.0), plus the tutorial, power/curve shots, smaller athletes
@@ -892,7 +893,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   clamped: a value a hair below 0 gives NaN, which `CleanShader` turns black (thin dark dashes along the beam edges).
 - Contact shadows (every quality level): `contactShadowsBuild(n)` from rebuildPlayers, `contactShadowUpdate(i, rig)` from
   poseAthlete: a soft radial patch at the rig root, scaled by look.height, fading / widening as the root lifts.
-- GTAO stays Ultra-only (its cost can't be measured on a real GPU from the sandbox).
+- (v2.23.1) Ultra is removed: `OPTS.quality` is low / medium / high, saves on 'ultra' move to 'high' once (settings.js),
+  the GTAO pass is gone from `Post`, and the automatic resolution runs on every level. Owner's Mac, Park: High ~75 could-run.
 
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project

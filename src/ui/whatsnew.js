@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.23.1', 'Three quality levels', [
+    'The Ultra graphics setting is gone: it ran at half the frame rate of High and looked the same. If you had it on, you\'re on High now.',
+    'High is the sharpest setting, and on every level the resolution drops a touch when frames run late, then sharpens again.']],
   ['2.23.0', 'Live touches', [
     'Every player now has a soft shadow right under their feet, even on Low quality, so nobody looks like they float.',
     'In the gym, sunbeams slant in through the windows over the stands, with dust drifting in the light.',

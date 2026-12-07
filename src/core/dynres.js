@@ -1,6 +1,6 @@
 // ======================= AUTOMATIC RESOLUTION (v2.20, graphics update 1) =======================
 // Owner: smooth frames first (aiming for 120 FPS on fast screens), so on High and below the render resolution drops a
-// step when frames run late and comes back when there is headroom. Ultra never uses it (src/render/perf.js decides).
+// step when frames run late and comes back when there is headroom (every quality level; src/render/perf.js decides).
 // Pure (no THREE / DOM): fed one frame at a time, tested in tools/sim-test.js.
 // - refresh: the screen's frame interval, learnt from the shortest typical gaps between frames (fast toward shorter,
 //   very slow toward longer) and kept within 240 .. 50 Hz, so a game stuck at 30 FPS keeps counting as slow.

@@ -414,7 +414,7 @@ function mapUpdate(dt) {
 function mapOnPoint(final) { MapFX.excite = final ? 1.6 : 1.0; MapFX.jumboMsg = final ? 'GAME!' : 'POINT!'; setTimeout(() => { MapFX.jumboMsg = ''; }, 1800); }
 function mapReset() { Object.assign(MapFX, {foam:null, crowdU:null, ads:[], adTex:null, ocean:null, oceanTex:null, birds:null, birdState:[], jumboCtx:null, lastScore:'', excite:0}); }
 
-// ---------- post-processing: bloom + colour grading (+ ambient occlusion on Ultra) ----------
+// ---------- post-processing: bloom + colour grading ----------
 const GradeShader = {
   uniforms:{tDiffuse:{value:null}, sat:{value:1}, con:{value:1}, tint:{value:new THREE.Vector3(1, 1, 1)}, vig:{value:0.3}},
   vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -432,7 +432,7 @@ const CleanShader = {
       if (c.r != c.r || c.g != c.g || c.b != c.b || c.a != c.a) c = vec4(0.0, 0.0, 0.0, 1.0);   // NaN
       gl_FragColor = vec4(clamp(c.rgb, 0.0, 64.0), clamp(c.a, 0.0, 1.0)); }`
 };
-const Post = {composer:null, bloom:null, grade:null, ao:null, on:false,
+const Post = {composer:null, bloom:null, grade:null, on:false,
   init() {
     // v2.14: the composer's own targets are multisampled (4x MSAA): the renderer's antialias flag does nothing once a
     // scene goes through post-processing, so every edge in a match (clothes, lines, the net) was a stair step
@@ -442,7 +442,7 @@ const Post = {composer:null, bloom:null, grade:null, ao:null, on:false,
     // v2.15.4: the half-float scene buffer can hold NaN / infinity / negative values (an effect blended past alpha 1, a
     // degenerate normal); the bloom then smears them into black rectangles. Clean the buffer before anything reads it.
     this.clean = new THREE.ShaderPass(CleanShader); c.addPass(this.clean);
-    this.ao = new THREE.GTAOPass(scene, camera, innerWidth, innerHeight); this.ao.enabled = false; c.addPass(this.ao);
+    // (v2.23.1: the GTAO ambient-occlusion pass went with the Ultra level: the maps / players have baked AO since v2.21-22)
     this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.5, 0.85); c.addPass(this.bloom);
     this.out = new THREE.OutputPass(); c.addPass(this.out);
     this.grade = new THREE.ShaderPass(GradeShader); c.addPass(this.grade);
@@ -456,13 +456,12 @@ const Post = {composer:null, bloom:null, grade:null, ao:null, on:false,
   apply() {
     const q = S.quality;
     this.on = q !== 'low';
-    if (this.ao) this.ao.enabled = q === 'ultra';
-    if (this.grade) this.grade.enabled = q === 'high' || q === 'ultra';
+    if (this.grade) this.grade.enabled = q === 'high';
     if (this.composer) { this.composer.setPixelRatio(renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); }
   },
   draw(cam) {
     if (!this.on || !this.composer) { renderer.render(scene, cam); return; }
-    this.render.camera = cam; if (this.ao.enabled) this.ao.camera = cam;
+    this.render.camera = cam;
     this.composer.render();
   }
 };
