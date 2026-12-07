@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.23.3', 'One Play button', [
+    'One way in: the big PLAY button on the home screen opens the game modes (Quick match, Ranked, Career, Game modes). Pick one there.',
+    'The Play tab in the top bar and the quick-match shortcut box are gone.']],
   ['2.23.2', 'Random weather', [
     'The weather is now a surprise: every quick match, game mode and tournament match rolls its own weather for the court you play on (sun, sunset, night, fog, rain or wind).',
     'The weather picker is gone. The Indoor Gym is always clear; ranked, career, practice and the tutorial stay clear too.']],

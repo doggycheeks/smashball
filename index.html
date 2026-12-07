@@ -249,11 +249,6 @@
   .hCard.rank{--g:linear-gradient(135deg,#ff4f9a,#7b2cf0)} .hCard.career{--g:linear-gradient(135deg,#ffb020,#ff4d5a)} .hCard.news{--g:linear-gradient(135deg,#17c4ff,#2a52e8)}
   .hDots{display:flex;gap:5px;margin-top:7px} .hDots i{flex:1;height:6px;border-radius:3px;background:rgba(10,4,50,.35)} .hDots i.on{background:#fff} .hDots i.cur{background:var(--accent)}
   .homePlay{position:absolute;right:clamp(18px,3vw,44px);bottom:clamp(18px,4vh,40px);display:flex;flex-direction:column;align-items:flex-end;gap:12px;z-index:2}
-  .hpMode{all:unset;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:12px;padding:9px 12px 9px 16px;border-radius:12px;background:rgba(14,8,64,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px)}
-  .hpMode:hover{background:rgba(14,8,64,.8)}
-  .hpMode small{display:block;font:italic 800 12px var(--head);letter-spacing:1.5px;text-transform:uppercase;color:var(--accent2)}
-  .hpMode b{display:block;font:italic 800 19px/1.05 var(--head);text-transform:uppercase}
-  .hpMode span{font:800 12px var(--font);padding:5px 9px;border-radius:7px;background:rgba(255,255,255,.14)}
   .hpPlay{all:unset;pointer-events:auto;cursor:pointer;position:relative;isolation:isolate;overflow:visible;padding:14px clamp(64px,7vw,100px) 18px;
     font:italic 900 clamp(54px,9vh,84px)/1 var(--head);letter-spacing:2px;text-transform:uppercase;color:var(--ink);transition:transform .1s}
   .hpPlay::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:14px;transform:skewX(-10deg);overflow:hidden;
@@ -568,8 +563,7 @@
     <div class="left"><div id="homeCards"></div></div>
     <div class="right"><div class="stage" id="homeStage"></div></div>
     <div class="homePlay">
-      <button class="hpMode" data-go="sQuick" title="Change the quick match settings"><span style="all:unset;display:block"><small>Quick match</small><b id="hpModeTxt">Singles · Amateur</b></span><span>Change</span></button>
-      <button class="hpPlay" id="hpPlay">Play</button>
+      <button class="hpPlay" id="hpPlay" data-go="sPlay" title="Choose a game mode">Play</button>
     </div>
     <div class="ver" id="version"></div>
   </div></div>
@@ -739,7 +733,6 @@
 <nav id="topNav">
   <button class="tnLogo" data-go="sHome" title="Home"><span class="tnBall"></span><b>DINK!</b><small>PICKLEBALL</small></button>
   <div class="tnTabs">
-    <button data-go="sPlay" data-tab="play">Play</button>
     <button data-go="sMulti" data-tab="multi">Multiplayer</button>
     <button data-go="sPractice" data-tab="practice">Practice</button>
     <button data-go="sCustom" data-tab="custom">Customize</button>
