@@ -361,7 +361,8 @@ function simBall() {
   }
   if (Match.state === 'serve') {
     const s = Sim.players[Match.serverIdx];
-    b.p = handHoldPos(s, V3(s.pos.x, s.alt || 0, s.pos.z));   // (v2.17 a flying server holds it up there) b.v = V3(); b.w = V3(); b.laser = null;
+    b.p = handHoldPos(s, V3(s.pos.x, s.alt || 0, s.pos.z));   // (v2.17 a flying server holds it up there)
+    b.v = V3(); b.w = V3(); b.laser = null;   // (this reset had slipped into the comment above: a leftover laser flag froze the serve's drop)
   } else {
     for (let i = 0; i < SUBSTEPS; i++) {
       const ta = Sim.t + i * SUB_DT, tb = ta + SUB_DT;
