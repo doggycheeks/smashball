@@ -733,6 +733,13 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   Lawn = striped canvas texture + a stripe overlay and a worn-patch overlay over the court / apron (bands phase-aligned).
   `MAPS.wimbledon.court` forces grass court colours whatever the court-colour setting. maps.json lists only court.glb +
   amb_stadium.m4a (ambience aliased in audio.js; every bounce is `bounce_soft`). No real logos or sponsor names.
+- Blender twin for the Unreal port (no game version): `blender/build_wimbledon.py` ports map_wimbledon.js line for line
+  (same names, sizes, materials, crowd seats; the canvas textures redrawn with the same random numbers) and exports
+  `unreal/assets/map_wimbledon.glb` (not used by the browser game, not in pickleball.html). **If you change
+  map_wimbledon.js, carry it over there.** Run: `Blender --background --factory-startup --python blender/build_wimbledon.py`.
+  Gotcha found doing it: Blender's glTF exporter shares ONE index list between identical small meshes (every 4-corner
+  plane), and `faceCourt()` reverses a turned screen's index list in place - so a backwards Jumbotron flipped the lawn
+  too. The twin builds its screens already facing the court.
 - Career: the Championship Finals tour (`id:'stadium'` kept - progress keys are 'stadium:N') plays at `venue:'wimbledon'`.
 - Net: `NetCord` is a cut-out (alphaTest 0.35 + alphaToCoverage, depth write) instead of a blended surface, and
   `Post` runs `CleanShader` right after the render pass (NaN -> black, clamps to 64) so a bad half-float pixel can't be
