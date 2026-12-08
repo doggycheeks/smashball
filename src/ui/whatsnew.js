@@ -3,6 +3,11 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.23.6', 'Bug fixes', [
+    'The ball trail is the same length at any frame rate (on slower computers it used to stretch across half the court).',
+    'Fixed a rare serve that could hang in the air and freeze the match.',
+    'Menus: the Wimbledon venue button no longer runs off the screen, Back no longer bounces between Career stats and Settings, and small layout fixes.',
+    'Online play is safer: other players\' names can no longer break or take over your results screen, and broken messages are ignored.']],
   ['2.23.5', 'Career stats', [
     'New Career stats tab in the top bar: matches played, won and lost, win rate, win streaks, hits, perfect-timing hits, winners, errors, longest rally, best shot power, time played and more.',
     'Your ranked 1v1 and 2v2 ranks, mode bests and career trophies are there too. Ranked is still in Play, on the home screen card and on this page.',
