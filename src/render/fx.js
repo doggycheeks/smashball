@@ -52,7 +52,20 @@ function fxUpdate(dt, ballPos, ballSpeed) {
 }
 // v2.11.2 the trail as its own step (the Customize effect showcase drives it too, with its own ball)
 function fxTrailStep(dt, ballPos, ballSpeed, style, rally, force) {
-  FX.trail.unshift(ballPos.clone()); if (FX.trail.length > TRAIL_N) FX.trail.pop();
+  // the trail's points are kept every 1/60 s of game time (the head follows the ball every frame), so it is the same
+  // length at any frame rate: one point per frame made it 2x longer at 30 FPS, 4x at 15 and half as long at 120
+  const T = FX.trail, step = 1 / 60;
+  if (!T.length) { T.push(ballPos.clone()); FX.trailAcc = 0; }
+  else {
+    FX.trailAcc = (FX.trailAcc || 0) + Math.max(0, dt || 0);
+    let n = Math.floor(FX.trailAcc / step);
+    if (n > 0) {
+      FX.trailAcc -= n * step; n = Math.min(n, TRAIL_N);
+      const from = T[0].clone();
+      for (let k = 1; k <= n; k++) T.unshift(from.clone().lerp(ballPos, k / n));
+    } else T[0].copy(ballPos);
+    if (T.length > TRAIL_N) T.length = TRAIL_N;
+  }
   const ts = TRAILS[style];   // v2.10 the last hitter's trail cosmetic (look.ballTrail)
   const show = S.trail === 'off' && !force ? 0 : clamp((ballSpeed - (ts ? 3 : 7)) / (ts ? 5 : 8), 0, 1) * (rally ? 1 : 0.4);
   const tw = ts ? 2.1 : 0.9, now = performance.now() / 1000;
