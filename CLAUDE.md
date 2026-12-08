@@ -1081,7 +1081,11 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - **Unreal port** (owner wants one; browser game stays the live game): `unreal/ROADMAP.md` = plan, progress and the
   "later" list. `unreal/PickleCore/` = src/core ported to C++17 (no UE dependency), checked against the JS by
   `unreal/PickleCore/test/run.sh` (seeded random numbers, whole AI-vs-AI matches identical). A change to src/core/*.js
-  should be carried over there. Next step (the UE 5.8 project) waits for Xcode on the owner's Mac.
+  should be carried over there. `unreal/PickleGame/` (Dec 2026) = the rest of the game's logic (save file + migrations,
+  XP / titles, career, ranking / packs, Survival ladder, camera director; README lists file <-> JS file) in C++17 on top
+  of PickleCore, checked against the browser game's own JS by `unreal/PickleGame/test/run.sh`. **A change to
+  settings.js / profile.js / career.js / ranking.js / packs.js / dynres.js / the camera code in fx.js / replay.js should
+  be carried over there too** (or noted in your log). Next step (the UE 5.8 project) waits for Xcode on the owner's Mac.
 - **Blender MCP:** registered for this project in `.mcp.json` (`uvx mcp-for-blender`, same as the Claude Desktop app;
   the add-on `blender_mcp.py` is installed in Blender 5.2). It needs Blender open with the add-on's server started
   (N-panel → BlenderMCP → Connect). Headless Blender (`Blender --background ...`) still works for batch builds.
