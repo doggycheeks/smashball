@@ -3,6 +3,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <deque>
 #include <string>
 #include "pickle/random.h"
 
@@ -62,8 +63,13 @@ constexpr std::array<DiffLevel, 4> DIFFS{{
   {"hard",   0.75, 2.35, 4.6,  0.17, 0.013, 0.004, 0.55, 1.0,  0.08, 0.6,  1.0,  0.75, 0.16, 1.4,  {6, 8},  0.6,  0.3,  0.9,  0.7,  0.65, 0.22, 0.16, 0.66},
   {"legend", 0.92, 2.55, 4.9,  0.13, 0.008, 0.002, 0.42, 1.0,  0.05, 0.65, 1.0,  0.85, 0.2,  1.45, {8, 10}, 0.7,  0.35, 0.95, 0.75, 0.85, 0.15, 0.13, 0.56},
 }};
+// AI levels made at run time (PickleGame: Survival's rounds past Legend, 'surv<N>', like modes.js adding DIFF entries).
+// Empty unless something registers one, so the four levels above behave exactly as before.
+inline std::deque<DiffLevel>& extraDiffs() { static std::deque<DiffLevel> d; return d; }
+inline std::deque<std::string>& extraDiffIds() { static std::deque<std::string> d; return d; }   // (stable storage for the ids)
 inline const DiffLevel& diffById(const std::string& id) {
   for (const auto& d : DIFFS) if (id == d.id) return d;
+  for (const auto& d : extraDiffs()) if (id == d.id) return d;
   return DIFFS[1];
 }
 
