@@ -741,7 +741,7 @@ for (let n = 0; n < 40; n++) {   // Target Practice (the targets draw from their
   for (let k = 0; k < 40; k++) {
     const op = pick(['in', 'in', 'in', 'aim', 'miss', 'tick', 'tick']);
     let arg = null;
-    if (op === 'tick') { arg = R(0.5, 4); call(() => api.targetUpdate(arg)); }
+    if (op === 'tick') { arg = R(0.5, 9); call(() => api.targetUpdate(arg)); }
     else if (op === 'miss') call(() => api.targetOnMiss());
     else {
       const t = T.list[RInt(0, T.list.length - 1)];
