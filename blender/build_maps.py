@@ -123,9 +123,10 @@ def ph_trees():
     return out
 
 
-def ph_props():
-    """Append the cut-down Poly Haven stadium props (blender/import_props.py) -> {name: object} (not linked)."""
-    with bpy.data.libraries.load(os.path.join(PH, 'props.blend'), link=False) as (src, dst):
+def ph_props(fname='props.blend'):
+    """Append the cut-down Poly Haven props (blender/import_props.py; 'park_props.blend' = the v2.23.7 park set)
+    -> {name: object} (not linked)."""
+    with bpy.data.libraries.load(os.path.join(PH, fname), link=False) as (src, dst):
         dst.objects = [n for n in src.objects if n.startswith('PHProp_')]
     return {o.name: o for o in dst.objects}
 
@@ -677,9 +678,6 @@ def build_park():
     M_bark = material('Bark', color=(0.28, 0.2, 0.14), rough=0.9)
     M_leaf = material('Leaves', color=(0.035, 0.12, 0.03), rough=0.9)
     M_leaf2 = material('Leaves2', color=(0.07, 0.17, 0.035), rough=0.9)
-    pk_c, pk_n = tex_planks('bench_wood', (0.55, 0.36, 0.2), S=256, rows=4)
-    M_wood = material('BenchWood', base_tex=pk_c, normal_tex=pk_n, rough=0.7)
-    M_iron = material('BenchIron', color=(0.07, 0.08, 0.07), rough=0.5, metal=0.6)
     M_post = material('FencePost', color=(0.2, 0.22, 0.2), rough=0.5, metal=0.7)
     M_link = material('ChainLink', base_tex=tex_chainlink(), rough=0.5, metal=0.6, alpha_tex=True, double_sided=True)
     M_hill = material('Hills', color=(0.12, 0.22, 0.1), rough=1.0)
@@ -687,18 +685,11 @@ def build_park():
     surround_fence(c, M_post, M_link, inset=-3.6)   # big enough that the broadcast camera is inside it
     plane_uv('PathA', 3, 60, (AW + 4.5, 0, -0.02), M_path, c, uv_scale=0.25)
     plane_uv('PathB', 40, 3, (0, AL + 6, -0.02), M_path, c, uv_scale=0.25)
-    benches = []
-    for (x, y, r) in ((AW + 2.6, -4, math.pi / 2), (AW + 2.6, 4, math.pi / 2), (-AW - 2.6, 0, -math.pi / 2), (-4, AL + 4.5, math.pi), (4, AL + 4.5, math.pi)):
-        ca, sa = math.cos(r), math.sin(r)
-        def rel(dx, dy, z): return (x + dx * ca - dy * sa, y + dx * sa + dy * ca, z)
-        for k in range(4):
-            benches.append(box('bslat', (1.8, 0.09, 0.04), rel(0, -0.15 + k * 0.1, 0.45), M_wood, c, rot=(0, 0, r)))
-        for k in range(3):
-            benches.append(box('bback', (1.8, 0.04, 0.09), rel(0, 0.22, 0.6 + k * 0.12), M_wood, c, rot=(0, 0, r)))
-        for dx in (-0.8, 0.8):
-            benches.append(box('bleg', (0.06, 0.5, 0.45), rel(dx, 0, 0.22), M_iron, c, rot=(0, 0, r)))
-            benches.append(box('bleg', (0.06, 0.05, 0.75), rel(dx, 0.22, 0.4), M_iron, c, rot=(0, 0, r)))
-    join(pick(benches, M_wood), 'Benches'); join(pick(benches, M_iron), 'BenchFrames')
+    # v2.23.7: photoreal Poly Haven props instead of box benches / sphere hedges / cylinder lamps / plank tables.
+    # Copies share one mesh per prop, so the game draws each kind as one instanced mesh.
+    P = ph_props(); P.update(ph_props('park_props.blend')); S = []
+    for (x, y) in ((AW + 2.6, -4), (AW + 2.6, 4), (-AW - 2.6, 0), (-4, AL + 4.5), (4, AL + 4.5)):   # benches face the court
+        S.append(('PHProp_Bench', (x, y, 0), (1 if x > AW else -1 if x < -AW else 0, 1 if y > AL else 0)))
     # v0.8: photoreal trees (Poly Haven island_tree_01/02, cut down to ~20-30 k tris). Linked duplicates share one
     # mesh, so the game draws each species as a single instanced mesh.
     spots = [(R.uniform(-70, 70), R.uniform(-70, 70)) for _ in range(220)]
@@ -710,17 +701,28 @@ def build_park():
         rz = R.uniform(0, 2 * math.pi)
         for src in PHT[kind]:
             o = src.copy(); o.location = (x, y, -0.03); o.rotation_euler = (0, 0, rz); o.scale = (sc, sc, sc); put(o, c)
-    # shrubs along the fence, flower beds, lamp posts, picnic tables
-    M_shrub = material('ParkShrub', color=(0.1, 0.27, 0.09), rough=0.85)
-    deco = []
+    # shrubs in wood-chip mulch beds beside the paths (v2.23.7: they used to stand in a row on the concrete path), flower
+    # beds, lamp posts, picnic tables. The 26 x 2 R calls stay so the flower beds below keep their places.
+    rads = []
     for k in range(26):
-        t = k / 26
-        x, y = (AW + 4.6) * (1 if k % 2 else -1), -AL - 3 + t * (2 * AL + 6)
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=R.uniform(0.45, 0.75), location=(x + R.uniform(-0.2, 0.2), y, 0.35))
-        o = bpy.context.object; o.scale = (1, 1, 0.75); o.data.materials.append(M_shrub)
-        dm = o.modifiers.new('d', 'DISPLACE'); tx = bpy.data.textures.new('n', 'CLOUDS'); tx.noise_scale = 0.4; dm.texture = tx; dm.strength = 0.25
-        apply_modifiers(o); o.data.shade_smooth(); put(o, c); deco.append(o)
-    join(pick(deco, M_shrub), 'Shrubs')
+        rads.append(R.uniform(0.45, 0.75)); R.uniform(-0.2, 0.2)
+    M_mulch = material('Mulch', base_tex=ph_image('wood_chips_diff_1k.jpg'), normal_tex=ph_image('wood_chips_nor_gl_1k.jpg', True),
+                       color=(0.85, 0.8, 0.75), rough=0.95, normal_strength=0.8)
+
+    def mulch_bed(i, x, y, rx, ry):   # an oval bed, a hair above the lawn, world-space UVs (0.5 m per tile)
+        n = 28; v = [(math.cos(2 * math.pi * k / n) * rx, math.sin(2 * math.pi * k / n) * ry, 0) for k in range(n)]
+        o = mesh_object('MulchGround%d' % i, v, [tuple(range(n))], uvs=[((x + a) * 0.5, (y + b) * 0.5) for a, b, _ in v], mat=M_mulch, smooth=False)
+        o.location = (x, y, -0.012); put(o, c)
+
+    shrubs, beds = [], ((-AW - 4.6, -5), (-AW - 4.6, 5), (AW + 7.8, -7), (AW + 7.8, 7))
+    for i, (bx, by) in enumerate(beds):
+        mulch_bed(i, bx, by, 1.35, 3.3)
+        for q, dy in enumerate((-2.0, 0.0, 2.0)):   # three clumps of 3 shrubs per bed
+            k = i * 3 + q
+            for j, (dx, ddy, ds) in enumerate(((0, 0, 1.0), (0.3, 0.42, 0.85), (-0.28, -0.4, 0.92))):
+                shrubs.append(('PHProp_PlantShrub%d' % (1 + (k + j) % 2), (bx + dx, by + dy + ddy, 0), (k * 137 + j * 113) % 360, (0.95 + (rads[k] - 0.45) * 0.8) * ds))
+    for i, bx in enumerate((-14, 14)):   # mulch under the flower beds
+        mulch_bed(4 + i, bx, AL + 8, 2.1, 1.25)
     flowers = {name: material('Flower' + name, color=col, rough=0.6) for name, col in (('Red', (0.85, 0.12, 0.15)), ('Yellow', (0.95, 0.8, 0.15)), ('Purple', (0.55, 0.25, 0.8)), ('White', (0.95, 0.95, 0.95)))}
     fl = []
     for bed_x in (-14, 14):
@@ -729,17 +731,16 @@ def build_park():
             bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.09, location=(bed_x + R.uniform(-1.6, 1.6), AL + 8 + R.uniform(-0.9, 0.9), 0.18))
             o = bpy.context.object; o.data.materials.append(m); put(o, c); fl.append(o)
     for n, m in flowers.items(): join(pick(fl, m), 'Flowers' + n)
-    M_lamp = emissive_mat('ParkLamp', (1.0, 0.92, 0.75), 3.0)
-    lamps = []
     for (x, y) in ((AW + 4.5, -14), (AW + 4.5, 0), (AW + 4.5, 14), (-AW - 4.5, -10), (-AW - 4.5, 10)):
-        lamps.append(cyl('lpost', 0.06, 3.6, (x, y, 1.8), M_iron, c, 8)); lamps.append(cyl('lhead', 0.2, 0.35, (x, y, 3.7), M_lamp, c, 10, r2=0.1))
-    join(pick(lamps, M_iron), 'LampPosts'); join(pick(lamps, M_lamp), 'LampHeads')
-    pt = []
-    for (x, y) in ((-16, -18), (-19, -12)):
-        pt.append(box('ptop', (1.8, 0.8, 0.06), (x, y, 0.75), M_wood, c))
-        for dy in (-0.6, 0.6): pt.append(box('pseat', (1.8, 0.3, 0.05), (x, y + dy, 0.45), M_wood, c))
-        for dx in (-0.7, 0.7): pt.append(box('pleg', (0.08, 1.4, 0.06), (x + dx, y, 0.38), M_wood, c, rot=(0, math.radians(90), 0)))
-    join(pick(pt, M_wood), 'PicnicTables')
+        S.append(('PHProp_Lamp', (x, y, 0), (1 if x > 0 else -1, 0)))
+    for (x, y), a in (((-16, -18), 8), ((-19, -12), -14)):
+        S.append(('PHProp_Picnic', (x, y, 0), a))
+    place_props(c, P, S)
+    for i, (nm, loc, a, sc) in enumerate(shrubs):   # hedge shrubs, each a little bigger or smaller
+        o = P[nm].copy(); o.name = '%s.s%02d' % (nm, i); c.objects.link(o)
+        o.location = loc; o.rotation_euler = (0, 0, math.radians(a)); o.scale = (sc, sc, sc)
+    for o in P.values(): bpy.data.objects.remove(o)   # the unlinked prototypes
+    print('park props', len(S) + len(shrubs))
     # distant hills ring
     hv, hf, N = [], [], 64
     for i in range(N):
