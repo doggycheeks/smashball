@@ -15,6 +15,7 @@
 #include "pickle/game/packs.h"
 #include "pickle/game/profile.h"
 #include "pickle/game/ranking.h"
+#include "pickle/game/replay.h"
 #include "pickle/game/input.h"
 #include "pickle/game/settings.h"
 #include "pickle/game/setup.h"
@@ -350,6 +351,44 @@ static Json run(const std::string& k, const Json& in) {
       f++;
     }
     return Json::array({frames, N.jit});
+  }
+  // replay.js: record a seeded match, open replays between points (keys, speeds), close them, play on
+  if (k == "REPLAY") {
+    int np = in[1].toInt32(); Cfg cfg; cfg.diff = in[2].s(); cfg.target = 4; cfg.bestOf = 1;
+    std::vector<Look> looks; for (auto& l : in[3].elems()) { Look L; L.paddleShape = l[0].s(); L.height = l[1].d(); L.sig = l[2].s(); looks.push_back(L); }
+    std::vector<std::string> names; for (auto& v : in[5].elems()) names.push_back(v.s());
+    rng().seed(uint32_t(in[0].d())); setArenaColliders({});
+    simInit(cfg, looks, std::vector<std::string>(np, "ai"));
+    for (auto& a : Sim.players) a.sig = 0.98;
+    Replays Rp; Rp.reset();
+    Json out = Json::array(); int shown = 0; long ticks = 0;
+    while (Match.state != MState::Over && ticks < 120 * 300) {
+      simTick(); ticks++;
+      for (auto& e : Sim.events) Rp.onEvent(eventJson(e), names);
+      Sim.events.clear();
+      Rp.tick("single", nullptr, 1, names);
+      if (shown < 3 && Match.state == MState::Serve && Rp.canNow("single", true) && Rp.last->snaps.size() > 30) {
+        const Json& P = in[4][shown++];
+        Json rec = Json::array({double(ticks), double(Rp.last->snaps.size()), Rp.last->end});
+        rec.push(Rp.start(false, names));
+        int frames = P["frames"].toInt32();
+        for (int f = 0; f < frames; f++) {
+          std::string key = P["keys"][f].s();
+          if (!key.empty()) Rp.key(key);
+          Rp.frame(P["dts"][f].d());
+          if (f % 7 == 0) {
+            Json pl = Json::array();
+            for (auto& a : Sim.players) pl.push(Json::array({a.pos.x, a.pos.z, a.prev.x, a.prev.y, a.sig, a.swing ? Json(a.swing->tc) : Json::null(), a.dive ? Json(a.dive->ts) : Json::null()}));
+            rec.push(Json::array({Rp.on->t, Rp.on->speed, Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z, Sim.ball.v.z, pl, Clock.tickStart, Clock.span}));
+          }
+        }
+        Rp.key("KeyT");
+        Json pl = Json::array(); for (auto& a : Sim.players) pl.push(Json::array({a.pos.x, a.vel.z}));
+        rec.push(Json::array({Rp.on.has_value(), Sim.t, Sim.ball.p.x, Sim.ball.v.y, pl}));
+        out.push(rec);
+      }
+    }
+    return Json::array({out, double(ticks), Json::array({Match.score[0], Match.score[1]}), double(Rp.cur.size()), Rp.last ? double(Rp.last->snaps.size()) : -1.0, Rp.tailUntil, Rp.lastRec});
   }
   return Json("unknown case kind " + k);
 }

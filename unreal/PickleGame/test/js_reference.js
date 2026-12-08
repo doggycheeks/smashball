@@ -597,4 +597,46 @@ for (let n = 0; n < 8; n++) {   // guest: draw a recorded stream that arrives un
   emitCase('GUESTNET', [n % STREAMS.length, np, via, N.Net.rtt, myIdx, watching, arrivals.map(a => [a[0], a[2]]), inputs], [frames, N.Net.jit]);
 }
 
+// ---------------------------------------------------------------- replays (src/render/replay.js)
+const REPLAY_SRC = slice('src/net.js', 'const r3 = v =>', 'function netHostEvents') + slice('src/render/replay.js', 'const REPLAY_HZ', '// broadcast replay camera') +
+  '\nreturn {Replay, replayReset, replayTick, replayOnEvent, replayStart, replayStop, replayFrame, replayCanNow, keys:() => KEYS};';
+for (let n = 0; n < 10; n++) {
+  const np = n % 3 === 2 ? 4 : 2, seed = 9300 + n, diff = pick(['easy', 'medium', 'hard']);
+  const looks = Array.from({length:np}, () => ({paddleShape:pick(['round', 'wide']), height:R(0.9, 1.1), sig:pick(['super', 'freeze', 'banana'])}));
+  const plan = Array.from({length:3}, () => ({frames:RInt(60, 260), dts:Array.from({length:260}, () => R(0.01, 0.03)),
+    keys:Array.from({length:260}, () => chance(0.04) ? pick(['Space', 'Enter', 'ArrowLeft', 'ArrowRight', 'KeyX']) : '')}));
+  const names = np === 4 ? ['You + Sam', 'Kai + Nalu'] : ['You', 'AI'];
+  const KEYS = []; const el = {classList:{contains:() => false, add() {}, remove() {}, toggle() {}}, appendChild() {}};
+  const game = {mode:'single', names, paused:false};
+  const env = {app:'game', Game:game, Net:{snaps:[]}, FX:{slowmo:1, finale:null, replay:null}, HUD:{frame:0}, $:() => null, document:{createElement:() => el, body:el},
+    drawFrame() {}, _bp:{set() {}}, esc0:x => x, addEventListener:(t, f) => KEYS.push(f), KEYS};
+  const Rp = new Function('scope', 'with (scope) {\n' + REPLAY_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+  env.$ = id => id === 'pause' || id === 'results' ? el : null;
+  Math.random = mulberry32(seed); setArenaColliders([]);
+  simInit({diff, target:4, bestOf:1}, looks, looks.map(() => 'ai'));
+  for (const a of Sim.players) a.sig = 0.98;
+  Rp.replayReset();
+  const out = []; let shown = 0, ticks = 0;
+  while (Match.state !== 'over' && ticks < 120 * 300) {
+    simTick(); ticks++;
+    for (const e of Sim.events) Rp.replayOnEvent(e);
+    Sim.events.length = 0;
+    Rp.replayTick();
+    if (shown < 3 && Match.state === 'serve' && Rp.replayCanNow() && Rp.Replay.last.snaps.length > 30) {
+      const P = plan[shown++], rec = [ticks, Rp.Replay.last.snaps.length, Rp.Replay.last.end, Rp.replayStart(false)];
+      for (let f = 0; f < P.frames; f++) {
+        if (P.keys[f]) KEYS[0]({code:P.keys[f], repeat:false, preventDefault() {}, stopImmediatePropagation() {}});
+        Rp.replayFrame(P.dts[f]);
+        if (f % 7 === 0) rec.push([Rp.Replay.on.t, Rp.Replay.on.speed, Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z, Sim.ball.v.z,
+          Sim.players.map(a => [a.pos.x, a.pos.z, a.prev.x, a.prev.y || 0, a.sig, a.swing ? a.swing.tc : null, a.dive ? a.dive.ts : null]), Clock.tickStart, Clock.span]);
+      }
+      KEYS[0]({code:'KeyT', repeat:false, preventDefault() {}, stopImmediatePropagation() {}});
+      rec.push([!!Rp.Replay.on, Sim.t, Sim.ball.p.x, Sim.ball.v.y, Sim.players.map(a => [a.pos.x, a.vel.z])]);
+      out.push(rec);
+    }
+  }
+  emitCase('REPLAY', [seed, np, diff, looks.map(l => [l.paddleShape, l.height, l.sig]), plan, names],
+    [out, ticks, Match.score.slice(), Rp.Replay.cur.length, Rp.Replay.last ? Rp.Replay.last.snaps.length : -1, Rp.Replay.tailUntil, Rp.Replay.lastRec]);
+}
+
 print(lines.join('\n'));
