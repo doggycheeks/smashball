@@ -50,19 +50,19 @@ constexpr SigGain SIG_GAIN{0.06, 0.03, 0.05, 0.10};
 constexpr double HIT_GRACE = 0.05, BALL_HIT_CD = 0.15;
 
 // AI levels: Rookie / Amateur / Pro / Legend = easy / medium / hard / legend (see constants.js for each field's meaning)
-struct Diff {
+struct DiffLevel {
   const char* id;
   double iq, spread, speed, react, timing, miss, scatter, power, judge, dink, netRush, attack, curve, lunge;
   std::array<int, 2> battle;
   double battlePerfect, battleWide, dive, sigGain, sigUse, mishit, mistime, superMiss;
 };
-constexpr std::array<Diff, 4> DIFFS{{
+constexpr std::array<DiffLevel, 4> DIFFS{{
   {"easy",   0.15, 1.3,  2.75, 0.32, 0.050, 0.06,  1.25, 0.70, 0.9,  0.25, 0.35, 0.15, 0.04, 1.12, {2, 3},  0.3,  0.1,  0.35, 0.4,  0.25, 0.45, 0.28, 0.65},
   {"medium", 0.45, 1.85, 4.0,  0.23, 0.026, 0.012, 0.85, 0.85, 0.35, 0.45, 0.75, 0.45, 0.10, 1.3,  {4, 5},  0.45, 0.25, 0.65, 0.6,  0.45, 0.32, 0.2,  0.7},
   {"hard",   0.75, 2.35, 4.6,  0.17, 0.013, 0.004, 0.55, 1.0,  0.08, 0.6,  1.0,  0.75, 0.16, 1.4,  {6, 8},  0.6,  0.3,  0.9,  0.7,  0.65, 0.22, 0.16, 0.66},
   {"legend", 0.92, 2.55, 4.9,  0.13, 0.008, 0.002, 0.42, 1.0,  0.05, 0.65, 1.0,  0.85, 0.2,  1.45, {8, 10}, 0.7,  0.35, 0.95, 0.75, 0.85, 0.15, 0.13, 0.56},
 }};
-inline const Diff& diffById(const std::string& id) {
+inline const DiffLevel& diffById(const std::string& id) {
   for (const auto& d : DIFFS) if (id == d.id) return d;
   return DIFFS[1];
 }

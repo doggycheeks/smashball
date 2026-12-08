@@ -35,7 +35,7 @@ inline const Mods NO_MODS{};
 struct ClockState { double tickStart = 0, span = 0; };
 inline ClockState Clock;
 
-struct Look { std::string paddleShape = "round"; double height = 1; };
+struct Look { std::string paddleShape = "round"; double height = 1; std::string sig = "super"; };
 
 struct Dive { double ts, tB, tl, tu, tDone, x0, z0, x1, z1, x2, z2, ux, uz; int side; };
 struct Frame { V3 P, n, tip, xa, vel; };
@@ -45,6 +45,10 @@ struct Swing {
   double t0 = 0, liftK = 1, pressErr = 0; Mods mods;
   double tw = 0, tc = 0, tEnd = 0; bool hitDone = false;
   std::optional<Dive> dive;
+  std::optional<XZ> aimTarget, aiTarget;   // a serve's aim / the AI's chosen target (sim.js applyHit)
+  std::string battleGrade;                 // '' | perfect | good | bad (kitchen battles, off since v2.4.1)
+  struct Contact { double t; V3 p; double lx, ly; };
+  std::optional<Contact> contact;
 };
 
 struct Athlete {
@@ -54,6 +58,7 @@ struct Athlete {
   double swingCd = 0, volleyT = 0; bool frozen = false;
   Look look; PaddleDims dims{};
   double sig = 0; bool sigArmed = false; double alt = 0;
+  std::optional<Dive> dive;   // the body is following a dive (sim.js diveStep)
 };
 Athlete makeAthlete(int side, const Look& look, int idx = -1);
 void setAthleteLook(Athlete& a, const Look& look);
@@ -100,6 +105,7 @@ struct ShotResult {
   Stroke type; double dtc, qT, sweet; bool edge; double lx, ly; bool drive; double curve;
   std::string serveZone; std::optional<double> charge; bool dive = false; std::optional<V3> curveDir;
   V3 v, w; double power; std::optional<XZ> target;
+  std::optional<Laser> laser; std::string sig;   // a signature move's shot (sim.js sigShot)
 };
 ShotResult contactShot(const Athlete& a, const Swing& sw, const PaddleHit& hit, const V3& from, XZ target, const Skill& skill);
 

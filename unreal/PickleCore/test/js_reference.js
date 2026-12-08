@@ -11,7 +11,7 @@ function mulberry32(a) {   // same generator as include/pickle/random.h
   };
 }
 const MAIN_RNG = mulberry32(12345); Math.random = MAIN_RNG;
-for (const f of ['vec', 'constants', 'physics', 'swing']) load('src/core/' + f + '.js');
+for (const f of ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim']) load('src/core/' + f + '.js');
 
 const R = (a, b) => a + Math.random() * (b - a);
 const out = [];
@@ -123,6 +123,41 @@ for (let i = 0; i < 160; i++) {
   res.push(Math.random());   // the generators must still agree after the shot's random draws
   line(ins, res);
 }
+Math.random = MAIN_RNG;
+
+// MATCH: whole computer-vs-computer matches (each with its own seed); the C++ port must play the very same match
+const DIFFS = ['easy', 'medium', 'hard', 'legend'], SIGIDS = ['super', 'freeze', 'feather', 'thunder', 'moon', 'banana'];
+const EVTYPES = ['hit', 'swing', 'ball', 'rallyEnd', 'serveSetup', 'in', 'netcord', 'bodyhit', 'emote', 'sig', 'gameStart', 'gameOver'];
+for (let i = 0; i < 24; i++) {
+  Math.random = MAIN_RNG;
+  const n = i % 4 === 3 ? 4 : 2, diff = i % 4, target = 3 + (i % 3), bestOf = i % 5 === 4 ? 3 : 1;
+  const weather = i % 3 === 2 ? {wx:R(-3, 3), wz:R(-3, 3), wet:Math.random() < 0.5 ? 1 : 0} : {wx:0, wz:0, wet:0};
+  const mini = i % 7 === 5 ? 1 : 0, rally = i % 6 === 1 ? 1 : 0;
+  const looks = [], li = [];
+  for (let k = 0; k < n; k++) {
+    const shape = Math.floor(Math.random() * 3), height = R(0.9, 1.1), sig = Math.floor(Math.random() * 6);
+    looks.push({paddleShape:SHAPES[shape], height, sig:SIGIDS[sig]}); li.push(shape, height, sig);
+  }
+  const seed = 5000 + i;
+  Math.random = mulberry32(seed);
+  const cfg = {diff:DIFFS[diff], target, bestOf, weather}; if (mini) cfg.mini = true; if (rally) cfg.rally = true;
+  setArenaColliders([]);
+  simInit(cfg, looks, looks.map(() => 'ai'));
+  for (const a of Sim.players) a.sig = 0.98;   // signature moves come up early in the match
+  const counts = EVTYPES.map(() => 0); let ticks = 0, rallies = 0, rallyT = 0, winHash = 0;
+  while (Match.state !== 'over' && ticks < 120 * 900) {
+    simTick(); ticks++;
+    for (const e of Sim.events) {
+      const k = EVTYPES.indexOf(e.type); if (k >= 0) counts[k]++;
+      if (e.type === 'rallyEnd') { rallies++; rallyT += Sim.t; winHash = (winHash * 3 + e.winner + 1) % 1000000007; }
+    }
+    Sim.events.length = 0;
+  }
+  const res = [ticks, Sim.t, Match.score[0], Match.score[1], Match.games[0], Match.games[1], Sim.stats.hits, rallies, rallyT, winHash].concat(counts,
+    [Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z], ...Sim.players.map(a => [a.pos.x, a.pos.z, a.sig]));
+  line(['MATCH', seed, diff, target, bestOf, n, weather.wx, weather.wz, weather.wet, mini, rally].concat(li), res);
+}
+setCourtScale(1); setWeather({});
 Math.random = MAIN_RNG;
 
 for (let i = 0; i < 40; i++) {   // helpers: netTopAt, gauss / rand sequence via the shared generator

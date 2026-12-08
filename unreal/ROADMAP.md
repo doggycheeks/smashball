@@ -17,7 +17,14 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   writes fresh cases from the JavaScript core and replays them in C++: 491 / 491 match (largest difference ~1e-12).
 - 2026-12-08: swing.js ported (paddles, stroke paths, contact choice, dives, paddle sweep, shot from a contact). 160 swing
   cases (planned swing, paddle poses, the hit, the outgoing shot with seeded scatter) all match: 651 / 651 in total.
-- Next: rules.js (scoring, rulebook serving), sim.js (the match loop), ai.js, then the Unreal
+- 2026-12-08: rules.js, sim.js, ai.js and the scoring half of modes.js ported (scoring, rulebook serving, line calls,
+  the match loop, auto-move, body hits, signature moves, all four AI levels, singles + doubles, best of 3, rally
+  scoring, mini court, weather). 24 whole computer-vs-computer matches (each level, singles and doubles, wind / rain,
+  signature moves) play out IDENTICALLY in C++ and JavaScript: same scores, hits, rally timings, final positions.
+  675 / 675 cases match.
+- Not ported yet (later): online play (lag compensation, remote players), kitchen battle shots (off in the browser
+  game), DEV hacks, the tutorial, Survival's generated levels, ranking.js / packs.js (menus and progress).
+- Next: the Unreal project (needs Xcode)
   project (needs Xcode).
 
 ## How the port maps the JavaScript
@@ -27,9 +34,9 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - `Math.random` -> `pickle::random01()` (mulberry32, seedable). The JavaScript reference run swaps in the same generator.
 
 ## Milestone 1: first playable (low graphics)
-- [ ] PickleCore: vectors, constants, ball physics (gravity, drag, spin, bounce, net, lines), shot solving, swings and
-      hits, rules / scoring (singles, rulebook serving), the AI (one difficulty first, then all four).
-- [ ] Tests: the JavaScript sim-test checks that apply to the core, plus JS-vs-C++ comparisons.
+- [x] PickleCore: vectors, constants, ball physics (gravity, drag, spin, bounce, net, lines), shot solving, swings and
+      hits, rules / scoring (singles, rulebook serving), the AI (all four levels).
+- [x] Tests: JS-vs-C++ comparisons (`unreal/PickleCore/test/run.sh`), down to whole matches.
 - [ ] Unreal project: grey-box court (flat planes + painted lines), a net, two capsule "players" each with a box
       paddle, a sphere ball with a simple shadow, one fixed broadcast camera.
 - [ ] Controls: WASD move, hold / release mouse or Space to charge and hit, mouse to aim; serve with the same bar.

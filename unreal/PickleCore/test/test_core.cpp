@@ -6,7 +6,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include "pickle/swing.h"
+#include "pickle/sim.h"
 
 using namespace pickle;
 
@@ -111,6 +111,34 @@ int main(int argc, char** argv) {
       }
       if (!hit) got.push_back(0);
       got.push_back(random01());
+    } else if (kind == "MATCH") {
+      static const char* DF[4] = {"easy", "medium", "hard", "legend"};
+      static const char* SH[3] = {"round", "elongated", "wide"};
+      static const char* SG[6] = {"super", "freeze", "feather", "thunder", "moon", "banana"};
+      static const char* ET[12] = {"hit", "swing", "ball", "rallyEnd", "serveSetup", "in", "netcord", "bodyhit", "emote", "sig", "gameStart", "gameOver"};
+      int n = (int)I[4];
+      Cfg cfg; cfg.diff = DF[(int)I[1]]; cfg.target = (int)I[2]; cfg.bestOf = (int)I[3];
+      cfg.weather = {I[5], I[6], I[7]}; cfg.mini = I[8] != 0; cfg.rally = I[9] != 0;
+      std::vector<Look> looks;
+      for (int k = 0; k < n; k++) { Look L; L.paddleShape = SH[(int)I[10 + k * 3]]; L.height = I[11 + k * 3]; L.sig = SG[(int)I[12 + k * 3]]; looks.push_back(L); }
+      rng().seed((uint32_t)I[0]);
+      setArenaColliders({});
+      simInit(cfg, looks, std::vector<std::string>(n, "ai"));
+      for (auto& a : Sim.players) a.sig = 0.98;
+      std::vector<double> counts(12, 0); long ticks = 0, rallies = 0; double rallyT = 0, winHash = 0;
+      while (Match.state != MState::Over && ticks < 120 * 900) {
+        simTick(); ticks++;
+        for (const auto& e : Sim.events) {
+          for (int k = 0; k < 12; k++) if (e.type == ET[k]) counts[k]++;
+          if (e.type == "rallyEnd") { rallies++; rallyT += Sim.t; winHash = std::fmod(winHash * 3 + e.num("winner") + 1, 1000000007.0); }
+        }
+        Sim.events.clear();
+      }
+      got = {double(ticks), Sim.t, double(Match.score[0]), double(Match.score[1]), double(Match.games[0]), double(Match.games[1]),
+             double(Sim.stats.hits), double(rallies), rallyT, winHash};
+      got.insert(got.end(), counts.begin(), counts.end());
+      got.insert(got.end(), {Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z});
+      for (auto& a : Sim.players) got.insert(got.end(), {a.pos.x, a.pos.z, a.sig});
     } else if (kind == "NETTOP") {
       got = {netTopAt(I[0])};
     } else continue;
