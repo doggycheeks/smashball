@@ -321,9 +321,11 @@ function wimContactMat(m, cache) {
 // the wires are under a pixel the averaged coverage becomes an ordered-dither screen door (a faint see-through mesh,
 // like a real fence far away; needs no MSAA, so every quality level gets it). alphaTest stays 0.4 so the fence's
 // shadow (the depth pass) is unchanged.
+// The main bug: the old code made it opaque but kept glTF's depthWrite = false, so the grass / path / court, drawn after
+// it, painted over the mesh - it only showed against the sky, trees and benches.
 function chainLinkMat(src) {
   const m = src.clone();
-  m.alphaTest = 0.4; m.transparent = false; m.side = THREE.DoubleSide;
+  m.alphaTest = 0.4; m.transparent = false; m.depthWrite = true; m.side = THREE.DoubleSide;   // glTF exports it blended (depthWrite off): the ground drawn later covered the mesh
   if (m.map) m.map.anisotropy = 8;
   m.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `

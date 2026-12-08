@@ -1,6 +1,17 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-08 · v2.23.7 · photoreal park + chain-link fence fix
+What: owner: the park's fences were bugged and some benches faced the wrong way; earlier: use photoreal Poly Haven
+assets on the park. Benches / street lamps / picnic tables / shrubs (in wood-chip beds) from Poly Haven replace the box
+benches, cylinder lamps, plank tables and sphere hedges; every bench faces the court. Fence: the chain-link material
+kept glTF's depthWrite = false, so the ground covered the mesh; plus a mip-aware cut-off so far panels don't vanish.
+The fence fix is in the shared map loader, so every map's chain-link gets it.
+Files: blender/import_props.py, blender/build_maps.py, blender/polyhaven/README.md, blender/polyhaven/wood_chips_*,
+assets/models/map_park.glb, assets/lightmaps/lm_park.webp, src/render/maps.js, CLAUDE.md, src/version.js, src/ui/whatsnew.js
+Don't undo: `chainLinkMat`'s depthWrite = true and the dithered cut-off (without them the fence mesh disappears); the
+kept R.uniform draws in build_park's shrub loop (they hold the flower beds' random placement).
+
 ## 2026-12-08 · v2.23.6 · fixes from eight test agents
 What: owner asked for agents that test and improve the game; they fixed small things on their own branches, combined
 here. **Your areas (kurschel30-debug):** tour.js now checks a bracket broadcast before using it (`tourStateOk`: only the
