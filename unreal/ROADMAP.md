@@ -1,0 +1,77 @@
+# DINK! Pickleball in Unreal Engine: plan and the "later" list
+
+The browser game (three.js, `dist/pickleball.html`) stays the live game. The Unreal version is built next to it, in
+this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here changes the browser game.
+
+## How it's built
+- `unreal/PickleCore/`: the gameplay core (physics, shots, rules, AI, ranking) ported 1:1 from `src/core/*.js` to
+  plain C++17 with NO Unreal dependency. It is compiled and tested on its own (`unreal/PickleCore/test/`) and checked
+  against the JavaScript version: same inputs + the same seeded random numbers must give the same results.
+- `unreal/DinkUE/`: the Unreal project. It wraps PickleCore (a fixed 1/120 s tick, like the browser game) and only
+  draws, plays sounds and reads input. Game logic never lives in Blueprints.
+- Assets come from the same Blender sources / glTF files as the browser game.
+
+## Progress
+- 2026-12-08: PickleCore started: vectors, constants, seeded random numbers, ball physics (flight, drag, spin, bounce,
+  net / net cord, arena walls, Super Strike laser, weather, path prediction, shot solving). `unreal/PickleCore/test/run.sh`
+  writes fresh cases from the JavaScript core and replays them in C++: 491 / 491 match (largest difference ~1e-12).
+- Next: swing.js (shots and hits), rules.js (scoring, rulebook serving), sim.js (the match loop), ai.js, then the Unreal
+  project (needs Xcode).
+
+## How the port maps the JavaScript
+- One header + source per JavaScript file, same function names (`ballSubstep`, `predictPath`, `solveShot`, ...), so a
+  change in the browser game is easy to carry over. Globals stay globals inside `namespace pickle` for now; the Unreal
+  side owns one match at a time, like the browser game.
+- `Math.random` -> `pickle::random01()` (mulberry32, seedable). The JavaScript reference run swaps in the same generator.
+
+## Milestone 1: first playable (low graphics)
+- [ ] PickleCore: vectors, constants, ball physics (gravity, drag, spin, bounce, net, lines), shot solving, swings and
+      hits, rules / scoring (singles, rulebook serving), the AI (one difficulty first, then all four).
+- [ ] Tests: the JavaScript sim-test checks that apply to the core, plus JS-vs-C++ comparisons.
+- [ ] Unreal project: grey-box court (flat planes + painted lines), a net, two capsule "players" each with a box
+      paddle, a sphere ball with a simple shadow, one fixed broadcast camera.
+- [ ] Controls: WASD move, hold / release mouse or Space to charge and hit, mouse to aim; serve with the same bar.
+- [ ] You vs the AI, singles, game to 11, score on screen, a simple "You win / You lose" and restart.
+- [ ] Runs from the editor (Play) and as a packaged Mac app you double-click.
+
+## Later (in rough order)
+### Gameplay
+- [ ] All four AI levels (Rookie / Amateur / Pro / Legend) and the AI's personality (smart shots, dives, mishits)
+- [ ] Dives, lunges, turn-and-run, auto-move (magnet), landing marker
+- [ ] Curves, power drives, kitchen rules and faults, body hits, net cords
+- [ ] Signature moves (Super Strike laser, Freeze, Feather, Thunder, Moon, Banana) and the signature meter
+- [ ] Doubles (4 players, rulebook rotation), best of 3
+- [ ] Game modes: King of the Court, Survival, Mini, rally scoring, Target Practice, free / rally practice
+- [ ] Weather that changes the ball (wind, rain) and the looks that go with it
+- [ ] Tutorial
+- [ ] Local 2-player (split screen or shared camera), gamepads
+
+### Graphics (the reason to use Unreal)
+- [ ] The real athlete: skeleton + clothes + shoes + hair from Blender (glTF/FBX), Unreal materials (skin, fabric)
+- [ ] Animations: the existing clips, then Unreal's IK (hand on the paddle, reach, lunge, dive)
+- [ ] Customize: outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
+      (code-generated pieces such as hair styles / hats / necklaces baked to meshes in Blender first)
+- [ ] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon (Wimbledon is built in code: export it to a model first),
+      Poly Haven props / trees / skies, Lumen lighting, real shadows, Nanite foliage
+- [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd
+- [ ] Cameras: rally camera, finale / cinematic, replays
+- [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
+
+### Menus and progress
+- [ ] Menus in Unreal's UI (UMG): home lobby, Play, Practice, Customize, Career stats, Settings
+- [ ] Career (5 tours), XP / levels, titles, career stats
+- [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards)
+- [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions
+- [ ] Audio: the existing music and sounds, crowd / ambience per map
+
+### Online
+- [ ] Accounts (Supabase sign-in over HTTPS)
+- [ ] Online matches through the same match server as the browser game (`server/relay.py`, WebSocket), speaking the
+      same messages, so browser and Unreal players could play each other (cross-play)
+- [ ] Quick match, friend codes, 2-4 player lobbies, ranked queues, spectating, tournaments
+
+### Shipping
+- [ ] Packaged Mac app (+ Windows .exe), app icon, version number, "what's new"
+- [ ] Sharing the Mac app without warnings needs an Apple Developer account ($99/year, the owner's call)
+- [ ] In a browser: only if Unreal's web export becomes stable (experimental in 5.9 Preview); until then the three.js
+      version is the browser game
