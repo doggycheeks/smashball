@@ -24,8 +24,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   675 / 675 cases match.
 - Not ported yet (later): online play (lag compensation, remote players), kitchen battle shots (off in the browser
   game), DEV hacks, the tutorial, Survival's generated levels, ranking.js / packs.js (menus and progress).
-- Next: the Unreal project (needs Xcode)
-  project (needs Xcode).
+- Next: the Unreal project (`unreal/DinkUE/`, Milestone 1 below). It needs Xcode on the Mac to compile C++ (the owner is getting
+  it installed); until then the core can still grow and be tested with `unreal/PickleCore/test/run.sh` (clang++ only).
 
 ## How the port maps the JavaScript
 - One header + source per JavaScript file, same function names (`ballSubstep`, `predictPath`, `solveShot`, ...), so a

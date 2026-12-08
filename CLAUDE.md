@@ -1050,6 +1050,10 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 
 ## Next up
 - Nothing scheduled. Ideas: photoreal props for the other maps (park done in v2.23.7), doubles.
+- **Unreal port** (owner wants one; browser game stays the live game): `unreal/ROADMAP.md` = plan, progress and the
+  "later" list. `unreal/PickleCore/` = src/core ported to C++17 (no UE dependency), checked against the JS by
+  `unreal/PickleCore/test/run.sh` (seeded random numbers, whole AI-vs-AI matches identical). A change to src/core/*.js
+  should be carried over there. Next step (the UE 5.8 project) waits for Xcode on the owner's Mac.
 - **Blender MCP:** registered for this project in `.mcp.json` (`uvx mcp-for-blender`, same as the Claude Desktop app;
   the add-on `blender_mcp.py` is installed in Blender 5.2). It needs Blender open with the add-on's server started
   (N-panel → BlenderMCP → Connect). Headless Blender (`Blender --background ...`) still works for batch builds.
