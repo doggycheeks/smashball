@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+Working on: code-built cosmetics (hair styles, fun headwear, crown, glasses, earrings, watches, necklaces) moving into Blender as rigged meshes (cosmetics.glb). Touches src/render/cosmetics.js + models.js. Branch doggycheeks/cosmetics-blender.
 
 ## 2026-12-08 · no game version (unreal/ only) · Unreal port started
 What: owner wants an Unreal Engine version (browser game stays the live one). New `unreal/` folder: ROADMAP.md (plan,
