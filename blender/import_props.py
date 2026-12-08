@@ -9,14 +9,15 @@
 Each asset is joined into one object, decimated to a triangle budget, textures resized to 512 px, origin at the
 centre of its base. Result: blender/polyhaven/props.blend (appended by build_maps.build_stadium()).
 
-Run:  PB_PROP_SRC=/folder/with/<asset_id>/<asset_id>_1k.gltf Blender --background --factory-startup --python blender/import_props.py
+Run:  [PB_PROP_SET=park] PB_PROP_SRC=/folder/with/<asset_id>/<asset_id>_1k.gltf Blender --background --factory-startup --python blender/import_props.py
 """
 import bpy, os, sys
 import numpy as np
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, 'polyhaven', 'props.blend')
+SET = os.environ.get('PB_PROP_SET', 'stadium')   # v2.23.7: 'park' builds the park set into park_props.blend
+OUT = os.path.join(HERE, 'polyhaven', 'park_props.blend' if SET == 'park' else 'props.blend')
 SRC = os.environ.get('PB_PROP_SRC', '')
 TEX = 512
 # asset id -> (object name, keep(mesh name) -> decimate ratio or None to drop, triangle budget for the whole prop)
@@ -29,6 +30,16 @@ PROPS = {
     'potted_plant_01': ('PHProp_Plant1', lambda n: 0.05 if 'pebbles' in n else 1.0, 5000),
     'potted_plant_02': ('PHProp_Plant2', lambda n: 0.04 if 'dirt' in n else 1.0, 3500),
 }
+# v2.23.7 park set (PB_PROP_SET=park): Poly Haven shrub_02 (variants b + d, ~5k tris each, alpha-card leaves: not
+# decimated), wooden_picnic_table, street_lamp_01. 'Plant' in the shrub names = the game thins them on Low.
+def _only(prefix): return lambda n: 1.0 if n.startswith(prefix) else None
+PARK_PROPS = {
+    'shrub_02#b': ('PHProp_PlantShrub1', _only('shrub_02_b'), 6000),
+    'shrub_02#d': ('PHProp_PlantShrub2', _only('shrub_02_d'), 6000),
+    'wooden_picnic_table': ('PHProp_Picnic', lambda n: 1.0, 2500),
+    'street_lamp_01': ('PHProp_Lamp', lambda n: 1.0, 4000),
+}
+if SET == 'park': PROPS = PARK_PROPS
 
 
 def tris(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
@@ -42,6 +53,7 @@ def decimate(o, ratio):
 
 
 def build(aid, name, keep, budget):
+    aid = aid.split('#')[0]   # 'shrub_02#b': one variant of a multi-mesh asset
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, aid, aid + '_1k.gltf'))
     new = [o for o in bpy.data.objects if o not in before]

@@ -926,6 +926,19 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   guest `ready` ignored when Sim.gen differs (45 s wait on rematches), friend codes need Supabase/PeerJS even with the
   match server up, cosmetics fitted at the default body shape (necklaces / watch on other body types).
 
+## v2.23.7 (photoreal park, fence fix)
+- Park props from Poly Haven: `blender/import_props.py` with `PB_PROP_SET=park` builds `blender/polyhaven/park_props.blend`
+  (shrub_02 #b / #d variants - `aid.split('#')[0]` is the asset id -, wooden_picnic_table, street_lamp_01; the 1k shrub
+  diffuse has no alpha, so the Alpha map is merged into an RGBA PNG first). `build_park` places them with `ph_props(fname)`:
+  5 benches (seat on +Y; the facing vector in `place_props` points the BACK, so (1,0) / (-1,0) / (0,1) face the court),
+  5 lamps, 2 picnic tables. Shrubs sit in oval wood-chip `mulch_bed`s (Poly Haven wood_chips, off the concrete path), also
+  under the two flower beds; the old shrub loop's R draws are kept so later random placements don't move.
+  map_park.glb + lm_park.webp rebuilt with the bake.
+- Chain-link fences (every map, `chainLinkMat` in maps.js): the material came from glTF as blended, so `depthWrite` was
+  false; the old code made it opaque but left that, and the ground drawn after it painted over the mesh (it only showed
+  against sky / trees / benches). Now depthWrite true + a mip-aware cut-off: crisp wires up close, an ordered-dither
+  screen door where the wires are under a pixel (they averaged below alphaTest 0.4 and whole panels vanished far away).
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
@@ -1036,7 +1049,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   plugin's MCP server needs `GITHUB_PERSONAL_ACCESS_TOKEN` and isn't set up; `gh` covers it.
 
 ## Next up
-- Nothing scheduled. Ideas: photoreal props for the other maps, doubles.
+- Nothing scheduled. Ideas: photoreal props for the other maps (park done in v2.23.7), doubles.
 - **Blender MCP:** registered for this project in `.mcp.json` (`uvx mcp-for-blender`, same as the Claude Desktop app;
   the add-on `blender_mcp.py` is installed in Blender 5.2). It needs Blender open with the add-on's server started
   (N-panel → BlenderMCP → Connect). Headless Blender (`Blender --background ...`) still works for batch builds.

@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.23.7', 'Photoreal park', [
+    'The Park has real wooden benches, Victorian street lamps, picnic tables and shrubs in wood-chip beds instead of the old blocky ones.',
+    'Every bench now faces the court.',
+    'Fixed the chain-link fences: the mesh used to vanish wherever grass or path was behind it, and far-away panels faded out. It now shows properly up close and in the distance, on every map.']],
   ['2.23.6', 'Bug fixes', [
     'The ball trail is the same length at any frame rate (on slower computers it used to stretch across half the court).',
     'Fixed a rare serve that could hang in the air and freeze the match.',

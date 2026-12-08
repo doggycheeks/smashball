@@ -315,6 +315,38 @@ function wimContactMat(m, cache) {
   return c;
 }
 
+// v2.23.7 chain-link fence (owner: "the fences are bugged" - whole panels of mesh were missing). The wires are thin lines
+// in a tiling texture; seen from afar or at a grazing angle the GPU samples a small mip level where they blur to ~20%
+// alpha, under the 0.4 cut-off, so the mesh vanished. Here the cut-off is mip-aware: crisp wires up close, and where
+// the wires are under a pixel the averaged coverage becomes an ordered-dither screen door (a faint see-through mesh,
+// like a real fence far away; needs no MSAA, so every quality level gets it). alphaTest stays 0.4 so the fence's
+// shadow (the depth pass) is unchanged.
+// The main bug: the old code made it opaque but kept glTF's depthWrite = false, so the grass / path / court, drawn after
+// it, painted over the mesh - it only showed against the sky, trees and benches.
+function chainLinkMat(src) {
+  const m = src.clone();
+  m.alphaTest = 0.4; m.transparent = false; m.depthWrite = true; m.side = THREE.DoubleSide;   // glTF exports it blended (depthWrite off): the ground drawn later covered the mesh
+  if (m.map) m.map.anisotropy = 8;
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `
+  #ifdef USE_MAP
+  { vec2 uvp = vMapUv * vec2(textureSize(map, 0));
+    float lod = 0.5 * log2(max(max(dot(dFdx(uvp), dFdx(uvp)), dot(dFdy(uvp), dFdy(uvp))), 1e-8));
+    float a = diffuseColor.a;
+    float sharp = clamp((a - 0.4) / max(fwidth(a), 1e-4) + 0.5, 0.0, 1.0);
+    a = mix(sharp, clamp(a * 1.6, 0.0, 1.0), smoothstep(0.5, 2.5, lod));
+    ivec2 q = ivec2(mod(gl_FragCoord.xy, 4.0));
+    const float B[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+    if (a < (B[q.x + q.y * 4] + 0.5) / 16.0) discard;
+    diffuseColor.a = 1.0; }
+  #else
+  #include <alphatest_fragment>
+  #endif`);
+  };
+  m.customProgramCacheKey = () => 'chainlink_v2237';
+  return m;
+}
+
 // ---------- build the map into the scene ----------
 function buildMapWorld(id, courtTheme) {
   const P = MAPS[id] || MAPS.stadium; MapFX.id = id;
@@ -332,7 +364,7 @@ function buildMapWorld(id, courtTheme) {
       o.castShadow = !/Floor|Ground|Deck|Sand|Ocean|Hills|Skyline|Ceiling|Grass/.test(nm + mn);
       o.material = mapSurfaceMat(o.material, o.geometry.attributes.uv1 && !/^AdBoard/.test(mn) ? lm : null, P, lmMats);   // v2.22 baked AO + ground detail (the stadium ad boards have a 2nd UV of their own)
       if (id === 'wimbledon') o.material = wimContactMat(o.material, lmMats);   // (v2.22 contact shading in code)
-      if (/ChainLink/.test(mn)) { o.material = o.material.clone(); o.material.alphaTest = 0.4; o.material.transparent = false; o.material.side = THREE.DoubleSide; o.castShadow = true; }
+      if (/ChainLink/.test(mn)) { o.material = chainLinkMat(o.material); o.castShadow = true; }
       if (/PalmFrond|Umbrella/.test(mn)) { o.material.side = THREE.DoubleSide; }
       if (mn === 'Bulb' || /^FloodLight|GymLight/.test(mn)) { o.material = o.material.clone(); o.material.emissiveIntensity *= mn === 'Bulb' ? 0.22 : 0.5; o.castShadow = false; }
       if (mn === 'GymFloor') { o.material.roughness = 0.45; o.material.envMapIntensity = 0.6; }   // no blown-out glare under the bloom
