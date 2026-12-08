@@ -11,6 +11,7 @@
 #include "pickle/game/dynres.h"
 #include "pickle/game/json.h"
 #include "pickle/game/matchflow.h"
+#include "pickle/game/modes_flow.h"
 #include "pickle/game/netproto.h"
 #include "pickle/game/packs.h"
 #include "pickle/game/profile.h"
@@ -389,6 +390,101 @@ static Json run(const std::string& k, const Json& in) {
       }
     }
     return Json::array({out, double(ticks), Json::array({Match.score[0], Match.score[1]}), double(Rp.cur.size()), Rp.last ? double(Rp.last->snaps.size()) : -1.0, Rp.tailUntil, Rp.lastRec});
+  }
+  // src/ui/modes.js: whole seeded matches in a mode
+  if (k == "MODEFLOW") {
+    const std::string modeId = in[1].isStr() ? in[1].s() : ""; int np = in[2].toInt32(), round = in[3].toInt32();
+    FlowGame g; g.mode = in[4].s(); g.modeId = modeId; g.names.clear();
+    for (auto& v : in[7].elems()) g.names.push_back(v.s());
+    g.pnames = g.names; g.local = g.mode == "local" ? (np == 4 ? std::vector<int>{0, 2} : std::vector<int>{0, 1}) : std::vector<int>{0};
+    Json S = in[8];
+    Modes M;
+    const Json& c = in[5]; Cfg cfg; cfg.diff = c["diff"].s(); cfg.target = c["target"].toInt32(); cfg.bestOf = 1;
+    cfg.koc = c["koc"].truthy(); cfg.rally = c["rally"].truthy(); cfg.mini = c["mini"].truthy(); cfg.winBy = c["winBy"].toInt32();
+    if (modeId == "koc") M.kocStart(S, {});
+    if (modeId == "survival") M.survStart(round);
+    std::vector<Look> looks; for (auto& l : in[6].elems()) { Look L; L.paddleShape = l[0].s(); L.height = l[1].d(); L.sig = l[2].s(); looks.push_back(L); }
+    rng().seed(uint32_t(in[0].d())); setArenaColliders({});
+    simInit(cfg, looks, std::vector<std::string>(np, "ai"));
+    for (auto& a : Sim.players) a.sig = 0.98;
+    auto strs = [](const std::vector<std::string>& v) { Json a = Json::array(); for (auto& x : v) a.push(x); return a; };
+    auto hintJ = [](const Hint& h) { return Json::array({"hint", h.html, h.secs}); };
+    Json log0 = Json::array(); for (auto& h : M.onStart(g)) log0.push(hintJ(h));
+    Json out = Json::array({Json::array({strs(g.names), strs(g.pnames), log0})});
+    long ticks = 0;
+    while (Match.state != MState::Over && ticks < 120 * 240) {
+      simTick(); ticks++;
+      for (auto& e : Sim.events) {
+        ModesOut o = M.onEvent(eventJson(e), g);
+        Json now = Json::array(), fired = Json::array();
+        for (auto& h : o.hints) now.push(hintJ(h));
+        if (o.replayHint) { Json l = Json::array(); if (Match.state != MState::Rally) l.push(Json::array({"hint", "Press <kbd>T</kbd> between points for an instant replay", 3})); fired.push(Json::array({400, l})); }
+        for (auto& lc : o.later) {
+          Json l = Json::array();
+          if (!lc.text.empty() && M.koc && M.koc->n == lc.kocN) l.push(Json::array({"msg", lc.text, lc.sub, lc.kind}));
+          fired.push(Json::array({lc.delay * 1000, l}));
+        }
+        if (now.size() || fired.size()) out.push(Json::array({double(ticks), e.type, now, fired, strs(g.names), Sim.players[1].dims.a}));
+      }
+      Sim.events.clear();
+    }
+    const bool won = Match.pendingWinner == 0;
+    ModeResults r = M.gameOver(g, won, S, false);
+    M.mvpStart(g, 0, random01);
+    auto opt = [](const std::optional<std::string>& v) { return v ? Json(*v) : Json::null(); };
+    Json ps = Json::array(); for (auto& p : M.pstats) ps.push(Json::obj({{"hits", p.hits}, {"winners", p.winners}, {"errors", p.errors}, {"sweet", p.sweet}}));
+    out.push(Json::array({"over", double(ticks), Json::array({Match.score[0], Match.score[1]}), Json::array({opt(r.title), opt(r.sub), opt(r.rematch), r.showReplay ? "" : "none"}),
+      S["prof"]["kocBest"], S["prof"]["survBest"], M.koc ? Json::array({M.koc->n, M.koc->beaten}) : Json::null(), M.mvpScore(0), ps}));
+    auto again = M.rematch(g, S, {});
+    out.push(Json::array({again.has_value(), again ? Json::array({Json::array({"start", "single", *again})}) : Json::array()}));
+    return out;
+  }
+  // the MVP vote
+  if (k == "MVP") {
+    FlowGame g; g.mode = in[0].s(); int np = in[1].toInt32();
+    std::vector<std::string> ctrl; for (auto& v : in[2].elems()) ctrl.push_back(v.s());
+    g.local.clear(); for (auto& v : in[3].elems()) g.local.push_back(v.toInt32());
+    simInit(Cfg{}, std::vector<Look>(np), ctrl);
+    Modes M; for (auto& p : in[4].elems()) M.pstats.push_back(PStat{p["hits"].toInt32(), p["winners"].toInt32(), p["errors"].toInt32(), p["sweet"].toInt32()});
+    Json S = Json::obj({{"prof", Json::obj({{"mvps", in[7]}})}});
+    auto rnd = mulberry(uint32_t(in[5].d())); double now = 1000;
+    auto mvpJ = [&]() -> Json {
+      if (!M.mvp) return Json::null();
+      const Mvp& V = *M.mvp; Json votes = Json::array(); for (auto& [a, b] : V.votes) votes.push(Json::array({a, b}));
+      Json tally = Json::null(); if (V.done) { tally = Json::array(); for (int x : V.tally) tally.push(x); }
+      return Json::obj({{"votes", votes}, {"mine", V.mine ? Json(*V.mine) : Json::null()}, {"done", V.done}, {"online", V.online}, {"end", V.end},
+        {"win", V.done ? Json(V.win) : Json::null()}, {"tally", tally}});
+    };
+    M.mvpStart(g, now, rnd);
+    Json res = Json::array({mvpJ()});
+    for (auto& op : in[6].elems()) {
+      const std::string kk = op[0].s(); std::vector<Json> sends;
+      if (kk == "vote") sends = M.mvpVote(op[1].toInt32(), g, S);
+      else if (kk == "mvpv" || kk == "mvp") sends = M.mvpNet(op[1], g, S);
+      else { now += kk == "late" ? 16000 : op[1].d(); sends = M.mvpTick(g, now, S); }
+      Json sj = Json::array(); for (auto& m : sends) sj.push(m);
+      res.push(Json::array({mvpJ(), sj}));
+    }
+    return Json::array({res, S["prof"]["mvps"]});
+  }
+  // Target Practice
+  if (k == "TARGET") {
+    Json S = Json::obj({{"prof", Json::obj({{"targetBest", in[1]}})}});
+    auto rnd = mulberry(uint32_t(in[0].d()));
+    TargetGame T; T.start(rnd);
+    auto snap = [&]() {
+      Json l = Json::array(); for (auto& t : T.list) l.push(Json::array({t.r, t.pts, t.x, t.z, t.pop}));
+      return Json::array({T.on, T.over, T.score, T.combo, T.left, T.hits, T.shots, l, T.feedback});
+    };
+    Json res = Json::array({snap()});
+    for (auto& op : in[2].elems()) {
+      const std::string kk = op[0].s();
+      if (kk == "tick") T.update(op[1].d(), S);
+      else if (kk == "miss") T.onMiss();
+      else { Call c; bool has = op[1].truthy(); if (has) { c.x = op[1]["x"].d(); c.z = op[1]["z"].d(); } T.onIn(c, has, rnd); }
+      res.push(snap());
+    }
+    return Json::array({res, S["prof"]["targetBest"]});
   }
   return Json("unknown case kind " + k);
 }

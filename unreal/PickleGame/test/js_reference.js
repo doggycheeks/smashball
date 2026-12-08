@@ -639,4 +639,118 @@ for (let n = 0; n < 10; n++) {
     [out, ticks, Match.score.slice(), Rp.Replay.cur.length, Rp.Replay.last ? Rp.Replay.last.snaps.length : -1, Rp.Replay.tailUntil, Rp.Replay.lastRec]);
 }
 
+// ---------------------------------------------------------------- game modes' flow (src/ui/modes.js)
+const MODES_SRC = readFile('src/settings.js') + '\nconst AI_NAMES = ' + slice('src/main.js', "const AI_NAMES = ", '\n').slice(17) + '\n' +
+  slice('src/ui/profile.js', 'const esc0 =', '\n') + '\n' + slice('src/ui/modes.js', 'const MODES = {', '\n') + '\n' +
+  slice('src/ui/modes.js', '// ---------------- King of the Court', '// ---------------- replay buttons') + slice('src/ui/modes.js', '// ---------------- Target Practice', null) +
+  '\nreturn {MODES, kocStart, survStart, modesOnStart, modesOnEvent, modesGameOver, modesRematch, mvpStart, mvpVote, mvpFinish, mvpNet, mvpScore, mvpAllIn,' +
+  ' targetStart, targetUpdate, targetOnIn, targetOnMiss, TGT, S:() => S, OPTS};';
+function modesRig(env0) {
+  const els = {}, el = id => els[id] || (els[id] = {id, textContent:'', innerHTML:'', style:{}, classList:{add() {}, remove() {}, contains:() => false, toggle() {}}, querySelectorAll:() => [], children:[], addEventListener() {}, appendChild() {}});
+  const grp = () => { const g = {position:{set(x, y, z) { g.x = x; g.z = z; }}, scale:{setScalar() {}}, children:[{}, {}, {material:{}}], add() {}}; return g; };
+  const THREE = Object.assign(Object.create(globalThis.THREE), {Group:function () { return grp(); }, Mesh:function () { return {rotation:{}}; }, MeshBasicMaterial:function () { return {}; }, RingGeometry:function () {}, CircleGeometry:function () {}});
+  const log = [], timers = [], sends = [];
+  const env = Object.assign({document:{getElementById:el, createElement:() => el('_new'), querySelectorAll:() => [], body:el('_body')}, localStorage:{getItem:() => null, setItem() {}}, $:el, els, THREE, scene:{add() {}, remove() {}},
+    Visual:{rigs:[], paddles:[], fx:[]}, AthleteRig:function () { this.root = {}; }, makePaddleModel:() => ({}), rankFxFor:() => null, save() {},
+    hudHint:(h, s) => log.push(['hint', h, s]), showMsg:(a, b, c) => log.push(['msg', a, b, c]), setTimeout:(f, d) => timers.push([f, d]), setInterval:() => 1, clearInterval() {},
+    startMatch:(m, o) => log.push(['start', m, JSON.parse(JSON.stringify(o))]), netSend:(c, m) => sends.push(m), Replay:{last:null, cur:[]}, app:'game',
+    sndPlay() {}, vfxBurst() {}, freeRender() {}, HUD:{frame:0}, performance:{now:() => 0}, log, timers, sends}, env0);
+  const api = new Function('scope', 'with (scope) {\n' + MODES_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+  globalThis.OPTS = api.OPTS;   // (the core's survivalLabel reads the page's OPTS)
+  return {api, env};
+}
+for (let n = 0; n < 16; n++) {   // whole seeded matches in a mode (King of the Court swaps challengers: that changes the sim)
+  const modeId = ['koc', 'survival', 'mini', 'koc', 'survival', null][n % 6], np = modeId === 'koc' ? 2 : n % 4 === 3 ? 4 : 2, seed = 9500 + n;
+  const looks = Array.from({length:np}, () => ({paddleShape:pick(['round', 'wide']), height:R(0.9, 1.1), sig:pick(['super', 'banana', 'moon'])}));
+  const round = RInt(1, 11), mode = pick(['single', 'single', 'local']);
+  const names = np === 4 ? ['You + Sam', 'Kai + Nalu'] : ['You', 'Blaze'], save = {diff:'hard', venue:'park', format:'singles', prof:{kocBest:RInt(0, 3), survBest:RInt(0, 4)}};
+  const game = {mode, names:names.slice(), pnames:names.slice(), modeId, local:mode === 'local' ? (np === 4 ? [0, 2] : [0, 1]) : [0]};
+  const {api, env} = modesRig({Game:game, localSides:() => game.local});
+  Object.assign(api.S(), save);
+  const cfg = {diff:pick(['easy', 'hard']), target:4, bestOf:1};
+  if (modeId === 'koc') { api.kocStart(); api.MODES.koc.pool = KOC_NAMES_JS(); Object.assign(cfg, {koc:true, target:7}); }
+  if (modeId === 'survival') { api.survStart(round); Object.assign(cfg, {rally:true, winBy:1, target:5}); }
+  if (modeId === 'mini') Object.assign(cfg, {mini:true, rally:true, target:7});
+  env.log.length = 0;
+  Math.random = mulberry32(seed); setArenaColliders([]);
+  simInit(cfg, looks, looks.map(() => 'ai'));
+  for (const a of Sim.players) a.sig = 0.98;
+  api.modesOnStart();
+  const out = [[game.names.slice(), game.pnames.slice(), env.log.splice(0)]];
+  let ticks = 0;
+  while (Match.state !== 'over' && ticks < 120 * 240) {
+    simTick(); ticks++;
+    for (const e of Sim.events) {
+      api.modesOnEvent(e);
+      if (env.log.length || env.timers.length) {
+        const fired = env.timers.splice(0).map(([f, d]) => { const k = env.log.length; f(); return [d, env.log.splice(k)]; });
+        out.push([ticks, e.type, env.log.splice(0), fired, game.names.slice(), Sim.players[1].dims.a]);
+      }
+    }
+    Sim.events.length = 0;
+  }
+  const w = Match.pendingWinner, won = w === 0;
+  api.modesGameOver(w, won);
+  out.push(['over', ticks, Match.score.slice(), [env.els.resTitle && env.els.resTitle.textContent, env.els.resSub && env.els.resSub.textContent, env.els.rematchBtn && env.els.rematchBtn.textContent, env.els.resReplay.style.display],
+    api.S().prof.kocBest, api.S().prof.survBest, api.MODES.koc ? [api.MODES.koc.n, api.MODES.koc.beaten] : null, api.mvpScore(0), wire(Game_pstats(game))]);
+  env.log.length = 0; api.MODES.koc && (api.MODES.koc.pool = KOC_NAMES_JS());
+  const rnd0 = Math.random; Math.random = () => 0.5; const again = api.modesRematch(); Math.random = rnd0;   // (a stable "shuffle": the C++ gets the pool as is)
+  out.push([again, env.log.splice(0)]);
+  emitCase('MODEFLOW', [seed, modeId, np, round, mode, cfg, looks.map(l => [l.paddleShape, l.height, l.sig]), names, save], out);
+}
+function KOC_NAMES_JS() { return ['Blaze', 'Dash', 'Nova', 'Rocco', 'Juno', 'Kai', 'Mira', 'Tess', 'Ozzy', 'Lena', 'Vik', 'Pia', 'Ace', 'Remy', 'Zane', 'Ivy']; }
+function Game_pstats(g) { return g.pstats; }
+for (let n = 0; n < 50; n++) {   // the MVP vote: random stats, modes, controllers, votes and network messages
+  const mode = pick(['single', 'local', 'host', 'guest', 'watch']), np = chance(0.85) ? 4 : 2;
+  const ctrl = Array.from({length:np}, (x, i) => i === 0 ? 'human' : pick(['ai', 'ai', 'remote', 'human']));
+  const local = mode === 'local' ? [0, 2] : mode === 'guest' ? [pick([1, 2, 3].filter(i => i < np))] : [0];
+  const pstats = Array.from({length:np}, () => ({hits:RInt(0, 30), winners:RInt(0, 6), errors:RInt(0, 6), sweet:RInt(0, 8)}));
+  const seed = RInt(1, 1e9), game = {mode, pstats, pnames:['A', 'B', 'C', 'D'].slice(0, np)};
+  let now = 1000;
+  const {api, env} = modesRig({Game:game, localSides:() => local, performance:{now:() => now}});
+  Math.random = mulberry32(seed);
+  simInit({diff:'medium', target:11, bestOf:1}, Array.from({length:np}, () => ({})), ctrl);
+  const mvps0 = RInt(0, 2); api.S().prof = {mvps:mvps0};
+  const ops = Array.from({length:6}, () => pick(['vote', 'vote', 'mvpv', 'mvp', 'tick', 'late']).concat ? null : null).map(() => {
+    const k = pick(['vote', 'vote', 'mvpv', 'mvp', 'tick', 'late']);
+    return k === 'vote' ? [k, RInt(0, np - 1)] : k === 'mvpv' ? [k, {k:'mvpv', v:pick([RInt(0, np - 1), '1']), _idx:pick([RInt(0, np - 1), undefined])}]
+      : k === 'mvp' ? [k, {k:'mvp', win:RInt(0, np - 1), tally:chance(0.8) ? Array.from({length:np}, () => RInt(0, 2)) : 'x'}] : [k, R(0, 9000)];
+  });
+  Math.random = mulberry32(seed);
+  api.mvpStart();
+  const res = [Game_mvp(game)];
+  for (const [k, v] of ops) {
+    env.sends.length = 0;
+    if (k === 'vote') api.mvpVote(v);
+    else if (k === 'mvpv' || k === 'mvp') api.mvpNet(v);
+    else { now += k === 'late' ? 16000 : v; if (game.mvp && !game.mvp.done && (!game.mvp.online || mode === 'host') && (now >= game.mvp.end || api.mvpAllIn())) api.mvpFinish(); }
+    res.push([Game_mvp(game), env.sends.slice()]);
+  }
+  emitCase('MVP', [mode, np, ctrl, local, pstats, seed, ops, mvps0], [wire(res), api.S().prof.mvps]);
+}
+function Game_mvp(g) { const M = g.mvp; return M ? {votes:Object.keys(M.votes).map(k => [+k, M.votes[k]]), mine:M.mine, done:M.done, online:M.online, end:M.end, win:M.win ?? null, tally:M.tally || null} : null; }
+for (let n = 0; n < 40; n++) {   // Target Practice (the targets draw from their own generator; the test's choices from another)
+  const seed = RInt(1, 1e9), best = RInt(0, 40);
+  const {api, env} = modesRig({Game:{mode:'tutorial'}});
+  api.S().prof = {targetBest:best};
+  const tr = mulberry32(seed), gen = Math.random, call = f => { Math.random = tr; f(); Math.random = gen; };
+  call(() => api.targetStart());
+  const T = api.TGT, ops = [], res = [];
+  const snap = () => [T.on, T.over, T.score, T.combo, T.left, T.hits, T.shots, T.list.map(t => [t.r, t.pts, t.x, t.z, t.pop]), env.els.tutFb ? env.els.tutFb.innerHTML : ''];
+  res.push(snap());
+  for (let k = 0; k < 40; k++) {
+    const op = pick(['in', 'in', 'in', 'aim', 'miss', 'tick', 'tick']);
+    let arg = null;
+    if (op === 'tick') { arg = R(0.5, 4); call(() => api.targetUpdate(arg)); }
+    else if (op === 'miss') call(() => api.targetOnMiss());
+    else {
+      const t = T.list[RInt(0, T.list.length - 1)];
+      arg = op === 'aim' && t ? {x:t.x + R(-0.1, 0.1), z:t.z + R(-0.1, 0.1)} : chance(0.1) ? null : {x:R(-3, 3), z:R(-6.7, 0)};
+      call(() => api.targetOnIn(arg));
+    }
+    ops.push([op, arg]); res.push(snap());
+  }
+  emitCase('TARGET', [seed, best, ops], [res, api.S().prof.targetBest]);
+}
+
 print(lines.join('\n'));
