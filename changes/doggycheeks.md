@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+Working on: Wimbledon rebuilt in Blender (blender/build_wimbledon.py -> unreal/assets/map_wimbledon.glb) for the Unreal port. The browser game keeps src/render/map_wimbledon.js unchanged. Branch doggycheeks/wimbledon-blender.
 
 ## 2026-12-08 · v2.24.0 · cosmetics built in Blender
 What: owner asked for the code-built cosmetics to be rigged meshes in Blender. Hair styles (afro / curls / mohawk /
