@@ -21,7 +21,7 @@ Input newInput(int side) { Input i; i.aim = {0, (side == 0 ? -1 : 1) * HL / 2}; 
 
 void simInit(const Cfg& cfg, const std::vector<Look>& looks, const std::vector<std::string>& ctrl) {
   setCourtScale(cfg.mini ? MINI.scale : 1); setWeather(cfg.weather.wx, cfg.weather.wz, cfg.weather.wet);
-  Sim.cfg = cfg; Sim.t = 0; Clock.tickStart = 0; Sim.events.clear(); Sim.lastContact.reset();
+  Sim.cfg = cfg; Sim.t = 0; Clock.tickStart = 0; Sim.events.clear(); Sim.lastContact.reset(); Sim.remoteLag = 0; Sim.lagOf.clear(); histClear();
   Sim.ctrl.clear(); Sim.inputs.clear(); Sim.players.clear();
   for (size_t i = 0; i < looks.size(); i++) {
     Sim.ctrl.push_back(i < ctrl.size() && !ctrl[i].empty() ? ctrl[i] : (i % 2 ? "ai" : "human"));
@@ -38,6 +38,53 @@ void simInit(const Cfg& cfg, const std::vector<Look>& looks, const std::vector<s
   Sim.prevBall = Sim.ball; Sim.prevBall.freeze.reset();
 }
 
+// ---------- v1.8.9 online lag compensation (host)
+// The guest sees the ball `lag` seconds late, so its well-timed press reaches the host after the ball went past it.
+// The host keeps 0.6 s of ball / rules history: a guest swing is planned at the moment the guest pressed (the ball as
+// they saw it), and the ball is re-simulated from there to now with that swing in play.
+namespace {
+struct HistEntry { double t; Ball ball; MatchState match; BattleState battle; std::vector<std::pair<double, bool>> pl; };
+std::vector<HistEntry> Hist;
+Ball cloneBall(const Ball& b) { Ball c = b; c.freeze.reset(); return c; }   // (physics.js cloneBall: no freeze)
+void copyBallInto(Ball& dst, const Ball& src) { std::optional<Freeze> f = dst.freeze; dst = src; dst.freeze = f; }
+}
+void histClear() { Hist.clear(); }
+static void histPush() {
+  if (std::find(Sim.ctrl.begin(), Sim.ctrl.end(), "remote") == Sim.ctrl.end()) return;
+  HistEntry H{Sim.t, cloneBall(Sim.ball), Match, Battle, {}};
+  for (auto& a : Sim.players) H.pl.push_back({a.volleyT, a.frozen});
+  Hist.push_back(std::move(H));
+  if (Hist.size() > 72) Hist.erase(Hist.begin());
+}
+void simBall();
+bool remoteSwing(Athlete& a, double t0, XZ aim, const Mods* mods) {
+  int i = int(Hist.size()) - 1;
+  while (i >= 0 && Hist[i].t > t0 + 1e-6) i--;
+  if (i < 0 || Sim.t - Hist[i].t > REWIND_MAX) return false;
+  const HistEntry H = Hist[i];
+  if (H.match.state != MState::Rally || Match.state != MState::Rally) return false;   // never re-open a called point
+  if (Sim.lastContact && Sim.lastContact->t >= H.t) return false;                     // somebody hit it since then
+  const double tNow = Sim.t; std::vector<Event> events = std::move(Sim.events); const long n = std::lround((tNow - H.t) / TICK);
+  copyBallInto(Sim.ball, H.ball);
+  Match = H.match; Battle = H.battle;
+  for (size_t k = 0; k < Sim.players.size(); k++) { Sim.players[k].volleyT = H.pl[k].first; Sim.players[k].frozen = H.pl[k].second; }
+  Hist.resize(size_t(i)); Sim.t = H.t; Sim.events.clear();
+  Clock.tickStart = Sim.t;
+  startSwing(a, aim, mods, tNow);
+  std::vector<Event> sw0 = std::move(Sim.events); Sim.events.clear();
+  for (long k = 0; k < n; k++) {
+    histPush(); Clock.tickStart = Sim.t; Sim.prevBall = cloneBall(Sim.ball);
+    simBall(); Sim.t += TICK; rulesTick(TICK);
+  }
+  Sim.t = tNow; Clock.tickStart = Sim.t;
+  // events before the guest's hit already happened once (sounds, bounces): only what follows the hit is new
+  std::vector<Event> rep = std::move(Sim.events);
+  Sim.events = std::move(events); Sim.events.insert(Sim.events.end(), sw0.begin(), sw0.end());
+  auto h = std::find_if(rep.begin(), rep.end(), [](const Event& e) { return e.type == "hit"; });
+  Sim.events.insert(Sim.events.end(), h, rep.end());
+  return true;
+}
+
 static std::function<V3(double)> projBody(const Athlete& a) {
   const AssistT& A = Assist[a.idx]; const Input& inp = Sim.inputs[a.idx];
   double x0 = a.pos.x, z0 = a.pos.z, vx = a.vel.x, vz = a.vel.z;
@@ -52,7 +99,7 @@ static std::function<V3(double)> projBody(const Athlete& a) {
   };
 }
 
-void swingRequest(Athlete& a, std::optional<double>) {
+void swingRequest(Athlete& a, std::optional<double> t0) {
   Input& inp = Sim.inputs[a.idx]; Mods mods = inp.swingMods ? *inp.swingMods : NO_MODS;
   inp.swingMods.reset();
   if (Match.state == MState::Serve) { if (Match.serverIdx == a.idx) startServe(a, inp.aim, &mods); return; }
@@ -61,6 +108,8 @@ void swingRequest(Athlete& a, std::optional<double>) {
   const auto& sw = a.swing;
   if (sw && !sw->hitDone && Sim.t >= sw->tw && Sim.t <= sw->tEnd + HIT_GRACE) return;
   if (sw && sw->hitDone && a.swingCd > 0) return;
+  // online guest: its press was made looking at the game `lag` seconds ago - replay from there (lag compensation)
+  if (Sim.ctrl[a.idx] == "remote" && t0 && *t0 < Sim.t - 1e-6 && remoteSwing(a, *t0, inp.aim, &mods)) return;
   startSwing(a, inp.aim, &mods);
 }
 void startSwing(Athlete& a, XZ aim, const Mods* mods, std::optional<double> tBody) {
@@ -223,8 +272,8 @@ static void sigUse(Athlete& a) {
   a.sigArmed = !a.sigArmed;
 }
 
-void simBall();
 void simTick() {
+  histPush();
   Clock.tickStart = Sim.t;
   Sim.prevBall = Sim.ball; Sim.prevBall.freeze.reset();
   for (auto& a : Sim.players) { a.prev = V3(a.pos.x, a.alt, a.pos.z); a.swingCd -= TICK; }
@@ -249,7 +298,16 @@ void simTick() {
     }
     if (inp.swing) { inp.swing = false; swingRequest(a, inp.swingT); inp.swingT.reset(); }
     if (a.dive) { diveStep(a); continue; }
-    driveHuman(a, inp, TICK);
+    if (c == "remote" && inp.pos && !a.frozen) {   // the guest owns its own position (no input lag for them)
+      // its reports come 15-60 times a second: carry it on at its reported speed between reports (up to 0.25 s) and
+      // glide onto the reported spot, instead of jumping there in steps
+      double ago = std::min(0.25, std::max(0.0, Sim.t - (inp.posT ? *inp.posT : Sim.t)));
+      double tx = inp.pos->x + inp.vel.x * ago, tz = inp.pos->z + inp.vel.z * ago, ex = tx - a.pos.x, ez = tz - a.pos.z;
+      if (std::hypot(ex, ez) > 1.5) { a.pos.x = tx; a.pos.z = tz; }
+      else { double kk = std::min(1.0, TICK * 18); a.pos.x += ex * kk; a.pos.z += ez * kk; }
+      a.vel.x = inp.vel.x; a.vel.z = inp.vel.z; clampAthlete(a);
+      a.alt = 0;   // (the DEV fly hack isn't ported)
+    } else driveHuman(a, inp, TICK);
   }
   for (auto& a : Sim.players) if (a.swing && swingOver(a.swing, Sim.t)) a.swing.reset();
   simBall();

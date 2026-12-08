@@ -1,5 +1,6 @@
 // Replays the cases written by test/js_reference.js through PickleCore and compares every number.
 // Build + run:  unreal/PickleCore/test/run.sh
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -28,6 +29,41 @@ static void cmp(const std::string& name, int lineNo, const std::vector<double>& 
     if (fails++ < 10) std::printf("FAIL line %d %s: #%zu = %.17g, expected %.17g\n", lineNo, name.c_str(), i, got[i], want[i]);
     return;
   }
+}
+
+// REMOTE: the scripted online guest (same as js_reference.js remoteBot)
+struct RBot { int j; double lag; long tick = 0; double serveAt = -1; int shot = -1; std::optional<XZ> p; XZ v{0, 0}; struct Plan { double t, x, z; }; std::optional<Plan> plan; bool pressed = false; };
+static void remoteBot(RBot& B) {
+  int j = B.j; Athlete& a = Sim.players[j]; Input& inp = Sim.inputs[j]; double sgn = a.side == 0 ? 1 : -1; MState st = Match.state;
+  if (st == MState::Serve || st == MState::Point || st == MState::Over) {
+    inp.pos.reset(); B.p.reset(); B.shot = -1;
+    if (st == MState::Serve && Match.serverIdx == j) {
+      if (B.serveAt < 0) B.serveAt = Sim.t + 0.8;
+      if (Sim.t >= B.serveAt) { inp.aim = {-jsSign(a.pos.x != 0 ? a.pos.x : 1) * 1.6, -sgn * 4.8}; inp.swing = true; inp.swingT.reset(); B.serveAt = -1; }
+    } else B.serveAt = -1;
+    return;
+  }
+  if (!B.p) B.p = XZ{a.pos.x, a.pos.z};
+  double gx = B.p->x, gz = B.p->z;
+  if (Match.lastHitter != a.side && Match.lastHitter >= 0 && Sim.ball.active) {
+    if (B.shot != Match.shots) {
+      B.shot = Match.shots; B.plan.reset(); B.pressed = false;
+      Path path = predictPath(Sim.ball, 3); int need = st == MState::Serving || Match.shots <= 1 ? 1 : 0;
+      for (auto& q : path.pts) if (q.z * sgn > 0.3 && q.nb >= need && q.y > 0.4 && q.y < 1.4) { B.plan = RBot::Plan{Sim.t + q.t, q.x, q.z}; break; }
+    }
+    if (B.plan) {
+      gx = B.plan->x - sgn * 0.45; gz = B.plan->z + sgn * 0.35;
+      if (!B.pressed && Sim.t >= B.plan->t - 0.3 + B.lag) {
+        B.pressed = true; inp.swing = true; inp.swingT = B.plan->t - 0.3;
+        int m3 = B.shot % 3; inp.aim = {(m3 - 1) * 1.8, -sgn * 5};
+      }
+    }
+  }
+  double dx = gx - B.p->x, dz = gz - B.p->z, dl = std::hypot(dx, dz), sp = std::min(4.2, dl / TICK);
+  B.v = dl > 1e-9 ? XZ{dx / dl * sp, dz / dl * sp} : XZ{0, 0};
+  B.p = XZ{B.p->x + B.v.x * TICK, B.p->z + B.v.z * TICK};
+  if (B.tick % 4 == 0) { inp.pos = *B.p; inp.vel = B.v; inp.posT = Sim.t; }
+  B.tick++;
 }
 
 int main(int argc, char** argv) {
@@ -136,6 +172,44 @@ int main(int argc, char** argv) {
       }
       got = {double(ticks), Sim.t, double(Match.score[0]), double(Match.score[1]), double(Match.games[0]), double(Match.games[1]),
              double(Sim.stats.hits), double(rallies), rallyT, winHash};
+      got.insert(got.end(), counts.begin(), counts.end());
+      got.insert(got.end(), {Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z});
+      for (auto& a : Sim.players) got.insert(got.end(), {a.pos.x, a.pos.z, a.sig});
+    } else if (kind == "REMOTE") {
+      static const char* DF[4] = {"easy", "medium", "hard", "legend"};
+      static const char* SH[3] = {"round", "elongated", "wide"};
+      static const char* SG[6] = {"super", "freeze", "feather", "thunder", "moon", "banana"};
+      static const char* ET[12] = {"hit", "swing", "ball", "rallyEnd", "serveSetup", "in", "netcord", "bodyhit", "emote", "sig", "gameStart", "gameOver"};
+      int n = (int)I[3], nr = (int)I[4];
+      std::vector<int> remote; for (int r = 0; r < nr; r++) remote.push_back((int)I[5 + r]);
+      std::vector<double> lags(I.begin() + 5 + nr, I.begin() + 5 + 2 * nr);
+      const double* L0 = &I[5 + 2 * nr];
+      Cfg cfg; cfg.diff = DF[(int)I[1]]; cfg.target = (int)I[2]; cfg.bestOf = 1;
+      std::vector<Look> looks; std::vector<std::string> ctrl;
+      for (int k = 0; k < n; k++) {
+        Look L; L.paddleShape = SH[(int)L0[k * 3]]; L.height = L0[k * 3 + 1]; L.sig = SG[(int)L0[k * 3 + 2]]; looks.push_back(L);
+        ctrl.push_back(std::find(remote.begin(), remote.end(), k) != remote.end() ? "remote" : "ai");
+      }
+      rng().seed((uint32_t)I[0]);
+      setArenaColliders({});
+      simInit(cfg, looks, ctrl);
+      std::vector<RBot> bots; for (int r = 0; r < nr; r++) { RBot B; B.j = remote[r]; B.lag = lags[r]; bots.push_back(B); }
+      Sim.lagOf.assign(n, std::nullopt); Sim.remoteLag = 0;
+      for (auto& B : bots) { Sim.lagOf[B.j] = B.lag; Sim.remoteLag = std::max(Sim.remoteLag, B.lag); }
+      std::vector<double> counts(12, 0); long ticks = 0, rallies = 0, pends = 0, rhits = 0; double winHash = 0; bool hadPend = false;
+      while (Match.state != MState::Over && ticks < 120 * 600) {
+        for (auto& B : bots) remoteBot(B);
+        simTick(); ticks++;
+        if (Match.pend && !hadPend) pends++;
+        hadPend = Match.pend.has_value();
+        for (const auto& e : Sim.events) {
+          for (int k = 0; k < 12; k++) if (e.type == ET[k]) counts[k]++;
+          if (e.type == "hit" && std::find(remote.begin(), remote.end(), e.num("idx")) != remote.end()) rhits++;
+          if (e.type == "rallyEnd") { rallies++; winHash = std::fmod(winHash * 3 + e.num("winner") + 1, 1000000007.0); }
+        }
+        Sim.events.clear();
+      }
+      got = {double(ticks), Sim.t, double(Match.score[0]), double(Match.score[1]), double(Sim.stats.hits), double(rallies), winHash, double(pends), double(rhits)};
       got.insert(got.end(), counts.begin(), counts.end());
       got.insert(got.end(), {Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z});
       for (auto& a : Sim.players) got.insert(got.end(), {a.pos.x, a.pos.z, a.sig});
