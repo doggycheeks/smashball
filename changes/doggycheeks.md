@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+Working on: Unreal port part 2 (unreal/PickleGame/: match flow, weather, replays, modes, tutorial, MVP vote, online protocol...). Branch doggycheeks/unreal-game-2.
 
 ## 2026-12-08 · no game version (unreal/ only) · PickleGame: the rest of the game's logic in C++ (part 1)
 What: owner asked to start translating the rest of the game into C++ for Unreal, kept separate from PickleCore. New
