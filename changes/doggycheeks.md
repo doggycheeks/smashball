@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+Working on: Unreal port, the rest of the game in C++ (unreal/PickleGame/: progression, modes, match flow, cameras, replays, online protocol...). PickleCore stays as it is. Branch doggycheeks/unreal-game.
 
 ## 2026-12-08 · no game version (Blender + unreal/ only) · Wimbledon rebuilt in Blender
 What: owner wants the maps movable to Unreal; Wimbledon (kurschel30-debug's map) only existed as code. New
