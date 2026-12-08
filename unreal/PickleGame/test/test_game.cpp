@@ -6,6 +6,7 @@
 #include <map>
 #include <string>
 #include "pickle/constants.h"
+#include "pickle/game/camera.h"
 #include "pickle/game/career.h"
 #include "pickle/game/dynres.h"
 #include "pickle/game/json.h"
@@ -138,6 +139,24 @@ static Json run(const std::string& k, const Json& in) {
   if (k == "CAREEREND") {
     Json career = in[0], o = Json::array();
     for (auto& st : in[1].elems()) { Json r = careerMatchEnd(career, st[0], st[1].b()); o.push(Json::array({r, career})); }
+    return o;
+  }
+  // fx.js / replay.js: the camera director
+  if (k == "CAMERA") {
+    auto rnd = mulberry(in[0].d()); const Json& cfg = in[1]; CamState st; Json o = Json::array();
+    for (auto& f : in[2].elems()) {
+      CamInput ci; ci.side = cfg["side"].toInt32(); ci.camDist = cfg["camDist"].d(); ci.splitScreen = cfg["split"].b();
+      for (auto& i : cfg["idxs"].elems()) ci.idxs.push_back(i.toInt32());
+      for (auto& i : cfg["local"].elems()) ci.localIdxs.push_back(i.toInt32());
+      for (auto& p : f["pl"].elems()) ci.players.push_back({p[0].d(), p[1].d(), p[2].d(), p[3].toInt32(), p[4].d()});
+      if (f["intro"].isArr()) { ci.intro = true; ci.introIdx = f["intro"][0].toInt32(); ci.introT = f["intro"][1].d(); }
+      if (f["finale"].isNum()) { ci.finale = true; ci.finaleWinner = f["finale"].toInt32(); }
+      ci.cine = f["cine"].s() != "off"; ci.rallyCam = f["rallyCam"].s() != "off";
+      ci.rally = f["state"].s() == "rally"; ci.shots = f["shots"].toInt32(); ci.shake = f["shake"].d();
+      if (f["replay"].isArr()) { ci.replay = true; ci.replayT = f["replay"][0].d(); ci.ball = V3(f["replay"][1].d(), f["replay"][2].d(), f["replay"][3].d()); }
+      CamShot c = directCamera(st, ci, f["dt"].d(), rnd);
+      o.push(Json::array({c.pos.x, c.pos.y, c.pos.z, c.look.x, c.look.y, c.look.z, c.fov}));
+    }
     return o;
   }
   return Json("unknown case kind " + k);

@@ -289,4 +289,56 @@ for (let n = 0; n < 60; n++) {
   emitCase('CAREEREND', [before, steps], outs);
 }
 
+// ---------------------------------------------------------------- the camera director (fx.js / replay.js)
+// The three camera functions are lifted out of their files (the rest of those files builds the scene).
+function slice(file, from, to) { const t = readFile(file), a = t.indexOf(from), b = to ? t.indexOf(to, a) : t.length; if (a < 0 || b < 0) throw new Error('slice ' + file); return t.slice(a, b); }
+const CAM_SRC = slice('src/render/fx.js', '// ---- camera director', '// ======================= VFX') +
+  slice('src/render/replay.js', '// broadcast replay camera', null);
+function camRig(seed) {
+  const env = {Sim:{players:[], ball:{p:{x:0, y:0, z:0}}}, Match:{state:'serve', shots:0}, FX:{shake:0, finale:null, intro:null, replay:null},
+    S:{camDist:1, cine:'on', rallyCam:'on'}, local:[0], now:0};
+  const M = Object.create(Math); M.random = mulberry32(seed);
+  const f = new Function('Sim', 'Match', 'FX', 'S', 'localSides', 'performance', 'Math', CAM_SRC + '\nreturn directCamera;');
+  env.direct = f(env.Sim, env.Match, env.FX, env.S, () => env.local, {now:() => env.now}, M);
+  return env;
+}
+for (let n = 0; n < 40; n++) {
+  const seed = RInt(1, 1e9), E = camRig(seed), dbl = chance(0.4), np = dbl ? 4 : 2;
+  const cam = new THREE.PerspectiveCamera(50, 1.6, 0.1, 300);
+  let look = null; const lookAt = cam.lookAt.bind(cam); cam.lookAt = v => { look = v.clone(); lookAt(v); };
+  const side = RInt(0, 1), idxs = dbl && chance(0.5) ? [side, side + 2] : chance(0.8) ? [side] : undefined;
+  const pl = []; for (let i = 0; i < np; i++) { const sd = i % 2, sg = sd === 0 ? 1 : -1; pl.push({x:R(-3, 3), z:sg * R(1, 8), alt:0, side:sd, facing:-sg}); }
+  E.local = idxs || [side];
+  const cfg = {camDist:pick([1, 0.6, 1.3, 2, 0]), split:chance(0.15), side, idxs, local:E.local}, frames = [], outs = [];
+  let intro = chance(0.3) ? 0 : -1, finale = null, replay = null, shots = 0, shake = 0, state = 'serve', rallyCam = chance(0.85) ? 'on' : 'off', cine = chance(0.85) ? 'on' : 'off';
+  for (let k = 0; k < 260; k++) {
+    const dt = pick([1 / 60, 1 / 60, 1 / 30, 1 / 144, 0.05]);
+    for (const p of pl) { p.x += R(-0.08, 0.08); p.z += R(-0.08, 0.08); if (chance(0.01)) p.alt = chance(0.5) ? R(0, 2) : 0; }
+    if (intro >= 0) { intro += dt; if (intro > 3 || chance(0.005)) intro = -1; }
+    if (k === 60 && chance(0.6)) state = 'rally';
+    if (state === 'rally' && chance(0.08)) shots++;
+    if (chance(0.01)) { state = 'serve'; shots = 0; }
+    if (!finale && k > 150 && chance(0.02)) finale = {winner:RInt(0, 1)};
+    if (!replay && chance(0.004)) replay = {t:0}; if (replay) { replay.t += dt; if (replay.t > 3) replay = null; }
+    if (chance(0.03)) shake = R(0, 0.08); shake = Math.max(0, shake - dt * 0.15);
+    const ball = {x:R(-3, 3), y:R(0, 3), z:R(-7, 7)};
+    // the frame as the C++ test gets it
+    const fr = {dt, pl:pl.map(p => [p.x, p.z, p.alt, p.side, p.facing]), intro:intro >= 0 ? [RInt(0, np - 1), intro] : null,
+      finale:finale ? finale.winner : null, replay:replay ? [replay.t, ball.x, ball.y, ball.z] : null, rallyCam, cine, state, shots, shake};
+    if (fr.intro) fr.intro[0] = 0;
+    frames.push(fr);
+    // ... and the same frame set up for the browser code
+    E.Sim.players = pl.map((p, i) => ({idx:i, side:p.side, pos:{x:p.x, z:p.z}, alt:p.alt, facing:p.facing}));
+    E.Sim.ball.p = ball; E.Match.state = state; E.Match.shots = shots; E.FX.shake = shake;
+    E.S.camDist = cfg.camDist; E.S.cine = cine; E.S.rallyCam = rallyCam;
+    E.FX.intro = fr.intro ? {idx:fr.intro[0], t0:0} : null; E.now = fr.intro ? intro * 1000 : 0;
+    if (finale && !E.FX.finale) E.FX.finale = {winner:finale.winner, t:0, a0:finale.winner === 1 ? Math.PI * 0.8 : -Math.PI * 0.2};
+    E.FX.replay = replay ? {t:replay.t} : null;
+    look = null;
+    E.direct(cam, {side, idxs}, dt, cfg.split);
+    outs.push([cam.position.x, cam.position.y, cam.position.z, look.x, look.y, look.z, cam.fov]);
+  }
+  emitCase('CAMERA', [seed, cfg, frames], outs);
+}
+
 print(lines.join('\n'));
