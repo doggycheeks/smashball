@@ -10,8 +10,8 @@ function mulberry32(a) {   // same generator as include/pickle/random.h
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 }
-Math.random = mulberry32(12345);
-for (const f of ['vec', 'constants', 'physics']) load('src/core/' + f + '.js');
+const MAIN_RNG = mulberry32(12345); Math.random = MAIN_RNG;
+for (const f of ['vec', 'constants', 'physics', 'swing']) load('src/core/' + f + '.js');
 
 const R = (a, b) => a + Math.random() * (b - a);
 const out = [];
@@ -72,6 +72,58 @@ for (let i = 0; i < 120; i++) {   // solveShot
   line(['SOLVE', wx, wz, from.x, from.y, from.z, tgt.x, tgt.z, T, spin.x, spin.y, spin.z, margin],
        [s.v.x, s.v.y, s.v.z, s.tLand, s.netClear === Infinity ? 1e300 : s.netClear, s.err]);
 }
+
+// SWING: an athlete on the +z half plans a swing at an incoming ball, the paddle is swept every substep until it meets
+// the ball (or the swing ends), and the contact becomes a shot (seeded random scatter)
+const SHAPES = ['round', 'elongated', 'wide'], STK = {ground:0, volley:1, dink:2, overhead:3, serve:4};
+for (let i = 0; i < 160; i++) {
+  Math.random = MAIN_RNG;
+  setWeather({wx:0, wz:0, wet:0}); setArenaColliders([]);
+  const shape = Math.floor(Math.random() * 3), height = R(0.9, 1.1);
+  const a = makeAthlete(0, {paddleShape:SHAPES[shape], height}, 0);
+  a.pos = {x:R(-2.5, 2.5), z:R(1.5, 7)}; a.prev = {x:a.pos.x, z:a.pos.z};
+  const b = makeBall();
+  b.p = V3(R(-2.5, 2.5), R(0.5, 1.5), -R(3, 6.5));
+  const land = {x:a.pos.x + R(-1.4, 1.4), z:a.pos.z - R(0.3, 3)}, spin0 = V3(R(-60, 60), R(-30, 30), R(-30, 30));
+  const sol = solveShot(b.p, {x:clamp(land.x, -3, 3), z:clamp(land.z, 0.3, 6.6)}, R(0.7, 1.3), spin0, 0.1);
+  b.v = sol.v; b.w = sol.w;
+  if (Math.random() < 0.3) b.v = vscale(b.v, R(0.8, 1.15));   // some balls a little long / short (volleys, overheads)
+  for (let k = 0, n = Math.floor(R(150, 420)); k < n; k++) ballSubstep(b, SUB_DT, []);   // the press comes at a random moment
+  const bounces = b.p.z > 0 && b.v.y > 0 && b.p.y < 1.2 ? 1 : 0;
+  const aim = {x:R(-2.8, 2.8), z:-R(1, 6.5)}, dive = Math.random() < 0.5, mustBounce = Math.random() < 0.3;
+  const power = Math.random() < 0.3, curve = Math.random() < 0.25 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+  const human = Math.random() < 0.6, charge = human && Math.random() < 0.7 ? R(0, 1) : -1;
+  const mods = {power, curve}; if (charge >= 0) mods.charge = charge;
+  const scatter = R(0.4, 1.3), spow = R(0.7, 1);
+  Clock.tickStart = 0; Clock.span = 0;
+  const ins = ['SWING', shape, height, a.pos.x, a.pos.z, b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z, bounces,
+               aim.x, aim.z, dive, mustBounce, power, curve, charge, human, scatter, spow, 1000 + i, b.rolling, b.netCd];
+  Math.random = mulberry32(1000 + i);   // the code under test draws from its own seeded generator from here on
+  const sw = planSwing(a, 0, b, aim, bounces, mods, {dive, rules:{mustBounce}});
+  a.swing = sw;
+  const res = [STK[sw.type], sw.side, sw.C.x, sw.C.y, sw.C.z, sw.tw, sw.tc, sw.tEnd, sw.pressErr, sw.liftK, sw.mods.power, sw.dive ? 1 : 0];
+  if (sw.dive) { const d = sw.dive; res.push(d.ts, d.tB, d.tl, d.tu, d.tDone, d.x1, d.z1, d.x2, d.z2, d.side); }
+  for (const t of [sw.t0 + 0.01, sw.tw, (sw.tw + sw.tc) / 2, sw.tc, sw.tEnd, sw.tEnd + 0.15, sw.tEnd + 0.4]) {
+    const P = paddlePose(a, t); res.push(P.P.x, P.P.y, P.P.z, P.n.x, P.n.y, P.n.z, P.tip.x, P.tip.y, P.tip.z);
+  }
+  let hit = null, t = 0;
+  for (let k = 0; k < 600 && !hit; k++) {
+    const p0 = vcopy(b.p); ballSubstep(b, SUB_DT, []);
+    hit = sweepPaddle(a, sw, t, t + SUB_DT, p0, b.p); t += SUB_DT;
+    if (hit) {
+      const from = vlerp(p0, b.p, hit.f);
+      res.push(1, k, hit.t, hit.f, hit.lx, hit.ly, hit.faceSide, hit.rim, hit.edge);
+      const s = contactShot(a, sw, hit, from, aim, {human, scatter, power:spow});
+      res.push(s.dtc, s.qT, s.sweet, s.power, s.v.x, s.v.y, s.v.z, s.w.x, s.w.y, s.w.z, s.target ? 1 : 0);
+      if (s.target) res.push(s.target.x, s.target.z);
+      res.push(['', 'weak', 'perfect', 'full'].indexOf(s.serveZone || ''), s.dive ? 1 : 0);
+    }
+  }
+  if (!hit) res.push(0);
+  res.push(Math.random());   // the generators must still agree after the shot's random draws
+  line(ins, res);
+}
+Math.random = MAIN_RNG;
 
 for (let i = 0; i < 40; i++) {   // helpers: netTopAt, gauss / rand sequence via the shared generator
   const x = R(-4, 4); line(['NETTOP', x], [netTopAt(x)]);

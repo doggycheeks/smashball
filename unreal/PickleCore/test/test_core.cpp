@@ -6,7 +6,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include "pickle/physics.h"
+#include "pickle/swing.h"
 
 using namespace pickle;
 
@@ -74,6 +74,43 @@ int main(int argc, char** argv) {
       setWeather(I[0], I[1], 0);
       Shot s = solveShot(V3(I[2], I[3], I[4]), I[5], I[6], I[7], V3(I[8], I[9], I[10]), I[11]);
       got = {s.v.x, s.v.y, s.v.z, s.tLand, std::isinf(s.netClear) ? 1e300 : s.netClear, s.err};
+    } else if (kind == "SWING") {
+      setWeather(0, 0, 0); setArenaColliders({});
+      static const char* SH[3] = {"round", "elongated", "wide"};
+      Look look; look.paddleShape = SH[(int)I[0]]; look.height = I[1];
+      Athlete a = makeAthlete(0, look, 0);
+      a.pos = V3(I[2], 0, I[3]); a.prev = a.pos;
+      Ball b = makeBall(); b.p = V3(I[4], I[5], I[6]); b.v = V3(I[7], I[8], I[9]); b.w = V3(I[10], I[11], I[12]);
+      b.rolling = I[25] != 0; b.netCd = I[26];
+      int bounces = (int)I[13]; XZ aim{I[14], I[15]};
+      ContactOpts opts; opts.dive = I[16] != 0; opts.rules = ContactRules{I[17] != 0};
+      Mods mods; mods.power = I[18] != 0; mods.curve = I[19]; if (I[20] >= 0) mods.charge = I[20];
+      Skill skill{I[22], I[23], I[21] != 0};
+      rng().seed((uint32_t)I[24]);
+      Clock.tickStart = 0; Clock.span = 0;
+      Swing sw = planSwing(a, 0, b, aim, bounces, &mods, &opts);
+      a.swing = sw;
+      got = {double(int(sw.type)), double(sw.side), sw.C.x, sw.C.y, sw.C.z, sw.tw, sw.tc, sw.tEnd, sw.pressErr, sw.liftK, double(sw.mods.power), sw.dive ? 1.0 : 0.0};
+      if (sw.dive) { const Dive& d = *sw.dive; got.insert(got.end(), {d.ts, d.tB, d.tl, d.tu, d.tDone, d.x1, d.z1, d.x2, d.z2, double(d.side)}); }
+      for (double t : {sw.t0 + 0.01, sw.tw, (sw.tw + sw.tc) / 2, sw.tc, sw.tEnd, sw.tEnd + 0.15, sw.tEnd + 0.4}) {
+        Frame P = paddlePose(a, t); got.insert(got.end(), {P.P.x, P.P.y, P.P.z, P.n.x, P.n.y, P.n.z, P.tip.x, P.tip.y, P.tip.z});
+      }
+      std::optional<PaddleHit> hit; double t = 0; std::vector<BallEvent> ev;
+      for (int k = 0; k < 600 && !hit; k++) {
+        V3 p0 = b.p; ev.clear(); ballSubstep(b, SUB_DT, ev);
+        hit = sweepPaddle(a, sw, t, t + SUB_DT, p0, b.p); t += SUB_DT;
+        if (hit) {
+          V3 from = vlerp(p0, b.p, hit->f);
+          got.insert(got.end(), {1, double(k), hit->t, hit->f, hit->lx, hit->ly, double(hit->faceSide), hit->rim, double(hit->edge)});
+          ShotResult s = contactShot(a, sw, *hit, from, aim, skill);
+          got.insert(got.end(), {s.dtc, s.qT, s.sweet, s.power, s.v.x, s.v.y, s.v.z, s.w.x, s.w.y, s.w.z, s.target ? 1.0 : 0.0});
+          if (s.target) got.insert(got.end(), {s.target->x, s.target->z});
+          double zone = s.serveZone == "weak" ? 1 : s.serveZone == "perfect" ? 2 : s.serveZone == "full" ? 3 : 0;
+          got.insert(got.end(), {zone, s.dive ? 1.0 : 0.0});
+        }
+      }
+      if (!hit) got.push_back(0);
+      got.push_back(random01());
     } else if (kind == "NETTOP") {
       got = {netTopAt(I[0])};
     } else continue;

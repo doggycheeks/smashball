@@ -15,7 +15,9 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - 2026-12-08: PickleCore started: vectors, constants, seeded random numbers, ball physics (flight, drag, spin, bounce,
   net / net cord, arena walls, Super Strike laser, weather, path prediction, shot solving). `unreal/PickleCore/test/run.sh`
   writes fresh cases from the JavaScript core and replays them in C++: 491 / 491 match (largest difference ~1e-12).
-- Next: swing.js (shots and hits), rules.js (scoring, rulebook serving), sim.js (the match loop), ai.js, then the Unreal
+- 2026-12-08: swing.js ported (paddles, stroke paths, contact choice, dives, paddle sweep, shot from a contact). 160 swing
+  cases (planned swing, paddle poses, the hit, the outgoing shot with seeded scatter) all match: 651 / 651 in total.
+- Next: rules.js (scoring, rulebook serving), sim.js (the match loop), ai.js, then the Unreal
   project (needs Xcode).
 
 ## How the port maps the JavaScript
