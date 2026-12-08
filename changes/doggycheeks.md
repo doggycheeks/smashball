@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
-Working on: Wimbledon rebuilt in Blender (blender/build_wimbledon.py -> unreal/assets/map_wimbledon.glb) for the Unreal port. The browser game keeps src/render/map_wimbledon.js unchanged. Branch doggycheeks/wimbledon-blender.
+
+## 2026-12-08 · no game version (Blender + unreal/ only) · Wimbledon rebuilt in Blender
+What: owner wants the maps movable to Unreal; Wimbledon (kurschel30-debug's map) only existed as code. New
+blender/build_wimbledon.py is a line-for-line port of src/render/map_wimbledon.js -> unreal/assets/map_wimbledon.glb.
+Checked in the game with the glb swapped in: all 21 meshes match (sizes within 2 mm, triangles, materials, groups),
+6196 crowd seats identical, screenshots match. The browser game is unchanged and still builds the map in code.
+Files: blender/build_wimbledon.py (new), unreal/assets/map_wimbledon.glb (new), unreal/ROADMAP.md, CLAUDE.md, changes/doggycheeks.md
+Don't undo: nothing in the browser game changed. **kurschel30-debug: if you change map_wimbledon.js, the Blender copy
+should follow** (or tell me in your log and I'll carry it over).
 
 ## 2026-12-08 · v2.24.0 · cosmetics built in Blender
 What: owner asked for the code-built cosmetics to be rigged meshes in Blender. Hair styles (afro / curls / mohawk /
