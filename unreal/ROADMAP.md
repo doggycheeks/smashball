@@ -59,7 +59,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] The real athlete: skeleton + clothes + shoes + hair from Blender (glTF/FBX), Unreal materials (skin, fabric)
 - [ ] Animations: the existing clips, then Unreal's IK (hand on the paddle, reach, lunge, dive)
 - [ ] Customize: outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
-      (code-generated pieces such as hair styles / hats / necklaces baked to meshes in Blender first)
+      (the code-generated hair styles / hats / crown / glasses / jewellery are rigged Blender meshes since v2.24:
+      assets/models/cosmetics.glb, built by blender/build_cosmetics.py)
 - [ ] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon (Wimbledon is built in code: export it to a model first),
       Poly Haven props / trees / skies, Lumen lighting, real shadows, Nanite foliage
 - [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd

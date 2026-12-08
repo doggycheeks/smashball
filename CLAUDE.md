@@ -432,6 +432,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   server-side check would need an Edge Function / RPC later.
 
 ## v2.6.0 (ranked seasons, rewards, crown, ranked lobbies)
+- (Since v2.24.0 the crown is the Blender mesh `CosCrown` in cosmetics.glb; `buildCrown()` only makes its anchor.)
 - Seasons (`seasonId` / `seasonReset` in ranking.js, `rankedSeasonCheck` in ranked.js, run at boot and before each
   ranked result): one calendar month (UTC). New season: ELO above 1000 halves toward 1000, 5 placement games (K 40),
   shields cleared; the old season goes to `S.prof.seasons[id]` ({elo, rank, peak, games, king}). The ranked board /
@@ -568,6 +569,8 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - AIs wear the free designs / shoes (aiLookFor).
 
 ## v2.10.0 (cosmetics for every category, no clothing physics)
+- (Since v2.24.0 the pieces below are built in Blender, not at runtime: see v2.24.0. `cosFit` / the runtime builders are gone;
+  the fitting rules described here live on in blender/build_cosmetics.py.)
 - Clothing / hair physics removed (owner: it looked weird): `Cloth.enabled = false`, no ClothSim is built, the Settings row
   is gone (S.physics stays in saves, unused). Don't bring it back without the owner.
 - `src/render/cosmetics.js` (after models.js): `cosFit(rig)` measures the athlete at the bind pose (skinned positions):
@@ -924,7 +927,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   serves aimed on the centre / kitchen line fault (serve shortening), doubles AI two-bounce / body-hit faults, GPU memory
   grows ~36 textures per match (buildWorld / rebuildPlayers don't dispose), online: link drops while a slow PC loads,
   guest `ready` ignored when Sim.gen differs (45 s wait on rematches), friend codes need Supabase/PeerJS even with the
-  match server up, cosmetics fitted at the default body shape (necklaces / watch on other body types).
+  match server up. (Cosmetics fitted at the default body shape: fixed in v2.24.0.)
 
 ## v2.23.7 (photoreal park, fence fix)
 - Park props from Poly Haven: `blender/import_props.py` with `PB_PROP_SET=park` builds `blender/polyhaven/park_props.blend`
@@ -938,6 +941,24 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   false; the old code made it opaque but left that, and the ground drawn after it painted over the mesh (it only showed
   against sky / trees / benches). Now depthWrite true + a mip-aware cut-off: crisp wires up close, an ordered-dither
   screen door where the wires are under a pixel (they averaged below alphaTest 0.4 and whole panels vanished far away).
+
+## v2.24.0 (cosmetics built in Blender)
+- Owner: the code-built cosmetics should be rigged to the skeleton in Blender. `blender/build_cosmetics.py` builds every
+  procedural piece as a skinned mesh on the athlete's skeleton -> `assets/models/cosmetics.glb` (listed in maps.json
+  "core"): `Blender --background blender/athlete.blend --python blender/build_cosmetics.py` (`-- --save` also writes
+  blender/cosmetics.blend). It measures the FINAL athlete.glb (`Glb` from tools/smooth_models.py), so **re-run it after
+  every athlete.glb change** (Blender export, patch_athlete_glb.py, smooth_models.py, bake_ao.py).
+- Objects: `CosHair_<afro|curls|mohawk|spiky>`, `CosHead_<halo|catears|horns|partyhat|viking|headphones>`, `CosCrown`,
+  `CosGlasses_<style>`, `CosEars_<style>`, `CosWatch_<style>`, `CosNeck_<style>_<top>` (one per top, the path follows
+  that top's neckline; silver = the gold mesh with `Cos_Silver`). Shape keys: `slim` / `strong` / `curvy` (body types:
+  the glb's body morphs default to 1.0, so the old runtime fit measured all three at once), `hair_<id>` on fun headwear +
+  the crown (fitted over each hair), `over` on watches (long sleeves). Head pieces are rigid on `head`; necklaces /
+  watches copy the nearest skin / top point's weights. Materials are named `Cos_*`; the game replaces them (`COS_MATS`,
+  tinted per look like before).
+- Runtime: `AthleteRig.bindExtra(src)` binds a cosmetics.glb mesh to the rig's bones by name (like attachShoe) and copies
+  `morphTargetDictionary`; `cosApply` (end of setLook) picks the objects, sets materials + morph influences. The crown's
+  rank-FX anchor (`rig.crown`, `crownTips`, `crownR`) comes from the node extras `pb` (JSON: centre / tips / r per hair,
+  offset per body type), placed with `headRestInv`. `cosTube` stays (fx.js uses it).
 
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project

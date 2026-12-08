@@ -22,7 +22,8 @@ async function loadCoreModels() {
   const [ath, pad, ball] = await Promise.all(['models/athlete.glb', 'models/paddles.glb', 'models/ball.glb'].map(n => AssetLib.gltf(n)));
   let shoes = null; try { shoes = await AssetLib.gltf('models/shoes.glb'); } catch (e) { console.warn('shoes.glb', e); }   // v2.9 extra shoe models
   let bottoms = null; try { bottoms = await AssetLib.gltf('models/bottoms.glb'); } catch (e) { console.warn('bottoms.glb', e); }   // v2.11 extra bottoms
-  Models.core = {athlete:ath, paddles:pad, ball:ball, shoes, bottoms};
+  let cosmetics = null; try { cosmetics = await AssetLib.gltf('models/cosmetics.glb'); } catch (e) { console.warn('cosmetics.glb', e); }   // v2.24 hair styles, headwear, crown, jewellery
+  Models.core = {athlete:ath, paddles:pad, ball:ball, shoes, bottoms, cosmetics};
 }
 async function loadCourtModel() { if (!Models.court) Models.court = await AssetLib.gltf('models/court.glb'); }
 
@@ -190,7 +191,7 @@ const OUTFIT_MESHES = {
   hair:{short:'Hair_short', buzz:'Hair_buzz', ponytail:'Hair_ponytail', bun:'Hair_bun', long:'Hair_long', none:null,
     afro:'Hair_buzz', curls:'Hair_buzz', mohawk:'Hair_buzz', spiky:'Hair_short'},   // (v2.10 the procedural styles sit on a base: cosmetics.js)
   headwear:{hat:'Hat', backcap:'Hat', headband:'Headband', visor:'Visor', beanie:'Beanie', bucket:'Bucket', skimask:'SkiMask', none:null, crown:null,
-    halo:null, catears:null, horns:null, partyhat:null, viking:null, headphones:null},   // (v2.10 built in code: cosmetics.js)   // (crown: built in code, AthleteRig.buildCrown)
+    halo:null, catears:null, horns:null, partyhat:null, viking:null, headphones:null},   // (v2.24 these and the crown: cosmetics.glb, cosmetics.js)
   glasses:{on:'Sunglasses', off:null, round:null, aviator:null, star:null, heart:null, shield:null}, wristbands:{on:'Wristbands', off:null},
   chain:{off:null},   // (v2.10 every necklace - the gold chain too - is built in code, fitted to the top: the skinned Chain floated)
   shoes:{court:'Shoes', runner:'Shoes_runner', hightop:'Shoes_hightop', skate:'Shoes_skate', procourt:'Shoes_procourt', slipon:'Shoes_slipon', chunky:'Shoes_chunky'},
@@ -452,59 +453,38 @@ class AthleteRig {
       const top = new THREE.Box3().setFromObject(sk).max.y, hp = this.b.hips.getWorldPosition(new THREE.Vector3()).y;
       this.tuckOff = top - 0.035 - hp; this.tuckPlane = new THREE.Plane();
     }
-    this.buildCrown(look);
-    this.cosFit = typeof cosFit === 'function' ? cosFit(this) : null;   // v2.10 procedural cosmetics (cosmetics.js) are fitted at the bind pose
-    this.cosAtRest = true; this.setLook(look); this.cosAtRest = false;
+    this.buildCrown();
+    this.setLook(look);
   }
-  // v2.6 the Pickle King's crown (headwear 'crown'): a gold band with points and jewels, parented to the head bone so it
-  // follows every animation. v2.9 (owner: it sat on the forehead): it is fitted to the real skull - the body's
-  // head-weighted vertices plus the chosen hair style, measured in a slab where the band sits (~a third of the way down
-  // from the top of the head) - and is an oval like the head (deeper than wide). It used to be placed from the cap's
-  // bounds, whose brim pulled it forward and down.
-  buildCrown(look) {
+  // v2.6 the Pickle King's crown (headwear 'crown'). v2.24: the crown itself is CosCrown in cosmetics.glb (built in
+  // Blender, fitted to the skull + each hair style: cosmetics.js); this is only its anchor on the head bone, which
+  // cosApply places at the crown's centre for the chosen hair, with the point tips (crownTips) and radius (crownR) the
+  // rank smoke / sparkles use (rankfx.js). headRestInv = the head bone's rest matrix in model space, inverted.
+  buildCrown() {
     const head = this.b.head; if (!head) return;
     this.model.updateMatrixWorld(true);
-    let body = null; this.model.traverse(o => { if (o.isSkinnedMesh && /^Body/i.test(o.name) && !body) body = o; });
-    if (!body) return;
-    // (skinned positions, so the crown fits the head as it is drawn)
-    const v = new THREE.Vector3(), skull = [], at = (m, i) => m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).clone();
-    { const pos = body.geometry.attributes.position, si = body.geometry.attributes.skinIndex, sw = body.geometry.attributes.skinWeight;
-      const hi = body.skeleton.bones.indexOf(head);
-      for (let i = 0; i < pos.count; i++) {
-        let w = 0; for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === hi) w += sw.getComponent(i, k);
-        if (w >= 0.6) skull.push(at(body, i));
-      } }
-    if (skull.length < 50) return;
-    let top = -1e9, bot = 1e9; for (const p of skull) { top = Math.max(top, p.y); bot = Math.min(bot, p.y); }
-    const seat = top - 0.3 * (top - bot), slab = [seat - 0.004, seat + 0.03];
-    const pts = skull.filter(p => p.y >= slab[0] && p.y <= slab[1]);
-    const hairM = this.meshes[OUTFIT_MESHES.hair[look && look.hair]];   // the crown sits on the hair, not through it
-    const ph = typeof PROC_HAIR !== 'undefined' && look && PROC_HAIR[look.hair];   // (v2.10 an afro etc. is wider: the crown sits higher / wider)
-    if (hairM) hairM.traverse(m => { if (!m.isMesh) return; const n = m.geometry.attributes.position.count;
-      for (let i = 0; i < n; i++) { const q = at(m, i); if (q.y >= slab[0] && q.y <= slab[1]) pts.push(q); } });
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = ((x1 - x0) / 2 + 0.005) * (ph ? ph.k : 1), rz = ((z1 - z0) / 2 + 0.005) * (ph ? ph.k : 1);
-    const r = rx, h = r * 0.62, ez = rz / rx;   // (built round with radius rx, then stretched to the oval along z)
-    const gold = new THREE.MeshStandardMaterial({color:0xf4c542, metalness:1, roughness:0.24, envMapIntensity:1.6});
-    const g = new THREE.Group(), ring = new THREE.Group(); ring.scale.set(1, 1, ez); g.add(ring);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.03, r, h * 0.45, 48, 1, true), gold); band.material.side = THREE.DoubleSide; band.position.y = h * 0.22; ring.add(band);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 1.0, r * 0.06, 8, 48), gold); rim.rotation.x = Math.PI / 2; ring.add(rim);
-    const rim2 = new THREE.Mesh(new THREE.TorusGeometry(r * 1.03, r * 0.045, 8, 48), gold); rim2.rotation.x = Math.PI / 2; rim2.position.y = h * 0.45; ring.add(rim2);
-    const jewelCols = [0xe0115f, 0x2ec27e, 0x3b82f6]; this.crownTips = []; this.crownR = r;   // (v2.7 rank VFX: smoke rises from the points)
-    const onRing = (a, k, y) => new THREE.Vector3(Math.cos(a) * r * k, y, Math.sin(a) * r * k * ez);
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2 + Math.PI / 2;   // (a point right over the forehead)
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(r * 0.17, h * 0.75, 12), gold);
-      spike.position.copy(onRing(a, 1.01, h * 0.45 + h * 0.36)); g.add(spike);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(r * 0.075, 12, 8), gold); ball.position.copy(onRing(a, 1.01, h * 0.45 + h * 0.75)); g.add(ball); this.crownTips.push(ball.position.clone());
-      const jewel = new THREE.Mesh(new THREE.SphereGeometry(r * 0.09, 14, 10), new THREE.MeshStandardMaterial({color:jewelCols[i % 3], metalness:0.2, roughness:0.08, envMapIntensity:2}));
-      jewel.position.copy(onRing(a + Math.PI / 8, 1.045, h * 0.22)); jewel.scale.set(1, 1.2, 0.6); jewel.lookAt(0, h * 0.22, 0); g.add(jewel);
-    }
-    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-    g.position.set(cx, seat + (ph ? ph.up * 0.55 : 0), cz);
-    this.model.add(g); g.updateMatrixWorld(true);
-    head.attach(g);   // keeps the world placement, follows the head from now on
-    g.visible = false; this.crown = g;
+    this.headRestInv = new THREE.Matrix4().copy(this.model.matrixWorld).invert().multiply(head.matrixWorld).invert();
+    const g = new THREE.Object3D(); g.name = 'CrownAnchor'; head.add(g);
+    this.crownTips = []; this.crownR = 0.08; g.visible = false; this.crown = g;
+  }
+  // v2.24 bind a skinned piece from another glb (cosmetics.glb) to THIS athlete's bones by name; the caller sets its
+  // materials. Kept next to the body (hidden with the model for a custom model).
+  bindExtra(src) {
+    const home = (this.meshes.Shoes && this.meshes.Shoes.parent) || this.model;
+    const g = new THREE.Group(); g.name = src.name;
+    g.position.copy(src.position); g.quaternion.copy(src.quaternion); g.scale.copy(src.scale);
+    src.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      const bones = o.skeleton.bones.map(b => this.model.getObjectByName(b.name)); if (bones.some(b => !b)) return;
+      const m = new THREE.SkinnedMesh(o.geometry, o.material); m.name = o.name;
+      if (o !== src) { m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); }
+      m.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.bindMatrix);
+      if (o.morphTargetDictionary) { m.morphTargetDictionary = Object.assign({}, o.morphTargetDictionary); m.morphTargetInfluences = new Array(Object.keys(o.morphTargetDictionary).length).fill(0); }   // (shape-key names: glTF's, not the geometry's)
+      m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
+      g.add(m);
+    });
+    home.add(g);
+    return g;
   }
   // v2.11 the same for a bottom from bottoms.glb (its body-type morphs come along with the shared geometry)
   attachBottom(name) {

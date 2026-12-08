@@ -3,6 +3,11 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.24.0', 'Better-fitting accessories', [
+    'Hair styles, fun hats, the crown, glasses, earrings, watches and necklaces are now real models that move with your player.',
+    'The Pickle King crown sits properly on every hair style, even the afro.',
+    'Necklaces, watches and glasses fit every body type (they used to be sized for one build).',
+    'Headphones go round big hair instead of through it, and the watch hugs the wrist (looser over long sleeves).']],
   ['2.23.7', 'Photoreal park', [
     'The Park has real wooden benches, Victorian street lamps, picnic tables and shrubs in wood-chip beds instead of the old blocky ones.',
     'Every bench now faces the court.',
