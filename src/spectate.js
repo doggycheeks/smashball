@@ -140,6 +140,7 @@ function friendRank(f, two) {   // (v2.8 two = the 2v2 rank)
 }
 function renderFriends() {
   const list = $('frList'), note = $('frNote');
+  $('frRefresh').classList.toggle('hidden', !Cloud.sb || !Cloud.user);   // (nothing to refresh signed out / offline)
   if (!Cloud.sb) { note.textContent = 'Friends need an internet connection.'; list.innerHTML = ''; return; }
   if (!Cloud.user) {
     note.innerHTML = 'Sign in to see your friends: everybody with an account is on your list, and you can watch anyone who\'s playing.';
