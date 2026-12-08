@@ -38,7 +38,8 @@ function navUpdate(id) {
 }
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showScreen(b.dataset.go)));
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => {
-  if (UI.fromPause) { UI.fromPause = false; hideScreens(); $('pause').classList.add('on'); } else showScreen(UI.prev || 'sHome');
+  // (a Back lands on the previous screen; a second Back goes home instead of bouncing between Career stats and Settings)
+  if (UI.fromPause) { UI.fromPause = false; hideScreens(); $('pause').classList.add('on'); } else { showScreen(UI.prev || 'sHome'); UI.prev = 'sHome'; }
 }));
 
 // ---------------- small builders ----------------
