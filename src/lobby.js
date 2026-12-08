@@ -70,9 +70,10 @@ function lobbyRecv(ws, data) {
   let from = null;
   if (Lobby.host) { const bar = data.indexOf('|'); if (bar > 0 && bar < 6 && /^\d+$/.test(data.slice(0, bar))) { from = +data.slice(0, bar); data = data.slice(bar + 1); } }
   let m; try { m = JSON.parse(data); } catch (e) { return; }
+  if (!m || typeof m !== 'object') return;
   Net.lastMsg = performance.now();
-  if (m._srv) return lobbyServer(m);
-  if (from != null) { m._from = from; if (Net.multi) m._idx = Net.multi.idxOfId[from]; }
+  if (m._srv) return from == null ? lobbyServer(m) : undefined;   // (only the server's own notes: a guest could forge 'leave' / 'hello')
+  if (from != null) { m._from = from; m._idx = Net.multi ? Net.multi.idxOfId[from] : undefined; if (Net.multi && m._idx == null && /^(in|sw|arm|emote|ready|mvpv)$/.test(m.k)) return; }   // (an unseated guest can't drive player 1)
   // lobby messages
   if (m.k === 'lhello' && Lobby.host) return lobbyHello(from, m);
   if (m.k === 'lseat' && Lobby.host) return lobbySeat(from, m.seat);
@@ -190,7 +191,7 @@ function renderLobby() {
     if (!used.includes(s)) return '';
     const id = Lobby.seats[s], p = id >= 0 ? Lobby.people[id] : null, me = id === Lobby.myId && id != null;
     return `<button class="seat${p ? ' taken' : ''}${me ? ' me' : ''}" data-seat="${s}"><span class="sn">${p ? esc0(p.name) + (me ? ' (you)' : '') + (p.host ? ' ★' : '') : 'CPU · ' + lvl}</span>
-      <small>${p ? (e => getRank(e).name + ' · ' + e + ' ELO' + (Lobby.format === 'doubles' ? ' (2v2)' : ''))(Lobby.format === 'doubles' && p.elo2 != null ? p.elo2 : p.elo != null ? p.elo : ELO_START) : Lobby.auto ? 'computer player' : 'open seat · click to take it'}</small></button>`;
+      <small>${p ? (e => getRank(e).name + ' · ' + e + ' ELO' + (Lobby.format === 'doubles' ? ' (2v2)' : ''))(Math.round(+(Lobby.format === 'doubles' && p.elo2 != null ? p.elo2 : p.elo != null ? p.elo : ELO_START)) || 0) : Lobby.auto ? 'computer player' : 'open seat · click to take it'}</small></button>`;
   };
   $('lbTeamA').innerHTML = '<div class="teamHead">Team A</div>' + seatHtml(0) + seatHtml(2);
   $('lbTeamB').innerHTML = '<div class="teamHead">Team B</div>' + seatHtml(1) + seatHtml(3);

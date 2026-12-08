@@ -89,11 +89,21 @@ function tourChannel(code, onReady) {
   if (!Cloud.sb) { Tour.msg = 'Online features are not available right now'; tourRender(); return null; }
   const ch = Cloud.sb.channel('pb3d-tour-' + code, {config:{broadcast:{self:false}, presence:{key:tourUid()}}});
   ch.on('presence', {event:'sync'}, () => tourPresence());
-  ch.on('broadcast', {event:'state'}, m => { const T = m.payload; if (!T || T.code !== code) return; if (T.v !== GAME_VERSION) { Tour.msg = 'That tournament is on a different game version (' + T.v + '): reload the page'; tourLeave(true); return tourRender(); } Tour.T = T; Tour.msg = ''; clearTimeout(Tour.joinT); tourRender(); tourAutoNext(); });
+  ch.on('broadcast', {event:'state'}, m => { const T = m.payload; if (!tourStateOk(T, code)) return; if (T.v !== GAME_VERSION) { Tour.msg = 'That tournament is on a different game version (' + T.v + '): reload the page'; tourLeave(true); return tourRender(); } Tour.T = T; Tour.msg = ''; clearTimeout(Tour.joinT); tourRender(); tourAutoNext(); });
   ch.on('broadcast', {event:'hello'}, () => { if (Tour.isHost) tourBroadcast(); });
   ch.on('broadcast', {event:'result'}, m => { const p = m.payload || {}; if (Tour.isHost) tourDecide(p.r, p.m, p.w, p.score); });
   ch.subscribe(st => { if (st === 'SUBSCRIBED') { ch.track(tourMyInfo()); onReady && onReady(); } });
   return ch;
+}
+// a bracket from the channel: only the creator's game sends it (the creator ignores others'), same host as before, sane
+// sizes (a huge size froze the bracket loop) and plain-number scores / lengths (they go into innerHTML)
+function tourStateOk(T, code) {
+  if (Tour.isHost || !T || typeof T !== 'object' || T.code !== code) return false;
+  if (Tour.T && Tour.T.host !== T.host) return false;
+  if ((T.size !== 4 && T.size !== 8) || (T.target !== 7 && T.target !== 11) || !Array.isArray(T.rounds) || !Array.isArray(T.entrants)) return false;
+  for (const rd of T.rounds) if (Array.isArray(rd)) for (const M of rd) if (M && M.score) M.score = Array.isArray(M.score) ? M.score.map(x => x | 0) : null;
+  T.round = T.round | 0;
+  return true;
 }
 function tourCreate() {
   tourLeave(true);

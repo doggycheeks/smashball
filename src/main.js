@@ -234,7 +234,7 @@ function handleEvents() {
         : mine ? 'Aim at the highlighted box · click to serve' : '';
       const t = Match.target, mp = Match.score[sv] >= t - 1 && Match.score[sv] - Match.score[1 - sv] >= 1;
       // v2.8: no serve close-up at all (owner: zooming in on the server got in the way of aiming the serve)
-      FX.matchPoint = mp; FX.serveCam = 0; FX.finale = null; FX.slowmo = 1;
+      FX.matchPoint = mp; FX.finale = null; FX.slowmo = 1;
       const who = (Game.pnames && Game.pnames[svi]) || N(sv);
       showMsg(mp ? (Match.games[sv] === Math.ceil((Match.bestOf || 1) / 2) - 1 ? 'MATCH POINT' : 'GAME POINT') : mine ? 'YOUR SERVE' : partner ? 'PARTNER SERVES' : who.toUpperCase() + ' TO SERVE',
         mp ? (mine ? 'Your serve' : who + ' serving') : (isDoubles() ? (Match.serverNum === 1 ? 'First server' : 'Second server') + (hint ? ' · ' + hint : '') : hint), 'serve');
@@ -474,7 +474,7 @@ async function startMatch(mode, opts) {
   Game.startedAt = performance.now(); Game.recorded = mode === 'watch'; Game.hacked = false;   // (spectating records nothing)
   Game.stats = {rallies:0, longest:0, hits:[0, 0], perfect:[0, 0], best:[0, 0], faults:[0, 0], winners:[0, 0]};
   Game.my = {hits:0, perfect:0, best:0, won:0, lost:0, longest:0};   // v2.23.5 your own numbers for the lifetime Career stats
-  Object.assign(FX, {finale:null, slowmo:1, shake:0, serveCam:0, trail:[]}); for (const c of cams) c.userData.base = null;
+  Object.assign(FX, {finale:null, slowmo:1, shake:0, trail:[]}); for (const c of cams) c.userData.base = null;
   // v2.4.1: draw the new court once BEHIND the loading screen before showing it. The first frame of a new map compiles
   // its shaders (a second or more on a slow machine) and the canvas kept showing the last match's frozen final frame
   // while that happened - the "scene from the last game" before the new one.
@@ -573,7 +573,7 @@ function gameOver(w) {
   $('rematchBtn').style.display = watching ? 'none' : '';
   $('resTitle').textContent = Game.mode === 'local' || watching ? who + ' win' + (isDoubles() ? '!' : 's!') : won ? 'You win!' : who + (isDoubles() ? ' win' : ' wins');
   $('resScore').textContent = Game.names[0] + ' ' + Match.score[0] + ' – ' + Match.score[1] + ' ' + Game.names[1] + (Match.bestOf > 1 ? '  (games ' + Match.games[0] + '–' + Match.games[1] + ')' : '');
-  const st = Game.stats, N0 = Game.names[0], N1 = Game.names[1];
+  const st = Game.stats, N0 = esc0(Game.names[0]), N1 = esc0(Game.names[1]);   // (remote names: escaped, they go into innerHTML)
   const rows = [['Hits', st.hits[0], st.hits[1]], ['Perfect timing', st.perfect[0], st.perfect[1]],
     ['Best shot power', Math.round(st.best[0] * 100) + '%', Math.round(st.best[1] * 100) + '%'],
     ['Rallies won by forcing an error', st.winners[0], st.winners[1]], ['Faults / errors', st.faults[0], st.faults[1]]];
@@ -718,7 +718,7 @@ Net.handlers.msg = m => {
     else onlineStatus('Connected · waiting for the host to start');
   } else if (m.k === 'start' && Net.role === 'guest') startMatch('guest', {cfg:m.cfg, hostLook:m.look, ballColor:m.ball});
   else if (m.k === 'st' && Net.role === 'guest') netGuestSnapshot(m);
-  else if (m.k === 'ev' && Net.role === 'guest') { for (const e of m.ev) Sim.events.push(e); }
+  else if (m.k === 'ev' && Net.role === 'guest' && Array.isArray(m.ev)) { for (const e of m.ev) Sim.events.push(e); }
   else if ((m.k === 'in' || m.k === 'sw' || m.k === 'arm' || m.k === 'emote') && Net.role === 'host') netHostInput(m, m._idx != null ? m._idx : 1);
   else if (m.k === 'rematch' && Net.role === 'host') startMatch('host');
   else if (m.k === 'ready' && Net.role === 'host' && Game.wait && (m.g == null || m.g === Sim.gen)) {   // v2.4.1 that player is in

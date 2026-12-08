@@ -25,7 +25,7 @@ function renderHome() {
   if (typeof WHATS_NEW !== 'undefined' && WHATS_NEW[0]) {
     const W = WHATS_NEW[0];
     html += `<button class="hCard news" data-h="news"><span class="hTxt"><span class="hKick">What's new · v${W[0]}</span><span class="hBig">${W[1]}</span>
-      <span class="hSmall">${esc0(W[2][0]).slice(0, 96)}${W[2][0].length > 96 ? '…' : ''}</span></span></button>`;
+      <span class="hSmall">${esc0(W[2][0].slice(0, 96))}${W[2][0].length > 96 ? '…' : ''}</span></span></button>`;
   }
   // friends (v2.23.4, owner: moved here from the Multiplayer screen): who's online, opens the Friends screen
   html += `<button class="hCard friends" data-h="sFriends"><span class="hTxt"><span class="hKick" id="hfKick"></span><span class="hBig">Friends</span>
