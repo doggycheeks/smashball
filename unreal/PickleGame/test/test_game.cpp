@@ -10,6 +10,7 @@
 #include "pickle/game/career.h"
 #include "pickle/game/dynres.h"
 #include "pickle/game/json.h"
+#include "pickle/game/matchflow.h"
 #include "pickle/game/packs.h"
 #include "pickle/game/profile.h"
 #include "pickle/game/ranking.h"
@@ -158,6 +159,63 @@ static Json run(const std::string& k, const Json& in) {
       o.push(Json::array({c.pos.x, c.pos.y, c.pos.z, c.look.x, c.look.y, c.look.z, c.fov}));
     }
     return o;
+  }
+  // main.js: the match flow over a whole seeded match
+  if (k == "FLOW") {
+    static const std::map<std::string, std::string> none;
+    Cfg cfg; cfg.diff = in[1]["diff"].s(); cfg.target = in[1]["target"].toInt32(); cfg.bestOf = in[1]["bestOf"].toInt32();
+    std::vector<Look> looks;
+    for (auto& l : in[2].elems()) { Look L; L.paddleShape = l[0].s(); L.height = l[1].d(); L.sig = l[2].s(); looks.push_back(L); }
+    const Json& G = in[5];
+    FlowGame g; g.mode = G["mode"].s(); g.kind = G["kind"].s(); g.names.clear();
+    for (auto& v : G["names"].elems()) g.names.push_back(v.s());
+    for (auto& v : G["pnames"].elems()) g.pnames.push_back(v.s());
+    g.local.clear(); for (auto& v : G["local"].elems()) g.local.push_back(v.toInt32());
+    g.localSide = G["localSide"].toInt32(); g.looks = in[3].elems();
+    for (auto& v : in[4].elems()) g.ctrl.push_back(v.s());
+    g.lobby = G["lobby"].b(); g.lobbyAuto = G["lobbyAuto"].b(); g.lobbyHost = G["lobbyHost"].b(); g.lobbyElos = G["lobbyElos"];
+    if (G["peerElo"].isNum()) g.peerElo = G["peerElo"].d();
+    for (auto& v : G["peopleElo"].elems()) g.peopleElo.push_back(v.isNum() ? std::optional<double>(v.d()) : std::nullopt);
+    g.career = G["career"]; g.hacked = G["hacked"].b(); g.modeId = G["modeId"].s(); g.accountName = G["accountName"].s(); g.shake = G["shake"].b();
+    g.today = in[7].s(); g.nowMs = in[8].d();
+    std::string saveText = in[6].dump();
+    Json S = loadSave(&saveText, nullptr, [] { return 0.5; });
+    rng().seed(uint32_t(in[0].d()));
+    setArenaColliders({});
+    simInit(cfg, looks, std::vector<std::string>(looks.size(), "ai"));
+    for (auto& a : Sim.players) a.sig = 0.98;
+    MatchFlow F(g);
+    Json intros = Json::array(); std::string lastClip;
+    auto card = [&](const IntroCard& c) { intros.push(Json::array({c.kick, c.name, c.title, c.dev, c.meta, c.phrase, c.clip})); };
+    if (auto c = F.introStart(S)) card(*c);
+    for (int i = 0; i < 12 && F.intro; i++) if (auto c = F.introUpdate(0.7, S)) card(*c);
+    Json callouts = Json::array(), reacts = Json::array(), emotes = Json::array(), winFx = Json::array(), trail = Json::array(), res = Json::null();
+    int splits = 0, pops = 0, record = 0; long ticks = 0;
+    while (Match.state != MState::Over && ticks < 120 * 900) {
+      simTick(); ticks++;
+      if (Sim.events.empty()) continue;
+      FlowOut o = F.handle(Sim.events, S); Sim.events.clear();
+      for (auto& c : o.callouts) callouts.push(Json::array({c.text, c.sub, c.kind}));
+      for (auto& r : o.reacts) reacts.push(Json::array({r.first, r.second}));
+      for (auto& r : o.emotes) emotes.push(Json::array({r.first, r.second}));
+      for (auto& r : o.winFx) winFx.push(Json::array({r.first, r.second}));
+      for (int i : o.trailFrom) trail.push(i);
+      splits += int(o.splitSteps.size()); pops += int(o.hitPopups.size());
+      if (o.results) {
+        const Results& r = *o.results; std::string stats = F.g.names[0] + F.g.names[1], prog;
+        for (auto& row : r.rows) for (auto& c : row) stats += c;
+        for (auto& p : r.prog) prog += p;
+        res = Json::array({r.title, r.score, stats, r.sub, prog, r.rematch, r.rematchDisabled, r.rematchHidden, r.lost});
+        record += r.recordMatch;
+      }
+    }
+    const MatchStats& st = F.stats; const MyStats& my = F.my;
+    Json stJ = Json::obj({{"rallies", st.rallies}, {"longest", st.longest}, {"hits", Json::array({st.hits[0], st.hits[1]})},
+      {"perfect", Json::array({st.perfect[0], st.perfect[1]})}, {"best", Json::array({st.best[0], st.best[1]})},
+      {"faults", Json::array({st.faults[0], st.faults[1]})}, {"winners", Json::array({st.winners[0], st.winners[1]})}});
+    Json myJ = Json::obj({{"hits", my.hits}, {"perfect", my.perfect}, {"best", my.best}, {"won", my.won}, {"lost", my.lost}, {"longest", my.longest}});
+    Json fxJ = Json::array({F.fx.shake, F.fx.slowmo, F.fx.matchPoint, F.fx.finale ? Json(F.fx.finaleWinner) : Json::null()});
+    return Json::array({double(ticks), intros, callouts, reacts, emotes, winFx, splits, trail, pops, stJ, myJ, fxJ, res, record, S["prof"], S["career"]});
   }
   return Json("unknown case kind " + k);
 }

@@ -341,4 +341,109 @@ for (let n = 0; n < 40; n++) {
   emitCase('CAMERA', [seed, cfg, frames], outs);
 }
 
+// ---------------------------------------------------------------- the match flow (main.js: events, results card, intros)
+// handleEvents / gameOver / the intros are lifted out of main.js and run with settings / profile / career / ranked in one
+// scope. Everything they call that draws or plays sound is a stub that records what it was asked to show.
+const FLOW_SRC = readFile('src/settings.js') + '\n' + readFile('src/ui/ranked.js') + '\n' + readFile('src/ui/profile.js') + '\n' + readFile('src/ui/career.js') + '\n' +   // (ranked.js first: profile.js draws its card at load)
+  slice('src/ui/packs.js', 'const tierName', '\nconst ') + '\n' +
+  slice('src/ui/packs.js', 'function packsAfterRanked', 'function packsTotal') + slice('src/render/fx.js', 'function fxHit(info)', 'function fxUpdate') +
+  slice('src/main.js', '// ---------- sim events -> UI', 'const BATTLE_SLOW') + slice('src/main.js', 'function introStart()', 'function quitToMenu()') +
+  slice('src/main.js', 'function gameOver(w)', 'function togglePause()');
+const FIXED_NOW = Date.UTC(2026, 11, 8, 15, 0, 0);
+const RealDate = Date;
+class FakeDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(FIXED_NOW); } static now() { return FIXED_NOW; } }
+const TODAY = (d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())(new FakeDate());
+const strip = h => String(h).replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+function flowRig(save, game, looks) {
+  const rec = {callouts:[], reacts:[], emotes:[], winFx:[], split:[], trail:[], pops:[], record:0};
+  const els = {};
+  const el = id => els[id] || (els[id] = {id, style:{}, textContent:'', innerHTML:'', disabled:false, addEventListener() {}, offsetWidth:0,
+    classList:{_:{}, add(c) { this._[c] = true; }, remove(c) { delete this._[c]; }, contains(c) { return !!this._[c]; },
+      toggle(c, on) { if (on === undefined) on = !this._[c]; if (on) this._[c] = true; else delete this._[c]; return on; }}});
+  const store = {'pb3d-settings':JSON.stringify(save)};
+  const ls = {getItem:k => (k in store ? store[k] : null), setItem:(k, v) => { store[k] = String(v); }};
+  const FX = {trail:[], shake:0, squash:0, slowmo:1, finale:null, matchPoint:false};
+  const Visual = {rigs:looks.map((l, i) => ({look:l, react(c) { rec.reacts.push([i, c]); }, splitStep() { rec.split.push(i); }}))};
+  const env = {document:{getElementById:el}, localStorage:ls, Game:game, FX, Visual, Net:{peerElo:game.peerElo}, Lobby:{people:game.people, auto:game.lobbyAuto, host:game.lobbyHost},
+    callout:(t, sb, k) => rec.callouts.push([t, sb, k]), hudEmote:(i, t) => rec.emotes.push([i, t]), cosWinFx:(i, st) => rec.winFx.push([i, st]),
+    cosTrailFrom:i => rec.trail.push(i), hudHitResult:i => rec.pops.push(i), netHostEvents() {}, audioOnEvent() {}, replayOnEvent() {},
+    modesOnEvent:undefined, watchEvents:undefined, Watch:{viewers:{size:0}}, tutorialEvent() {}, fxBounce() {}, debugOnHit() {}, mapOnPoint() {},
+    modesGameOver:undefined, cloudRecordMatch:() => { rec.record++; }, localSides:() => game.local, setTimeout() {}, rankIcon:() => '',
+    performance:{now:() => 0}, cloudName:() => game.accountName || '', cloudQueueSave:undefined, GAME_VERSION:'9.9.9', Cloud:{user:null},
+    guestReady() {}, HUD:{hintT:0}, Date:FakeDate, Math:Object.assign(Object.create(Math), {random:mulberry32(7)})};
+  const scope = new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k]});
+  const f = new Function('scope', 'with (scope) {\n' + FLOW_SRC + '\nreturn {handleEvents, gameOver, introStart, introUpdate, S:() => S};\n}');
+  const api = f(scope); api.rec = rec; api.els = els; api.FX = FX;
+  return api;
+}
+const NAMESETS = [['You', 'CPU'], ['You', 'Dink Dawson'], ['Your team', 'The Tide Twins'], ['P1', 'P2'], ['Ann', 'Bo']];
+for (let n = 0; n < 36; n++) {
+  const np = chance(0.35) ? 4 : 2, diff = pick(['easy', 'medium', 'hard', 'legend']), target = RInt(3, 5), bestOf = chance(0.2) ? 3 : 1;
+  const mode = pick(['single', 'single', 'single', 'local', 'host', 'watch']);
+  const kind = mode === 'local' ? 'local' : mode === 'watch' ? 'casual' : pick(['casual', 'ranked', 'ranked', 'career']);
+  const names = pick(NAMESETS), looks = [];
+  for (let i = 0; i < np; i++) {
+    const l = A.aiLookFor(pick(['Kai', 'Nalu', 'Coral', 'Reef', 'Iron Ivy', 'Zed']) + i, '', '');
+    if (chance(0.4)) l.celeb = pick(['jump', 'flex', 'point', 'nope']);
+    if (chance(0.3)) l.winFx = pick(['confetti', 'fireworks']);
+    if (chance(0.3)) l.emotes = pick([['cool', 'wow', 'skull', 'rocket'], ['x'], 'bad']);
+    if (chance(0.3)) l.nick = pick(['', '  Ace  ', 'Zap']);
+    if (chance(0.3)) l.title = pick(['gold', 'dev', 'rookie', 'champ', '']);
+    if (chance(0.3)) l.phrase = pick(['', 'Bring it.']);
+    looks.push(l);
+  }
+  const local = mode === 'local' ? (np === 4 ? [0, 2] : [0, 1]) : mode === 'watch' ? [RInt(0, np - 1)] : [0];
+  const ctrl = looks.map((l, i) => mode === 'local' ? (i % 2 === 0 || np === 2 ? 'human' : 'ai') : i === 0 ? (mode === 'watch' ? 'remote' : 'human') : mode === 'host' && i === 1 ? 'remote' : 'ai');
+  const lobby = mode === 'host' && chance(0.5);
+  const tI = RInt(0, 4), career = kind === 'career' ? {t:tI, i:RInt(0, 2)} : undefined;
+  const game = {mode, kind, names, pnames:chance(0.5) ? looks.map((l, i) => pick(['', 'Pat', 'Lee'])) : undefined, local, localSide:0,
+    lobby, lobbyAuto:lobby && chance(0.5), lobbyHost:lobby && chance(0.5), lobbyElos:lobby && kind === 'ranked' ? looks.map(() => chance(0.8) ? RInt(300, 1700) : null) : undefined,
+    peerElo:mode === 'host' && chance(0.7) ? RInt(300, 1700) : null, people:{}, lastOpts:career ? {career} : {}, recorded:false, hacked:chance(0.1),
+    modeId:chance(0.1) ? 'koc' : null, looksN:looks, accountName:chance(0.5) ? 'Riley' : '', stats:null, my:null};
+  game.stats = {rallies:0, longest:0, hits:[0, 0], perfect:[0, 0], best:[0, 0], faults:[0, 0], winners:[0, 0]};
+  game.my = {hits:0, perfect:0, best:0, won:0, lost:0, longest:0};
+  if (lobby) for (let i = 0; i < np; i++) { const nm = (game.pnames || [])[i]; if (nm) game.people['p' + i] = {name:nm, elo:RInt(300, 1700), elo2:chance(0.5) ? RInt(300, 1700) : null}; }
+  // the save: a played-in profile, sometimes deep into ranked / the career, sometimes an old season
+  const save = JSON.parse(JSON.stringify(A.S()));
+  save.guestName = 'ROOKIE321'; save.shake = chance(0.85) ? 'on' : 'off';
+  Object.assign(save.prof, {xp:RInt(0, 8000), elo:RInt(0, 1800), rankedGames:RInt(0, 40), rank:RInt(0, 6), bestElo:RInt(0, 1900), peakRank:RInt(0, 6),
+    lossStreak:RInt(0, 4), lastWinDay:pick(['', TODAY, '2026-12-7']), season:pick(['', '2026-12', '2026-11']), packWins:RInt(0, 7), won:RInt(0, 30)});
+  if (chance(0.3)) save.prof.place = {prior:500, w:2, n:RInt(0, 5), won:RInt(0, 3), opp:RInt(0, 3000)};
+  if (chance(0.5)) save.prof.r2 = {elo:RInt(0, 1800), rankedGames:RInt(0, 30), season:pick(['2026-12', '2026-10'])};
+  if (kind === 'career') { save.career.done = CKEYS.filter(() => chance(0.5)); save.career.trophies = A.TOURS.map(T => T.id).filter(() => chance(0.3)); }
+  const S0 = JSON.parse(JSON.stringify(save));
+  globalThis.Date = FakeDate;
+  const F = flowRig(save, game, looks);
+  // the match: seeded like PickleCore's own test, so the C++ plays the very same points
+  const seed = RInt(1, 1e9);
+  Math.random = mulberry32(seed);
+  setArenaColliders([]);
+  const cfg = {diff, target, bestOf, weather:{wx:0, wz:0, wet:0}};
+  simInit(cfg, looks, looks.map(() => 'ai'));
+  for (const a of Sim.players) a.sig = 0.98;
+  Sim.ctrl = ctrl;   // (as the match is set up for the cards; the computer plays every player)
+  const intros = [], card = () => [F.els.introKick && F.els.introKick.textContent, F.els.introName.textContent, F.els.introTitle.textContent,
+    F.els.introTitle.classList.contains('dev'), F.els.introMeta.textContent, F.els.introPhrase.textContent, F.rec.reacts.length ? F.rec.reacts[F.rec.reacts.length - 1][1] : ''];
+  F.introStart(); if (game.intro) intros.push(card());
+  for (let k = 0; k < 12 && game.intro; k++) { const was = game.intro.i; F.introUpdate(0.7); if (game.intro && game.intro.i !== was) intros.push(card()); }
+  F.rec.reacts.length = 0;
+  Sim.ctrl = looks.map(() => 'ai');
+  let ticks = 0;
+  while (Match.state !== 'over' && ticks < 120 * 900) { simTick(); ticks++; if (Sim.events.length) F.handleEvents(); }
+  globalThis.Date = RealDate;
+  const E = F.els, R = F.rec;
+  const res = E.resTitle ? [E.resTitle.textContent, E.resScore.textContent, strip(E.resStats.innerHTML), E.resSub.textContent,
+    E.resProg && !E.resProg.classList.contains('hidden') ? strip(E.resProg.innerHTML) : '', E.rematchBtn.textContent, !!E.rematchBtn.disabled,
+    E.rematchBtn.style.display === 'none', E.results.classList.contains('lost')] : null;
+  emitCase('FLOW', [seed, cfg, looks.map(l => [l.paddleShape, l.height, l.sig]), looks, ctrl, game0(game, S0), S0, TODAY, FIXED_NOW],
+    [ticks, intros, R.callouts, R.reacts, R.emotes, R.winFx, R.split.length, R.trail, R.pops.length, game.stats, game.my,
+     [F.FX.shake, F.FX.slowmo, F.FX.matchPoint, F.FX.finale ? F.FX.finale.winner : null], res, R.record, F.S().prof, F.S().career]);
+}
+function game0(g, S0) {   // what the C++ test needs of Game
+  return {mode:g.mode, kind:g.kind, names:g.names, pnames:g.pnames || [], local:g.local, localSide:g.localSide, lobby:g.lobby, lobbyAuto:g.lobbyAuto,
+    lobbyHost:g.lobbyHost, lobbyElos:g.lobbyElos, peerElo:g.peerElo, career:g.lastOpts.career, hacked:g.hacked, modeId:g.modeId || '',
+    accountName:g.accountName, shake:S0.shake !== 'off',
+    peopleElo:g.looksN.map((_, i) => { const nm = (g.pnames || [])[i], p = Object.values(g.people).find(q => q.name === nm); return p ? (g.looksN.length > 2 && p.elo2 != null ? p.elo2 : p.elo) : null; })};
+}
+
 print(lines.join('\n'));
