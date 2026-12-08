@@ -11,6 +11,7 @@
 #include "pickle/game/dynres.h"
 #include "pickle/game/json.h"
 #include "pickle/game/matchflow.h"
+#include "pickle/game/netproto.h"
 #include "pickle/game/packs.h"
 #include "pickle/game/profile.h"
 #include "pickle/game/ranking.h"
@@ -50,6 +51,7 @@ static bool same(const Json& a, const Json& b, std::string& where, const std::st
 static Json wire(const Json& v) { return v.isUndef() ? Json("__undefined__") : Json::parse(v.dump()); }   // what JSON.stringify keeps
 static std::function<double()> mulberry(double seed) { auto r = std::make_shared<Rng>(); r->seed(uint32_t(seed)); return [r] { return r->next(); }; }
 
+static std::vector<std::vector<Json>>& netStreams() { static std::vector<std::vector<Json>> v; return v; }
 static Json run(const std::string& k, const Json& in) {
   if (k == "NUM") { Json o = Json::array(); for (auto& v : in.elems()) o.push(jsNumberToString(v.d())); return o; }
   if (k == "JSON") { bool ok; Json v = Json::parse(in.s(), &ok); return ok ? Json(v.dump()) : Json("PARSE FAILED"); }
@@ -272,6 +274,82 @@ static Json run(const std::string& k, const Json& in) {
       outs.push(out);
     }
     return Json::array({outs, binds(S2, 0), binds(S2, 1)});
+  }
+  // net.js: the host's snapshots + the events it sends, every 4 ticks of a seeded AI match
+  if (k == "HOSTNET") {
+    static const auto sortKeys = [](const Json& v, const auto& self) -> Json {
+      if (v.isArr()) { Json a = Json::array(); for (auto& x : v.elems()) a.push(self(x, self)); return a; }
+      if (!v.isObj()) return v;
+      std::vector<std::string> ks = v.keys(); std::sort(ks.begin(), ks.end());
+      Json o = Json::object(); for (auto& kk : ks) if (!v[kk].isUndef()) o.set(kk, self(v[kk], self)); return o;
+    };
+    int np = in[1].toInt32(); double slowmo = in[2].d();
+    Cfg cfg; cfg.diff = in[3].s(); cfg.target = 5; cfg.bestOf = 1;
+    std::vector<Look> looks; for (auto& l : in[4].elems()) { Look L; L.paddleShape = l[0].s(); L.height = l[1].d(); L.sig = l[2].s(); looks.push_back(L); }
+    rng().seed(uint32_t(in[0].d())); setArenaColliders({});
+    simInit(cfg, looks, std::vector<std::string>(np, "ai"));
+    for (auto& a : Sim.players) a.sig = 0.98;
+    Json out = Json::array(); std::vector<Json> evs, snaps;
+    for (int t = 0; t < 120 * 25 && Match.state != MState::Over; t++) {
+      simTick(); for (auto& e : Sim.events) evs.push_back(eventJson(e)); Sim.events.clear();
+      if (t % 4 == 3) { Json sn = snapshotObj(slowmo); snaps.push_back(sn); out.push(Json::array({sn, sortKeys(evFilter(evs), sortKeys)})); evs.clear(); }
+    }
+    netStreams().push_back(snaps);
+    return out;
+  }
+  // net.js: a guest's messages arriving at the host
+  if (k == "HOSTIN") {
+    int np = in[0].toInt32(); std::vector<Look> looks(np); std::vector<std::string> ctrl;
+    for (int i = 0; i < np; i++) ctrl.push_back(i % 2 ? "remote" : "ai");
+    Cfg cfg; simInit(cfg, looks, ctrl); Sim.gen = in[1].toInt32(); bool waiting = in[2].b();
+    auto xz = [](XZ a) { return Json::obj({{"x", a.x}, {"z", a.z}}); };
+    Json res = Json::array();
+    std::vector<bool> fromMsg(np, false);   // (a swing message's mods carry charge: null; NO_MODS has none)
+    for (auto& mm : in[3].elems()) {
+      const Json& m = mm[0]; int ix = mm[1].toInt32(); Sim.t = mm[2].d(); hostInput(m, ix, waiting);
+      if (m["k"].toString() == "sw" && !waiting && ctrl[ix] == "remote") fromMsg[ix] = m["mods"].truthy();
+      Json ins = Json::array();
+      for (auto& i : Sim.inputs) {
+        Json mods = Json::null();
+        if (i.swingMods) {
+          mods = Json::obj({{"power", i.swingMods->power}, {"curve", i.swingMods->curve}});
+          if (i.swingMods->charge) mods.set("charge", *i.swingMods->charge); else if (fromMsg[size_t(&i - &Sim.inputs[0])]) mods.set("charge", Json::null());
+        }
+        ins.push(Json::array({i.mx, i.mz, xz(i.aim), i.pos ? xz(*i.pos) : Json::null(), i.pos ? xz(i.vel) : Json::null(), i.posT ? Json(*i.posT) : Json::null(),
+          i.swing, i.swingT ? Json(*i.swingT) : Json::null(), mods, i.arm, i.emote ? Json(*i.emote) : Json::null()}));
+      }
+      Json lags = Json::array(); for (auto& v : Sim.lagOf) lags.push(v ? Json(*v) : Json::null());
+      res.push(ins); res.push(Json::array({Sim.remoteLag, lags}));
+    }
+    return res;
+  }
+  // main.js guestFrame: a guest / spectator drawing a recorded stream that arrives unevenly
+  if (k == "GUESTNET") {
+    const std::vector<Json>& stream = netStreams().at(size_t(in[0].toInt32()));
+    int np = in[1].toInt32(); bool watching = in[5].b();
+    std::vector<Look> looks(np); simInit(Cfg{}, looks, std::vector<std::string>(np, "remote"));
+    NetLink N; N.via = in[2].s(); N.rtt = in[3].d(); if (!in[4].isNullish()) N.myIdx = in[4].toInt32();
+    const Json& arr = in[6]; double acc = 0; long tickCount = 0; Json frames = Json::array();
+    int f = 0;
+    for (auto& fr : in[7].elems()) {
+      double dt = fr[0].d(), now = fr[1].d();
+      for (auto& ai : fr[2].elems()) guestSnapshot(N, stream.at(size_t(arr[ai.toInt32()][1].toInt32())), now);
+      const int mi = N.myIdx ? *N.myIdx : 1; Input& inp = Sim.inputs[mi];
+      if (!watching) { inp.mx = fr[3][0].d(); inp.mz = fr[3][1].d(); inp.aim = {fr[3][2]["x"].d(), fr[3][2]["z"].d()}; }
+      GuestFrame G = guestFrame(N, now, dt, watching, acc, tickCount);
+      std::vector<Json> sent = G.send;
+      if (fr[4].b()) { Mods md; md.power = true; md.curve = 1; md.charge = 0.6; sent.push_back(guestSwingMsg(N, now, md)); }
+      if (f % 3 == 0 || !sent.empty()) {
+        Json pl = Json::array();
+        for (auto& a : Sim.players) pl.push(Json::array({a.pos.x, a.pos.z, a.prev.x, a.prev.z, a.prev.y, a.vel.x, a.sig,
+          a.swing ? Json(a.swing->tc) : Json::null(), a.dive ? Json(a.dive->ts) : Json::null(), a.frozen}));
+        Json sj = Json::array(); for (auto& m : sent) sj.push(m);
+        frames.push(Json::array({f, Sim.t, Json::array({Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z, Sim.ball.v.x, Sim.ball.w.y}), stateName(Match.state),
+          Json::array({Match.score[0], Match.score[1]}), Match.serverIdx, pl, Clock.tickStart, Clock.span, Json::array({acc, double(tickCount)}), sj}));
+      }
+      f++;
+    }
+    return Json::array({frames, N.jit});
   }
   return Json("unknown case kind " + k);
 }

@@ -211,7 +211,7 @@ static std::optional<Goal> assistGoal(const Athlete& a) {
   if (!A.plan) return std::nullopt;
   return Goal{A.plan->x, A.plan->z, clamp((1.5 - (A.plan->tHit - Sim.t)) / 0.6, 0, 1)};
 }
-static void driveHuman(Athlete& a, Input& inp, double dt) {
+void driveHuman(Athlete& a, Input& inp, double dt) {
   if (a.alt > 0) a.alt = std::max(0.0, a.alt - 4 * dt);
   auto wb = walkbackVel(a, dt); AssistT& A = Assist[a.idx];
   if (wb) { A.disp.reset(); moveAthlete(a, wb->x, wb->z, dt); return; }
@@ -392,7 +392,7 @@ void simBall() {
       continue;
     }
     for (const auto& e : evs) {
-      Event be = ev("ball"); be.n["kind"] = int(e.type); be.n["x"] = e.x; be.n["y"] = e.y; be.n["z"] = e.z; be.n["impact"] = e.impact; emit(be);
+      Event be = ev("ball"); be.n["kind"] = int(e.type); be.n["f"] = e.f; be.n["x"] = e.x; be.n["y"] = e.y; be.n["z"] = e.z; be.n["impact"] = e.impact; emit(be);
       rulesOnBall(e);
     }
     bodyCollide(b);

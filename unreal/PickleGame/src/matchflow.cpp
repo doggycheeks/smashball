@@ -36,17 +36,33 @@ std::string emoteText(const std::string& id) { for (auto& e : EMOTES) if (e.firs
 
 Json eventJson(const Event& e) {
   static const char* BOOLS[] = {"legal", "sideOut", "secondServer", "final", "crown", "dethroned", "practice", "tutorial", "dive", "live"};
+  if (e.type == "ball") {   // {type:'ball', e:{type, f, x, y | z, impact}} (the physics event, as physics.js makes it)
+    static const char* EVK[] = {"bounce", "net", "tape", "wall"};
+    const int kind = e.num("kind"); auto n = [&](const char* k) { auto it = e.n.find(k); return it == e.n.end() ? Json() : Json(it->second); };
+    Json be = Json::obj({{"type", EVK[kind]}, {"f", n("f")}, {"x", n("x")}});
+    if (kind == 0) { be.set("z", n("z")); be.set("impact", n("impact")); }
+    else if (kind == 3) { be.set("y", n("y")); be.set("z", n("z")); be.set("impact", n("impact")); }
+    else be.set("y", n("y"));
+    return Json::obj({{"type", "ball"}, {"e", be}});
+  }
   Json o = Json::obj({{"type", e.type}});
   for (auto& [k, v] : e.n) {
     bool isBool = false; for (auto* b : BOOLS) if (k == b) isBool = true;
     o.set(k, isBool ? Json(v != 0) : Json(v));
   }
   for (auto& [k, v] : e.s) o.set(k, v);
-  if (e.type == "hit" && Sim.lastContact) {   // info = Sim.lastContact: the contact + the shot it made
+  if (e.type == "hit" && Sim.lastContact) {   // info = Sim.lastContact: the contact + the shot it made (sim.js applyHit)
     const LastContact& c = *Sim.lastContact; const ShotResult& s = c.shot;
-    o.set("info", Json::obj({{"side", c.side}, {"t", c.t}, {"faceSide", c.faceSide}, {"type", strokeName(s.type)}, {"dtc", s.dtc}, {"qT", s.qT},
-      {"sweet", s.sweet}, {"edge", s.edge}, {"drive", s.drive}, {"curve", s.curve}, {"serveZone", s.serveZone}, {"dive", s.dive},
-      {"power", s.power}, {"sig", s.sig}}));
+    auto v3 = [](const V3& v) { return Json::obj({{"x", v.x}, {"y", v.y}, {"z", v.z}}); };
+    Json in = Json::obj({{"side", c.side}, {"p", v3(c.p)}, {"t", c.t}, {"faceSide", c.faceSide}, {"type", strokeName(s.type)}, {"dtc", s.dtc}, {"qT", s.qT},
+      {"sweet", s.sweet}, {"edge", s.edge}, {"lx", s.lx}, {"ly", s.ly}, {"drive", s.drive}, {"curve", s.curve}});
+    if (s.charge) in.set("charge", *s.charge);
+    if (!s.serveZone.empty()) in.set("serveZone", s.serveZone);
+    if (s.dive) in.set("dive", true);
+    in.set("v", v3(s.v)); in.set("w", v3(s.w)); in.set("power", s.power);
+    in.set("target", s.target ? Json::obj({{"x", s.target->x}, {"z", s.target->z}}) : Json::null());
+    if (!s.sig.empty()) in.set("sig", s.sig);
+    o.set("info", in);
   }
   if (e.type == "rallyEnd" && !e.n.count("tutorial")) o.set("games", Json::array({Match.games[0], Match.games[1]}));
   return o;

@@ -95,6 +95,7 @@ constexpr double REWIND_MAX = 0.5;   // a guest swing is replayed from at most t
 bool remoteSwing(Athlete& a, double t0, XZ aim, const Mods* mods);
 void histClear();
 void startSwing(Athlete& a, XZ aim, const Mods* mods, std::optional<double> tBody = std::nullopt);
+void driveHuman(Athlete& a, Input& inp, double dt);   // a human player: keys + auto-move (also the online guest predicting itself)
 void moveAthlete(Athlete& a, double desX, double desZ, double dt, double accelK = 1);
 void clampAthlete(Athlete& a);
 bool ballComing(int side);

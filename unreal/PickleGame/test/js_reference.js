@@ -526,4 +526,75 @@ for (let n = 0; n < 60; n++) {
   emitCase('INPUT', [np, seed, S2, steps], [outs, I.binds(0), I.binds(1)]);
 }
 
+// ---------------------------------------------------------------- the online protocol (net.js + main.js guestFrame)
+const NET_SRC = slice('src/net.js', 'const NET_INTERP', 'const NET_P2P_WAIT') + slice('src/net.js', 'const Net = {', '// render delay') + slice('src/net.js', 'function netInterp()', 'function netServerWake') +
+  slice('src/net.js', 'function netSend(label', 'async function netHost()') + slice('src/net.js', 'const r3 = v =>', null) +
+  'let guestAcc = 0, tickCount = 0;\nconst hackNet = f => 0;\n' + slice('src/main.js', 'function guestSwing(mods)', '// ---------- flow ----------') +
+  '\nreturn {Net, netSnapshotObj, netEvFilter, netHostInput, netGuestSnapshot, netHostNow, netInterp, netEvery, guestFrame, guestSwing,' +
+  ' acc:() => [guestAcc, tickCount]};';
+const sortKeys = v => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, sortKeys(v[k])])) : v;
+function netRig(env) {
+  const scope = Object.assign({localStorage:{getItem:() => null}, Game:{mode:'guest', wait:null}, FX:{slowmo:1}, drawFrame() {}, _bp:{set() {}}}, env);
+  return new Function('scope', 'with (scope) {\n' + NET_SRC + '\n}')(new Proxy(scope, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+}
+const STREAMS = [];
+for (let n = 0; n < 6; n++) {   // host: snapshots + the events sent, every 4 ticks of a seeded AI match
+  const np = n % 3 === 2 ? 4 : 2, seed = 9100 + n, slowmo = pick([1, 1, 0.55]);
+  const looks = Array.from({length:np}, (l, k) => ({paddleShape:pick(['round', 'wide']), height:R(0.9, 1.1), sig:pick(['super', 'freeze', 'banana'])}));
+  const diff = pick(['easy', 'hard']);
+  Math.random = mulberry32(seed); setArenaColliders([]);
+  simInit({diff, target:5, bestOf:1}, looks, looks.map(() => 'ai'));
+  for (const a of Sim.players) a.sig = 0.98;
+  const N = netRig({FX:{slowmo}});
+  const out = [], snaps = []; let evs = [];
+  for (let t = 0; t < 120 * 25 && Match.state !== 'over'; t++) {
+    simTick(); evs.push(...Sim.events); Sim.events.length = 0;
+    if (t % 4 === 3) { const s = N.netSnapshotObj(); snaps.push(JSON.parse(JSON.stringify(s))); out.push([s, sortKeys(N.netEvFilter(evs))]); evs = []; }
+  }
+  STREAMS.push({np, snaps});
+  emitCase('HOSTNET', [seed, np, slowmo, diff, looks.map(l => [l.paddleShape, l.height, l.sig]), looks.map(() => 'ai')], out);
+}
+for (let n = 0; n < 40; n++) {   // host: a guest's messages
+  const np = chance(0.3) ? 4 : 2; simInit({diff:'medium', target:11, bestOf:1}, Array.from({length:np}, () => ({})), Array.from({length:np}, (x, k) => k % 2 ? 'remote' : 'ai'));
+  Sim.gen = RInt(0, 3); const game = {mode:'host', wait:chance(0.2) ? new Set([1]) : null};
+  const N = netRig({Game:game}); const res = [], msgs = [];
+  for (let k = 0; k < 8; k++) {
+    const idx = RInt(0, np - 1), kind = pick(['in', 'in', 'sw', 'sw', 'arm', 'emote', 'bogus']);
+    const m = {k:kind};
+    if (kind === 'in') Object.assign(m, {mx:R(-1, 1), mz:R(-1, 1), aim:{x:R(-3, 3), z:R(-6, 6)}, x:R(-3, 3), z:R(-7, 7), vx:R(-4, 4), vz:R(-4, 4), g:RInt(0, 3), lag:pick([R(0, 0.6), undefined, 'x']), h:pick([0, 0.3, undefined])});
+    if (kind === 'sw') Object.assign(m, {t:R(0, 5), aim:chance(0.8) ? {x:R(-3, 3), z:R(-6, 6)} : undefined, mods:chance(0.8) ? {power:chance(0.5), curve:pick([-1, 0, 1, 2.7]), charge:pick([undefined, null, R(-0.5, 1.5)])} : undefined});
+    if (kind === 'emote') m.n = pick([0, 2, 7, -3]);
+    Sim.t = R(0, 5); N.netHostInput(m, idx); msgs.push([m, idx, Sim.t]);
+    res.push(Sim.inputs.map(i => [i.mx, i.mz, i.aim, i.pos || null, i.vel || null, i.posT ?? null, i.swing, i.swingT ?? null, i.swingMods || null, !!i.arm, i.emote ?? null]),
+      [Sim.remoteLag, Sim.lagOf.map(v => v ?? null)]);
+  }
+  emitCase('HOSTIN', [np, Sim.gen, !!game.wait, msgs], wire(res));
+}
+for (let n = 0; n < 8; n++) {   // guest: draw a recorded stream that arrives unevenly, predicting its own player
+  const S0 = STREAMS[n % STREAMS.length], np = S0.np, via = pick(['p2p', 'relay', 'server']), watching = n % 4 === 3;
+  const myIdx = watching ? null : pick(np === 4 ? [1, 2, 3] : [1]);
+  simInit({diff:'medium', target:5, bestOf:1}, Array.from({length:np}, () => ({paddleShape:'round', height:1, sig:'super'})), Array.from({length:np}, () => 'remote'));
+  let now = 5000; const sent = [], game = {mode:watching ? 'watch' : 'guest'};
+  const N = netRig({Game:game, performance:{now:() => now}});
+  Object.assign(N.Net, {via, rtt:R(0.03, 0.3), myIdx, ch:{state:{readyState:'open', send:x => sent.push(JSON.parse(x))}, ctrl:{readyState:'open', send:x => sent.push(JSON.parse(x))}}});
+  const arrivals = S0.snaps.slice(0, 360).map((s, i) => [5000 + s.t * 1000 + 60 + R(0, via === 'relay' ? 140 : 40), s, i]).sort((a, b) => a[0] - b[0]);
+  let ai = 0; const frames = [], inputs = [];
+  for (let f = 0; f < 700; f++) {
+    const dt = R(0.012, 0.022); now += dt * 1000;
+    const arrived = [];
+    while (ai < arrivals.length && arrivals[ai][0] <= now) { N.netGuestSnapshot(arrivals[ai][1]); arrived.push(ai); ai++; }
+    const mi = myIdx ?? 1, inp = Sim.inputs[mi];
+    if (!watching) { inp.mx = Math.round(Math.sin(f * 0.05) * 100) / 100; inp.mz = Math.round(Math.cos(f * 0.031) * 100) / 100; inp.aim = {x:R(-2, 2), z:R(-6, -2)}; }
+    const press = !watching && f % 97 === 50;
+    inputs.push([dt, now, arrived, watching ? null : [inp.mx, inp.mz, inp.aim], press]);
+    sent.length = 0;
+    N.guestFrame(dt);
+    if (press) N.guestSwing({power:true, curve:1, charge:0.6});
+    if (f % 3 === 0 || sent.length) frames.push([f, Sim.t, [Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z, Sim.ball.v.x, Sim.ball.w.y], Match.state, Match.score.slice(), Match.serverIdx,
+      Sim.players.map(a => [a.pos.x, a.pos.z, a.prev.x, a.prev.z, a.prev.y || 0, a.vel.x, a.sig, a.swing ? a.swing.tc : null, a.dive ? a.dive.ts : null, a.frozen]),
+      Clock.tickStart, Clock.span, N.acc(), JSON.parse(JSON.stringify(sent))]);
+  }
+  emitCase('GUESTNET', [n % STREAMS.length, np, via, N.Net.rtt, myIdx, watching, arrivals.map(a => [a[0], a[2]]), inputs], [frames, N.Net.jit]);
+}
+
 print(lines.join('\n'));
