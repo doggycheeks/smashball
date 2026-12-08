@@ -149,19 +149,22 @@ def link(ob):
 
 
 # ---------------------------------------------------------------- export / preview
-def export_glb(name, objects=None, animations=False, quality=82):
+def export_glb(name, objects=None, animations=False, quality=82, **kw):
+    """kw: extra / overriding glTF exporter options (e.g. export_extras=True, export_morph_normal=False)."""
     path = os.path.join(MODELS, name)
     bpy.ops.object.select_all(action='DESELECT')
     if objects:
         for o in objects:
             o.select_set(True)
-    bpy.ops.export_scene.gltf(
+    opts = dict(
         filepath=path, export_format='GLB', use_selection=bool(objects),
         export_image_format='WEBP', export_image_quality=quality,
         export_yup=True, export_apply=False, export_normals=True, export_tangents=False,
         export_materials='EXPORT', export_skins=True, export_morph=True, export_morph_normal=True,
         export_animations=animations, export_animation_mode='ACTIONS', export_draco_mesh_compression_enable=False,
         export_attributes=True)
+    opts.update(kw)
+    bpy.ops.export_scene.gltf(**opts)
     print('exported', path, os.path.getsize(path) // 1024, 'KB')
     return path
 

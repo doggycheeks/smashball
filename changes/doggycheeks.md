@@ -1,6 +1,17 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-08 · v2.24.0 · cosmetics built in Blender
+What: owner asked for the code-built cosmetics to be rigged meshes in Blender. Hair styles (afro / curls / mohawk /
+spiky), fun headwear, the crown, glasses, earrings, watches and necklaces are now built by blender/build_cosmetics.py
+into assets/models/cosmetics.glb (skinned to the athlete skeleton, shape keys per body type / hair / long sleeves) and
+bound at runtime (`bindExtra`). Looks match the old ones; fixes: fit for every body type, crown fits every hair,
+headphone cups follow big hair, watch hugs the wrist. Game file ~5.5 MB bigger.
+Files: blender/build_cosmetics.py (new), blender/pb_lib.py (export_glb **kw), assets/models/cosmetics.glb (new),
+assets/maps.json, src/render/cosmetics.js, src/render/models.js, CLAUDE.md, unreal/ROADMAP.md, src/version.js, src/ui/whatsnew.js
+Don't undo: don't bring the runtime builders / `cosFit` back; after any athlete.glb change re-run build_cosmetics.py
+(it measures the final glb) or the pieces drift off the body.
+
 ## 2026-12-08 · no game version (unreal/ only) · Unreal port started
 What: owner wants an Unreal Engine version (browser game stays the live one). New `unreal/` folder: ROADMAP.md (plan,
 first-playable milestone, "later" list) and PickleCore, the src/core gameplay (physics, swings, rules, sim, AI, mode
