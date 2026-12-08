@@ -14,7 +14,9 @@
 #include "pickle/game/packs.h"
 #include "pickle/game/profile.h"
 #include "pickle/game/ranking.h"
+#include "pickle/game/input.h"
 #include "pickle/game/settings.h"
+#include "pickle/game/setup.h"
 #include "pickle/game/survival.h"
 
 using namespace pickle;
@@ -216,6 +218,60 @@ static Json run(const std::string& k, const Json& in) {
     Json myJ = Json::obj({{"hits", my.hits}, {"perfect", my.perfect}, {"best", my.best}, {"won", my.won}, {"lost", my.lost}, {"longest", my.longest}});
     Json fxJ = Json::array({F.fx.shake, F.fx.slowmo, F.fx.matchPoint, F.fx.finale ? Json(F.fx.finaleWinner) : Json::null()});
     return Json::array({double(ticks), intros, callouts, reacts, emotes, winFx, splits, trail, pops, stJ, myJ, fxJ, res, record, S["prof"], S["career"]});
+  }
+  // main.js startMatch's decisions (+ weather.js weatherPick)
+  if (k == "SETUP") {
+    auto rnd = mulberry(uint32_t(in[5].d()));
+    const Json& net = in[4];
+    MatchSetup m = matchSetup(in[0].s(), in[1], in[2], in[3].s(), AI_NAMES, rnd, net["peerName"].s(), net["peerLook"], net["ranked"].b());
+    const FlowGame& g = m.game;
+    auto strs = [](const std::vector<std::string>& v) { Json a = Json::array(); for (auto& x : v) a.push(x.empty() ? Json::null() : Json(x)); return a; };
+    Json looks = Json::array(); for (auto& l : g.looks) looks.push(l);
+    Json local = Json::array(); for (int i : g.local) local.push(i);
+    return Json::array({m.cfg, m.mapId, looks, strs(g.ctrl), Json::array({g.kind, g.lobby, g.lobbyElos, local, g.localSide, strs(g.names),
+      g.pnames.empty() ? Json::null() : strs(g.pnames), g.modeId.empty() ? Json::null() : Json(g.modeId), m.mapId})});
+  }
+  // main.js controls: charge, swing modifiers, movement, aim
+  if (k == "INPUT") {
+    int np = in[0].toInt32(); const Json& S2 = in[2];
+    rng().seed(uint32_t(in[1].d())); setArenaColliders({});
+    Cfg cfg; cfg.diff = "medium"; cfg.target = 11; cfg.bestOf = 1;
+    std::vector<Look> looks(np); for (auto& L : looks) { L.paddleShape = "round"; L.height = 1; L.sig = "super"; }
+    simInit(cfg, looks, std::vector<std::string>(np, "ai"));
+    ChargeSlots C; Json outs = Json::array();
+    auto xz = [](XZ a) { return Json::obj({{"x", a.x}, {"z", a.z}}); };
+    for (auto& st : in[3].elems()) {
+      const std::string sn = st["state"].s();
+      Match.state = sn == "serve" ? MState::Serve : sn == "serving" ? MState::Serving : sn == "rally" ? MState::Rally : MState::Point;
+      Match.serverIdx = st["serverIdx"].toInt32(); Match.serverX = st["serverX"].d();
+      for (int i = 0; i < np; i++) { Sim.players[i].pos.x = st["pl"][i][0].d(); Sim.players[i].pos.z = st["pl"][i][1].d(); }
+      double t = st["t"].d(); const std::string op = st["op"].s(), mode = st["mode"].s();
+      int slot = st["slot"].toInt32(), idx = st["idx"].toInt32();
+      const Json& keys = st["keys"];
+      auto down = [&](const std::string& c) { return keys[c].b(); };
+      Json out;
+      if (op == "start") {
+        ChargeGate gate; gate.paused = st["paused"].b(); gate.intro = st["intro"].b();
+        chargeStart(C, slot, idx, st["power"].b(), gate, t);
+        const auto& c = C.slot[slot]; out = c ? Json::array({c->t0, c->power, c->serve}) : Json::null();
+      } else if (op == "release") {
+        out = Json::array({false, Json::null()});
+        if (auto r = chargeRelease(C, slot, st["t2"].d())) {
+          Held h = heldMods(S2, mode == "local", slot, r->power, down);
+          Mods m = swingMods(r->power, h.power, h.curve, r->charge);
+          out = Json::array({true, Json::obj({{"power", m.power}, {"curve", m.curve}, {"charge", *m.charge}})});
+        }
+      } else if (op == "aim") {
+        int side = Sim.players[idx].side; double r = st["r"].d(), f = st["f"].d();
+        XZ a{st["aimIn"]["x"].d(), st["aimIn"]["z"].d()};
+        out = Json::array({xz(keyAim(side, r, f)), xz(aimFor(idx, a)), xz(aimFor(idx, keyAim(side, r, f)))});
+      } else {
+        double r = st["r"].d(), f = st["f"].d(); Move a = toWorld(0, r, f), b = toWorld(1, r, f);
+        out = Json::array({Json::obj({{"mx", a.mx}, {"mz", a.mz}}), Json::obj({{"mx", b.mx}, {"mz", b.mz}})});
+      }
+      outs.push(out);
+    }
+    return Json::array({outs, binds(S2, 0), binds(S2, 1)});
   }
   return Json("unknown case kind " + k);
 }

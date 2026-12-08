@@ -113,10 +113,19 @@ std::string skinFromT(double t) {
   return "#" + colorHexString(colorLerp(colorFromHex(SKINS[i][0]), colorFromHex(SKINS[i + 1][0]), f - i));
 }
 
-Json aiLookFor(const std::string& name, const std::string& shirt, const std::string& shorts) {
-  static const Json AI_LOOK = Json::obj({{"paddleColor", "#1d4ed8"}, {"paddleShape", "elongated"}, {"gripColor", "#111111"}, {"shirt", "#f97316"},
+const Json& aiLookDefaults() {
+  static const Json d = Json::obj({{"paddleColor", "#1d4ed8"}, {"paddleShape", "elongated"}, {"gripColor", "#111111"}, {"shirt", "#f97316"},
     {"shorts", "#333333"}, {"skin", "#8d5524"}, {"headwear", "headband"}, {"headColor", "#ffffff"}, {"body", "strong"}, {"hair", "buzz"},
     {"hairColor", "#1a1410"}, {"top", "tee"}, {"bottom", "shorts"}, {"shoeColor", "#202020"}, {"height", 1.02}});
+  return d;
+}
+const Json& p2LookDefaults() {
+  static const Json d = [] { Json o = Json::object(); assign(o, aiLookDefaults()); assign(o, Json::obj({{"shirt", "#e11d48"}, {"shorts", "#1f2937"}, {"paddleColor", "#f59e0b"}, {"hair", "ponytail"}, {"body", "athletic"}, {"skin", "#e0ac69"}, {"headwear", "visor"}, {"top", "tank"}, {"bottom", "skort"}})); return o; }();
+  return d;
+}
+
+Json aiLookFor(const std::string& name, const std::string& shirt, const std::string& shorts) {
+  const Json& AI_LOOK = aiLookDefaults();
   static const std::vector<std::string> AI_HAIR = {"buzz", "short", "ponytail", "bun", "long", "none", "curls", "spiky"};
   static const std::vector<double> AI_SKIN = {0.1, 0.3, 0.5, 0.7, 0.9};
   static const std::vector<std::string> AI_BODY = {"athletic", "slim", "strong", "curvy"};

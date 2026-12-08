@@ -446,4 +446,84 @@ function game0(g, S0) {   // what the C++ test needs of Game
     peopleElo:g.looksN.map((_, i) => { const nm = (g.pnames || [])[i], p = Object.values(g.people).find(q => q.name === nm); return p ? (g.looksN.length > 2 && p.elo2 != null ? p.elo2 : p.elo) : null; })};
 }
 
+// ---------------------------------------------------------------- match setup (startMatch's decisions) + weatherPick
+const SETUP_SRC = readFile('src/settings.js') + '\n' + slice('src/main.js', 'const P2_LOOK', '\n') + '\n' + slice('src/render/weather.js', 'const WEATHERS', 'const WX') +
+  'function setupMatch(mode, opts) {\n' + slice('src/main.js', "  mode = mode || 'single'; opts = opts || {};", "  app = 'loading'; showLoading") +
+  slice('src/main.js', '  let mapId = ', '  try { await AssetLib') + slice('src/main.js', '  const cfg = opts.cfg ||', '  setBodyStyle();') +
+  slice('src/main.js', '  const oppLooks =', '  rebuildPlayers(looks);') + slice('src/main.js', '  const ctrl = W ?', '  simInit(cfg, looks, ctrl);') +
+  '  return {cfg, mapId, looks, ctrl};\n}\n';
+class NoSort extends Array { sort() { return this; } }   // (the name pool's shuffle is the browser's sort: the C++ gets the pool)
+const anyEl2 = new Proxy(function () {}, {get:(t, k) => k === Symbol.toPrimitive ? () => "" : anyEl2, set:() => true, apply:() => anyEl2});
+const MAPIDS = ['stadium', 'rooftop', 'park', 'beach', 'gym', 'wimbledon'];
+for (let n = 0; n < 160; n++) {
+  const seed = RInt(1, 1e9), save = JSON.parse(JSON.stringify(A.S()));
+  save.diff = pick(['easy', 'medium', 'hard', 'legend', 'bogus']); save.court = pick(['bluegreen', 'redgray']); save.shirt = pick(['#123456', '']);
+  if (chance(0.2)) save.p2 = {shirt:'#0f0f0f'};
+  const mode = pick(['single', 'single', 'local', 'host', 'guest', 'tutorial', 'watch']), opts = {};
+  const maybe = (k, vals, p) => { if (chance(p || 0.4)) opts[k] = pick(vals); };
+  maybe('format', ['singles', 'doubles', 'doubles']); maybe('diff', ['easy', 'hard', 'legend', 'bogus']); maybe('map', MAPIDS.concat(['random', 'bogus']));
+  maybe('bestOf', [1, 3, '3']); maybe('kind', ['ranked', 'career', 'casual']); maybe('oppNames', [['Kai', 'Nalu'], ['Solo']], 0.3);
+  maybe('partnerName', ['Sandy'], 0.2); maybe('teamName', ['The Wave Riders'], 0.2); maybe('partnerLook', [{shirt:'#abcdef', hair:'bun'}], 0.15);
+  maybe('oppLooks', [[{shirt:'#111111'}, {shirt:'#222222'}], [{shirt:'#333333'}]], 0.2); maybe('practice', [true, false], 0.2); maybe('weather', [true, true, false], 0.6);
+  maybe('modeCfg', [{rally:true}, {koc:true, target:7}, {mini:true}], 0.2); maybe('modeId', ['koc', 'surv'], 0.15);
+  maybe('career', [{t:2, i:1}], 0.15); maybe('hostLook', [{shirt:'#999999'}], 0.2);
+  if (chance(0.12)) opts.cfg = pick([{format:'doubles', map:'beach', diff:'hard', target:7}, {diff:'easy', map:'nowhere'}]);
+  if (mode !== 'watch' && chance(0.15)) opts.lobby = {looks:[{shirt:'#a1a1a1'}, {shirt:'#b2b2b2'}, {shirt:'#c3c3c3'}, {shirt:'#d4d4d4'}],
+    pnames:['Ana', 'Bo', 'Cy', 'Di'], myIdx:RInt(0, 3), ctrl:['remote', 'remote', 'ai', 'human'], elos:chance(0.5) ? [500, 600, 700, 800] : undefined};
+  if (mode === 'watch') opts.watch = {looks:[{shirt:'#010101'}, {shirt:'#020202'}], names:['Xi', 'Yo'], pnames:chance(0.5) ? ['Xi', 'Yo'] : undefined, idx:RInt(0, 1)};
+  const net = {peerName:pick(['', 'Pat']), peerLook:chance(0.5) ? {shirt:'#777777'} : null, ranked:chance(0.3)};
+  const lastMap = pick(MAPIDS.concat(['']));
+  const store = {'pb3d-settings':JSON.stringify(save)};
+  const game = {lastMap};
+  const env = {document:{getElementById:() => anyEl2}, localStorage:{getItem:k => (k in store ? store[k] : null), setItem() {}}, Game:game, Net:net,
+    MAPS:Object.fromEntries(MAPIDS.map(k => [k, {}])), AI_NAMES:NoSort.from(['Alex', 'Sam', 'Jordan', 'Riley', 'Casey', 'Morgan', 'Taylor', 'Jamie', 'Quinn', 'Avery', 'Rowan', 'Skyler']),
+    qmClose() {}, tutorialStop() {}, replayReset() {}, cloudQueueSave:undefined, GAME_VERSION:'9.9.9', Math:Object.assign(Object.create(Math), {random:mulberry32(seed)})};
+  const f = new Function('scope', 'with (scope) {\n' + SETUP_SRC + '\nreturn {setupMatch, S:() => S};\n}');
+  const api = f(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k]}));
+  const S1 = wire(api.S());
+  const r = api.setupMatch(mode, opts);
+  emitCase('SETUP', [mode, opts, S1, lastMap, net, seed], [r.cfg, r.mapId, wire(r.looks), r.ctrl,
+    [game.kind, game.lobby, game.lobbyElos, game.local, game.localSide, game.names, game.pnames, game.modeId, game.lastMap]]);
+}
+
+// ---------------------------------------------------------------- controls: charge, swing mods, movement, aim
+const INPUT_SRC = 'let mouseRight = false;\n' + slice('src/main.js', 'const KEY_DEF = {', '// v2.2 gamepads') + slice('src/main.js', 'function heldMods', '// v2.2 hold to charge') +
+  slice('src/main.js', 'const CHARGE_T = 0.7', '// v2.2 emotes') + slice('src/main.js', 'function swingPressed(k', "addEventListener('keydown'") +
+  slice('src/main.js', 'function aimFor(idx, aim)', 'function mouseAim') + slice('src/main.js', 'function toWorld(side', 'function readInputs()') +
+  '\nreturn {Charge, chargeLevel, chargeStart, chargeRelease, swingPressed, aimFor, toWorld, keyAim, binds};';
+for (let n = 0; n < 60; n++) {
+  const np = chance(0.3) ? 4 : 2, seed = RInt(1, 1e9);
+  Math.random = mulberry32(seed); setArenaColliders([]);
+  simInit({diff:'medium', target:11, bestOf:1}, Array.from({length:np}, () => ({paddleShape:'round', height:1, sig:'super'})), Array.from({length:np}, () => 'ai'));
+  const keys = {}, game = {mode:pick(['single', 'local', 'host']), paused:false, intro:null, wait:null};
+  const S2 = {keybinds:chance(0.5) ? {p1:{swing:'KeyJ', power:'KeyK'}, p2:{}} : undefined};
+  const env = {S:S2, keys, Game:game, Pad:[{}, {}], app:'game', localSides:() => game.mode === 'local' ? (np === 4 ? [0, 2] : [0, 1]) : [0],
+    tutorialOnSwing:undefined, guestSwing() {}};
+  const I = new Function('scope', 'with (scope) {\n' + INPUT_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+  const steps = [], outs = [];
+  for (let k = 0; k < 40; k++) {
+    // the match moment
+    Match.state = pick(['serve', 'serving', 'rally', 'point']); Match.serverIdx = RInt(0, np - 1); Match.serverX = pick([1.5, -1.5]);
+    for (const a of Sim.players) { a.pos.x = R(-4, 4); a.pos.z = (a.side === 0 ? 1 : -1) * R(0.5, 9); }
+    Sim.t = R(0, 100); game.paused = chance(0.05); game.intro = chance(0.05) ? {} : null;
+    for (const c of ['ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE', 'KeyK', 'Comma', 'Period']) keys[c] = chance(0.2);
+    const slot = game.mode === 'local' ? RInt(0, 1) : 0, idx = env.localSides()[slot], op = pick(['start', 'start', 'release', 'release', 'aim', 'move']);
+    const st = {state:Match.state, serverIdx:Match.serverIdx, serverX:Match.serverX, pl:Sim.players.map(a => [a.pos.x, a.pos.z]), t:Sim.t, paused:game.paused, intro:!!game.intro, mode:game.mode, slot, idx, op, keys:Object.assign({}, keys)};
+    let out;
+    if (op === 'start') { st.power = chance(0.3); I.chargeStart(slot, st.power); const c = I.Charge[slot]; out = c ? [c.t0, c.power, c.serve] : null; }
+    else if (op === 'release') {
+      Sim.t += R(0, 1.5); st.t2 = Sim.t; Sim.inputs[idx].swing = false; Sim.inputs[idx].swingMods = null;
+      // what's held: power / curve keys, as heldMods reads them (local: that player's keys, else the solo keys)
+      const km = game.mode === 'local' ? [I.binds(slot)] : null;
+      I.chargeRelease(slot);
+      st.held = [!!Sim.inputs[idx].swingMods && Sim.inputs[idx].swingMods.power, Sim.inputs[idx].swingMods ? Sim.inputs[idx].swingMods.curve : 0];
+      out = [Sim.inputs[idx].swing, Sim.inputs[idx].swingMods];
+    } else if (op === 'aim') { st.r = RInt(-1, 1); st.f = RInt(-1, 1); st.aimIn = {x:R(-6, 6), z:R(-10, 10)};
+      out = [I.keyAim(Sim.players[idx].side, st.r, st.f), I.aimFor(idx, st.aimIn), I.aimFor(idx, I.keyAim(Sim.players[idx].side, st.r, st.f))]; }
+    else { st.r = R(-1, 1); st.f = R(-1, 1); out = [I.toWorld(0, st.r, st.f), I.toWorld(1, st.r, st.f)]; }
+    steps.push(st); outs.push(out);
+  }
+  emitCase('INPUT', [np, seed, S2, steps], [outs, I.binds(0), I.binds(1)]);
+}
+
 print(lines.join('\n'));
