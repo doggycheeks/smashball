@@ -137,7 +137,7 @@
   .pageTitle{position:relative;font:italic 900 clamp(44px,8.4vh,92px)/.95 var(--head);text-transform:uppercase;margin:12px 0 clamp(20px,4vh,40px);letter-spacing:.5px;text-shadow:0 5px 0 rgba(10,4,50,.4)}
   .pageTitle::after{content:'';display:block;width:clamp(70px,9vw,130px);height:8px;margin-top:10px;border-radius:3px;transform:skewX(-20deg);background:linear-gradient(90deg,var(--accent),var(--accent2))}
   .field{margin:0 0 clamp(14px,2.6vh,26px);max-width:100%} .field>label{display:block;font:italic 800 16px var(--head);letter-spacing:1.5px;text-transform:uppercase;color:var(--accent2);margin-bottom:10px}
-  .seg{display:inline-flex;gap:4px;padding:6px 10px;background:var(--well);border:1px solid rgba(255,255,255,.1);border-radius:14px;max-width:calc(100vw - 48px);overflow-x:auto;pointer-events:auto;scrollbar-width:thin}
+  .seg{display:inline-flex;flex-wrap:wrap;gap:6px 4px;padding:6px 10px;background:var(--well);border:1px solid rgba(255,255,255,.1);border-radius:14px;max-width:100%;overflow-x:auto;pointer-events:auto;scrollbar-width:thin}
   .seg button{all:unset;pointer-events:auto;cursor:pointer;position:relative;isolation:isolate;white-space:nowrap;padding:clamp(9px,1.4vh,13px) clamp(16px,1.8vw,24px);font:italic 800 clamp(17px,2.4vh,25px)/1 var(--head);text-transform:uppercase;letter-spacing:.4px;color:var(--dim);transition:color .12s}
   .seg button::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:7px;transform:skewX(-12deg);background:transparent;transition:background .12s}
   .seg button:hover{color:#fff} .seg button:hover::before{background:rgba(255,255,255,.1)}
@@ -283,7 +283,7 @@
   .setRow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap}
   .setRow label{font-weight:700}
   .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
-  kbd{background:var(--well);border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:2px 7px;font:12px ui-monospace,Menlo,monospace;color:var(--text)}
+  kbd{background:var(--well);border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:2px 7px;font:12px ui-monospace,Menlo,monospace;color:var(--text);white-space:nowrap}
   .how p{color:#cfd9ea;line-height:1.55;margin:6px 0}
   /* ---------------- HUD ---------------- */
   #hud{position:fixed;inset:0;pointer-events:none;z-index:3}

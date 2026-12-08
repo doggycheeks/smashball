@@ -4,7 +4,6 @@
 // per-player match stats and the MVP vote after doubles matches (offline: the computer players vote too; online
 // lobbies: every player votes, the host counts and announces).
 const MODES = {koc:null, surv:null};
-const modeName = id => ({koc:'King of the Court', survival:'Survival', mini:'Mini Pickleball', tour:'Tournament'})[id] || '';
 
 // ---------------- the screen
 function renderModes() {
@@ -181,7 +180,7 @@ function mvpAward() { const M = Game.mvp; if (M && localSides().includes(M.win) 
 function mvpNet(m) {   // online: guest -> host votes, host -> everyone the result
   const M = Game.mvp;
   if (m.k === 'mvpv' && Game.mode === 'host' && M && !M.done && m._idx != null && m.v !== m._idx) { M.votes[m._idx] = m.v | 0; mvpRender(); if (mvpAllIn()) mvpFinish(); }
-  else if (m.k === 'mvp' && Game.mode === 'guest' && M && !M.done) { M.done = true; M.win = m.win; M.tally = m.tally; mvpAward(); mvpRender(); }
+  else if (m.k === 'mvp' && Game.mode === 'guest' && M && !M.done) { M.done = true; M.win = m.win | 0; M.tally = Array.isArray(m.tally) ? m.tally.map(x => x | 0) : []; mvpAward(); mvpRender(); }
 }
 function mvpRender() {
   const M = Game.mvp, box = $('mvpBox'); if (!M) return;

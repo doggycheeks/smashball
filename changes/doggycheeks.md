@@ -1,6 +1,17 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-08 · v2.23.6 · fixes from eight test agents
+What: owner asked for agents that test and improve the game; they fixed small things on their own branches, combined
+here. **Your areas (kurschel30-debug):** tour.js now checks a bracket broadcast before using it (`tourStateOk`: only the
+creator's, same host, size 4/8, length 7/11, numeric scores) and modes.js sanitizes the MVP result - behaviour for real
+players is unchanged. Also: serve-hold ball reset (sim.js, sim-test 74), trail length per game time (fx.js), lobby
+`_srv` notes only from the server, escaped names on the results card, menu / CSS fixes, dead code removed.
+Files: src/core/sim.js, tools/sim-test.js, src/render/fx.js, src/render/world.js, src/lobby.js, src/net.js,
+src/spectate.js, src/tour.js, src/main.js, src/ui/menu.js, src/ui/modes.js, src/ui/lobbyhome.js, src/ui/packs.js,
+src/audio.js, src/core/vec.js, index.html, CLAUDE.md, src/version.js, src/ui/whatsnew.js
+Don't undo: the `_srv` guard (from == null) and `tourStateOk` are security fixes; the trail samples per 1/60 s on purpose.
+
 ## 2026-12-07 · v2.23.5 · Career stats tab + Lobby tab
 What: owner: remove the Ranked tab (and Stats) from the top bar and make one career tab with games played / won / lost,
 perfect hits and so on; then: add a Lobby tab that goes to the home screen. Top bar = Lobby / Multiplayer / Practice /

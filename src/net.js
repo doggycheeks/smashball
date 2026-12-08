@@ -69,6 +69,7 @@ function netServerTry(key, ms) {
     ws.onmessage = e => {
       if (Net.srv !== ws) return;
       let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+      if (!m || typeof m !== 'object') return;
       if (m._srv) {
         if (m._srv === 'open' && !Net.open && !done) {
           finish(true);
@@ -275,6 +276,7 @@ function netOpened() {   // the match link is up (match server, direct or throug
   Net.handlers.open && Net.handlers.open();
 }
 function netOnMsg(m) {
+  if (!m || typeof m !== 'object') return;   // (a 'null' / non-object message from a peer)
   // (v2.2 lobbies: the host's reply reaches every guest, so it says whose ping it answers)
   if (m.k === 'ping') return netSend('ctrl', {k:'pong', c:m.c, t:Sim.t, to:m._from});
   if (m.k === 'pong') { if (m.to != null && Net.myConn != null && m.to !== Net.myConn) return; Net.rtt = Net.rtt * 0.7 + (performance.now() - m.c) / 1000 * 0.3; return; }

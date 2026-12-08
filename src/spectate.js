@@ -140,6 +140,7 @@ function friendRank(f, two) {   // (v2.8 two = the 2v2 rank)
 }
 function renderFriends() {
   const list = $('frList'), note = $('frNote');
+  $('frRefresh').classList.toggle('hidden', !Cloud.sb || !Cloud.user);   // (nothing to refresh signed out / offline)
   if (!Cloud.sb) { note.textContent = 'Friends need an internet connection.'; list.innerHTML = ''; return; }
   if (!Cloud.user) {
     note.innerHTML = 'Sign in to see your friends: everybody with an account is on your list, and you can watch anyone who\'s playing.';
@@ -196,6 +197,7 @@ function watchOpen() {
     let d = String(e.data), from = null; const bar = d.indexOf('|');
     if (bar > 0 && bar < 6 && /^\d+$/.test(d.slice(0, bar))) { from = +d.slice(0, bar); d = d.slice(bar + 1); }
     let m; try { m = JSON.parse(d); } catch (err) { return; }
+    if (!m || typeof m !== 'object') return;
     if (m._srv === 'hello') { Watch.key = key; friendsTrack(); }
     else if (m._srv === 'join') { Watch.viewers.add(m.id); watchSendStart(); watchBadge(); }
     else if (m._srv === 'leave') { Watch.viewers.delete(m.id); delete Watch.names[m.id]; watchBadge(); specViewerLeft(m.id); }
@@ -255,11 +257,12 @@ function spectate(f) {
   ws.onmessage = e => {
     if (Spec.ws !== ws) return;
     let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+    if (!m || typeof m !== 'object') return;
     if (m._srv === 'hello') { ws.send(JSON.stringify({k:'whi', n:(typeof cloudName === 'function' && cloudName()) || 'Someone', sid:specSid(), look:lookOf(S)})); setLoading(0.15, 'Waiting for the match'); }
     else if (m._srv === 'left') spectateEnded(Spec.who + ' left the match.');
     else if (m.k === 'wstart') { clearTimeout(giveUp); if (m.id !== Spec.matchId) { Spec.matchId = m.id; specStart(m); } }
     else if (m.k === 'st') { if (Game.mode === 'watch' && app === 'game') netGuestSnapshot(m); }
-    else if (m.k === 'ev') { if (Game.mode === 'watch' && app === 'game') for (const x of m.ev) Sim.events.push(x); }
+    else if (m.k === 'ev') { if (Game.mode === 'watch' && app === 'game' && Array.isArray(m.ev)) for (const x of m.ev) Sim.events.push(x); }
     else if (m.k === 'wspec' || m.k === 'wlook') specFromHost(m);   // (v2.18.1 the other spectators)
   };
   ws.onclose = ev => {

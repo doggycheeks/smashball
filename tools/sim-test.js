@@ -555,6 +555,14 @@ function doublesMatch(diff, target) {
   }
   __out('  super strike laser: ' + (n - bad) + '/' + n + ' land on target in the court, horizontal speed >= ' + minV.toFixed(1) + ' m/s, straight-line bend ' + maxBend.toFixed(3));
   check('Super Strike flies straight and fast and always lands in the court', bad === 0 && minV >= 28 && maxBend < 1e-6);
+  // the server's hand resets the ball every tick of the 'serve' state: a laser flag left on the ball can't freeze the serve's drop
+  simInit({diff:'medium', target:11}, LOOK, {paddleShape:'elongated'});
+  Sim.ball.laser = {s:-1, g1:0, g2:0}; Sim.ball.v = V3(0, 0, -20);
+  for (let k = 0; k < 30; k++) { simTick(); Sim.events.length = 0; }
+  Sim.input.aim = {x:-1.4, z:-4.5}; Sim.input.swing = true;
+  let served = false;
+  for (let k = 0; k < 240 && !served; k++) { simTick(); served = Sim.events.some(e => e.type === 'hit'); Sim.events.length = 0; }
+  check('a leftover laser flag is cleared while the server holds the ball (the serve still drops and is hit)', served && !Sim.ball.laser);
 }
 
 // ---------- 13c. v2.4.1 a frozen ball can be hit where it hangs

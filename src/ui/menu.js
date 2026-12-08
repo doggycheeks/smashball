@@ -38,7 +38,8 @@ function navUpdate(id) {
 }
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showScreen(b.dataset.go)));
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => {
-  if (UI.fromPause) { UI.fromPause = false; hideScreens(); $('pause').classList.add('on'); } else showScreen(UI.prev || 'sHome');
+  // (a Back lands on the previous screen; a second Back goes home instead of bouncing between Career stats and Settings)
+  if (UI.fromPause) { UI.fromPause = false; hideScreens(); $('pause').classList.add('on'); } else { showScreen(UI.prev || 'sHome'); UI.prev = 'sHome'; }
 }));
 
 // ---------------- small builders ----------------
@@ -424,7 +425,6 @@ function applyGraphics() {
   if (on && sun.shadow.mapSize.x !== cfg.sh) { sun.shadow.mapSize.set(cfg.sh, cfg.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   if (typeof Post !== 'undefined') Post.apply();
 }
-function refreshAllRigs() { refreshPreview(); for (const r of Visual.rigs) if (r) r.setLook(r.look); }
 
 // ---------------- live 3D preview (one renderer, moved between Home and Customize) ----------------
 const pr = new THREE.WebGLRenderer({canvas:$('preview'), antialias:true, alpha:true});

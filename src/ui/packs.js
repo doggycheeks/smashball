@@ -149,17 +149,6 @@ function itemThumb(id, look, size, key) {
   else paintShoeThumb(x, size * 2, size * 2, v, look.shoeColor || '#f2f2f2', look.shoeAccent || look.shirt, look.shoeSole || '#fafafa');
   return cv;
 }
-function itemName(id) {
-  const [kind, v] = id.split(':'), it = packItem(id);
-  if (it) return it[1];
-  if (kind === 'design') return (TOP_DESIGNS.find(d => d[0] === v) || [0, v])[1];
-  if (kind === 'bdesign') return (BOTTOM_DESIGNS.find(d => d[0] === v) || [0, v])[1];
-  if (COS_LISTS[kind]) return (COS_LISTS[kind].find(d => d[0] === v) || [0, v])[1];
-  if (kind === 'paddle') return (PADDLE_PATTERNS.find(d => d[0] === v) || [0, v])[1] + ' paddle';
-  if (kind === 'ball') return (BALL_SKINS.find(d => d[0] === v) || [0, v])[1] + ' ball';
-  if (kind === 'shoes') return (SHOE_MODELS.find(d => d[0] === v) || [0, v])[1] + ' shoes';
-  return (SHOE_FINISHES.find(d => d[0] === v) || [0, v])[1];
-}
 // Customize: a row of item tiles (thumbnail + name; locked = rarity + "Ranked packs", click previews it)
 function itemTiles(container, kind, opts, L, key) {
   const box = document.createElement('div'); box.className = 'tiles itemTiles';

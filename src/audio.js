@@ -12,7 +12,6 @@ const SND_CORE = ['hit_soft_0', 'hit_soft_1', 'hit_med_0', 'hit_med_1', 'hit_har
   'step_0', 'step_1', 'step_2', 'squeak_0', 'squeak_1', 'squeak_2', 'point_win', 'point_lose', 'ui_click'].map(n => 'audio/' + n + '.wav')
   .concat(['crowd_cheer', 'crowd_aww', 'crowd_clap', 'music_main', 'music_drive'].map(n => 'audio/' + n + '.m4a'));
 
-function sndFile(name) { return SND_CORE.find(f => f.endsWith('/' + name + '.wav') || f.endsWith('/' + name + '.m4a')) || 'audio/' + name + '.m4a'; }
 
 // Create the context (it starts suspended until the first click/key) and decode the core sounds.
 async function audioLoad() {
