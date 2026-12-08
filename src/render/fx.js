@@ -1,7 +1,7 @@
 // ======================= EFFECTS + CINEMATIC CAMERA =======================
 // Ball trail (fading ribbon at speed), bounce squash, dust puffs on bounces, camera shake on hard
 // hits, serve close-ups, a match-point banner, and a slow-motion orbit "replay" when the match is won.
-const FX = {trail:[], shake:0, squash:0, slowmo:1, finale:null, serveCam:0, serveSide:0, matchPoint:false};
+const FX = {trail:[], shake:0, squash:0, slowmo:1, finale:null, matchPoint:false};
 
 // ---- ball trail: camera-facing ribbon with per-vertex alpha
 const TRAIL_N = 22;
@@ -36,12 +36,6 @@ function fxBounce(x, z, impact) {
     Object.assign(p, {life:1, x, y:0.03, z, vx:Math.cos(a) * sp, vy:0.25 + Math.random() * 0.3, vz:Math.sin(a) * sp, s:1});
   }
 }
-// v2.10 one smoke puff (the walkout smoke): reuses the bounce dust puffs, slower and higher
-function fxPuffAt(x, z) {
-  const p = puffState[puffNext]; puffNext = (puffNext + 1) % PUFF_N;
-  const a = Math.random() * Math.PI * 2, sp = 0.1 + Math.random() * 0.2;
-  Object.assign(p, {life:1, x, y:0.05, z, vx:Math.cos(a) * sp, vy:0.35 + Math.random() * 0.35, vz:Math.sin(a) * sp, s:1});
-}
 function fxHit(info) {
   const p = info && info.power || 0;
   if (p > 0.6 || (info && info.type === 'overhead')) FX.shake = Math.max(FX.shake, 0.035 * p + (info.type === 'overhead' ? 0.03 : 0));
@@ -54,7 +48,6 @@ function fxUpdate(dt, ballPos, ballSpeed) {
   else ballRoot.scale.set(1, 1, 1);
   fxPuffStep(dt);
   FX.shake = Math.max(0, FX.shake - dt * 0.15);
-  FX.serveCam = Math.max(0, FX.serveCam - dt);
   if (typeof vfxUpdate === 'function') vfxUpdate(dt, ballPos);
 }
 // v2.11.2 the trail as its own step (the Customize effect showcase drives it too, with its own ball)
@@ -114,13 +107,7 @@ function directCamera(cam, view, dt, splitScreen) {
   cam.position.copy(b);
   let look = new THREE.Vector3(a.pos.x * 0.25, 0.3 + fly * 0.8, -s * 2);
   let fov = 50;
-  // serve close-up: zoom toward the server for a moment, then ease back out
-  if (!splitScreen && S.cine !== 'off' && FX.serveCam > 0 && Match.state === 'serve') {
-    const k = smooth01(FX.serveCam / 1.3);
-    const sv = Sim.players[Match.serverIdx] || Sim.players[Match.server];
-    look.lerp(new THREE.Vector3(sv.pos.x, 1.0, sv.pos.z), k * 0.85);
-    fov = lerp(50, 30, k);
-  }
+  // (v2.8.0: no serve close-up at all, owner: it got in the way of aiming)
   // v2.2 walkout intro: in front of the featured player, a slow swing around them
   if (FX.intro && !splitScreen) {
     const p = Sim.players[FX.intro.idx];

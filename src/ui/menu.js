@@ -424,7 +424,6 @@ function applyGraphics() {
   if (on && sun.shadow.mapSize.x !== cfg.sh) { sun.shadow.mapSize.set(cfg.sh, cfg.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   if (typeof Post !== 'undefined') Post.apply();
 }
-function refreshAllRigs() { refreshPreview(); for (const r of Visual.rigs) if (r) r.setLook(r.look); }
 
 // ---------------- live 3D preview (one renderer, moved between Home and Customize) ----------------
 const pr = new THREE.WebGLRenderer({canvas:$('preview'), antialias:true, alpha:true});

@@ -30,7 +30,6 @@ let world = new THREE.Group(); scene.add(world);
 
 const mat = c => new THREE.MeshLambertMaterial({color:c});
 function box(w, h, d, c) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.receiveShadow = true; return m; }
-function cyl(rt, rb, h, c, seg) { return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 10), mat(c)); }
 
 function buildWorld(courtTheme, mapId) {
   scene.remove(world); mapReset();
