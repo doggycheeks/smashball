@@ -7,6 +7,11 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - `unreal/PickleCore/`: the gameplay core (physics, shots, rules, AI, ranking) ported 1:1 from `src/core/*.js` to
   plain C++17 with NO Unreal dependency. It is compiled and tested on its own (`unreal/PickleCore/test/`) and checked
   against the JavaScript version: same inputs + the same seeded random numbers must give the same results.
+- `unreal/PickleGame/`: everything else the game decides that isn't drawing: the save file and its defaults, XP /
+  levels / titles, career tours, ranked ELO / seasons / packs, Survival's ladder, the camera director, the automatic
+  resolution... Also plain C++17 with no Unreal dependency, built on PickleCore (which it never changes, apart from
+  small additive hooks), and checked against the browser game's own JavaScript the same way
+  (`unreal/PickleGame/test/run.sh`). Kept separate so PickleCore stays the small, finished gameplay model.
 - `unreal/DinkUE/`: the Unreal project. It wraps PickleCore (a fixed 1/120 s tick, like the browser game) and only
   draws, plays sounds and reads input. Game logic never lives in Blueprints.
 - Assets come from the same Blender sources / glTF files as the browser game.
@@ -22,8 +27,23 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   scoring, mini court, weather). 24 whole computer-vs-computer matches (each level, singles and doubles, wind / rain,
   signature moves) play out IDENTICALLY in C++ and JavaScript: same scores, hits, rally timings, final positions.
   675 / 675 cases match.
-- Not ported yet (later): online play (lag compensation, remote players), kitchen battle shots (off in the browser
-  game), DEV hacks, the tutorial, Survival's generated levels, ranking.js / packs.js (menus and progress).
+- Not ported into PickleCore (later): online play (lag compensation, remote players), kitchen battle shots (off in the
+  browser game), DEV hacks, the tutorial.
+- 2026-12-08: PickleGame started (`unreal/PickleGame/`): a JSON value type with JavaScript's rules (saves stay the
+  browser game's JSON, key for key), ranking.js (ELO, ranks, placement, shields, seasons, Pickle King), packs.js,
+  dynres.js, Survival's ladder (generated levels via an additive PickleCore hook), the save file (defaults, loading old
+  saves + their migrations, the progress safety copy), XP / levels / titles / DEV hash / colour packs / lifetime stats,
+  the career tours, the computer players' looks (with THREE.Color's sRGB maths for skin tones), the menus' option
+  lists, and the match camera director (follow camera, walkout intro, finale orbit, replay and long-rally cameras,
+  shake). The test runs the browser game's real files (settings.js / profile.js / career.js in their own scope with a
+  fake localStorage; the camera functions lifted out of fx.js / replay.js): 2984 / 2984 cases match.
+- PickleGame, still to port (in this order): the match flow glue from main.js (hold-to-charge hits, serve bar, aim
+  clamp + keyboard aim, swing / emote / signature input, match start / game over / results numbers, the per-match stats
+  `Game.my` / `Game.pstats`), weather pick, replays (snapshot buffer), King of the Court challengers + Target Practice
+  (src/ui/modes.js), the tutorial script, the MVP vote, the online protocol (net.js snapshots + interpolation, lobby.js
+  seats, tour.js brackets, spectating), the HUD's numbers (scoreboard text, callouts), audio event -> sound mapping.
+  Pure drawing (three.js meshes, shaders, particles, the HTML menus) is not ported: Unreal redoes it (UMG, Niagara,
+  materials), reading PickleGame for every decision.
 - Next: the Unreal project (`unreal/DinkUE/`, Milestone 1 below). It needs Xcode on the Mac to compile C++ (the owner is getting
   it installed); until then the core can still grow and be tested with `unreal/PickleCore/test/run.sh` (clang++ only).
 
@@ -71,8 +91,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 
 ### Menus and progress
 - [ ] Menus in Unreal's UI (UMG): home lobby, Play, Practice, Customize, Career stats, Settings
-- [ ] Career (5 tours), XP / levels, titles, career stats
-- [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards)
+- [ ] Career (5 tours), XP / levels, titles, career stats (logic done in PickleGame; screens to build)
+- [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (logic done in PickleGame; screens to build)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions
 - [ ] Audio: the existing music and sounds, crowd / ambience per map
 

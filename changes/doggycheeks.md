@@ -1,6 +1,17 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-08 · no game version (unreal/ only) · PickleGame: the rest of the game's logic in C++ (part 1)
+What: owner asked to start translating the rest of the game into C++ for Unreal, kept separate from PickleCore. New
+unreal/PickleGame/: JSON values with JS rules, ranking + packs + dynres + Survival ladder, the save file (defaults,
+loading old saves + migrations, progress safety copy), XP / levels / titles / DEV hash / stats, career tours, computer
+looks, option lists, the camera director. test/run.sh runs the browser game's real JS and compares: 2984 / 2984.
+PickleCore got one additive hook (extra DIFF levels, for Survival); its test still passes 675 / 675.
+Files: unreal/PickleGame/** (new), unreal/PickleCore/include/pickle/constants.h, unreal/ROADMAP.md, CLAUDE.md, changes/doggycheeks.md
+Don't undo: nothing in the browser game changed. If you change settings.js / profile.js / career.js / ranking.js /
+packs.js / dynres.js or the camera code in fx.js / replay.js, the C++ copy should follow (or say so in your log and I'll
+carry it over). What's left to port is listed in unreal/ROADMAP.md.
+
 ## 2026-12-08 · no game version (Blender + unreal/ only) · Wimbledon rebuilt in Blender
 What: owner wants the maps movable to Unreal; Wimbledon (kurschel30-debug's map) only existed as code. New
 blender/build_wimbledon.py is a line-for-line port of src/render/map_wimbledon.js -> unreal/assets/map_wimbledon.glb.
