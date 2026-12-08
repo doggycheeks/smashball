@@ -1,6 +1,14 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-08 · no game version (unreal/ only) · Unreal port started
+What: owner wants an Unreal Engine version (browser game stays the live one). New `unreal/` folder: ROADMAP.md (plan,
+first-playable milestone, "later" list) and PickleCore, the src/core gameplay (physics, swings, rules, sim, AI, mode
+scoring) in C++17, tested against the JavaScript with seeded random numbers (675 / 675 cases, whole matches identical).
+Nothing in the browser game changed.
+Files: unreal/**, CLAUDE.md, changes/doggycheeks.md
+Don't undo: nothing outside unreal/. If you change src/core/*.js, mention it in your log so the C++ copy can follow.
+
 ## 2026-12-08 · v2.23.7 · photoreal park + chain-link fence fix
 What: owner: the park's fences were bugged and some benches faced the wrong way; earlier: use photoreal Poly Haven
 assets on the park. Benches / street lamps / picnic tables / shrubs (in wood-chip beds) from Poly Haven replace the box
