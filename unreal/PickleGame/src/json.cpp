@@ -333,4 +333,28 @@ Json Json::parse(const std::string& text, bool* ok) {
   return p.bad ? Json() : v;
 }
 
+// ---------------------------------------------------------------- JavaScript strings + comparisons
+std::u16string toUtf16(const std::string& s) {
+  std::u16string out; size_t i = 0;
+  while (i < s.size()) {
+    unsigned char c = (unsigned char)s[i]; uint32_t cp; int n;
+    if (c < 0x80) { cp = c; n = 1; } else if ((c >> 5) == 6) { cp = c & 0x1f; n = 2; } else if ((c >> 4) == 14) { cp = c & 0x0f; n = 3; } else { cp = c & 0x07; n = 4; }
+    for (int k = 1; k < n && i + k < s.size(); k++) cp = (cp << 6) | ((unsigned char)s[i + k] & 0x3f);
+    i += n;
+    if (cp >= 0x10000) { cp -= 0x10000; out.push_back(char16_t(0xD800 + (cp >> 10))); out.push_back(char16_t(0xDC00 + (cp & 0x3ff))); }
+    else out.push_back(char16_t(cp));
+  }
+  return out;
+}
+bool jsLength(const Json& v, double& len) {
+  if (v.isStr()) { len = double(toUtf16(v.s()).size()); return true; }
+  if (v.isArr()) { len = double(v.size()); return true; }
+  return false;
+}
+bool jsLess(const Json& a, const Json& b) {
+  if (a.isStr() && b.isStr()) return toUtf16(a.s()) < toUtf16(b.s());
+  double x = a.toNumber(), y = b.toNumber();
+  return x < y;   // NaN compares false
+}
+
 }  // namespace pickle

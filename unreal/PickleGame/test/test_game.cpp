@@ -6,10 +6,13 @@
 #include <map>
 #include <string>
 #include "pickle/constants.h"
+#include "pickle/game/career.h"
 #include "pickle/game/dynres.h"
 #include "pickle/game/json.h"
 #include "pickle/game/packs.h"
+#include "pickle/game/profile.h"
 #include "pickle/game/ranking.h"
+#include "pickle/game/settings.h"
 #include "pickle/game/survival.h"
 
 using namespace pickle;
@@ -96,6 +99,45 @@ static Json run(const std::string& k, const Json& in) {
       std::string id = survivalDiff(r); const DiffLevel& d = diffById(id);
       o.push(Json::array({id, d.speed, d.react, d.mistime, d.mishit, d.miss, d.iq, d.dive, d.lunge, d.sigGain}));
     }
+    return o;
+  }
+  // settings.js
+  if (k == "SKIN") { Json o = Json::array(); for (auto& t : in.elems()) o.push(skinFromT(t.d())); return o; }
+  if (k == "AILOOK") return aiLookFor(in[0].s(), in[1].s(), in[2].s());
+  if (k == "LOAD") {
+    std::string st = in[0].isStr() ? in[0].s() : "", pt = in[1].isStr() ? in[1].s() : "";
+    Json S = loadSave(in[0].isStr() ? &st : nullptr, in[1].isStr() ? &pt : nullptr, mulberry(in[2].d()));
+    return Json::array({S, saveTexts(S, "9.9.9").second});
+  }
+  // profile.js
+  if (k == "LEVEL") { Json o = Json::array(); for (auto& v : in.elems()) o.push(levelJson(levelOf(v.d()))); return o; }
+  if (k == "DEVHASH") { Json o = Json::array(); for (auto& v : in.elems()) o.push(devHash(v.s())); return o; }
+  if (k == "TITLES") {
+    Json opens = Json::array(), names = Json::array();
+    std::vector<std::string> ids; for (auto& t : TITLES) ids.push_back(t.id); ids.push_back("nope"); ids.push_back("");
+    for (auto& id : ids) { opens.push(titleOpen(id, in[0], in[1], false)); names.push(titleName(id)); }
+    return Json::array({opens, names, packColors(in[0], true), packColors(in[0], false)});
+  }
+  if (k == "MATCHEND") {
+    Json prof = in[0], o = Json::array();
+    for (auto& st : in[1].elems()) { Json r = profileMatchEnd(prof, st[0].b(), st[1], st[2].s(), st[3].s()); o.push(Json::array({r, prof})); }
+    return o;
+  }
+  if (k == "STATSADD") { Json prof = in[0]; const Json& a = in[1]; profileStatsAdd(prof, a[0].b(), a[1], a[2], a[3], a[4]); return prof; }
+  // career.js
+  if (k == "CAREERQ") {
+    Json q = Json::array();
+    for (int t = 0; t < int(TOURS.size()); t++) {
+      Json won = Json::array(); for (int i = 0; i < int(TOURS[t].matches.size()); i++) won.push(careerWon(in, t, i));
+      q.push(Json::array({tourDone(in, t), tourOpen(in, t), tourNext(in, t), won}));
+    }
+    auto cols = [&](const char* key) { Json a = Json::array(); for (auto& c : careerColors(in, key)) a.push(c); return a; };
+    return Json::array({q, cols("paddle"), cols("cloth")});
+  }
+  if (k == "CAREEROPTS") return careerOpts(in[0].toInt32(), in[1].toInt32(), in[2].s(), in[3].s());
+  if (k == "CAREEREND") {
+    Json career = in[0], o = Json::array();
+    for (auto& st : in[1].elems()) { Json r = careerMatchEnd(career, st[0], st[1].b()); o.push(Json::array({r, career})); }
     return o;
   }
   return Json("unknown case kind " + k);

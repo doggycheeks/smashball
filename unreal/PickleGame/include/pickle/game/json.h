@@ -7,6 +7,7 @@
 //   - dump() = JSON.stringify(v) (undefined members are left out, NaN / Infinity become null).
 // No Unreal dependency: the Unreal project can convert to / from FJsonObject at its edges, or keep using this.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <string>
@@ -100,5 +101,12 @@ std::string jsNumberToString(double d);
 double jsRound(double x);
 double jsMax(double a, double b);
 double jsMin(double a, double b);
+std::u16string toUtf16(const std::string& s);        // the UTF-16 code units a JS string holds
+// v.length for a string (UTF-16 units) or an array; nothing for anything else (undefined.length / null.length)
+bool jsLength(const Json& v, double& len);
+bool jsLess(const Json& a, const Json& b);            // a < b (two strings: by code units, else as numbers; NaN -> false)
+inline bool jsGreater(const Json& a, const Json& b) { return jsLess(b, a); }
+inline bool jsGreaterEq(const Json& a, const Json& b) { return a.isStr() && b.isStr() ? !jsLess(a, b) : a.toNumber() >= b.toNumber(); }   // a >= b
+inline Json jsOr(const Json& a, const Json& b) { return a.truthy() ? a : b; }   // a || b
 
 }  // namespace pickle

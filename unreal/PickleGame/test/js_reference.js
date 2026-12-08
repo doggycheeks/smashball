@@ -11,6 +11,10 @@ function mulberry32(a) {   // same generator as PickleCore's include/pickle/rand
   };
 }
 Math.random = mulberry32(12345);
+// three.js (THREE.Color for skin tones) runs in jsc with a few browser names stubbed
+var window = globalThis, self = globalThis, navigator = {userAgent:''};
+var URL = function (u) { this.href = String(u); };
+load('src/vendor/three.bundle.js');
 for (const f of ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'dynres']) load('src/core/' + f + '.js');
 
 const RI = mulberry32(99);                     // the inputs' own generator
@@ -143,5 +147,146 @@ for (let c = 0; c < 40; c++) {
 const surv = [];
 for (let r = -1; r <= 26; r++) { const id = survivalDiff(r), d = DIFF[id]; surv.push([id, d.speed, d.react, d.mistime, d.mishit, d.miss, d.iq, d.dive, d.lunge, d.sigGain]); }
 emitCase('SURV', [], surv);
+
+// ---------------------------------------------------------------- settings.js, profile.js, career.js
+// They run in their own scope with a fake localStorage (each LOAD case = a fresh start of the game).
+const UI_SRC = ['src/settings.js', 'src/ui/profile.js', 'src/ui/career.js'].map(f => readFile(f)).join('\n');
+function boot(settingsText, progText, seed) {
+  const store = {};
+  if (settingsText !== null) store['pb3d-settings'] = settingsText;
+  if (progText !== null) store['pb3d-progress'] = progText;
+  const ls = {getItem:k => (k in store ? store[k] : null), setItem:(k, v) => { store[k] = String(v); }};
+  const M = Object.create(Math); M.random = mulberry32(seed);
+  const sim = {cfg:{diff:'medium'}}, game = {lastOpts:null};
+  const anyEl = new Proxy(function () {}, {get:(t, k) => k === Symbol.toPrimitive ? () => '' : anyEl, set:() => true, apply:() => anyEl});
+  const doc = {getElementById:() => anyEl};   // profile.js draws its card / wires a button at load: any element, any property
+  const f = new Function('document', 'localStorage', 'Math', 'Sim', 'Game', 'Cloud', 'renderProfileCard', 'GAME_VERSION', 'cloudName', UI_SRC +
+    '\nreturn {S:() => S, setS:fn => fn(S), progMerge, save, skinFromT, aiLookFor, levelOf, xpStep, devHash, titleOpen, titleName, TITLES,' +
+    ' packColors, profileMatchEnd, profileStatsAdd, TOURS, careerWon, tourDone, tourOpen, tourNext, careerColors, careerOpts, careerMatchEnd};');
+  const api = f(doc, ls, M, sim, game, {user:null}, () => {}, '9.9.9', () => 'PLAYER');   // (the profile card is drawn into the stub; its name is the account's)
+  api.store = store; api.sim = sim; api.game = game;
+  return api;
+}
+const A = boot(null, null, 1);
+
+const ts = []; for (let i = 0; i <= 100; i++) ts.push(i / 100); for (let i = 0; i < 60; i++) ts.push(R(-0.3, 1.3));
+emitCase('SKIN', ts, ts.map(A.skinFromT));
+
+const NAMES = ['Dink Dawson', 'Sandy Shores', 'Coral', 'The Pickle King', 'Kitchen Kev', '', 'a', 'Ana Ñ', '🥒 Pickle', '日本の選手', 'ROOKIE123', 'x'.repeat(40)];
+for (let i = 0; i < 120; i++) {
+  let n = ''; for (let k = RInt(1, 14); k > 0; k--) n += chance(0.08) ? pick(['🚀', 'é', '日', ' ', '·']) : String.fromCharCode(RInt(32, 126));
+  NAMES.push(n);
+}
+for (const n of NAMES) {
+  const shirt = pick(['', '', '#123456', '#ff7a3d', '#ABCDEF']), shorts = pick(['', '#111827', '#00ff00']);
+  emitCase('AILOOK', [n, shirt, shorts], A.aiLookFor(n, shirt, shorts));
+}
+
+// a save file as old / new / damaged versions of the game might have left it
+const LOOKKEYS = Object.keys(A.S()).filter(k => !['prof', 'career', 'p2'].includes(k));
+function rndProf() {
+  const p = {};
+  for (const k of ['xp', 'played', 'won', 'elo', 'rankedGames', 'hits', 'streak', 'bestElo', 'perf', 'dives', 'sigs', 'dblWins', 'legendWins', 'packs', 'seasons', 'newField'])
+    if (chance(0.45)) p[k] = k === 'packs' || k === 'seasons' ? {gold:RInt(0, 3)} : chance(0.85) ? RInt(0, 3000) : pick([null, 'abc', '75', true, -0]);
+  return p;
+}
+const CKEYS = []; for (const T of A.TOURS) T.matches.forEach((m, i) => CKEYS.push(T.id + ':' + i));
+function rndCareer() {
+  const c = {};
+  if (chance(0.8)) c.done = CKEYS.filter(() => chance(0.4)).concat(chance(0.1) ? ['old:9'] : []);
+  else if (chance(0.5)) c.done = pick([null, 5, 'abc']);
+  if (chance(0.8)) c.trophies = A.TOURS.map(T => T.id).filter(() => chance(0.4));
+  if (chance(0.3)) c.cur = pick([null, [1, 2], 'x']);
+  return c;
+}
+function rndSave() {
+  const o = {};
+  for (const k of LOOKKEYS) if (chance(0.25)) o[k] = chance(0.6) ? A.S()[k] : rndVal(2);
+  for (const k of ['meter', 'meterV22', 'weather', 'mapRandomV155', 'extraKey']) if (chance(0.3)) o[k] = pick([0, 1, 'on', null, true]);
+  if (chance(0.4)) o.quality = pick(['ultra', 'high', 'low', 5]);
+  if (chance(0.5)) o.guestName = pick(['', 'ROOKIE555', null, 'Ann', 0]);
+  if (chance(0.7)) o.prof = chance(0.9) ? rndProf() : pick([null, 0, true]);
+  if (chance(0.6)) o.career = chance(0.9) ? rndCareer() : pick([null, 0]);
+  if (chance(0.5)) o.p2 = chance(0.8) ? {shirt:'#010203', hair:pick(['bun', 'long']), extra:1} : pick([null, 7, false]);
+  return o;
+}
+function rndProg() {
+  const r = RI();
+  if (r < 0.1) return null;
+  if (r < 0.18) return pick(['', 'not json', 'null', '5', 'true', '{}']);
+  const o = {};
+  if (chance(0.8)) o.prof = chance(0.9) ? Object.assign(rndProf(), {xp:RInt(0, 3000)}) : pick([0, null, 5]);
+  if (chance(0.8)) o.career = chance(0.9) ? rndCareer() : pick([0, null]);
+  o.v = '2.20.0';
+  return JSON.stringify(o);
+}
+for (let i = 0; i < 400; i++) {
+  const r = RI();
+  const st = r < 0.08 ? null : r < 0.16 ? pick(['', '{broken', 'null', '5', 'true', '{}']) : JSON.stringify(rndSave());
+  const pt = rndProg(), seed = RInt(1, 1e9);
+  const B = boot(st, pt, seed); B.save();
+  emitCase('LOAD', [st, pt, seed], [B.S(), B.store['pb3d-progress']]);
+}
+
+const XPS = [0, 1, 299, 300, 699, 700, 1199, 1200, 6300, 1e5, -5, 0.5, 2999.99];
+for (let i = 0; i < 60; i++) XPS.push(R(0, 30000));
+emitCase('LEVEL', XPS, XPS.map(A.levelOf));
+const HS = ['', 'a', 'abc', '00000000-0000-0000-0000-000000000000', '🥒', 'é', '日本'];
+for (let i = 0; i < 80; i++) { let s = ''; for (let k = RInt(0, 40); k > 0; k--) s += chance(0.05) ? '🚀' : '0123456789abcdef-'[RInt(0, 16)]; HS.push(s); }
+emitCase('DEVHASH', HS, HS.map(s => A.devHash(s)));
+
+const TIDS = A.TITLES.map(t => t[0]).concat(['nope', '']);
+for (let i = 0; i < 120; i++) {
+  const p = rndProf(), c = rndCareer();
+  if (!Array.isArray(c.trophies)) c.trophies = [];
+  A.setS(S => { S.prof = p; S.career = c; });
+  emitCase('TITLES', [p, c], [TIDS.map(A.titleOpen), TIDS.map(A.titleName), A.packColors(true), A.packColors(false)]);
+}
+
+for (let n = 0; n < 40; n++) {
+  const p = Object.assign(JSON.parse(JSON.stringify(A.S().prof)), rndProf()), steps = [], outs = [];
+  p.xp = RInt(0, 9000); const p0 = wire(p);   // (a text xp would be joined onto as text in the browser game: '75' + 85 = '7585')
+  A.setS(S => { S.prof = p; });
+  for (let k = 0; k < 8; k++) {
+    const st = [chance(0.5), pick([0, 5, 11, 13, 40, -3, 7.8, null]), pick(['casual', 'ranked', 'career', 'local', 'mode']), pick(['easy', 'medium', 'hard', 'legend', 'surv12'])];
+    A.sim.cfg.diff = st[3]; steps.push(st);
+    outs.push([A.profileMatchEnd(st[0], st[1], st[2]), wire(A.S().prof)]);
+  }
+  emitCase('MATCHEND', [p0, steps], outs);
+}
+
+for (let n = 0; n < 150; n++) {
+  const p = chance(0.7) ? Object.assign(JSON.parse(JSON.stringify(A.S().prof)), rndProf()) : rndProf();
+  const v = () => pick([0, 1, 7, 25, 3.5, -2, null, '4', 'x', 5000]);
+  const my = chance(0.85) ? {hits:v(), perfect:v(), won:v(), lost:v(), longest:v(), best:v()} : null;
+  const args = [chance(0.5), my, v(), v(), v()];
+  const before = wire(p);
+  A.setS(S => { S.prof = p; }); A.profileStatsAdd(...args);
+  emitCase('STATSADD', [before, args], wire(A.S().prof));
+}
+
+for (let n = 0; n < 80; n++) {
+  const c = rndCareer(); if (!Array.isArray(c.done)) c.done = []; if (!Array.isArray(c.trophies)) c.trophies = [];
+  A.setS(S => { S.career = c; });
+  const q = A.TOURS.map((T, t) => [A.tourDone(t), A.tourOpen(t), A.tourNext(t), T.matches.map((m, i) => A.careerWon(t, i))]);
+  emitCase('CAREERQ', c, [q, A.careerColors('paddle'), A.careerColors('cloth')]);
+}
+A.TOURS.forEach((T, t) => T.matches.forEach((m, i) => {
+  const shirt = pick(['', '#2a9d8f', '#ff0000']), shorts = pick(['', '#264653']);
+  A.setS(S => { S.shirt = shirt; S.shorts = shorts; });
+  emitCase('CAREEROPTS', [t, i, shirt, shorts], A.careerOpts(t, i));
+}));
+for (let n = 0; n < 60; n++) {
+  const c = rndCareer(); if (!Array.isArray(c.done)) c.done = []; if (!Array.isArray(c.trophies)) c.trophies = [];
+  const before = wire(c), steps = [], outs = [];
+  A.setS(S => { S.career = c; });
+  for (let k = 0; k < 12; k++) {
+    const t = RInt(0, 4), i = RInt(0, 2), won = chance(0.7), none = chance(0.08);
+    steps.push([none ? null : {t, i}, won]);
+    A.game.lastOpts = none ? {} : {career:{t, i}};
+    outs.push([A.careerMatchEnd(won), wire(A.S().career)]);
+  }
+  emitCase('CAREEREND', [before, steps], outs);
+}
 
 print(lines.join('\n'));
