@@ -11,6 +11,7 @@
 #include "pickle/game/camera.h"
 #include "pickle/game/career.h"
 #include "pickle/game/dynres.h"
+#include "pickle/game/hud.h"
 #include "pickle/game/json.h"
 #include "pickle/game/lobby.h"
 #include "pickle/game/matchflow.h"
@@ -827,6 +828,74 @@ static Json run(const std::string& k, const Json& in) {
   }
   if (k == "LOCALECMP") {
     Json o = Json::array(); for (const Json& pr : in.elems()) o.push(localeCompareLower(pr[0].s(), pr[1].s())); return o;
+  }
+  if (k == "HUD") {
+    int np = in[1].toInt32(); std::string mode = in[2].s(); std::vector<int> local; for (auto& v : in[3].elems()) local.push_back(v.toInt32());
+    Cfg cfg; cfg.diff = in[4].s(); cfg.target = 5; cfg.bestOf = in[5].toInt32(); cfg.practice = in[6].truthy();
+    bool focusOn = in[7].s() != "off"; std::string via = in[8].s();
+    std::vector<Look> looks; for (auto& l : in[9].elems()) { Look L; L.paddleShape = l[0].s(); L.height = l[1].d(); L.sig = l[2].s(); looks.push_back(L); }
+    std::vector<std::string> names, pnames; for (auto& v : in[10].elems()) names.push_back(v.s());
+    for (auto& v : in[11].elems()) pnames.push_back(v.s());
+    const Json& ops = in[12];
+    rng().seed(uint32_t(in[0].d())); setArenaColliders({});
+    simInit(cfg, looks, std::vector<std::string>(np, "ai"));
+    Hud hud; hud.show(local); Focus fc; ChargeSlots ch; Held held[2] = {{false, 0}, {false, 0}}; double rtt = 0;
+    bool coOn = false; Json hintOp; std::string pingTxt; double clock = 1000; std::optional<double> lastNow;
+    bool loc = mode == "local"; const double W = 1280;
+    Json out = Json::array(); long ticks = 0; size_t oi = 0;
+    while (Match.state != MState::Over && ticks < 120 * 70) {
+      simTick(); ticks++;
+      for (auto& e : Sim.events) if (e.type == "hit") { Json j = eventJson(e); hud.hitResult(jsOr(j["idx"], j["side"]).toInt32(), j["info"], local); }
+      Sim.events.clear();
+      const Json& op = ops[oi++];
+      if (op.has("callout")) { hud.callout(); coOn = true; }
+      if (op.has("hint")) { hud.hint(op["hint"].d()); hintOp = Json(1.0); }
+      if (op.has("emote")) hud.emoteShow(op["emote"][0].toInt32(), op["emote"][1].s());
+      if (op.has("held")) held[op["held"][0].toInt32()] = {op["held"][1].truthy(), op["held"][2].d()};
+      if (op.has("charge")) { const Json& c = op["charge"]; int kk = c[0].toInt32(); if (c.size() > 1) { Charge cc; cc.t0 = c[1].d(); cc.serve = c[2].truthy(); ch.slot[kk] = cc; } else ch.slot[kk].reset(); }
+      if (op.has("rtt")) rtt = op["rtt"].d();
+      if (op.has("pop")) hud.hitResult(op["pop"][0].toInt32(), op["pop"][1], local);
+      if (op.has("sig")) { Athlete& a = Sim.players[op["sig"][0].toInt32()]; a.sig = op["sig"][1].d(); a.sigArmed = op["sig"][2].truthy(); }
+      clock += op["rd"].d();
+      double rd = lastNow ? std::min(0.1, (clock - *lastNow) / 1000) : 0.016; lastNow = clock;
+      // ---- hudUpdate
+      Scoreboard sb = scoreboard(names, pnames);
+      if (mode == "host" || mode == "guest") pingTxt = pingText(rtt, via);
+      Hud::Tick tk = hud.update(op["dt"].d(), local);
+      if (tk.calloutOff) coOn = false;
+      if (tk.hintOff) hintOp = Json(0.0);
+      Json modes = Json::array();
+      for (int i : {0, 1}) {
+        bool use = size_t(i) < local.size() && (Match.state == MState::Rally || Match.state == MState::Serve);
+        std::string t = modsText(use ? held[i] : Held{false, 0}); modes.push(Json::array({t, !t.empty()}));
+      }
+      Json per = Json::array();
+      for (int kk : {0, 1}) {
+        bool split = loc && np == 2, hasView = loc || kk == 0; double vx = split ? 0.5 * kk : 0, vw = split ? 0.5 : 1;   // (local doubles: one shared view)
+        ChargeView cv = hud.charge(kk, rd, local, ch, hasView, vx, vw, W);
+        per.push(cv.show ? Json::array({jsNumberToString(jsRound(cv.level * 100)) + "%", cv.full, cv.charging, cv.resTxt, cv.resCol}) : Json(0.0));
+        per.push(cv.serveOn ? Json::array({jsNumberToString(cv.serveLevel * 100) + "%", cv.serveGreen, cv.serveFull, jsNumberToString(cv.serveLeft) + "px"}) : Json(0.0));
+        const Athlete* a = size_t(kk) < local.size() ? &Sim.players[local[kk]] : nullptr;
+        SigMeter sm = sigMeter(a, kk, loc);
+        per.push(sm.show ? Json::array({sm.name, jsNumberToString(sm.fill) + "%", sm.full, sm.armed, sm.key, sm.right ? "auto" : "18px", sm.right ? "18px" : "auto"}) : Json(0.0));
+        const HudMeter& m = hud.meter[kk];
+        per.push(Json::array({m.pred ? Json(*m.pred) : Json::null(), m.pred ? Json(m.predSim) : Json::null(), m.contactAbs ? Json(*m.contactAbs) : Json::null(), m.reach}));
+      }
+      Json emo = Json::array();
+      for (int i = 0; i < 4; i++) { auto t = hud.emoteStep(i, rd, true); emo.push(t ? Json(*t) : Json(0.0)); }
+      double b = fc.step(op["dt"].d(), mode, local, hud, focusOn);
+      for (auto& a : local) Sim.inputs[a].boost = b;
+      if (ticks % 3 == 0) {
+        auto pips = [&](int i) { std::string h; for (bool w : sb.pips[i]) h += std::string("<i class=\"") + (w ? "on" : "") + "\"></i>"; return h; };
+        Json rec = Json::array({double(ticks), sb.call, sb.sinfo, sb.server == 0, sb.server == 1, pips(0), pips(1), pingTxt, coOn, hintOp.isUndef() ? Json::null() : hintOp});
+        rec.push(modes[0]); rec.push(modes[1]);
+        for (int i = 0; i < 8; i++) rec.push(per[i]);
+        for (auto& e : emo.elems()) rec.push(e);
+        rec.push(fc.focus); rec.push(b);
+        out.push(rec);
+      }
+    }
+    return Json::array({out, double(ticks), Json::array({Match.score[0], Match.score[1]})});
   }
   if (k == "SPECPOSTS") {
     Json o = Json::array();

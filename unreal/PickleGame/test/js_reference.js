@@ -1255,4 +1255,66 @@ for (let n = 0; n < 40; n++) {
   emitCase('SPECPOSTS', null, out);
 }
 
+// ---------------------------------------------------------------- HUD (src/ui/hud.js + main.js loopFrame's focus slow motion)
+const HUD_SRC = slice('src/ui/hud.js', 'const HUD = {', null) + slice('src/main.js', 'function chargeLevel(k)', 'function chargeStart') +
+  '\nfunction focusStep(dt) {\n' + slice('src/main.js', '  let want = 1, rate = 8;', '  const sdt = Game.paused') + '  return boost;\n}\n' +
+  'return {HUD, hudShow, hudHitResult, hudUpdate, hudEmote, callout, hudHint, focusStep};';
+for (let n = 0; n < 14; n++) {
+  const seed = 9500 + n, np = n % 3 === 1 ? 4 : 2, mode = pick(['single', 'single', 'local', 'host', 'guest']), diff = pick(['easy', 'medium', 'hard']);
+  const local = mode === 'local' ? (np === 4 ? [0, 2] : [0, 1]) : mode === 'guest' ? [1] : [0];
+  const bestOf = chance(0.4) ? 3 : 1, practice = chance(0.15), focus = chance(0.8) ? 'on' : 'off', via = pick(['p2p', 'relay', 'server']);
+  const looks = Array.from({length:np}, () => ({paddleShape:pick(['round', 'wide']), height:R(0.9, 1.1), sig:pick(['super', 'freeze', 'feather', 'thunder', 'moon', 'banana', 'bogus'])}));
+  const names = np === 4 ? ['You + Sam', 'Kai + Nalu'] : ['You', 'Kai'], pnames = chance(0.5) ? (np === 4 ? ['You', 'Kai', '', 'Nalu'] : ['', 'Kai']) : null;
+  const els = {}, el = id => els[id] || (els[id] = {id, textContent:'', innerHTML:'', style:{}, offsetWidth:0,
+    classList:{s:new Set(), toggle(c, on) { if (on === undefined) on = !this.s.has(c); on ? this.s.add(c) : this.s.delete(c); }, add(c) { this.s.add(c); }, remove(c) { this.s.delete(c); }, contains(c) { return this.s.has(c); }}});
+  const on = id => el(id).classList.s.has('on');
+  let clock = 1000, held = [{power:false, curve:0}, {power:false, curve:0}];
+  const W = 1280, vs = mode === 'local' ? (np === 4 ? [{x:0, w:1, ks:[0, 1]}] : [{x:0, w:0.5, ks:[0]}, {x:0.5, w:0.5, ks:[1]}]) : [{x:0, w:1, ks:[0]}];   // (local doubles: one shared camera)
+  class V3c { set() { return this; } project() { this.x = 0; this.y = 0; this.z = 0; return this; } }
+  const env = {$:el, Game:{mode, names, pnames, local}, Net:{rtt:0, via}, Visual:{rigs:[]}, S:{focus}, FX:{focus:1}, Charge:[null, null],
+    heldMods:i => held[i], views:() => vs, innerWidth:W, innerHeight:720, THREE:{Vector3:V3c}, performance:{now:() => clock},
+    BATTLE_SLOW:0.5, CHARGE_T:0.7, SERVE_FILL:1.2};
+  const H = new Function('scope', 'with (scope) {\n' + HUD_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+  Math.random = mulberry32(seed); setArenaColliders([]);
+  simInit({diff, target:5, bestOf, practice}, looks, looks.map(() => 'ai'));
+  H.hudShow(true);
+  const ops = [], out = []; let ticks = 0;
+  while (Match.state !== 'over' && ticks < 120 * 70) {
+    simTick(); ticks++;
+    const evs = [];
+    for (const e of Sim.events) if (e.type === 'hit') { H.hudHitResult(e.idx ?? e.side, e.info); evs.push([e.idx ?? e.side, e.info ? JSON.parse(JSON.stringify(e.info)) : null]); }
+    Sim.events.length = 0;
+    const op = {}; if (evs.length) op.hits = evs;
+    if (chance(0.01)) { op.callout = 1; H.callout('POINT', '', 'good'); }
+    if (chance(0.005)) { op.hint = chance(0.5) ? R(1, 4) : 0; H.hudHint('x', op.hint); }
+    if (chance(0.008)) { op.emote = [RInt(0, np - 1), pick(['GG!', 'Nice shot!', 'x'])]; H.hudEmote(op.emote[0], op.emote[1]); }
+    if (chance(0.02)) { op.held = [RInt(0, 1), chance(0.5), RInt(-1, 1)]; held[op.held[0]] = {power:op.held[1], curve:op.held[2]}; }
+    if (chance(0.02)) { const k = RInt(0, 1); op.charge = chance(0.3) ? [k] : [k, Sim.t - R(0, 1.6), chance(0.4)]; env.Charge[k] = op.charge.length > 1 ? {t0:op.charge[1], serve:op.charge[2], power:false} : null; }
+    if (chance(0.03)) { op.rtt = R(0.01, 0.4); env.Net.rtt = op.rtt; }
+    if (chance(0.006)) { op.pop = [RInt(0, np - 1), chance(0.1) ? null : {edge:chance(0.2), dive:chance(0.3), drive:chance(0.3), curve:pick([0, -1, 1, 0.5]), sweet:R(0.7, 1), qT:R(0.8, 1),
+      serveZone:pick([undefined, '', 'perfect', 'weak', 'full']), power:chance(0.1) ? undefined : R(0, 1)}]; H.hudHitResult(op.pop[0], op.pop[1]); }
+    if (chance(0.004)) { op.sig = [RInt(0, np - 1), pick([0.4, 0.99, 1, 1.2]), chance(0.4)]; Sim.players[op.sig[0]].sig = op.sig[1]; Sim.players[op.sig[0]].sigArmed = op.sig[2]; }
+    op.rd = R(8, 40); clock += op.rd; op.dt = R(0.005, 0.05);
+    H.hudUpdate(op.dt);
+    const b = H.focusStep(op.dt);
+    ops.push(op);
+    if (ticks % 3 === 0) {
+      const t = id => el(id).textContent;
+      const rec = [ticks, t('call'), t('sinfo'), on('sd0'), on('sd1'), el('g0').innerHTML, el('g1').innerHTML, t('ping'), on('callout'), el('hint').style.opacity];
+      for (const i of [0, 1]) rec.push([t('mode' + i), on('mode' + i)]);
+      for (const k of [0, 1]) {
+        rec.push(on('chg' + k) ? [el('chgFill' + k).style.width, el('chg' + k).classList.s.has('full'), el('chg' + k).classList.s.has('charging'), t('chgRes' + k), el('chgRes' + k).style.color] : 0);
+        rec.push(on('sbar' + k) ? [el('sbFill' + k).style.height, el('sbar' + k).classList.s.has('green'), el('sbar' + k).classList.s.has('full'), el('sbar' + k).style.left] : 0);
+        rec.push(on('sig' + k) ? [t('sigName' + k), el('sigFill' + k).style.width, el('sig' + k).classList.s.has('full'), el('sig' + k).classList.s.has('armed'), t('sigKey' + k), el('sig' + k).style.left, el('sig' + k).style.right] : 0);
+        const m = H.HUD.meter[k]; rec.push([m.pred ?? null, m.pred == null ? null : m.predSim, m.contactAbs ?? null, m.reach || '']);
+      }
+      for (let i = 0; i < 4; i++) rec.push(on('emo' + i) ? t('emo' + i) : 0);
+      rec.push(env.FX.focus, b);
+      out.push(rec);
+    }
+  }
+  emitCase('HUD', [seed, np, mode, local, diff, bestOf, practice, focus, via, looks.map(l => [l.paddleShape, l.height, l.sig]), names, pnames, ops],
+    [out, ticks, Match.score.slice()]);
+}
+
 print(lines.join('\n'));
