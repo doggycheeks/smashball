@@ -777,7 +777,7 @@ function loop(now) {
 function loopFrame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (dt > 0) fpsAvg += (1 / dt - fpsAvg) * 0.05;
-  if (app !== 'game') { renderPreview(dt, now); audioFrame(0); return; }
+  if (app !== 'game') { itemPicsPump(); renderPreview(dt, now); audioFrame(0); return; }   // (v2.25 item pictures, a few per frame)
   readInputs();
   if (Game.intro) introUpdate(dt);
   if (Replay.on) { replayFrame(dt); if (Game.mode === 'guest' || Game.mode === 'watch') handleEvents(); return; }   // v2.18 replay (the match waits)

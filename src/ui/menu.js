@@ -137,12 +137,12 @@ const CATS = {
     heading(L.el, 'Finish'); itemTiles(L.el, 'finish', SHOE_FINISHES, L, 'shoeFinish');
   },
   Headwear:L => {
-    heading(L.el, 'Headwear'); tiles(L.el, OPTS.headwear.concat(S.prof.wasKing && !UI.editP2 ? [['crown', '👑 Pickle King crown']] : []), () => L.look.headwear, v => L.set('headwear', v));
+    heading(L.el, 'Headwear'); tiles(L.el, OPTS.headwear.concat(S.prof.wasKing && !UI.editP2 ? [['crown', 'Pickle King crown']] : []), () => L.look.headwear, v => L.set('headwear', v));
     if (!S.prof.wasKing || UI.editP2) {   // v2.8: the locked crown can still be tried on in the preview
       const tb = document.createElement('div'); tb.className = 'tiles';
-      const t = document.createElement('button'); t.className = 'tile locked' + (isTrying('crown', 'headwear') ? ' trying' : '');
+      const t = document.createElement('button'); t.className = 'tile itemTile locked' + (isTrying('crown', 'headwear') ? ' trying' : '');
       const need = UI.editP2 ? 'Player 1 only' : 'Become the Pickle King';
-      t.innerHTML = '🔒 👑 Pickle King crown<small>' + need + ' · click to preview</small>'; t.onclick = () => L.try('headwear', 'crown', need, 'Pickle King crown');
+      t.appendChild(itemPic('head:crown', L.look, 52)); t.insertAdjacentHTML('beforeend', '<span>' + LOCK_SVG + 'Pickle King crown</span><small>' + need + ' · click to preview</small>'); t.onclick = () => L.try('headwear', 'crown', need, 'Pickle King crown');
       tb.appendChild(t); L.el.appendChild(tb);
       if (!S.prof.wasKing) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'Pickle King crown: become the Pickle King in ranked (the single top player, Platinum or above) to unlock it for good.'; L.el.appendChild(n); }
     }
@@ -164,7 +164,10 @@ const CATS = {
     heading(L.el, 'Point-win effect'); note('Plays where you stand when your side wins a point.'); itemTiles(L.el, 'winfx', COS_LISTS.winfx, L, 'winFx');
     heading(L.el, 'Walkout effect'); note('Surrounds you in your walkout before every match.'); itemTiles(L.el, 'walkfx', COS_LISTS.walkfx, L, 'walkFx');
     note('Click an effect to see it in action on a court in the preview.');
-    if (!preview.show) previewShow('trail', L.look.ballTrail || 'ice');   // (v2.11.2 a first showcase when you open the tab)
+    if (!preview.show) {   // (v2.11.2 a first showcase when you open the tab; v2.25 once the tiles' effect pictures are drawn: they borrow the same effect pools)
+      const first = () => { if (UI.screen === 'sCustom' && UI.cat === 'Effects' && !preview.show) previewShow('trail', editLook().ballTrail || 'ice'); };
+      if (itemPicsFxPending()) PICS.onFxIdle = first; else first();
+    }
   },
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
@@ -176,7 +179,7 @@ const CATS = {
         b.className = 'tile' + ((L.look.paddleFinish || '') === id ? ' on' : '') + (open ? '' : ' locked') + (!open && isTrying(id, 'paddleFinish') ? ' trying' : '');
         const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
         if (id) paintPaddleFinish(x, 256, 512, id); else { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); }
-        b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
+        b.appendChild(cv); const t = document.createElement('span'); t.innerHTML = (open ? '' : LOCK_SVG) + esc0(name); b.appendChild(t);
         if (!open) { const s2 = document.createElement('small'); s2.textContent = UI.editP2 ? 'Player 1 only' : 'Reach ' + RANKS[need].name; b.appendChild(s2); }
         b.onclick = () => { if (!open) return L.try('paddleFinish', id, UI.editP2 ? 'Player 1 only' : 'Reach ' + RANKS[need].name, name + ' paddle'); L.set('paddleFinish', id); renderCustom(); };
         box.appendChild(b);
@@ -191,7 +194,7 @@ const CATS = {
       const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
       if (id === 'carbon') { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); x.globalAlpha = 0.18; x.fillStyle = '#000'; for (let i = 0; i < 512; i += 16) x.fillRect(0, i, 256, 8); x.globalAlpha = 1; }
       else paintPaddlePattern(x, 256, 512, id, L.look.paddleColor, acc);
-      b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
+      b.appendChild(cv); const t = document.createElement('span'); t.innerHTML = (open ? '' : LOCK_SVG) + esc0(name); b.appendChild(t);
       const needTxt = pk ? RARITY[itemRarity('paddle:' + id)].name + ' · Ranked packs' : 'Level ' + need;
       if (!open || pk) { const s = document.createElement('small'); s.textContent = open ? RARITY[itemRarity('paddle:' + id)].name : needTxt; if (pk) s.style.color = RARITY[itemRarity('paddle:' + id)].col; b.appendChild(s); }
       b.onclick = () => { if (!open) return L.try('paddlePattern', id, needTxt, name + ' pattern'); L.set('paddlePattern', id); renderCustom(); };
@@ -235,7 +238,7 @@ const CATS = {
     for (const [id, name, , need] of TITLES) {
       const open = titleOpen(id); if (id === 'dev' && !open) continue;   // (v2.13.1 only developers see the DEV title)
       const t = document.createElement('button');
-      t.className = 'tile' + ((L.look.title || 'rookie') === id ? ' on' : '') + (open ? '' : ' locked'); t.innerHTML = (open ? '' : '🔒 ') + name + '<small>' + need + '</small>';
+      t.className = 'tile' + ((L.look.title || 'rookie') === id ? ' on' : '') + (open ? '' : ' locked'); t.innerHTML = (open ? '' : LOCK_SVG) + name + '<small>' + need + '</small>';
       t.onclick = () => { if (!open) return; L.set('title', id); [...tb.children].forEach(x => x.classList.remove('on')); t.classList.add('on'); };
       tb.appendChild(t);
     }
@@ -318,7 +321,7 @@ function renderTryNote() {
   const t = UI.tryOn;
   n.classList.toggle('on', !!t);
   if (!t) return;
-  n.innerHTML = '<b>Preview</b> · 🔒 ' + esc0(t.label || 'Locked item') + '<small>' + esc0(t.need || 'Locked') + '</small><button class="btn small">Back to mine</button>';
+  n.innerHTML = '<b>Preview</b> · ' + LOCK_SVG + esc0(t.label || 'Locked item') + '<small>' + esc0(t.need || 'Locked') + '</small><button class="btn small">Back to mine</button>';
   n.querySelector('button').onclick = () => { UI.tryOn = null; refreshPreview(); renderCustom(); };
 }
 

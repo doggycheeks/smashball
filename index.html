@@ -197,7 +197,7 @@
   .rkRewards{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
   .rkReward{all:unset;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);text-align:center}
   .rkReward canvas{width:30px;height:45px;border-radius:15px 15px 6px 6px;box-shadow:0 0 0 2px rgba(255,255,255,.12)} .rkReward b{font-size:12px} .rkReward small{font-size:10.5px;color:var(--dim)}
-  .rkReward.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .rkReward.locked{opacity:.5;cursor:pointer} .rkReward .crownIcon{font-size:30px;line-height:45px}
+  .rkReward.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .rkReward.locked{opacity:.5;cursor:pointer} .rkReward .crownIcon{display:flex;justify-content:center;align-items:center;height:45px}
   .rkRes{display:flex;gap:14px;align-items:center;padding:12px 4px 4px;text-align:left;justify-content:center}
   .rkResTop{font-size:16px} .rkPromo{color:var(--good);font:italic 900 22px var(--head);text-transform:uppercase} .rkDemo{color:var(--bad);font:italic 900 20px var(--head);text-transform:uppercase}
   .tourItem{all:unset;pointer-events:auto;cursor:pointer;display:flex;gap:14px;align-items:center;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid transparent}
@@ -351,7 +351,7 @@
   #tryNote{position:absolute;top:10px;left:50%;transform:translate(-50%,-6px);opacity:0;pointer-events:none;transition:.2s;z-index:3;display:flex;align-items:center;gap:10px;
     background:rgba(12,18,32,.88);border:1px solid #f4c542;border-radius:12px;padding:8px 10px 8px 14px;font-size:13px;white-space:nowrap;max-width:94%}
   #tryNote.on{opacity:1;transform:translate(-50%,0);pointer-events:auto} #tryNote b{color:#f4c542} #tryNote small{color:var(--dim);margin-left:2px}
-  .sw.locked{opacity:.3;position:relative} .sw.locked::after{content:'🔒';position:absolute;inset:0;display:grid;place-items:center;font-size:12px}
+  .sw.locked{opacity:.3;position:relative} .sw.locked::after{content:'';position:absolute;inset:0;background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 7V5a3.5 3.5 0 0 1 7 0v2' fill='none' stroke='black' stroke-width='1.8'/%3E%3Crect x='2.5' y='7' width='11' height='8' rx='2'/%3E%3C/svg%3E") center/12px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 7V5a3.5 3.5 0 0 1 7 0v2' fill='none' stroke='black' stroke-width='1.8'/%3E%3Crect x='2.5' y='7' width='11' height='8' rx='2'/%3E%3C/svg%3E") center/12px no-repeat}
   .emoteRow{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:5px 0} .emoteRow kbd{margin-right:4px}
   .emoteBtn{all:unset;pointer-events:auto;cursor:pointer;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.06);font-size:15px;border:1px solid transparent}
   .emoteBtn.on{border-color:var(--accent);background:rgba(212,255,58,.15)}
@@ -462,8 +462,9 @@
   /* v2.9 item tiles (top designs, shoes, finishes) */
   .itemTiles{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))} .itemTile{padding:8px 6px 7px;font-size:12px;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.02) 55%,color-mix(in srgb,var(--rar,transparent) 38%,transparent))}
   .itemTile::after{content:'';position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--rar,transparent)}
-  .itemTile canvas, .itemTile .finThumb{display:block;margin:0 auto 5px} .finThumb{border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.14) inset,0 2px 8px rgba(0,0,0,.4)}
-  .emoThumb{display:flex;align-items:center;justify-content:center;margin:0 auto 5px;border-radius:14px;background:radial-gradient(circle at 40% 35%,rgba(255,255,255,.14),rgba(255,255,255,.03));line-height:1}
+  .itemTile canvas{display:block;margin:0 auto 5px}
+  .itemPic{border-radius:12px;background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.10),rgba(255,255,255,0) 70%)}
+  .lockIco{width:.95em;height:.95em;vertical-align:-.1em;margin-right:4px;opacity:.85}
   .itemTile small.rar{color:var(--rar,var(--dim));font-weight:800;letter-spacing:.3px}
   .autoChip{display:inline-block;margin:0 0 8px;font-size:12px}
   /* v2.9 ranked packs card */
@@ -863,6 +864,7 @@
 <script src="src/ui/whatsnew.js"></script>
 <script src="src/ui/rankicons.js"></script>
 <script src="src/ui/packs.js"></script>
+<script src="src/ui/itempics.js"></script>
 <script src="src/ui/ranked.js"></script>
 <script src="src/ui/lobbyhome.js"></script>
 <script src="src/vendor/supabase.js"></script>

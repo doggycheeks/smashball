@@ -100,14 +100,15 @@ function renderRankedRewards() {
   $('rkRewards').innerHTML = '<h3>Rank rewards</h3><div class="rkRewards">' + RANK_PADDLES.map(([id, name, need]) => {
     const open = rankPaddleOpen(id, peak), on = S.paddleFinish === id;
     return `<button class="rkReward${open ? '' : ' locked'}${on ? ' on' : ''}" data-fin="${id}" title="${open ? 'Click to use it' : 'Reach ' + RANKS[need].name + ' to unlock'}">
-      <canvas width="44" height="66" data-thumb="${id}"></canvas><b>${name} paddle</b><small>${open ? (on ? 'Equipped' : 'Click to equip') : '🔒 Reach ' + RANKS[need].name + ' · click to preview'}</small></button>`;
-  }).join('') + `<button class="rkReward crown${S.prof.wasKing ? '' : ' locked'}${S.headwear === 'crown' ? ' on' : ''}" data-crown="1"><span class="crownIcon">👑</span><b>Pickle King crown</b><small>${S.prof.wasKing ? (S.headwear === 'crown' ? 'Equipped' : 'Click to wear') : '🔒 Become the Pickle King · click to preview'}</small></button></div>`;
+      <canvas width="44" height="66" data-thumb="${id}"></canvas><b>${name} paddle</b><small>${open ? (on ? 'Equipped' : 'Click to equip') : LOCK_SVG + 'Reach ' + RANKS[need].name + ' · click to preview'}</small></button>`;
+  }).join('') + `<button class="rkReward crown${S.prof.wasKing ? '' : ' locked'}${S.headwear === 'crown' ? ' on' : ''}" data-crown="1"><span class="crownIcon"></span><b>Pickle King crown</b><small>${S.prof.wasKing ? (S.headwear === 'crown' ? 'Equipped' : 'Click to wear') : LOCK_SVG + 'Become the Pickle King · click to preview'}</small></button></div>`;
   for (const c of $('rkRewards').querySelectorAll('canvas[data-thumb]')) { const x = c.getContext('2d'); x.scale(44 / 256, 66 / 512); paintPaddleFinish(x, 256, 512, c.dataset.thumb); }
   for (const b of $('rkRewards').querySelectorAll('[data-fin]')) b.onclick = () => {
     if (!rankPaddleOpen(b.dataset.fin, S.prof.peakRank | 0)) { const r = RANK_PADDLES.find(x => x[0] === b.dataset.fin); return rankedTryOn('Paddle', 'paddleFinish', r[0], 'Reach ' + RANKS[r[2]].name, r[1] + ' paddle'); }
     S.paddleFinish = S.paddleFinish === b.dataset.fin ? '' : b.dataset.fin; save(); renderRankedRewards();
   };
   const cb = $('rkRewards').querySelector('[data-crown]');
+  cb.querySelector('.crownIcon').appendChild(itemPic('head:crown', S, 33));   // (v2.25 the crown on your character)
   cb.onclick = () => { if (!S.prof.wasKing) return rankedTryOn('Headwear', 'headwear', 'crown', 'Become the Pickle King', 'Pickle King crown'); S.headwear = S.headwear === 'crown' ? 'hat' : 'crown'; save(); renderRankedRewards(); };
 }
 // v2.8: a locked reward opens Customize with it tried on (menu.js tryOn)
