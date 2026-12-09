@@ -99,6 +99,27 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       are blended decals over the court),
       Poly Haven props / trees / skies, Lumen lighting, real shadows, Nanite foliage
 - [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd
+      (particle atlas: src/render/particles.js, 4 x 3 cells since v2.25: glow, spark, star, confetti, smoke, flame, ring,
+      ember, heart, coin, bubble, petal; sizes below are sprite sizes in metres, rates per second, lifetimes in seconds)
+- [ ] Auras (v2.25, look field `aura`, src/render/aura.js; the height rule is ported: PickleGame `aura`): one flat ground
+      ring per player (radius AURA_R 0.6 m, quad 1.32 m, slowly turning, +-6% pulse) + particles + a soft haze; the
+      particles' height limit H eases between 1.0 m (rally / serve in the air) and 1.9 m (otherwise) over 0.4 s, and
+      every spawn is clamped so it can't rise above H. Low quality = the ring only. Haze (every aura): 9/s smoke puffs,
+      size 0.34-0.46 -> 0.56, life 0.8-1.1, alpha ~0.3-0.4, centres under 0.6 H, radius 0.2-0.45 m.
+      Gold Dust: ring #ffcf4a a0.32; 20/s stars 0.09-0.15, life 0.6-1.0, twinkle, rising 0.1-0.35 m/s.
+      Frost: ring #a8dcff a0.4; 18/s star flakes 0.09-0.13 swirling round the feet (tangential 0.6-1.0 m/s), life 0.7-1.0.
+      Shadow: ring #140a1e a0.55 normal blending; 15/s dark smoke wisps 0.14-0.2 x 0.3-0.44, life 0.7-0.95, alpha 0.62.
+      Electric: ring #7fb4ff a0.36; an arc every 0.35-0.6 s round the legs (blue #6fa8ff, 0.45 s) + 10/s sparks 0.06-0.09,
+      life 0.18-0.32. Rainbow: hue-cycling ring (0.25 turns of hue a second) + 10/s glow motes 0.12-0.18.
+      Ember: ring #ff7a2a a0.4; 30/s embers 0.07-0.11, life 0.6-1.0, rising 0.7-1.6 x H m/s.
+- [ ] New effects (v2.25, src/render/fx.js): trails Smoke (grey ribbon x1.3 width, smoke puffs 0.1-0.14 -> 0.32),
+      Hearts (pink ribbon, heart sprites 0.13-0.19, 45% of frames), Comet (white-blue ribbon x2.6 width, slower fade,
+      a glow 0.38 at the ball + 2 sparks a frame); point-win Bubbles (150/s bubbles 0.1-0.24 for 0.8 s, rising, popping
+      rings at 0.7-1.6 s), Coin rain (gold flash 1.8 m, 160/s spinning coins for 0.9 s from 3 m, bouncing), Shockwave
+      (rings 3.2 m / 4.4 m 120 ms apart, 34 dust puffs flung out at 3-5 m/s, camera shake 0.06); walkouts Petals
+      (40/s petals swirling, pinks / white), Ice (star crystals, cold mist, a frost ring now and then), Pixel (square
+      chips in the shirt colour rising). Paddle patterns Topo (contour lines) / Aurora (green-violet bands) and ball
+      designs Checker / Lava (emissive cracks) are shaders / canvas paintings in src/render/models.js.
 - [ ] Crowd: assets/models/crowd.glb (blender/build_crowd.py, v2.24.2): seated fans, 4 hair styles x full / Lo detail,
       vertex colour R = body part (colour per fan in the material, e.g. per-instance custom data on an instanced static
       mesh), shape key `cheer` = stand up + arms up (a static mesh drops morphs: bake the delta into a UV channel and play
@@ -107,7 +128,10 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
 
 ### Menus and progress
-- [ ] Menus in Unreal's UI (UMG): home lobby, Play, Practice, Customize, Career stats, Settings
+- [ ] Menus in Unreal's UI (UMG): home lobby, Play, Practice, Customize, Shop, Career stats, Settings
+- [ ] Shop (v2.25, logic done in PickleGame `shop`; screen to build): coins pill, daily coin claim on the home screen,
+      4 daily deals (25% off) + every item by category, try-on in the preview, Buy -> Confirm -> Equip; item pictures are
+      the item rendered on the player's own character (src/ui/itempics.js)
 - [ ] Career (5 tours), XP / levels, titles, career stats (logic done in PickleGame; screens to build)
 - [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (logic done in PickleGame; screens to build)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions

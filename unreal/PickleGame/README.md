@@ -10,6 +10,7 @@ file ports one browser-game file, with the same names, so a change in the browse
 | `packs` | `src/core/packs.js`: ranked packs |
 | `shop` | `src/core/shop.js`: coins for wins, the daily claim + starter gift, item shop prices, daily deals, purchases |
 | `dynres` | `src/core/dynres.js`: automatic resolution |
+| `aura` | `src/core/aura.js`: the aura's height limit (low in rallies, full between points) |
 | `survival` | `src/core/modes.js`: Survival's ladder (the scoring modes are in PickleCore) |
 | `settings`, `color` | `src/settings.js`: the save file, its defaults and migrations, the progress copy, computer looks, option lists |
 | `profile` | `src/ui/profile.js` (logic): XP / levels, titles, DEV hash, colour packs, match XP, lifetime stats |

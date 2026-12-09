@@ -4,7 +4,7 @@
 // Each aura = one flat ground ring per player (the only part drawn on Low quality) + particles from the shared PFX
 // pools (particles.js) - thin and short-lived, like the rank smoke. Every spawn is clamped so it can't rise above the
 // current height limit H (AURA_STATS records the highest point any spawn can reach, for the browser check).
-const AURA_LOW = 1.0, AURA_HIGH = 1.9, AURA_EASE = 0.4, AURA_R = 0.6;
+// (the rules - heights, ease, which states keep it low - are in src/core/aura.js)
 const AURA = [];   // per player idx: {style, H, acc, t, ring}
 const AURA_STATS = {spawned:0, lowTop:0, highTop:0};
 const _auC = new THREE.Color();
@@ -123,9 +123,7 @@ function auraUpdate(i, rig, dt) {
   let st = AURA[i];
   if (!style || !AURAS[style] || !rig.root.visible) { if (st && st.ring) st.ring.visible = false; return; }
   if (!st) st = AURA[i] = {H:AURA_HIGH, acc:0, t:0, ring:null, style:''};
-  const low = typeof Match !== 'undefined' && (Match.state === 'rally' || Match.state === 'serving');
-  const goal = low ? AURA_LOW : AURA_HIGH, k = (AURA_HIGH - AURA_LOW) / AURA_EASE * dt;
-  st.H = st.H < goal ? Math.min(goal, st.H + k) : Math.max(goal, st.H - k);
+  st.H = auraStep(st.H, typeof Match !== 'undefined' ? Match.state : '', dt);
   auraEmitAt(style, rig.root.position, st.H, dt, st, scene, S.quality === 'low');
 }
 // new players (rebuildPlayers): drop the rings; they're rebuilt on the next frame

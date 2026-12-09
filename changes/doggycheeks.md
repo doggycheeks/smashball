@@ -1,6 +1,29 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
-Working on: v2.25.0 item shop, coins, auras + new cosmetics (branch doggycheeks/item-shop, draft PR)
+
+## 2026-12-09 · v2.25.0 · PR #60 · Item shop, coins, auras, new cosmetics
+What: owner asked for an item shop paid with coins earned by winning, a free daily coin claim, new cosmetics (auras
+round the player, new shoes, more effects) and some ranked-pack items moved into the shop; Unreal too.
+- Coins (`src/core/shop.js`, pure, sim-test + PickleGame `shop`): wins pay by CPU level (10 / 25 / 45 / 70), online 50,
+  ranked 60; nothing for losses, practice, tutorial, hacked or no-human-opponent matches; 50 a day from the home card;
+  250 once to start. `S.prof` fields coins / coinDay / coinGift / dailyDay (defaults, old saves load). Coin pill top bar.
+- Shop screen (`sShop`, `src/ui/shop.js`, top-bar tab between Customize and Career stats): 4 daily deals (25% off, fixed
+  per UTC day + what you own) + every item by category; try-on in the preview; Buy -> Confirm -> Equip. Prices by rarity
+  150 / 400 / 900 / 1350. Customize shows "Shop · price" on locked shop items but has no Buy button (owner: no option 2).
+- Item pictures (`src/ui/itempics.js`): every item tile is the item rendered on your own character (one shared rig,
+  one picture at a time, async compile / read-back, LRU 160) instead of emojis / painted thumbnails.
+- Auras (`src/core/aura.js` rules, `src/render/aura.js` drawing): six (Gold Dust, Frost, Shadow, Electric, Rainbow,
+  Ember); ground ring + particles + haze; under 1.0 m while the ball is in play, up to 1.9 m otherwise, 0.4 s ease;
+  Low quality = ring only. Customize -> Effects picker + court showcase. Ported to PickleGame `aura`.
+- New cosmetics: shoes Retro Runner / Knit / Strap Court (blender/build_shoes.py -> shoes.glb, baked AO), trails Smoke /
+  Hearts / Comet, point-win Bubbles / Coin rain / Shockwave, walkouts Petals / Ice / Pixel, paddle Topo / Aurora, ball
+  Checker / Lava. Particle atlas 4 x 3 (heart, coin, bubble, petal).
+Files: src/core/shop.js, src/core/aura.js, src/core/packs.js, src/settings.js, src/ui/{shop,itempics,packs,menu,
+lobbyhome,profile,ranked}.js, src/render/{aura,fx,particles,models,charmat,world}.js, src/main.js, index.html,
+blender/build_shoes.py, assets/models/shoes.glb, tools/sim-test.js, unreal/PickleGame (shop, aura, lobby hum, settings).
+Don't undo: deals are fixed per day (same 4 all day, re-rolled at midnight); the online coin rate needs a human
+opponent (a lobby full of CPUs pays like a CPU match); no coins for losses; the aura stays low while the ball is in
+play (owner: "always on, kept low") - don't let it rise in rallies or make it bigger there.
 
 ## 2026-12-09 · v2.24.3 · PR #59 · Wimbledon map built in Blender
 What: owner asked to make the Wimbledon map in Blender too. blender/build_wimbledon.py (my v2.16.1 line-for-line twin

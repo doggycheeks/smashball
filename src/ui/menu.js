@@ -664,8 +664,7 @@ function previewShowcase(dt) {
       }
       const A = P.aura || (P.aura = {acc:0, t:0, ring:null, style:'', H:AURA_LOW});
       if (P.ct < 0.05) A.H = AURA_LOW;
-      const goal = t < D.low ? AURA_LOW : AURA_HIGH, k = (AURA_HIGH - AURA_LOW) / AURA_EASE * dt;
-      A.H = A.H < goal ? Math.min(goal, A.H + k) : Math.max(goal, A.H - k);
+      A.H = auraStep(A.H, t < D.low ? 'rally' : 'menu', dt);
       if (P.style) auraEmitAt(P.style, a.pos, A.H, dt, A, pScene, S.quality === 'low'); else if (A.ring) A.ring.visible = false;
       state = t < D.low ? 'rally' : 'menu';
     } else {

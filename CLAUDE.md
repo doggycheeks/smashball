@@ -682,7 +682,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   .seg buttons, .back, Customize categories; regular .btn / tiles / cards have a 3D bottom edge (box-shadow 0 Npx 0).
 - `#topNav` (fixed, --navH 68px; every .page / .wrap pads for it) + `#profCard` compact top right: `navUpdate(id)` in
   menu.js (called by showScreen / hideScreens; `NAV_TAB` maps screens to tabs; hidden while UI.fromPause). Under 1240 px
-  the card shrinks to the avatar. v2.23.5 tabs: Lobby (sHome) / Multiplayer / Practice / Customize / Career stats (sAccount) /
+  the card shrinks to the avatar. v2.23.5 tabs: Lobby (sHome) / Multiplayer / Practice / Customize / Shop (v2.25, sShop) / Career stats (sAccount) /
   gear; no Ranked or Stats tab (owner).
 - Home (`sHome`): `#homeCards` filled by `renderHome()` (src/ui/lobbyhome.js: rank, career, what's new, friends cards), the preview on `#homeStage` (spotlight ::before, floor disc ::after), `.homePlay`:
   `#hpPlay` = data-go sPlay. v2.23.3 (owner: too many ways to Play): it is the ONLY way into the Play screen, where you pick
@@ -1006,6 +1006,36 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   7 fixed cameras (mean pixel difference 0-2 of 255, the close-ups show the baked contact shading), same 226 colliders,
   6196 seats and mesh names.
 
+## v2.25.0 (item shop, coins, auras)
+- Owner asked for: a shop paid with coins earned by winning (easier CPU = fewer coins), plainer items cheaper than rarer
+  ones (legendary "like 1350"), a full catalog + 4 daily deals, a free daily coin claim on the home screen, new cosmetics
+  (auras "always on but kept low", new shoes, more effects), some pack items moved into the shop, Unreal too, item
+  pictures as real models instead of emojis. Buying happens ONLY on the Shop screen (owner rejected buying in Customize).
+- `src/core/shop.js` (pure; sim-test + PickleGame `shop`): `SHOP_PRICE` 150 / 400 / 900 / 1350 by `RARITY`,
+  `COIN_WIN` {easy 10, medium 25, hard 45, legend 70}, `COIN_ONLINE` 50 / `COIN_RANKED` 60 (only with a human opponent),
+  `DAILY_COINS` 50, `STARTER_COINS` 250, `dailyDeals(day, owned)` (4, fixed per day), `shopPrice`, `buyItem`,
+  `coinsForMatch`. Nothing for losses / practice / tutorial / hacked matches. S.prof: coins, coinDay, coinGift, dailyDay.
+- Shop screen `sShop` (`src/ui/shop.js`, top-bar tab between Customize and Career stats): deals + category grid,
+  try-on (`UI.tryOn`), effects play in the court showcase, Buy -> Confirm (3 s) -> Equip. Item ids are `kind:value`
+  like the packs (`PACK_ITEMS` in packs.js); `itemOwned` = free or bought / pulled.
+- Item pictures (`src/ui/itempics.js`): `itemPic(id, look, size, key)` renders the item on a shared rig (one job at a
+  time: `compileAsync` + `readRenderTargetPixelsAsync`; a synchronous read stalled 0.25-2.4 s), LRU `PIC_LRU` 160,
+  effect pictures borrow the fx pools (`picWithFx`) and are skipped during a match. Test on the real GPU (ANGLE Metal):
+  swiftshader frame times mean nothing.
+- Auras: rules in `src/core/aura.js` (`AURA_LOW` 1.0 / `AURA_HIGH` 1.9 m, `AURA_EASE` 0.4 s, `auraStep`, low while
+  `Match.state` is 'rally' or 'serving'), drawing in `src/render/aura.js` (`auraUpdate` from poseAthlete, `auraReset` from
+  rebuildPlayers, `auraEmitAt` for the showcase, `auraPicFrame` for pictures): a ground ring per player + PFX particles
+  + a soft haze; every spawn is clamped under H (`auraSpawn`). Low = ring only; not tied to the Rank effects switch.
+  Look field `aura`. Owner: keep it low in rallies.
+- New effects (fx.js): trails smoke / hearts / comet (trails may set `width` / `fade`), point-win bubbles / coins /
+  shockwave (`PIC_WIN_T` in itempics.js sets their picture frame), walkouts petals / ice / pixel; particle atlas 4 x 3
+  (`PT.heart` 8, `coin` 9, `bubble` 10, `petal` 11; the shader's row maths assumes 3 rows). Paddle topo / aurora,
+  ball checker / lava (`BALL_SKINS` ids 7 / 8).
+- Shoes retro / knit / strap (build_shoes.py `MODELS`; `upmat` / `accmat` pick the Shoes_suede / Shoes_knit /
+  ShoeAccent_suede materials, which the game makes matte with a sheen; `straps` = instep straps via `arch_over`). After
+  re-exporting shoes.glb run tools/bake_ao.py on it (with athlete.glb) and unreal/tools/export_assets.py.
+- Browser checks used (scratchpad, not committed): coins, pics, shop, aura, fx and shoe checks on headless Chrome.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
@@ -1125,7 +1155,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   protocol, replays, modes, tutorial, lobbies, tournaments, spectating, HUD text, sound cues; README lists file <-> JS
   file) in C++17 on top of PickleCore, checked against the browser game's own JS by `unreal/PickleGame/test/run.sh`
   (built with `-ffp-contract=off`: fused multiply-adds round differently from JS). **A change to the game's logic in
-  settings.js / profile.js / career.js / ranked.js / ranking.js / packs.js / dynres.js / main.js / net.js / lobby.js /
+  settings.js / profile.js / career.js / ranked.js / ranking.js / packs.js / shop.js / aura.js / dynres.js / main.js / net.js / lobby.js /
   tour.js / spectate.js / specwalk.js / ui/modes.js / tutorial.js / hud.js / audio.js / weather.js / the camera code in
   fx.js / replay.js should be carried over there too** (or noted in your log). Next step (the UE 5.8 project) waits
   for Xcode on the owner's Mac. Assets for it: `python3 unreal/tools/export_assets.py` writes Unreal-importable copies
@@ -1169,6 +1199,6 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - **Screens and banners:** these are planes the game draws on (`Jumbotron*`, `Banner*`). `faceCourt()` in
   `src/render/maps.js` turns them toward the court and sets their UVs, so their export orientation doesn't matter.
 - **Simulation:** it runs on a fixed 1/120 s tick. The `src/core/` files have no THREE or DOM dependency and are tested
-  headlessly by `tools/sim-test.js`, which should report 74 passing tests.
+  headlessly by `tools/sim-test.js`, which should report 95 passing tests (v2.25.0).
 - **Generated files:** `assets/js/` is generated by the build, and `src/audio_manifest.js` by `tools/make_audio.py`.
   Never edit them by hand.

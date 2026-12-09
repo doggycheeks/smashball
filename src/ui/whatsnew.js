@@ -3,6 +3,14 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.25.0', 'The Item Shop', [
+    'New: the Shop (top bar). Spend coins on cosmetics: commons 150, rares 400, epics 900, legendaries 1,350.',
+    'Four daily deals at 25% off, new every day at midnight.',
+    'Earn coins by winning: 10 to 70 against the computer (more for harder levels), 50 online, 60 in ranked.',
+    'Claim 50 free coins every day on the home screen. Everyone starts with 250.',
+    'Auras: six effects that glow round your feet in rallies and rise round you between points.',
+    'Three new shoes (Retro Runner, Knit, Strap Court), new trails, point-win effects, walkouts, paddle patterns and ball designs.',
+    'Item pictures now show the item on your own player instead of emojis.']],
   ['2.24.3', 'Wimbledon, rebuilt', [
     'Wimbledon is now built like the other venues, with soft baked shadows where the stands, walls and seats meet.',
     'Same court, same crowd, same stripes: it should look just like before, only a little more solid.']],

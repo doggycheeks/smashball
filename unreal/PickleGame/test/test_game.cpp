@@ -12,6 +12,7 @@
 #include "pickle/game/career.h"
 #include "pickle/game/audio.h"
 #include "pickle/game/dynres.h"
+#include "pickle/game/aura.h"
 #include "pickle/game/hud.h"
 #include "pickle/game/json.h"
 #include "pickle/game/lobby.h"
@@ -133,6 +134,16 @@ static Json run(const std::string& k, const Json& in) {
       o.push(Json::array({ch, st.scale, st.refresh, st.hold, st.lastUp, st.overT, st.underT}));
     }
     return o;
+  }
+  // aura.js (v2.25)
+  if (k == "AURA") {
+    static const char* ST[] = {"serve", "serving", "rally", "point", "over", "drill", "menu", ""};
+    Json lows = Json::array(); for (auto* x : ST) lows.push(auraLowState(x)); lows.push(auraLowState(""));   // (null = no state)
+    Json ids = Json::array(); for (auto& id : AURA_IDS) ids.push(id);
+    std::optional<double> H; if (in[0].isNum()) H = in[0].d();
+    Json res = Json::array();
+    for (auto& s : in[1].elems()) { double h = auraStep(H, s[0].isStr() ? s[0].s() : std::string(), s[1].d()); H = h; res.push(h); }
+    return Json::array({AURA_LOW, AURA_HIGH, AURA_EASE, AURA_R, ids, lows, res});
   }
   // modes.js: Survival
   if (k == "SURV") {

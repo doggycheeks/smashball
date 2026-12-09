@@ -15,7 +15,7 @@ Math.random = mulberry32(12345);
 var window = globalThis, self = globalThis, navigator = {userAgent:''};
 var URL = function (u) { this.href = String(u); };
 load('src/vendor/three.bundle.js');
-for (const f of ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'shop', 'dynres']) load('src/core/' + f + '.js');
+for (const f of ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'shop', 'dynres', 'aura']) load('src/core/' + f + '.js');
 
 const RI = mulberry32(99);                     // the inputs' own generator
 const R = (a, b) => a + RI() * (b - a), RInt = (a, b) => Math.floor(R(a, b + 1)), pick = arr => arr[Math.floor(RI() * arr.length)];
@@ -186,6 +186,15 @@ for (let c = 0; c < 40; c++) {
     const ch = dynresUpdate(st, f); res.push([ch, st.scale, st.refresh, st.hold, st.lastUp, st.overT, st.underT]);
   }
   emitCase('DYNRES', frames, res);
+}
+
+// ---------------------------------------------------------------- aura.js (v2.25): the height limit's easing
+{ const STATES = ['serve', 'serving', 'rally', 'point', 'over', 'drill', 'menu', '', null];
+  for (let c = 0; c < 30; c++) {
+    const H0 = c % 5 === 0 ? null : R(0.5, 2.5), steps = [], res = []; let H = H0;
+    for (let i = 0; i < 120; i++) { const st = pick(STATES), dt = chance(0.05) ? R(-0.1, 0.6) : R(0, 0.05); steps.push([st, dt]); H = auraStep(H, st, dt); res.push(H); }
+    emitCase('AURA', [H0, steps], [AURA_LOW, AURA_HIGH, AURA_EASE, AURA_R, AURA_IDS, STATES.map(auraLowState), res]);
+  }
 }
 
 // ---------------------------------------------------------------- modes.js: Survival's ladder
