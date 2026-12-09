@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+Working on: Unreal Milestone 1 (first playable, grey-box court, you vs the AI) in unreal/DinkUE/, branch doggycheeks/unreal-m1
 
 ## 2026-12-09 · v2.25.0 · PR #60 · Item shop, coins, auras, new cosmetics
 What: owner asked for an item shop paid with coins earned by winning, a free daily coin claim, new cosmetics (auras
