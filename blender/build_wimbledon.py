@@ -1,19 +1,22 @@
-"""Wimbledon (grass championship court) rebuilt in Blender, for the Unreal port.
+"""Wimbledon (grass championship court) in Blender: the game's map (v2.24.3).
 
-The browser game builds this map in code (src/render/map_wimbledon.js, the teammate's map) and keeps doing so. This
-script is a line-for-line port of that file: same sizes, same mesh / material / group names, same crowd seats and
-scoreboards, same lawn stripes and worn patches (the canvas textures are redrawn with numpy, using the same random
-number generator, so the worn patches land in the same places). It exports a glTF that Unreal can import:
+The teammate built this map in code (src/render/map_wimbledon.js, v2.16.1); since v2.24.3 this script is its source
+(owner: build it in Blender like the other maps). It started as a line-for-line port of that file: same sizes, same
+mesh / material / group names, same crowd seats and scoreboards, same lawn stripes and worn patches (the canvas
+textures redrawn with numpy, with the JS's random number generator, so the worn patches land in the same places).
 
   /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python blender/build_wimbledon.py
       [-- --save]          also writes blender/wimbledon.blend (not committed)
 
-Output: unreal/assets/map_wimbledon.glb (PNG textures: Unreal's glTF importer doesn't read WebP). Not used by the
-browser game and not packed into pickleball.html. If map_wimbledon.js changes, carry the change over here.
+Output: assets/models/map_wimbledon.glb + assets/lightmaps/lm_wimbledon.webp, through build_maps.export_map (bakes the
+AO lightmap first, like every map: PB_LIGHTMAP=0 skips it, but a map exported without the bake loses its 2nd UV).
+Unreal copies come from unreal/tools/export_assets.py like the other maps.
 
-Coordinates: the JS is three.js (y up, court along z, near player at +z); a three point (x, y, z) is Blender
-(x, -z, y). Things the game reads: Jumbotron_0 / _1 (live score), WimCrowdData extras 'crowd' (seat positions, already
-in Blender axes) + 'crowdPalette', *Ceiling* objects (no shadow: light comes through the canopy).
+Coordinates: the JS was three.js (y up, court along z, near player at +z); a three point (x, y, z) is Blender
+(x, -z, y). Things the game reads (maps.js buildMapWorld): Jumbotron_0 / _1 (live score), WimCrowdData extras 'crowd'
+(seat positions, already in Blender axes) + 'crowdPalette', *Ceiling* objects (no shadow: light comes through the
+canopy), WimGrassStripes / WimGrassWear (blended overlays: drawn after the court with a depth offset),
+WimCeilingGlass (unlit in the game).
 """
 import sys, os, math, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -24,7 +27,6 @@ from pb_lib import ROOT, make_image, material, mesh_object
 HW, HL = 3.048, 6.706                                     # constants.js (regulation court)
 WIM = dict(wallX=6.75, wallZ=11.45, standX=8.6, standZ=13.3, rows=14, rise=0.42, depth=0.85, rows2=8, period=2.6,
            green='#173a2a', grass1='#5f9e48', grass2='#4f8c3b')
-OUT = os.path.join(ROOT, 'unreal', 'assets', 'map_wimbledon.glb')
 
 
 # ------------------------------------------------------------------ colours, the JS random generator, canvas drawing
@@ -175,9 +177,14 @@ def build_wimbledon():
     box = P.box
 
     # ---- the lawn: striped, a whole field round the court
-    L = 35 * WIM['period']; h = L / 2; ru, rv = L / 6, L / WIM['period']
-    quad('WimGrass', col, [(-h, -h, -0.02), (h, -h, -0.02), (h, h, -0.02), (-h, h, -0.02)],
-         [(0, 0), (ru, 0), (ru, rv), (0, rv)], material('WimGrass', base_tex=stripe_tex(), rough=0.95), root)
+    # (the JS lawn was a 91 m square under the whole bowl; only the part inside the stands' parapets shows, so the lawn
+    # stops just under them - same UVs as the big square at every point, so the stripes keep their phase - and the
+    # baked lightmap spends its pixels on grass you can see)
+    L = 35 * WIM['period']; h = L / 2
+    gx, gy = WIM['standX'] + 0.5, WIM['standZ'] + 0.5
+    uv = lambda x, y: ((x + h) / 6, (y + h) / WIM['period'])
+    quad('WimGrass', col, [(-gx, -gy, -0.02), (gx, -gy, -0.02), (gx, gy, -0.02), (-gx, gy, -0.02)],
+         [uv(-gx, -gy), uv(gx, -gy), uv(gx, gy), uv(-gx, gy)], material('WimGrass', base_tex=stripe_tex(), rough=0.95), root)
     # stripes + wear over the court and its apron
     AWc, ALc = HW + 3.0, HL + 4.0; OL = 2 * ALc
     rep = OL / WIM['period']; off = 0.5 - ((0.5 * rep) % 1)   # same band phase as the lawn
@@ -328,21 +335,10 @@ def build_wimbledon():
     return col, seats
 
 
-def export(col):
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    bpy.ops.object.select_all(action='DESELECT')
-    objs = list(col.all_objects)
-    for o in objs: o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_image_format='AUTO',
-                              export_yup=True, export_apply=True, export_extras=True, export_materials='EXPORT',
-                              export_animations=False, export_draco_mesh_compression_enable=False)
-    tris = sum(len(p.vertices) - 2 for o in objs if o.type == 'MESH' for p in o.data.polygons)
-    print('map wimbledon', os.path.getsize(OUT) // 1024, 'KB', tris, 'tris', len([o for o in objs if o.type == 'MESH']), 'meshes')
-
-
 if __name__ == '__main__':
     col, seats = build_wimbledon()
     print('seats', len(seats))
-    export(col)
+    import build_maps
+    build_maps.export_map('wimbledon', col)
     if '--save' in sys.argv:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, 'blender', 'wimbledon.blend'))

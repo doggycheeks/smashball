@@ -96,8 +96,10 @@
    "name": "Wimbledon",
    "assets": [
     "models/court.glb",
+    "models/map_wimbledon.glb",
     "models/crowd.glb",
-    "audio/amb_stadium.m4a"
+    "audio/amb_stadium.m4a",
+    "lightmaps/lm_wimbledon.webp"
    ]
   }
  }

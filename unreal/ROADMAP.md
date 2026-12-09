@@ -93,9 +93,10 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Customize: outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
       (the code-generated hair styles / hats / crown / glasses / jewellery are rigged Blender meshes since v2.24:
       assets/models/cosmetics.glb, built by blender/build_cosmetics.py)
-- [ ] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon (Wimbledon is code-built in the browser game; its Blender twin
-      blender/build_wimbledon.py exports unreal/assets/map_wimbledon.glb - PNG textures, done. In Unreal: the canopy
-      'WimCeilingGlass' shouldn't block the sun, the lawn overlays are blended decals over the court),
+- [ ] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon (Wimbledon is built in Blender since v2.24.3:
+      blender/build_wimbledon.py -> assets/models/map_wimbledon.glb + its lightmap, like the others. In Unreal: the
+      canopy 'WimCeilingGlass' shouldn't block the sun and is unlit, the lawn overlays WimGrassStripes / WimGrassWear
+      are blended decals over the court),
       Poly Haven props / trees / skies, Lumen lighting, real shadows, Nanite foliage
 - [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd
 - [ ] Crowd: assets/models/crowd.glb (blender/build_crowd.py, v2.24.2): seated fans, 4 hair styles x full / Lo detail,

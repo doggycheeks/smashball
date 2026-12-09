@@ -162,11 +162,6 @@ def main():
             n = convert_glb(os.path.join(SRC, 'models', f), os.path.join(OUT, 'models', f))
             man['models'][f] = {'webpToPng': n}
             print('model  %-20s %2d textures -> PNG' % (f, n))
-    wim = os.path.join(ROOT, 'unreal', 'assets', 'map_wimbledon.glb')   # the Blender twin of the code-built map (PNG already)
-    if os.path.exists(wim):
-        n = convert_glb(wim, os.path.join(OUT, 'models', 'map_wimbledon.glb'))
-        man['models']['map_wimbledon.glb'] = {'webpToPng': n, 'from': 'unreal/assets/map_wimbledon.glb (blender/build_wimbledon.py)'}
-        print('model  %-20s %2d textures -> PNG' % ('map_wimbledon.glb', n))
 
     loops = audio_loops()
     for f in sorted(os.listdir(os.path.join(SRC, 'audio'))):
@@ -191,10 +186,7 @@ def main():
 
     man['core'] = [out_name(r) for r in maps['core']]
     for mid, m in maps['maps'].items():
-        files = [out_name(r) for r in m['assets']]
-        if mid == 'wimbledon' and 'models/map_wimbledon.glb' in man['models'] and 'models/map_wimbledon.glb' not in files:
-            files.insert(1, 'models/map_wimbledon.glb')   # (built in code in the browser game; the Blender twin here)
-        man['maps'][mid] = {'name': m['name'], 'files': files}
+        man['maps'][mid] = {'name': m['name'], 'files': [out_name(r) for r in m['assets']]}
     for f in man['core'] + [x for m in man['maps'].values() for x in m['files']]:
         assert os.path.exists(os.path.join(OUT, f)), 'missing ' + f
     json.dump(man, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=1)

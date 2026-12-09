@@ -16,7 +16,7 @@ const MAPS = {
     exposure:0.82, env:0.3, bgI:0.3, bloom:[0.28, 0.4, 0.95], grade:{sat:1.12, con:1.06, tint:[1.04, 0.98, 0.94], vig:0.3}, bg:'hdr', shadowBox:30},
   gym:{name:'Indoor Gym', sun:[0.1, 1, 0.15], sunColor:0xfff6ea, sunI:1.45, hemi:[0xfff2e0, 0x5a4632, 0.42], fog:null,   // v2.2.1: toned down (was washed out)
     exposure:0.72, env:0.32, bgI:1, bloom:[0.08, 0.3, 0.99], grade:{sat:1.08, con:1.12, tint:[1.03, 1.0, 0.96], vig:0.35}, bg:0x2a241e, shadowBox:20, lmDirect:0.6},   // (v2.22 indoors the lamps are soft light: more of the baked AO)
-  // v2.15.4: procedural grass championship court (src/render/map_wimbledon.js), summer daylight through the roof
+  // v2.15.4: grass championship court (the teammate's map; built in Blender since v2.24.3: blender/build_wimbledon.py), summer daylight through the roof
   wimbledon:{name:'Wimbledon', sun:[0.35, 1, 0.5], sunColor:0xfff4e4, sunI:2.5, hemi:[0xe2ebf2, 0x3f5a2f, 0.5], fog:null,
     exposure:0.8, env:0.34, bgI:1, bloom:[0.1, 0.3, 0.97], grade:{sat:1.1, con:1.06, tint:[1.0, 1.01, 0.99], vig:0.28}, bg:0xd5dde4, shadowBox:30,
     court:['#5c9a46', '#4f8c3b'], crowd:'summer'}
@@ -50,7 +50,7 @@ async function loadMapAssets(id) {
     MapFX.lm[id] = t;
   }
   if (!Models.crowd && AssetLib.buffer('models/crowd.glb')) Models.crowd = await AssetLib.gltf('models/crowd.glb');   // v2.24.2 Blender fans
-  if (!Models['map_' + id]) Models['map_' + id] = id === 'wimbledon' ? {scene:wimbledonScene()} : await AssetLib.gltf('models/map_' + id + '.glb');
+  if (!Models['map_' + id]) Models['map_' + id] = await AssetLib.gltf('models/map_' + id + '.glb');
 }
 
 // A flat screen / banner: make it face the court and lay its UVs out as a viewer standing on the court
@@ -207,13 +207,6 @@ function buildCrowd(seats, pal) {
   MapFX.crowdU = U;
   return grp;
 }
-function mergeSimple(a, b) {   // tiny fallback merge (positions + normals), used by map_wimbledon.js
-  const g = new THREE.BufferGeometry(), ia = a.index.array, ib = b.index.array, na = a.attributes.position.count;
-  const cat = (k) => { const x = a.attributes[k].array, y = b.attributes[k].array, o = new Float32Array(x.length + y.length); o.set(x); o.set(y, x.length); return o; };
-  g.setAttribute('position', new THREE.BufferAttribute(cat('position'), 3)); g.setAttribute('normal', new THREE.BufferAttribute(cat('normal'), 3));
-  const idx = new Uint32Array(ia.length + ib.length); idx.set(ia); for (let i = 0; i < ib.length; i++) idx[ia.length + i] = ib[i] + na; g.setIndex(new THREE.BufferAttribute(idx, 1));
-  return g;
-}
 function buildBirds(area) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.12, -0.35, 0.05, -0.05, 0, 0, -0.1, 0, 0, 0.12, 0.35, 0.05, -0.05, 0, 0, -0.1], 3));
@@ -345,33 +338,20 @@ function mapSurfaceMat(m, lm, P, cache) {
   return c;
 }
 
-// v2.22 Wimbledon (the teammate's map, built in code: no Blender bake): contact shading worked out from its layout (WIM in
-// map_wimbledon.js), added on top of its materials: the grass darkens toward the foot of the surround walls and the
-// stands' parapets, and those walls darken toward the ground. Nothing in map_wimbledon.js changes.
-function wimContactMat(m, cache) {
-  const kind = /^WimGrass$/.test(m.name) ? 'g' : /^(WimWall|WimSurroundPanel|WimFascia|WimPanel)$/.test(m.name) ? 'w' : null;
-  if (!kind || typeof WIM === 'undefined') return m;
-  let c = cache.get(m.uuid + kind);
-  if (c) return c;
-  c = m.clone();
-  const f = v => v.toFixed(3);
-  const glsl = kind === 'g' ? `
- { vec2 wq = abs(vMapW.xz) - vec2(${f(WIM.wallX)}, ${f(WIM.wallZ)});
-   float dW = max(abs(length(max(wq, 0.0)) + min(max(wq.x, wq.y), 0.0)) - 0.125, 0.0);
-   vec2 pq = abs(vMapW.xz) - vec2(${f(WIM.standX - 0.15)}, ${f(WIM.standZ - 0.15)});
-   float dP = max(abs(length(max(pq, 0.0)) + min(max(pq.x, pq.y), 0.0)) - 0.15, 0.0);
-   float wimAo = 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.75, min(dW, dP)));
-   diffuseColor.rgb *= wimAo; }` : `
- diffuseColor.rgb *= 1.0 - 0.38 * (1.0 - smoothstep(0.0, 0.5, vMapW.y));`;
-  const prev = c.onBeforeCompile;
-  c.onBeforeCompile = (sh, r) => {
-    if (prev) prev(sh, r);
-    sh.vertexShader = 'varying vec3 vMapW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vMapW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vMapW;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + glsl);
-  };
-  c.customProgramCacheKey = () => 'wimcontact' + kind;
-  cache.set(m.uuid + kind, c);
-  return c;
+// Wimbledon (v2.24.3, from blender/build_wimbledon.py): drawn the way the code-built map (v2.16.1) drew it. The mowing
+// stripes and worn patches are blended overlays over the court's apron: depth offset + draw order so they sit on it
+// (stripes unlit, wear lit); the roof canopy is unlit. Its baked lightmap replaced v2.22's contact shading in code.
+function wimbledonMesh(o) {
+  const n = o.name, m = o.material;
+  if (n === 'WimGrassStripes' || n === 'WimGrassWear') {
+    const wear = n === 'WimGrassWear', Mat = wear ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial;
+    if (m.map) m.map.anisotropy = 8;
+    o.material = new Mat({name:n, map:m.map, transparent:true, depthWrite:false, polygonOffset:true,
+      polygonOffsetFactor:wear ? -3 : -2, polygonOffsetUnits:wear ? -3 : -2});
+    o.renderOrder = wear ? 2 : 1; o.receiveShadow = false; o.castShadow = false;
+  } else if (n === 'WimCeilingGlass') {
+    o.material = new THREE.MeshBasicMaterial({name:n, color:0xe9eff3, side:THREE.DoubleSide});
+  } else if (n === 'WimGrass' && o.material.map) o.material.map.anisotropy = 8;
 }
 
 // v2.23.7 chain-link fence (owner: "the fences are bugged" - whole panels of mesh were missing). The wires are thin lines
@@ -422,7 +402,7 @@ function buildMapWorld(id, courtTheme) {
       o.receiveShadow = true;
       o.castShadow = !/Floor|Ground|Deck|Sand|Ocean|Hills|Skyline|Ceiling|Grass/.test(nm + mn);
       o.material = mapSurfaceMat(o.material, o.geometry.attributes.uv1 && !/^AdBoard/.test(mn) ? lm : null, P, lmMats);   // v2.22 baked AO + ground detail (the stadium ad boards have a 2nd UV of their own)
-      if (id === 'wimbledon') o.material = wimContactMat(o.material, lmMats);   // (v2.22 contact shading in code)
+      if (id === 'wimbledon') wimbledonMesh(o);
       if (/ChainLink/.test(mn)) { o.material = chainLinkMat(o.material); o.castShadow = true; }
       if (/PalmFrond|Umbrella/.test(mn)) { o.material.side = THREE.DoubleSide; }
       if (mn === 'Bulb' || /^FloodLight|GymLight/.test(mn)) { o.material = o.material.clone(); o.material.emissiveIntensity *= mn === 'Bulb' ? 0.22 : 0.5; o.castShadow = false; }

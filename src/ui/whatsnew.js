@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.24.3', 'Wimbledon, rebuilt', [
+    'Wimbledon is now built like the other venues, with soft baked shadows where the stands, walls and seats meet.',
+    'Same court, same crowd, same stripes: it should look just like before, only a little more solid.']],
   ['2.24.2', 'A real crowd', [
     'The Stadium and Wimbledon crowds are proper fans now: they sit in their seats, with different hair, caps, skin tones and clothes.',
     'Win a point and they jump to their feet with their arms in the air, then sit back down as the cheering dies away.',

@@ -98,7 +98,6 @@ def main():
     n_img = 0
     for f in sorted(os.listdir(os.path.join(SRC, 'models'))):
         if f.endswith('.glb'): n_img += check_model(os.path.join(SRC, 'models', f), os.path.join(OUT, 'models', f))
-    n_img += check_model(os.path.join(ROOT, 'unreal', 'assets', 'map_wimbledon.glb'), os.path.join(OUT, 'models', 'map_wimbledon.glb'))
 
     loops = E.audio_loops()
     n_aud = 0

@@ -726,6 +726,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   pose into its wind-up.
 
 ## v2.16.1 (Wimbledon map, net fix)
+- (Since v2.24.3 the map is built in Blender, see v2.24.3; map_wimbledon.js is gone.)
 - New map `wimbledon` (owner's teammate, from a Centre Court photo), built in code, no Blender asset: `src/render/map_wimbledon.js`
   (`wimbledonScene()`, loaded before maps.js). `loadMapAssets` stores it as `Models.map_wimbledon = {scene}`, then
   `buildMapWorld` treats it like an exported map (Jumbotron_* screens, `userData.crowd` seats + `crowdPalette` for
@@ -893,7 +894,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - `MAP_GROUND` (maps.js): ground materials get soft colour patches (world-space noise); natural ground (Grass, Sand,
   WetSand, StadConcrete, Path) also an anti-tiling blend with a turned / rescaled copy of its texture. Court Apron too
   (not on Wimbledon).
-- Wimbledon (teammate's, in code): `wimContactMat` darkens grass toward the surround walls / parapets and those walls
+- (Replaced in v2.24.3 by Wimbledon's baked lightmap.) Wimbledon (teammate's, in code): `wimContactMat` darkened grass toward the surround walls / parapets and those walls
   toward the ground, from `WIM`; map_wimbledon.js unchanged.
 - `rooftop_fill()` (build_maps.py, own RNG): walkways, benches, pergola bar + stools, stair hut, solar panels, potted
   trees, all outside the run-off. Fog starts nearer on park (70 m), beach / rooftop (90 m).
@@ -977,8 +978,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 ## v2.24.2 (Blender crowd + ball machine)
 - Owner: the crowd and the tutorial ball machine were the last physical things built from code primitives (capsule fans,
   box machine). `blender/build_crowd.py` (`Blender --background --factory-startup --python blender/build_crowd.py [--
-  --preview]`) writes `assets/models/crowd.glb` and `assets/models/ballmachine.glb`. Wimbledon itself is still code-built
-  (map_wimbledon.js; its Blender twin is only for Unreal).
+  --preview]`) writes `assets/models/crowd.glb` and `assets/models/ballmachine.glb`. (Wimbledon itself followed in v2.24.3.)
 - Fans `CrowdFan_<short|long|cap|bun>` (~600 tris) + `CrowdFan_<style>Lo` (~340) for seats more than `CROWD_NEAR` (10 m)
   from the court's edges, all of them on Low: 8 InstancedMeshes (`buildCrowd`, maps.js). Origin = the seat point the maps
   store, facing three +Z; feet rest on the step below (stands are 0.85 m deep x 0.42 m high rows - keep that if you
@@ -990,6 +990,21 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   crowd.glb is in the stadium + wimbledon asset lists (maps.json), loaded in loadMapAssets as `Models.crowd`.
 - Ball machine (`Models.core.machine`, maps.json core): launches along +Z; the feed starts 0.25 m in front at 0.95 m,
   inside its chute; `MachineBall` takes S.ballColor. tutBuildProps clones it. The PickleGame test stubs `Models`.
+
+## v2.24.3 (Wimbledon built in Blender)
+- Owner: make the Wimbledon map in Blender too. `blender/build_wimbledon.py` (the v2.16.1 twin of the teammate's
+  map_wimbledon.js: same names, sizes, materials, seats, canvas textures) is now the map's source and goes through
+  `build_maps.export_map` like every map: `assets/models/map_wimbledon.glb` + baked AO `assets/lightmaps/lm_wimbledon.webp`
+  (~3-5 min; `Blender --background --factory-startup --python blender/build_wimbledon.py`). map_wimbledon.js,
+  `wimbledonScene`, `WIM`, `wimContactMat` (replaced by the bake), `mergeSimple` and unreal/assets/map_wimbledon.glb are gone;
+  unreal/tools/export_assets.py converts the map like the others.
+- Differences from the code-built scene: the lawn stops just under the stands' parapets (it was a 91 m square under the
+  whole bowl; same UVs at every point, so the stripes keep their phase) so the bake spends its pixels on visible grass;
+  the clock disc is left out of the bake (`WimClock` in bake_lightmap SKIP: its triangle-fan wedges showed seams).
+- `wimbledonMesh` (maps.js) draws the glTF like the JS did: WimGrassStripes (unlit) / WimGrassWear (lit) blended overlays
+  with polygon offset -2 / -3 and renderOrder 1 / 2, WimCeilingGlass unlit double-sided. Checked against the old map from
+  7 fixed cameras (mean pixel difference 0-2 of 255, the close-ups show the baked contact shading), same 226 colliders,
+  6196 seats and mesh names.
 
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
