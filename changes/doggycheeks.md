@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+Working on: Unreal asset export (unreal/tools/export_assets.py: webp-free models, WAV audio, PNG skies / lightmaps). Branch doggycheeks/unreal-assets.
 
 ## 2026-12-08 · no game version (docs only) · Blender 5.3 from Steam
 What: the owner replaced Blender 5.2 with the Steam copy (5.3.1). On their Mac /Applications/Blender.app is now a
