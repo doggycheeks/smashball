@@ -1317,4 +1317,67 @@ for (let n = 0; n < 14; n++) {
     [out, ticks, Match.score.slice()]);
 }
 
+// ---------------------------------------------------------------- audio (src/audio.js: game events -> sounds, footsteps, music, volumes)
+const AUDIO_SRC = slice('src/audio.js', 'function audioVolumes()', '// Looping buffer') + slice('src/audio.js', 'function musicWanted()', 'function audioMusic(on)') +
+  slice('src/audio.js', 'const SURF_OUT', null) + '\nreturn {audioVolumes, sndPlay, musicWanted, audioOnEvent, audioFrame};';
+const SND_NAMES = ['hit_soft_0', 'hit_soft_1', 'hit_med_0', 'hit_med_1', 'hit_hard_0', 'hit_hard_1', 'hit_edge', 'bounce_court_0', 'bounce_court_1', 'bounce_wood_0',
+  'bounce_wood_1', 'bounce_soft_0', 'bounce_soft_1', 'net', 'net_tape', 'step_0', 'step_1', 'step_2', 'squeak_0', 'squeak_1', 'squeak_2', 'point_win', 'point_lose',
+  'ui_click', 'crowd_cheer', 'crowd_aww', 'crowd_clap', 'music_main', 'music_drive'];
+for (let n = 0; n < 16; n++) {
+  const seed = 9700 + n, np = n % 4 === 3 ? 4 : 2, diff = pick(['easy', 'medium', 'hard']);
+  const map = pick([null, 'stadium', 'gym', 'park', 'beach', 'rooftop', 'wimbledon']), mode = pick(['single', 'single', 'local', 'host', 'guest', 'watch']), localSide = RInt(0, 1);
+  const S = {}; for (const k of ['volMaster', 'volSfx', 'volAmb', 'volMusic']) if (chance(0.7)) S[k] = chance(0.1) ? null : R(0, 1);
+  const played = [], node = () => ({connect(x) { this.to = x; }});
+  const ctx = {state:'running', currentTime:0, listener:{},
+    createBufferSource:() => Object.assign(node(), {playbackRate:{value:1}, start() { const g = this.to, pn = g.to && g.to.isPanner ? g.to : null;
+      played.push([this.buffer, this.playbackRate.value, g.gain.value, pn ? [pn.positionX.value, pn.positionY.value, pn.positionZ.value] : null, (pn || g).to.bus]); }}),
+    createGain:() => Object.assign(node(), {gain:{value:1}}),
+    createPanner:() => Object.assign(node(), {isPanner:true, positionX:{value:0}, positionY:{value:0}, positionZ:{value:0}})};
+  const gainNode = bus => ({bus, gain:{value:-1, setTargetAtTime(v) { this.value = v; }}});
+  const SND = {ctx, ready:true, buf:{}, master:gainNode('master'), bus:{sfx:gainNode('sfx'), amb:gainNode('amb'), music:gainNode('music')},
+    feet:[0, 1, 2, 3].map(() => ({acc:0, v:null, cd:0}))};
+  for (const nm of SND_NAMES) SND.buf[nm] = nm;
+  const vis = Array.from({length:np}, () => true);
+  const env = {SND, S, app:'game', Game:{mode, localSide}, MapFX:{id:map}, FX:{cam:null}, camera:null, Visual:{rigs:vis.map(() => ({root:{visible:true}}))},
+    audioMusicTrack() {}, Math:Object.create(Math)};
+  env.Math.random = mulberry32(seed + 1);
+  const A = new Function('scope', 'with (scope) {\n' + AUDIO_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+  const fixed = [];
+  for (const g of [false, true]) { env.app = g ? 'game' : 'menu'; A.audioVolumes(); fixed.push([SND.master.gain.value, SND.bus.sfx.gain.value, SND.bus.amb.gain.value, SND.bus.music.gain.value]);
+    for (const tr of [undefined, '', 'auto', '1', '2']) { S.musicTrack = tr; fixed.push(A.musicWanted()); } }
+  delete S.musicTrack; env.app = 'game';
+  Math.random = mulberry32(seed); setArenaColliders([]);
+  simInit({diff, target:4, bestOf:1}, Array.from({length:np}, () => ({paddleShape:'round', height:1, sig:'super'})), Array.from({length:np}, () => 'ai'));
+  const ops = [], out = []; let ticks = 0;
+  while (Match.state !== 'over' && ticks < 120 * 60) {
+    simTick(); ticks++;
+    for (const e of Sim.events) A.audioOnEvent(e);
+    Sim.events.length = 0;
+    const op = {};
+    if (chance(0.006)) { const t = pick(['wall', 'bounce', 'net', 'tape', 'rallyEnd', 'hit']);
+      op.ev = t === 'rallyEnd' ? {type:t, final:chance(0.2), reason:pick(['POINT', 'OUT', 'FAULT']), winner:RInt(0, 1), tutorial:chance(0.1) || undefined}
+        : t === 'hit' ? {type:t, side:0, info:chance(0.2) ? undefined : {p:{x:R(-3, 3), y:R(0.2, 2), z:R(-7, 7)}, power:chance(0.2) ? 0 : R(0, 1), sweet:chance(0.3) ? null : R(0, 1), type:pick(['dink', 'ground', 'overhead']), drive:chance(0.2), edge:chance(0.1)}}
+        : {type:'ball', e:{type:t, x:R(-6, 6), z:R(-10, 10), y:chance(0.3) ? undefined : R(0, 3), impact:chance(0.2) ? undefined : R(0, 12)}};
+      op.ev = JSON.parse(JSON.stringify(op.ev)); A.audioOnEvent(op.ev); }
+    ops.push(op);
+    if (played.length) { out.push([ticks, played.slice()]); played.length = 0; }
+  }
+  // footsteps + squeaks on scripted motion (the two sims' positions differ by ~1e-15, enough to move a footfall by a tick)
+  const vel = Sim.players.map(() => ({x:0, z:0})), feetOps = [];
+  for (let f = 0; f < 900; f++) {
+    const op = {dt:chance(0.03) ? 0 : R(0.004, 0.04), p:[]};
+    if (chance(0.01)) { op.vis = [RInt(0, np - 1), chance(0.6)]; env.Visual.rigs[op.vis[0]].root.visible = op.vis[1]; }
+    Sim.players.forEach((a, i) => {
+      const v = vel[i];
+      if (chance(0.02)) { v.x = -v.x * R(0, 1); v.z = -v.z * R(0, 1); } else if (chance(0.05)) { v.x = R(-6, 6); v.z = R(-4, 4); } else { v.x += R(-0.3, 0.3); v.z += R(-0.3, 0.3); }
+      a.vel.x = v.x; a.vel.z = v.z; a.pos.x += v.x * op.dt; a.pos.z += v.z * op.dt;
+      op.p.push([a.vel.x, a.vel.z, a.pos.x, a.pos.z]);
+    });
+    A.audioFrame(op.dt); feetOps.push(op);
+    if (played.length) { out.push([-f, played.slice()]); played.length = 0; }
+  }
+  ops.push(feetOps);
+  emitCase('AUDIO', [seed, np, diff, map, mode, localSide, S, ops], [fixed, out, ticks]);
+}
+
 print(lines.join('\n'));

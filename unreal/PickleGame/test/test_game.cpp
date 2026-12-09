@@ -10,6 +10,7 @@
 #include "pickle/constants.h"
 #include "pickle/game/camera.h"
 #include "pickle/game/career.h"
+#include "pickle/game/audio.h"
 #include "pickle/game/dynres.h"
 #include "pickle/game/hud.h"
 #include "pickle/game/json.h"
@@ -896,6 +897,40 @@ static Json run(const std::string& k, const Json& in) {
       }
     }
     return Json::array({out, double(ticks), Json::array({Match.score[0], Match.score[1]})});
+  }
+  if (k == "AUDIO") {
+    int np = in[1].toInt32(); Cfg cfg; cfg.diff = in[2].s(); cfg.target = 4; cfg.bestOf = 1;
+    AudioCtx ac; if (in[3].isStr()) ac.map = in[3].s(); ac.mode = in[4].s(); ac.localSide = in[5].toInt32();
+    Json S = in[6]; const Json& ops = in[7];
+    Rng ar; ar.seed(uint32_t(in[0].d()) + 1); std::function<double()> rnd = [&] { return ar.next(); };
+    Json fixed = Json::array();
+    for (bool g : {false, true}) {
+      BusGains b = busGains(S, g); fixed.push(Json::array({b.master, b.sfx, b.amb, b.music}));
+      for (const char* tr : {"", "", "auto", "1", "2"}) fixed.push(musicWanted(tr, g));
+    }
+    rng().seed(uint32_t(in[0].d())); setArenaColliders({});
+    simInit(cfg, std::vector<Look>(np), std::vector<std::string>(np, "ai"));
+    std::vector<bool> vis(np, true); Footsteps feet;
+    auto cueJson = [&](const SoundCue& c) { return Json::array({c.name, c.rate, c.gain, c.spatial ? Json::array({c.pos.x, c.pos.y, c.pos.z}) : Json::null(), c.bus}); };
+    Json out = Json::array(); long ticks = 0; size_t oi = 0;
+    while (Match.state != MState::Over && ticks < 120 * 60) {
+      simTick(); ticks++;
+      Json played = Json::array();
+      for (auto& e : Sim.events) for (auto& c : audioOnEvent(eventJson(e), ac, rnd)) played.push(cueJson(c));
+      Sim.events.clear();
+      const Json& op = ops[oi++];
+      if (op.has("ev")) for (auto& c : audioOnEvent(op["ev"], ac, rnd)) played.push(cueJson(c));
+      if (played.size()) out.push(Json::array({double(ticks), played}));
+    }
+    const Json& feetOps = ops[oi];
+    for (size_t f = 0; f < feetOps.size(); f++) {
+      const Json& op = feetOps[f]; Json played = Json::array();
+      if (op.has("vis")) vis[op["vis"][0].toInt32()] = op["vis"][1].truthy();
+      for (size_t i = 0; i < Sim.players.size(); i++) { const Json& q = op["p"][i]; Athlete& a = Sim.players[i]; a.vel.x = q[0].d(); a.vel.z = q[1].d(); a.pos.x = q[2].d(); a.pos.z = q[3].d(); }
+      for (auto& c : feet.step(op["dt"].d(), vis, ac, rnd)) played.push(cueJson(c));
+      if (played.size()) out.push(Json::array({-double(f), played}));
+    }
+    return Json::array({fixed, out, double(ticks)});
   }
   if (k == "SPECPOSTS") {
     Json o = Json::array();
