@@ -48,6 +48,14 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   multiply-adds round differently from JavaScript). Every game decision is now in C++; what's left is the Unreal side.
   Pure drawing (three.js meshes, shaders, particles, the HTML menus) is not ported: Unreal redoes it (UMG, Niagara,
   materials), reading PickleGame for every decision.
+- 2026-12-09: Unreal-ready assets. Unreal's glTF importer can't read webp textures (11 of the 12 models require
+  `EXT_texture_webp`) or m4a audio, so `python3 unreal/tools/export_assets.py` writes importable copies into
+  `unreal/assets/ue/` (not committed, ~136 MB, ~7 s; re-run after any asset change): models with PNG textures (all
+  other glTF data byte for byte the same), every sound as WAV (music / ambience cut to their exact loop, so Unreal
+  loops the whole file), skies (.hdr + PNG backgrounds), lightmaps (PNG; they use each map's 2nd UV set 'LM') and
+  `manifest.json` (what each map loads, loop lengths). `python3 unreal/tools/check_assets.py` checks it (structure,
+  image sizes, audio lengths); `Blender --background --factory-startup --python unreal/tools/check_assets.py --
+  --blender` imports every original and copy and compares them (all 12 the same).
 - Next: the Unreal project (`unreal/DinkUE/`, Milestone 1 below). It needs Xcode on the Mac to compile C++ (the owner is getting
   it installed); until then the core can still grow and be tested with `unreal/PickleCore/test/run.sh` (clang++ only).
 
@@ -98,7 +106,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Career (5 tours), XP / levels, titles, career stats (logic done in PickleGame; screens to build)
 - [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (logic done in PickleGame; screens to build)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions
-- [ ] Audio: the existing music and sounds, crowd / ambience per map
+- [ ] Audio: the existing music and sounds, crowd / ambience per map (WAVs ready: unreal/tools/export_assets.py)
 
 ### Online
 - [ ] Accounts (Supabase sign-in over HTTPS)

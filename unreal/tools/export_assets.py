@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Unreal-ready copies of the browser game's assets.
+
+Unreal 5.8's glTF importer can't read webp textures (EXT_texture_webp, which 11 of the 12 models REQUIRE), and it
+doesn't import m4a audio. This writes copies Unreal can import into unreal/assets/ue/ (not committed: re-run it after
+any asset change; it only reads assets/ and unreal/assets/):
+
+  models/*.glb     every model with its webp textures decoded to PNG. Everything else in the file (meshes, skins,
+                   morph targets, animations, custom attributes, extras) is copied byte for byte.
+  audio/*.wav      the effects as they are; the m4a files decoded to 16-bit WAV. Looping files (music, ambience) are
+                   cut to their exact loop (AUDIO_LOOPS in src/audio_manifest.js, after the decoder's leading
+                   silence, like the browser's sndLoop), so Unreal can loop the whole file seamlessly.
+  sky/*.hdr, *.png the HDR skies + their webp backgrounds as PNG
+  lightmaps/*.png  the baked AO lightmaps (they use each map model's 2nd UV set, 'LM')
+  manifest.json    what each map uses, the core files, loop lengths, what was converted
+
+Run (macOS, uses sips + afconvert):  python3 unreal/tools/export_assets.py
+Check:                               python3 unreal/tools/check_assets.py   (and its Blender half, see there)
+"""
+import array, json, os, re, shutil, struct, subprocess, sys, tempfile
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+SRC = os.path.join(ROOT, 'assets')
+OUT = os.path.join(ROOT, 'unreal', 'assets', 'ue')
+TMP = None   # temp folder (made by main / the check)
+
+
+# ---------------------------------------------------------------- glb
+def read_glb(path):
+    b = open(path, 'rb').read()
+    magic, ver, length = struct.unpack('<4sII', b[:12])
+    assert magic == b'glTF' and ver == 2, path
+    j, binc, p = None, b'', 12
+    while p < length:
+        n, kind = struct.unpack('<I4s', b[p:p + 8])
+        data = b[p + 8:p + 8 + n]
+        if kind == b'JSON': j = json.loads(data)
+        elif kind == b'BIN\x00': binc = data
+        p += 8 + n
+    return j, binc
+
+
+def write_glb(path, j, binc):
+    js = json.dumps(j, separators=(',', ':')).encode()
+    js += b' ' * (-len(js) % 4)
+    binc = bytes(binc) + b'\x00' * (-len(binc) % 4)
+    chunks = struct.pack('<I4s', len(js), b'JSON') + js
+    if binc: chunks += struct.pack('<I4s', len(binc), b'BIN\x00') + binc
+    with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, 12 + len(chunks)) + chunks)
+
+
+def webp_to_png(data, name):
+    src, dst = os.path.join(TMP, name + '.webp'), os.path.join(TMP, name + '.png')
+    open(src, 'wb').write(data)
+    subprocess.run(['sips', '-s', 'format', 'png', src, '--out', dst], check=True, capture_output=True)
+    return open(dst, 'rb').read()
+
+
+def convert_glb(src, dst):
+    """Decode the webp images to PNG, drop EXT_texture_webp, re-pack the binary chunk (other data unchanged)."""
+    j, binc = read_glb(src)
+    assert len(j.get('buffers', [])) <= 1 and not any('uri' in b for b in j.get('buffers', [])), src
+    views = j.get('bufferViews', [])
+    repl, conv = {}, 0
+    for i, img in enumerate(j.get('images', [])):
+        if img.get('mimeType') == 'image/webp':
+            v = views[img['bufferView']]
+            data = binc[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
+            repl[img['bufferView']] = webp_to_png(data, '%s_%d' % (os.path.basename(src)[:-4], i))
+            img['mimeType'] = 'image/png'; conv += 1
+    for t in j.get('textures', []):
+        ext = t.get('extensions', {}).pop('EXT_texture_webp', None)
+        if ext is not None: t['source'] = ext['source']
+        if 'extensions' in t and not t['extensions']: del t['extensions']
+    for key in ('extensionsUsed', 'extensionsRequired'):
+        if key in j:
+            j[key] = [e for e in j[key] if e != 'EXT_texture_webp']
+            if not j[key]: del j[key]
+    out = bytearray()
+    for i, v in enumerate(views):
+        data = repl.get(i)
+        if data is None: data = binc[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
+        out += b'\x00' * (-len(out) % 4)
+        v['byteOffset'] = len(out); v['byteLength'] = len(data)
+        out += data
+    if j.get('buffers'): j['buffers'][0]['byteLength'] = len(out)
+    write_glb(dst, j, out)
+    return conv
+
+
+# ---------------------------------------------------------------- audio
+def read_wav_f32(path):
+    """(channels, rate, interleaved float32 samples) of a little-endian float32 WAV (afconvert -d LEF32)."""
+    b = open(path, 'rb').read()
+    assert b[:4] == b'RIFF' and b[8:12] == b'WAVE', path
+    p, fmt, data = 12, None, None
+    while p + 8 <= len(b):
+        cid, n = b[p:p + 4], struct.unpack('<I', b[p + 4:p + 8])[0]
+        if cid == b'fmt ': fmt = struct.unpack('<HHIIHH', b[p + 8:p + 24])
+        elif cid == b'data': data = b[p + 8:p + 8 + n]
+        p += 8 + n + (n & 1)
+    tag, ch, rate, _, _, bits = fmt
+    assert bits == 32 and tag in (3, 0xFFFE), (path, fmt)
+    a = array.array('f'); a.frombytes(data)
+    return ch, rate, a
+
+
+def write_wav_i16(path, ch, rate, samples):
+    a = array.array('h', (max(-32768, min(32767, int(round(x * 32767)))) for x in samples))
+    if sys.byteorder != 'little': a.byteswap()
+    data = a.tobytes()
+    hdr = struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + len(data), b'WAVE', b'fmt ', 16, 1, ch, rate, rate * ch * 2, ch * 2, 16, b'data', len(data))
+    open(path, 'wb').write(hdr + data)
+
+
+def audio_loops():
+    t = open(os.path.join(ROOT, 'src', 'audio_manifest.js')).read()
+    return json.loads(re.search(r'const AUDIO_LOOPS = (\{.*?\});', t).group(1))
+
+
+def convert_m4a(src, dst, loop):
+    tmp = os.path.join(TMP, os.path.basename(src) + '.wav')
+    subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEF32', src, tmp], check=True, capture_output=True)
+    ch, rate, a = read_wav_f32(tmp)
+    frames = len(a) // ch
+    info = {'rate': rate, 'channels': ch}
+    if loop:
+        # like sndLoop: skip the decoder's leading silence (channel 0 under 1e-4, at most 0.3 s), then one exact loop
+        s0, lim = 0, min(frames, int(rate * 0.3))
+        while s0 < lim and abs(a[s0 * ch]) < 1e-4: s0 += 1
+        n = int(round(loop * rate))
+        n = min(n, frames - s0)
+        a = a[s0 * ch:(s0 + n) * ch]
+        info.update(loopSeconds=loop, skippedFrames=s0, frames=n)
+    else:
+        info['frames'] = frames
+    write_wav_i16(dst, ch, rate, a)
+    return info
+
+
+# ---------------------------------------------------------------- main
+def main():
+    global TMP
+    TMP = tempfile.mkdtemp(prefix='pb-ue-assets-')
+    if os.path.isdir(OUT): shutil.rmtree(OUT)
+    for d in ('models', 'audio', 'sky', 'lightmaps'): os.makedirs(os.path.join(OUT, d))
+    maps = json.load(open(os.path.join(SRC, 'maps.json')))
+    man = {'source': 'assets/ (browser game) -> unreal/assets/ue/ by unreal/tools/export_assets.py', 'models': {}, 'audio': {}, 'sky': [], 'lightmaps': [],
+           'core': [], 'maps': {}}
+
+    def out_name(rel):   # assets/<rel> -> its exported path (relative to OUT)
+        d, f = rel.split('/')
+        base, ext = os.path.splitext(f)
+        if d == 'models': return 'models/' + f
+        if d == 'audio': return 'audio/' + base + '.wav'
+        if d == 'hdri': return 'sky/' + (f if ext == '.hdr' else base + '.png')
+        if d == 'lightmaps': return 'lightmaps/' + base + '.png'
+        raise ValueError(rel)
+
+    for f in sorted(os.listdir(os.path.join(SRC, 'models'))):
+        if f.endswith('.glb'):
+            n = convert_glb(os.path.join(SRC, 'models', f), os.path.join(OUT, 'models', f))
+            man['models'][f] = {'webpToPng': n}
+            print('model  %-20s %2d textures -> PNG' % (f, n))
+    wim = os.path.join(ROOT, 'unreal', 'assets', 'map_wimbledon.glb')   # the Blender twin of the code-built map (PNG already)
+    if os.path.exists(wim):
+        n = convert_glb(wim, os.path.join(OUT, 'models', 'map_wimbledon.glb'))
+        man['models']['map_wimbledon.glb'] = {'webpToPng': n, 'from': 'unreal/assets/map_wimbledon.glb (blender/build_wimbledon.py)'}
+        print('model  %-20s %2d textures -> PNG' % ('map_wimbledon.glb', n))
+
+    loops = audio_loops()
+    for f in sorted(os.listdir(os.path.join(SRC, 'audio'))):
+        base, ext = os.path.splitext(f)
+        if ext == '.wav':
+            shutil.copyfile(os.path.join(SRC, 'audio', f), os.path.join(OUT, 'audio', f))
+            man['audio'][base + '.wav'] = {'from': f}
+        elif ext == '.m4a':
+            info = convert_m4a(os.path.join(SRC, 'audio', f), os.path.join(OUT, 'audio', base + '.wav'), loops.get(base))
+            info['from'] = f; info['loop'] = base in loops
+            man['audio'][base + '.wav'] = info
+            print('audio  %-20s -> WAV%s' % (f, ' (loop %.3f s)' % loops[base] if base in loops else ''))
+
+    for f in sorted(os.listdir(os.path.join(SRC, 'hdri'))):
+        if f.endswith('.hdr'): shutil.copyfile(os.path.join(SRC, 'hdri', f), os.path.join(OUT, 'sky', f))
+        elif f.endswith('.webp'): open(os.path.join(OUT, 'sky', f[:-5] + '.png'), 'wb').write(webp_to_png(open(os.path.join(SRC, 'hdri', f), 'rb').read(), f[:-5]))
+        man['sky'].append(out_name('hdri/' + f))
+    for f in sorted(os.listdir(os.path.join(SRC, 'lightmaps'))):
+        if f.endswith('.webp'):
+            open(os.path.join(OUT, 'lightmaps', f[:-5] + '.png'), 'wb').write(webp_to_png(open(os.path.join(SRC, 'lightmaps', f), 'rb').read(), f[:-5]))
+            man['lightmaps'].append(out_name('lightmaps/' + f))
+
+    man['core'] = [out_name(r) for r in maps['core']]
+    for mid, m in maps['maps'].items():
+        files = [out_name(r) for r in m['assets']]
+        if mid == 'wimbledon' and 'models/map_wimbledon.glb' in man['models'] and 'models/map_wimbledon.glb' not in files:
+            files.insert(1, 'models/map_wimbledon.glb')   # (built in code in the browser game; the Blender twin here)
+        man['maps'][mid] = {'name': m['name'], 'files': files}
+    for f in man['core'] + [x for m in man['maps'].values() for x in m['files']]:
+        assert os.path.exists(os.path.join(OUT, f)), 'missing ' + f
+    json.dump(man, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=1)
+    total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(OUT) for f in fs)
+    print('wrote %s (%.1f MB)' % (os.path.relpath(OUT, ROOT), total / 1048576))
+    shutil.rmtree(TMP, ignore_errors=True)
+
+
+if __name__ == '__main__':
+    main()

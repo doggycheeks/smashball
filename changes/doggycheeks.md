@@ -1,6 +1,18 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
-Working on: Unreal asset export (unreal/tools/export_assets.py: webp-free models, WAV audio, PNG skies / lightmaps). Branch doggycheeks/unreal-assets.
+
+## 2026-12-09 · no game version (unreal/ only) · PR #57 · Unreal-ready asset export
+What: Unreal's glTF importer can't read webp textures (11 of 12 models require EXT_texture_webp) or m4a audio.
+`python3 unreal/tools/export_assets.py` writes importable copies into unreal/assets/ue/ (gitignored, ~136 MB): models
+with their webp textures decoded to PNG (everything else byte for byte the same), m4a -> 16-bit WAV (music / ambience
+cut to their exact AUDIO_LOOPS loop after the decoder's leading silence, like sndLoop), skies (.hdr + PNG), lightmaps
+(PNG), manifest.json (files per map, core files, loop lengths). Checked by unreal/tools/check_assets.py (structure,
+image sizes, audio lengths: all OK) and its Blender half (imports all 12 originals + copies: all the same).
+Nothing in the browser game changed.
+Files: unreal/tools/export_assets.py, unreal/tools/check_assets.py, .gitignore, unreal/ROADMAP.md, CLAUDE.md,
+changes/doggycheeks.md
+Don't undo: keep unreal/assets/ue/ out of git (generated, large). If you add an asset to assets/, re-run the exporter;
+a new folder under assets/ needs a line in its out_name().
 
 ## 2026-12-08 · no game version (docs only) · Blender 5.3 from Steam
 What: the owner replaced Blender 5.2 with the Steam copy (5.3.1). On their Mac /Applications/Blender.app is now a

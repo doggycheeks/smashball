@@ -1,6 +1,7 @@
 # built / generated (tools/build.py makes them)
 dist/
 assets/js/
+unreal/assets/ue/
 src/audio_manifest.js.bak
 
 # large source art kept out of the repo (back these up separately if needed)
