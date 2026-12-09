@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+Working on: v2.25.0 item shop, coins, auras + new cosmetics (branch doggycheeks/item-shop, draft PR)
 
 ## 2026-12-09 · v2.24.3 · PR #59 · Wimbledon map built in Blender
 What: owner asked to make the Wimbledon map in Blender too. blender/build_wimbledon.py (my v2.16.1 line-for-line twin
