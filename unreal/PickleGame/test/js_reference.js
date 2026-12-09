@@ -15,7 +15,7 @@ Math.random = mulberry32(12345);
 var window = globalThis, self = globalThis, navigator = {userAgent:''};
 var URL = function (u) { this.href = String(u); };
 load('src/vendor/three.bundle.js');
-for (const f of ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'dynres']) load('src/core/' + f + '.js');
+for (const f of ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'shop', 'dynres']) load('src/core/' + f + '.js');
 
 const RI = mulberry32(99);                     // the inputs' own generator
 const R = (a, b) => a + RI() * (b - a), RInt = (a, b) => Math.floor(R(a, b + 1)), pick = arr => arr[Math.floor(RI() * arr.length)];
@@ -128,6 +128,51 @@ for (let c = 0; c < 30; c++) {
   emitCase('OPEN', [p0, tiers, seed], [opened, prof]);
 }
 emitCase('PACKTIER', [-1, 0, 1, 2, 3, 4, 5, 6, 7], [-1, 0, 1, 2, 3, 4, 5, 6, 7].map(packTierOf));
+
+// ---------------------------------------------------------------- shop.js (v2.25 coins + item shop)
+const SHOP_DAYS = ['2026-12-9', '2026-12-10', '2026-12-31', '2027-1-1', '2027-2-28', '2030-6-15', '', 'x'];
+const DIFFS = ['easy', 'medium', 'hard', 'legend', 'surv3', 'surv20', 'nope', 'constructor', '', 'toString'];
+for (let i = 0; i < 300; i++) {
+  const m = {};
+  for (const [k, vals] of [['won', [true, false, 1, 0, 'yes', null]], ['mode', ['single', 'host', 'guest', 'local', 'tutorial', 'watch', 'x']],
+    ['kind', ['casual', 'ranked', 'career', 'local', '']], ['practice', [false, true, 0, 1, null]], ['hacked', [false, true, 0, 1]],
+    ['humanOpp', [false, true, 0, 1]], ['diff', DIFFS.concat([null, 5])]]) if (chance(0.9)) m[k] = pick(vals);
+  emitCase('COINS', m, coinsForMatch(m));
+}
+emitCase('COINS0', null, [coinsForMatch(null), coinsForMatch(undefined), coinsForMatch({})]);
+for (let i = 0; i < 200; i++) { const day = chance(0.7) ? '2027-' + RInt(1, 12) + '-' + RInt(1, 28) : pick(SHOP_DAYS), owned = ownedSet(); emitCase('DEALS', [day, owned], dailyDeals(day, owned)); }
+{ const all = {}; for (const x of PACK_ITEMS) all[x[0]] = true; emitCase('DEALS', ['2026-12-9', all], dailyDeals('2026-12-9', all)); }
+const ALL_SHOP = PACK_ITEMS.map(x => x[0]).concat(['design:hoops', 'head:crown', 'nope', '', 'paddleFinish:gold']);
+emitCase('PRICE', ALL_SHOP, ALL_SHOP.map(id => [shopPrice(id, []), shopPrice(id, [id]), shopPrice(id, 'notArray'), shopPrice(id, null)]));
+for (let c = 0; c < 40; c++) {
+  const prof = wire(chance(0.2) ? {} : {coins:messyNum(0, 3000), coinsTotal:messyNum(0, 3000), dailyDay:chance(0.3) ? pick(SHOP_DAYS) : undefined,
+    coinGift:chance(0.3) ? pick([true, false, 1]) : undefined, bought:messyNum(0, 9), items:chance(0.2) ? undefined : ownedSet(),
+    dealsDay:chance(0.3) ? pick(SHOP_DAYS) : undefined, dealIds:chance(0.3) ? pick([[], 'x', ['design:dots'], null]) : undefined}) || {};
+  const p0 = wire(prof), steps = [];
+  for (let g = 0; g < 20; g++) {
+    const op = pick(['daily', 'starter', 'deals', 'buy', 'buy', 'buy', 'add']), day = pick(SHOP_DAYS.slice(0, 4));
+    let arg = null, res;
+    if (op === 'daily') res = claimDaily(prof, day);
+    else if (op === 'starter') res = coinStarter(prof);
+    else if (op === 'deals') res = shopDeals(prof, day).slice();
+    else if (op === 'add') { arg = pick([0, -5, 12.7, '30', 'abc', 100]); addCoins(prof, arg); res = null; }
+    else { arg = chance(0.5) && Array.isArray(prof.dealIds) && prof.dealIds.length ? pick(prof.dealIds) : pick(ALL_SHOP); res = buyItem(prof, arg, day); }
+    steps.push([op, day, arg, res, wire(prof)]);
+  }
+  emitCase('SHOPFLOW', [p0, steps.map(s => [s[0], s[1], s[2]])], steps.map(s => [s[3], s[4]]));
+}
+for (let i = 0; i < 100; i++) {
+  const mk = () => chance(0.1) ? (chance(0.5) ? null : undefined) : {xp:messyNum(0, 50), coinsTotal:messyNum(0, 50), items:chance(0.3) ? undefined : ownedSet()};
+  const a = wire(mk()), b = chance(0.2) ? wire(a) : wire(mk());
+  emitCase('AHEAD', [a === undefined ? null : a, b === undefined ? null : b], profAhead(a === undefined ? null : a, b === undefined ? null : b));
+}
+for (let i = 0; i < 100; i++) {
+  const n = pick([2, 4]), humans = [], sides = [];
+  for (let k = 0; k < n; k++) { humans.push(pick([true, false, 1, 0, null])); sides.push(n === 2 ? k : k % 2); }
+  const mode = pick(['single', 'host', 'guest', 'local']), kind = pick(['casual', 'ranked', 'career']), diff = pick(DIFFS.slice(0, 7));
+  const prac = pick([false, true, 0, 1]), hack = pick([false, true, 0]), mySide = pick([0, 1]);
+  emitCase('COININPUT', [mode, kind, prac, hack, diff, humans, sides, mySide], coinsMatchInput(mode, kind, prac, hack, diff, humans, sides, mySide));
+}
 
 // ---------------------------------------------------------------- dynres.js
 for (let c = 0; c < 40; c++) {

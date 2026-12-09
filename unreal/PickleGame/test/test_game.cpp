@@ -19,6 +19,7 @@
 #include "pickle/game/modes_flow.h"
 #include "pickle/game/netproto.h"
 #include "pickle/game/packs.h"
+#include "pickle/game/shop.h"
 #include "pickle/game/profile.h"
 #include "pickle/game/ranking.h"
 #include "pickle/game/replay.h"
@@ -98,6 +99,30 @@ static Json run(const std::string& k, const Json& in) {
     for (auto& t : in[1].elems()) opened.push(openPack(prof, t.s(), rng));
     return Json::array({opened, prof});
   }
+  // shop.js (v2.25)
+  if (k == "COINS") return coinsForMatch(in);
+  if (k == "COINS0") return Json::array({coinsForMatch(Json::null()), coinsForMatch(Json()), coinsForMatch(Json::object())});
+  if (k == "DEALS") return dailyDeals(in[0].s(), in[1]);
+  if (k == "PRICE") {
+    Json o = Json::array();
+    for (auto& id : in.elems()) o.push(Json::array({shopPrice(id.s(), Json::array()), shopPrice(id.s(), Json::array({id})), shopPrice(id.s(), Json("notArray")), shopPrice(id.s(), Json::null())}));
+    return o;
+  }
+  if (k == "SHOPFLOW") {
+    Json prof = in[0], o = Json::array();
+    for (auto& st : in[1].elems()) {
+      const std::string op = st[0].s(), day = st[1].s(); Json res = Json::null();
+      if (op == "daily") res = claimDaily(prof, day);
+      else if (op == "starter") res = coinStarter(prof);
+      else if (op == "deals") res = shopDeals(prof, day);
+      else if (op == "add") addCoins(prof, st[2]);
+      else res = buyItem(prof, st[2].s(), day);
+      o.push(Json::array({res, prof}));
+    }
+    return o;
+  }
+  if (k == "AHEAD") return profAhead(in[0], in[1]);
+  if (k == "COININPUT") return coinsMatchInput(in[0], in[1], in[2], in[3], in[4], in[5], in[6], in[7]);
   if (k == "PACKTIER") { Json o = Json::array(); for (auto& v : in.elems()) o.push(packTierOf(v.toInt32())); return o; }
   // dynres.js
   if (k == "DYNRES") {

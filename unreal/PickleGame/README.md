@@ -8,6 +8,7 @@ file ports one browser-game file, with the same names, so a change in the browse
 | `json` | JavaScript values: saves, settings and match options stay the browser game's JSON, key for key |
 | `ranking` | `src/core/ranking.js`: ELO, ranks, placement, shields, seasons, Pickle King |
 | `packs` | `src/core/packs.js`: ranked packs |
+| `shop` | `src/core/shop.js`: coins for wins, the daily claim + starter gift, item shop prices, daily deals, purchases |
 | `dynres` | `src/core/dynres.js`: automatic resolution |
 | `survival` | `src/core/modes.js`: Survival's ladder (the scoring modes are in PickleCore) |
 | `settings`, `color` | `src/settings.js`: the save file, its defaults and migrations, the progress copy, computer looks, option lists |

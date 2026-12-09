@@ -21,7 +21,7 @@ function coinsForMatch(m) {
   if (m.humanOpp) return m.kind === 'ranked' ? COIN_RANKED : COIN_ONLINE;
   const d = String(m.diff || '');
   if (/^surv/.test(d)) return COIN_WIN.legend;
-  return COIN_WIN[d] || COIN_WIN.easy;
+  return Object.prototype.hasOwnProperty.call(COIN_WIN, d) ? COIN_WIN[d] : COIN_WIN.easy;   // (own keys only: 'constructor' is no level)
 }
 // The input above, from who is human (humans[i]) and on which team (sides[i]) the players are; mySide = this player's team.
 function coinsMatchInput(mode, kind, practice, hacked, diff, humans, sides, mySide) {
