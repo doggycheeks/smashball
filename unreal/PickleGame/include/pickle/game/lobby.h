@@ -52,7 +52,7 @@ struct Lobby {
   std::string format = "doubles", diff = "medium", map = "random", bestOf = "1";
   bool inMatch = false, ranked = false; std::string status;
   std::optional<int> autoN;               // the ranked 2v2 queue's lobby ({n}: players expected)
-  std::optional<int> tourExpect;          // a tournament match (tour.js sets these four)
+  Json tour;                              // a tournament match: {r, m, code, a, b, seatsUid, expect} (tour.js sets these four)
   Json cpuNames, weatherPick; std::optional<int> target;
   bool multi = false; Json idxOfId = Json::object(), ratings;   // Net.multi (set while the match runs)
 

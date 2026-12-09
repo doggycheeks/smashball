@@ -927,4 +927,106 @@ for (let n = 0; n < 60; n++) {
   emitCase('LOBBY', [seed, host, auto, me, save, code, ops], wire(res));
 }
 
+// ---------------------------------------------------------------- tournaments (src/tour.js) with their lobbies (src/lobby.js)
+// The channel is a stub: the test delivers presence syncs and broadcasts itself. The two random-comparator sorts are
+// swapped for the C++'s Fisher-Yates (see tour.h).
+const TOUR_SRC = readFile('src/settings.js') + '\n' + slice('src/main.js', 'const P2_LOOK =', '\n') + '\n' + slice('src/ui/profile.js', 'const esc0 =', '\n') + '\n' +
+  slice('src/ui/ranked.js', 'const R2_DEF =', 'const rkModeName') + '\n' + slice('src/render/weather.js', 'const WEATHERS', 'const WX') + '\n' + readFile('src/lobby.js') + '\n' +
+  'function fyShuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = a[i]; a[i] = a[j]; a[j] = x; } return a; }\n' +
+  readFile('src/tour.js').replace('cpus = TOUR_CPU.slice().sort(() => Math.random() - 0.5)', 'cpus = fyShuffle(TOUR_CPU.slice())')
+    .replace('const order = entrants.map(e => e.id).sort((a, b) => (entrants[b].members.filter(Boolean).length - entrants[a].members.filter(Boolean).length) || Math.random() - 0.5);',
+      'const order = fyShuffle(entrants.map(e => e.id)).sort((a, b) => entrants[b].members.filter(Boolean).length - entrants[a].members.filter(Boolean).length);') +
+  '\nreturn {Tour, Lobby, tourCreate, tourJoin, tourLeave, tourStart, tourDecide, tourPlay, tourLobbyStart, tourGameOver, tourRematch, tourRender, tourMatchCode, lobbyRecv, S:() => S};';
+if (!TOUR_SRC.includes('fyShuffle(TOUR_CPU') || !TOUR_SRC.includes('fyShuffle(entrants')) throw new Error('tour.js patch');
+function tourRig(uid, now) {
+  const els = {}, cls = () => { const c = new Set(); return {add:x => c.add(x), remove:x => c.delete(x), contains:x => c.has(x), toggle:(x, f) => (f ? c.add(x) : c.delete(x))}; };
+  const el = id => els[id] || (els[id] = {id, textContent:'', innerHTML:'', value:'', style:{}, classList:cls(), children:[], addEventListener() {}, appendChild() {}, querySelectorAll:() => []});
+  const sends = [], lsent = [], subs = [], handlers = {}, starts = [];
+  const ws = {readyState:1, send:x => lsent.push(JSON.parse(x))};
+  const ch = {on(type, f, cb) { handlers[type + ':' + f.event] = cb; return ch; }, subscribe(cb) { subs.push(cb); return ch; }, track(p) { sends.push({event:'track', payload:JSON.parse(JSON.stringify(p))}); },
+    send(m) { sends.push({event:m.event, payload:JSON.parse(JSON.stringify(m.payload))}); }, presenceState:() => env.presence};
+  const env = {document:{getElementById:el, querySelectorAll:() => []}, $:el, els, localStorage:{getItem:() => null, setItem() {}}, save() {}, showScreen() {}, netClose() { env.Net.srv = null; }, netServerWake() {},
+    performance:{now:() => now}, Date:{now:() => now}, WebSocket:function () { return ws; }, GAME_SERVER:'wss://x', Net:{}, setTimeout:() => 1, clearTimeout() {}, setInterval:() => 1, clearInterval() {},
+    app:'menu', quitToMenu() { env.app = 'menu'; }, profName:() => 'Me ' + uid, GAME_VERSION:'2.24.0', netSend() {}, MAPS:Object.fromEntries(['stadium', 'rooftop', 'park', 'beach', 'gym', 'wimbledon'].map(k => [k, {}])),
+    UI:{screen:'sTour'}, seg() {}, hudShow() {}, audioAmbience() {}, AIS:{}, Game:{paused:false}, showMsg() {}, netOnMsg() {}, confirm:() => true,
+    startMatch:(m, o) => { starts.push([m, JSON.parse(JSON.stringify(o))]); env.app = 'game'; env.Game.lastOpts = o; env.Game.lobby = !!o.lobby; }, qmClose() {}, needAccount:() => true,
+    netCleanCode:c => c, navigator:{}, CODE_ABC:'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', THREE:globalThis.THREE, Cloud:{user:{id:uid}, sb:{channel:() => ch, removeChannel() {}}}, presence:{},
+    sends, lsent, subs, handlers, starts, ws};
+  const api = new Function('scope', 'with (scope) {\n' + TOUR_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+  return {api, env};
+}
+const TOUR_POOL = [];
+const tourUids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9'];
+const tourPresence = (meUid, k) => {
+  const st = {[meUid]:[{uid:meUid, name:'Me ' + meUid, look:{shirt:'#123456'}, elo:777, v:'2.24.0'}]};
+  for (const u of tourUids.slice().sort(() => 0).slice(0, k)) if (u !== meUid && chance(0.85)) st[u] = [{uid:u, name:pick(['Sam', 'A rather long name for a player', '🥒 Pickle', null, 5]), look:{shirt:'#00ff00'}, elo:RInt(300, 1500), v:chance(0.9) ? '2.24.0' : '2.0.0'}];
+  if (chance(0.1)) st.x = [{name:'no uid'}];
+  return st;
+};
+for (let n = 0; n < 40; n++) {
+  const host = n % 4 !== 3, me = host ? 'u-me' : pick(tourUids), seed = 10100 + n, now = 1765000000000 + n * 86400000;
+  const {api, env} = tourRig(me, now), S = api.S(), T0 = api.Tour, L = api.Lobby;
+  Object.assign(S, {venue:pick(['random', 'park', 'gym']), shirt:'#ff0000', shorts:'#111111', ballColor:'#ffee00', prof:{elo:RInt(300, 1500), rankedGames:RInt(0, 30)}});
+  const opt = {format:pick(['1v1', '2v2']), size:pick(['4', '8']), diff:pick(['easy', 'medium', 'hard']), len:pick(['7', '11'])};
+  Object.assign(T0.opt, opt);
+  Math.random = mulberry32(seed);
+  const ops = [], res = [];
+  const flush = () => { const s = env.subs.splice(0); for (const f of s) f('SUBSCRIBED'); };
+  const run = op => {
+    env.sends.length = 0; env.lsent.length = 0; env.starts.length = 0; env.els.resSub = null;
+    const [k, a] = op;
+    if (k === 'create') { api.tourCreate(); flush(); }
+    else if (k === 'join') { api.tourJoin(a); flush(); }
+    else if (k === 'presence') { env.presence = a; if (env.handlers['presence:sync']) env.handlers['presence:sync'](); }
+    else if (k === 'start') api.tourStart();
+    else if (k === 'result') env.handlers['broadcast:result'] && env.handlers['broadcast:result']({payload:a});
+    else if (k === 'hello') env.handlers['broadcast:hello'] && env.handlers['broadcast:hello']({});
+    else if (k === 'state') env.handlers['broadcast:state'] && env.handlers['broadcast:state']({payload:JSON.parse(JSON.stringify(a))});
+    else if (k === 'skip') api.tourDecide(a[0], a[1], Math.random() < 0.5 ? 'a' : 'b', null, true);
+    else if (k === 'play') api.tourPlay(a[0], a[1]);
+    else if (k === 'lrecv') { if (env.Net.srv === env.ws) api.lobbyRecv(env.ws, a); }
+    else if (k === 'ltimeout') api.tourLobbyStart(true);
+    else if (k === 'over') { Match.score = a[2]; api.tourGameOver(a[0], a[1]); }
+    else if (k === 'rematch') api.tourRematch();
+    else if (k === 'timeout') { if (!T0.T) { T0.msg = 'No tournament with code ' + T0.code + ' (check it, or ask your friend to create a new one)'; api.tourLeave(true); } }
+    env.UI.screen = 'sTour'; api.tourRender();
+    res.push([wire(env.sends), [T0.code, T0.isHost, wire(T0.T), wire(T0.people), T0.msg, wire(T0.playing)], wire(env.starts), wire(env.lsent),
+      [L.on, L.host, L.code, L.seats.slice(), wire(L.cpuNames), L.target ?? null, wire(L.weatherPick) ?? null, wire(L.tour) ?? null], env.els.trBody.innerHTML,
+      env.els.resSub ? [env.els.resSub.textContent, env.els.rematchBtn.textContent] : null, wire(env.Game.tourInfo) ?? null, env.app]);
+    if (T0.T && T0.isHost && T0.T.status !== 'lobby') TOUR_POOL.push(JSON.parse(JSON.stringify(T0.T)));
+  };
+  const myMatch = () => { const T = T0.T; if (!T || T.status !== 'running') return null; const rd = T.rounds[T.round] || []; const m = rd.findIndex(M => !M.w && [...(T.entrants[M.a] || {members:[]}).members, ...(T.entrants[M.b] || {members:[]}).members].includes(me)); return m >= 0 ? [T.round, m] : null; };
+  const go = op => { ops.push(op); run(op); };
+  if (host) go(['create']); else go(['join', TOUR_POOL.length ? pick(TOUR_POOL).code : 'ABCDE']);
+  for (let k = 0; k < 22; k++) {
+    const r = RI(), T = T0.T;
+    if (!host && k === 0 && TOUR_POOL.length) {   // a creator's bracket (sometimes spoiled)
+      const t = JSON.parse(JSON.stringify(pick(TOUR_POOL))); t.code = T0.code;
+      const spoil = RInt(0, 9);
+      if (spoil === 0) t.size = 16; else if (spoil === 1) t.target = 9; else if (spoil === 2) t.code = 'ZZZZZ'; else if (spoil === 3) t.v = '2.0.0'; else if (spoil === 4) t.rounds = 'x';
+      else if (spoil === 5 && t.rounds[0] && t.rounds[0][0]) t.rounds[0][0].score = ['7', 2.6];
+      if (chance(0.7)) { const E = t.entrants.find(e => e.members.some(Boolean)); if (E) E.members[E.members.findIndex(Boolean)] = me; t.people[me] = {uid:me, name:'Me ' + me}; }
+      go(['state', t]); continue;
+    }
+    if (!host && !T && T0.code && chance(0.3)) { go(['timeout']); continue; }
+    const mm = myMatch();
+    if (mm && !T0.playing && chance(0.5)) { go(['play', mm]);
+      if (L.on && L.host) { go(['lrecv', '{"_srv":"hello","id":0}']);
+        const tr = L.tour; let id = 1; for (const u of tr.seatsUid) if (u && u !== me && chance(0.8)) go(['lrecv', (id++) + '|' + JSON.stringify({k:'lhello', uid:u, name:'G' + u, elo:600, v:'2.24.0'})]);
+        if (!L.inMatch && chance(0.7)) go(['ltimeout']); }
+      if (env.app === 'game' && chance(0.85)) { go(['over', [RInt(0, 1), chance(0.5), [RInt(0, 11), RInt(0, 11)]]]); if (chance(0.8)) go(['rematch']); }
+      continue;
+    }
+    if (host && T && T.status === 'lobby' && r < 0.35) go(['presence', tourPresence(me, RInt(0, 9))]);
+    else if (host && T && T.status === 'lobby' && r < 0.55) go(['start']);
+    else if (r < 0.7 && T && T.status === 'running') { const rd = T.rounds[T.round]; const m = RInt(0, rd.length - 1);
+      go(['result', pick([{r:T.round, m, w:pick(['a', 'b', 'x']), score:pick([[11, RInt(0, 9)], null, [1, 2, 3]])}, {r:T.round + 1, m:0, w:'a'}, {}, {r:'0', m:0}])]); }
+    else if (r < 0.78 && host && T && T.status === 'running') { const rd = T.rounds[T.round]; go(['skip', [T.round, RInt(0, rd.length - 1)]]); }
+    else if (r < 0.85) go(['hello']);
+    else if (r < 0.95 && T) go(['presence', tourPresence(me, RInt(0, 9))]);
+    else go(['start']);
+  }
+  emitCase('TOUR', [seed, host, me, now, opt, wire({venue:S.venue, prof:S.prof}), wire(ops)], res);
+}
+
 print(lines.join('\n'));

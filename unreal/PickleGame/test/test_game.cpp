@@ -23,6 +23,7 @@
 #include "pickle/game/settings.h"
 #include "pickle/game/setup.h"
 #include "pickle/game/survival.h"
+#include "pickle/game/tour.h"
 #include "pickle/game/tutorial.h"
 #include "pickle/physics.h"
 
@@ -614,6 +615,58 @@ static Json run(const std::string& k, const Json& in) {
           L.autoN ? Json(*L.autoN) : Json::null(), L.multi ? Json::array({L.idxOfId, L.ratings}) : Json::null()}),
         starts, net, left, o.tourCheck ? 1 : 0, o.fail && !o.failWasTour ? Json(*o.fail) : Json::null(), quit,
         Json::array({v.code, v.status, v.rankedNote, v.teamA, v.teamB, v.guestInfo, v.hostControls, v.guestInfoShown, v.copyShown, v.startDisabled}), app}));
+    }
+    return res;
+  }
+  // tournaments, with their lobbies (a stub channel: presence and broadcasts come from the case)
+  if (k == "TOUR") {
+    const bool host = in[1].truthy(); const std::string uid = in[2].s(); const double now = in[3].d(); const Json& op0 = in[4];
+    auto r0 = mulberry(1);
+    Json S = loadSave(nullptr, nullptr, r0);
+    assign(S, Json::obj({{"venue", in[5]["venue"]}, {"shirt", "#ff0000"}, {"shorts", "#111111"}, {"ballColor", "#ffee00"}, {"prof", in[5]["prof"]}}));
+    auto rnd = mulberry(uint32_t(in[0].d()));
+    TourMe me; me.uid = uid; me.name = "Me " + uid; me.version = "2.24.0"; me.look = lookOf(S); me.elo = rankedStrength(std::as_const(S)["prof"]);
+    const LobbyMe lme = lobbyMe(S, me.name, Json(uid), "2.24.0");
+    Tournament Tn; Tn.opt = TourOpt{op0["format"].s(), op0["size"].s(), op0["diff"].s(), op0["len"].s()}; (void)host;
+    Lobby L; std::string app = "menu"; Json lastOpts, tourInfo; bool gameLobby = false;
+    Json res = Json::array();
+    auto lobbyStartJ = [&](const LobbyStart& st) {
+      Json opts = Json::obj({{"cfg", st.cfg}, {"kind", st.ranked ? Json("ranked") : Json()},
+        {"lobby", Json::obj({{"looks", st.looks}, {"pnames", st.pnames}, {"ctrl", st.ctrl}, {"myIdx", st.myIdx}, {"elos", st.elos}})}});
+      app = "game"; lastOpts = opts; gameLobby = true;
+      return Json::array({st.mode, opts});
+    };
+    for (auto& op : in[6].elems()) {
+      const std::string kk = op[0].s(); const Json& a = op[1];
+      Tn.out.clear(); Tn.inGame = app == "game";
+      Json starts = Json::array(), lsent = Json::array(), over = Json::null();
+      auto lobbyOut = [&](const LobbyOut& o) { for (auto& m : o.send) lsent.push(m); if (o.start) starts.push(lobbyStartJ(*o.start)); };
+      if (kk == "create") { Tn.create(lobbyCode(rnd), me, S); Tn.subscribed(me); }
+      else if (kk == "join") { Tn.join(a.s()); Tn.subscribed(me); }
+      else if (kk == "presence") Tn.presence(a, "2.24.0");
+      else if (kk == "start") Tn.start(rnd, now);
+      else if (kk == "result") Tn.onResult(a, rnd);
+      else if (kk == "hello") Tn.onHello();
+      else if (kk == "state") Tn.onState(a, "2.24.0");
+      else if (kk == "skip") { const std::string w = rnd() < 0.5 ? "a" : "b"; Tn.decide(a[0], a[1], Json(w), Json::null(), rnd); }
+      else if (kk == "play") {
+        auto p = Tn.play(a[0].toInt32(), a[1].toInt32(), now);
+        if (p && p->offline) { starts.push(Json::array({"single", p->startOpts})); app = "game"; lastOpts = p->startOpts; gameLobby = false; }
+        else if (p) Tn.openLobby(L, *p, S, rnd);
+      }
+      else if (kk == "lrecv") { LobbyOut o = L.recv(a.s(), lme, S, rnd); lobbyOut(o); if (o.tourCheck) lobbyOut(tourLobbyCheck(Tn, L, S, rnd)); }
+      else if (kk == "ltimeout") lobbyOut(tourLobbyStart(Tn, L, S, rnd));
+      else if (kk == "over") {
+        const Json info = std::as_const(lastOpts)["tour"].truthy() ? std::as_const(lastOpts)["tour"] : gameLobby ? L.tour : Json();
+        auto r = Tn.gameOver(info, a[0].toInt32(), a[1].truthy(), a[2][0].toInt32(), a[2][1].toInt32(), gameLobby, L.host, rnd);
+        if (r.shown) { tourInfo = info; over = Json::array({r.resSub, r.rematch}); }
+      }
+      else if (kk == "rematch") { if (Tn.rematch(tourInfo, gameLobby ? &L : nullptr)) app = "menu"; }
+      else if (kk == "timeout") Tn.joinTimeout();
+      Json sends = Json::array(); for (auto& m : Tn.out) sends.push(Json::obj({{"event", m.event}, {"payload", m.payload}}));
+      res.push(Json::array({sends, Json::array({Tn.code ? Json(*Tn.code) : Json::null(), Tn.isHost, Tn.T, Tn.people, Tn.msg, Tn.playing}), starts, lsent,
+        Json::array({L.on, L.host, L.code.empty() ? Json::null() : Json(L.code), Json::array({L.seats[0], L.seats[1], L.seats[2], L.seats[3]}), L.cpuNames,
+          L.target ? Json(*L.target) : Json::null(), L.weatherPick, L.tour}), Tn.bodyHtml(S), over, tourInfo, app}));
     }
     return res;
   }

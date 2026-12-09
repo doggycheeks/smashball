@@ -357,4 +357,19 @@ bool jsLess(const Json& a, const Json& b) {
   return x < y;   // NaN compares false
 }
 
+std::string jsSlice(const std::string& s, size_t n) {
+  const std::u16string u = toUtf16(s);
+  if (u.size() <= n) return s;
+  std::string o;
+  for (size_t i = 0; i < n; i++) {
+    uint32_t c = u[i];
+    if (c >= 0xD800 && c < 0xDC00 && i + 1 < n && u[i + 1] >= 0xDC00 && u[i + 1] < 0xE000) { c = 0x10000 + ((c - 0xD800) << 10) + (u[i + 1] - 0xDC00); i++; }
+    if (c < 0x80) o += char(c);
+    else if (c < 0x800) { o += char(0xC0 | (c >> 6)); o += char(0x80 | (c & 63)); }
+    else if (c < 0x10000) { o += char(0xE0 | (c >> 12)); o += char(0x80 | ((c >> 6) & 63)); o += char(0x80 | (c & 63)); }
+    else { o += char(0xF0 | (c >> 18)); o += char(0x80 | ((c >> 12) & 63)); o += char(0x80 | ((c >> 6) & 63)); o += char(0x80 | (c & 63)); }
+  }
+  return o;
+}
+
 }  // namespace pickle

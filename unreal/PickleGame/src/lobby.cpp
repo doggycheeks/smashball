@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <regex>
+#include <utility>
 
 #include "pickle/game/modes_flow.h"
 #include "pickle/game/ranked_flow.h"
@@ -27,21 +28,6 @@ LobbyMe lobbyMe(Json& S, const std::string& name, const Json& uid, const std::st
 
 namespace {
 std::string num(double v) { return Json(v).toString(); }
-// String(v).slice(0, n): the first n UTF-16 units (a pair cut in half keeps its high half, like JS)
-std::string slice16(const std::string& s, size_t n) {
-  const std::u16string u = toUtf16(s);
-  if (u.size() <= n) return s;
-  std::string o;
-  for (size_t i = 0; i < n; i++) {
-    uint32_t c = u[i];
-    if (c >= 0xD800 && c < 0xDC00 && i + 1 < n && u[i + 1] >= 0xDC00 && u[i + 1] < 0xE000) { c = 0x10000 + ((c - 0xD800) << 10) + (u[i + 1] - 0xDC00); i++; }
-    if (c < 0x80) o += char(c);
-    else if (c < 0x800) { o += char(0xC0 | (c >> 6)); o += char(0x80 | (c & 63)); }
-    else if (c < 0x10000) { o += char(0xE0 | (c >> 12)); o += char(0x80 | ((c >> 6) & 63)); o += char(0x80 | (c & 63)); }
-    else { o += char(0xF0 | (c >> 18)); o += char(0x80 | ((c >> 12) & 63)); o += char(0x80 | ((c >> 6) & 63)); o += char(0x80 | (c & 63)); }
-  }
-  return o;
-}
 bool intKey(const std::string& k, long long& v) {   // a canonical array index ("0", "17"; not "01" or "-1")
   if (k.empty() || k.size() > 10 || (k.size() > 1 && k[0] == '0')) return false;
   for (char c : k) if (c < '0' || c > '9') return false;
@@ -77,11 +63,11 @@ void Lobby::open(const std::string& c, bool h, const Json& S) {
 }
 void Lobby::leave() {
   autoN.reset(); on = false; inMatch = false; multi = false; idxOfId = Json::object(); ratings = Json();
-  tourExpect.reset(); cpuNames = Json(); target.reset(); weatherPick = Json();
+  tour = Json(); cpuNames = Json(); target.reset(); weatherPick = Json();
 }
 void Lobby::fail(LobbyOut& o, const std::string& msg) {
-  o.fail = msg; o.failWasMatch = inMatch; o.failWasTour = tourExpect.has_value();
-  const bool wasTour = tourExpect.has_value();
+  o.fail = msg; o.failWasMatch = inMatch; o.failWasTour = tour.truthy();
+  const bool wasTour = tour.truthy();
   leave();
   if (!wasTour) status = msg;
 }
@@ -104,7 +90,7 @@ LobbyOut Lobby::recv(std::string data, const LobbyMe& me, Json& S, const std::fu
   if (from && m.isObj()) {
     m.set("_from", *from);
     if (multi) {
-      const Json& ix = idxOfId[std::to_string(*from)];
+      const Json ix = std::as_const(idxOfId)[std::to_string(*from)];
       m.set("_idx", ix);
       static const std::regex DRIVES("^(in|sw|arm|emote|ready|mvpv)$");
       if (ix.isNullish() && std::regex_search(cm["k"].toString(), DRIVES)) return o;   // (an unseated guest can't drive player 1)
@@ -153,7 +139,7 @@ void Lobby::hello(int id, const Json& m, const LobbyMe& me, Json& S, const std::
     return;
   }
   auto num = [](const Json& v) -> double { if (v.isNullish()) return ELO_START; const double r = jsRound(v.toNumber()); return std::max(0.0, std::isnan(r) || r == 0 ? 0.0 : r); };
-  setPerson(id, Json::obj({{"uid", m["uid"].truthy() ? m["uid"] : Json::null()}, {"name", slice16(m["name"].truthy() ? m["name"].toString() : "Player", 20)},
+  setPerson(id, Json::obj({{"uid", m["uid"].truthy() ? m["uid"] : Json::null()}, {"name", jsSlice(m["name"].truthy() ? m["name"].toString() : "Player", 20)},
     {"elo", num(m["elo"])}, {"elo2", num(!m["elo2"].isNullish() ? m["elo2"] : m["elo"])}, {"look", m["look"].truthy() ? m["look"] : p2LookDefaults()}}));
   // first free seat, other team first (the usual "you + CPU vs your friend + CPU")
   const std::vector<int> used = seatsUsed();
@@ -196,15 +182,15 @@ void Lobby::startTo(Json& S, const std::function<double()>& random, LobbyOut& o)
   if (std::find(MAP_IDS.begin(), MAP_IDS.end(), mp) == MAP_IDS.end()) mp = MAP_IDS[size_t(std::floor(random() * double(MAP_IDS.size())))];
   const double bo0 = Json(bestOf).toNumber(), bo = std::isnan(bo0) || bo0 == 0 ? 1 : bo0;
   Json cfg = Json::obj({{"diff", diff}, {"target", target ? *target : 11}, {"bestOf", bo}, {"format", doubles ? "doubles" : "singles"},
-    {"court", S["court"]}, {"map", mp}, {"weather", weatherPick.truthy() ? weatherPick : Json::null()}});
+    {"court", std::as_const(S)["court"]}, {"map", mp}, {"weather", weatherPick.truthy() ? weatherPick : Json::null()}});
   Json looks = Json::array(), pnames = Json::array(), ctrl = Json::array(), assign = Json::object(), rat = Json::array();
   const Json& AI = aiLookDefaults();
   for (int s : used) {
     const int id = seats[s]; const Json& p = personC(id); const bool has = p.truthy();
     std::string teamShirt;
-    if (s % 2 == 0) { const Json& p0 = personC(seats[0]); const Json& sh = p0.truthy() ? p0["look"]["shirt"] : S["shirt"]; teamShirt = sh.isStr() ? sh.s() : ""; }
+    if (s % 2 == 0) { const Json& p0 = personC(seats[0]); const Json& sh = p0.truthy() ? p0["look"]["shirt"] : std::as_const(S)["shirt"]; teamShirt = sh.isStr() ? sh.s() : ""; }
     else teamShirt = AI["shirt"].s();
-    const Json& shorts = s % 2 == 0 ? S["shorts"] : AI["shorts"];
+    const Json& shorts = s % 2 == 0 ? std::as_const(S)["shorts"] : AI["shorts"];
     looks.push(has ? p["look"] : aiLookFor(lobbyCpuName(s) + std::to_string(s), teamShirt, shorts.isStr() ? shorts.s() : ""));
     const Json cn = cpuNames.isArr() ? cpuNames[s] : cpuNames.isObj() ? cpuNames[std::to_string(s)] : Json();
     pnames.push(has ? p["name"] : cn.truthy() ? cn : Json(lobbyCpuName(s)));
@@ -216,7 +202,7 @@ void Lobby::startTo(Json& S, const std::function<double()>& random, LobbyOut& o)
   const int myIdx = indexOf(seats, 0);
   const bool rk = ranked && (allPlayers() || autoN.has_value());   // (v2.8 the 2v2 queue fills empty seats with CPUs)
   multi = true; idxOfId = assign; ratings = rat; inMatch = true;
-  o.send.push_back(Json::obj({{"k", "lstart"}, {"cfg", cfg}, {"looks", looks}, {"pnames", pnames}, {"assign", assign}, {"ball", S["ballColor"]}, {"elos", rat}, {"ranked", rk}, {"auto", autoN.has_value()}}));
+  o.send.push_back(Json::obj({{"k", "lstart"}, {"cfg", cfg}, {"looks", looks}, {"pnames", pnames}, {"assign", assign}, {"ball", std::as_const(S)["ballColor"]}, {"elos", rat}, {"ranked", rk}, {"auto", autoN.has_value()}}));
   LobbyStart st; st.mode = "host"; st.cfg = cfg; st.looks = looks; st.pnames = pnames; st.ctrl = ctrl; st.myIdx = myIdx >= 0 ? myIdx : 0; st.elos = rat; st.ranked = rk;
   o.start = st;
 }
@@ -272,7 +258,7 @@ LobbyView Lobby::view(const Json&) const {
   const std::string n = std::to_string(people.size());
   v.code = code.empty() ? "·····" : code;
   v.status = !status.empty() ? status
-    : tourExpect ? "🏆 Tournament match · waiting for everyone in this match to connect (" + n + "/" + std::to_string(*tourExpect) + ")… it starts by itself"
+    : tour.truthy() ? "🏆 Tournament match · waiting for everyone in this match to connect (" + n + "/" + tour["expect"].toString() + ")… it starts by itself"
     : autoN ? "🏆 Ranked 2v2 · match found! Waiting for everyone to connect (" + n + "/" + std::to_string(*autoN ? *autoN : 4) + ")…"
     : host ? "Send your friends the code. Click a seat to move; empty seats are the computer." : "Click an open seat to take it. The host starts the match.";
   v.rankedNote = autoN ? "🏆 <b>Ranked 2v2</b>: your 2v2 ELO counts (each team's average; computer players count at their level)."
@@ -295,7 +281,7 @@ LobbyView Lobby::view(const Json&) const {
   };
   v.teamA = "<div class=\"teamHead\">Team A</div>" + seatHtml(0) + seatHtml(2);
   v.teamB = "<div class=\"teamHead\">Team B</div>" + seatHtml(1) + seatHtml(3);
-  v.hostControls = host && !autoN && !tourExpect;
+  v.hostControls = host && !autoN && !tour.truthy();
   v.guestInfoShown = !(host || autoN); v.copyShown = !autoN;
   v.guestInfo = host ? "" : std::string(format == "doubles" ? "Doubles" : "Singles") + " · computer: " + lvl + " · " + label(OPTS()["venue"], map, "Random") + " · " + (bestOf == "3" ? "best of 3" : "to 11");
   v.startDisabled = host && (!myId || (ranked && !allPlayers()));
