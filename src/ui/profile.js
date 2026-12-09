@@ -99,6 +99,7 @@ function coinPillUpdate() {
 }
 // a short message bottom right for a few seconds (v2.25)
 function toast(msg, ms) {
+  document.querySelectorAll('.toastMsg').forEach(o => o.remove());   // (one at a time: two would sit on top of each other)
   const t = document.createElement('div'); t.className = 'toastMsg'; t.textContent = msg; document.body.appendChild(t);
   requestAnimationFrame(() => t.classList.add('on'));
   setTimeout(() => { t.classList.remove('on'); setTimeout(() => t.remove(), 400); }, ms || 4200);
