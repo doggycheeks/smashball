@@ -37,11 +37,14 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   lists, and the match camera director (follow camera, walkout intro, finale orbit, replay and long-rally cameras,
   shake). The test runs the browser game's real files (settings.js / profile.js / career.js in their own scope with a
   fake localStorage; the camera functions lifted out of fx.js / replay.js): 2984 / 2984 cases match.
-- PickleGame, still to port (in this order): the match flow glue from main.js (hold-to-charge hits, serve bar, aim
-  clamp + keyboard aim, swing / emote / signature input, match start / game over / results numbers, the per-match stats
-  `Game.my` / `Game.pstats`), weather pick, replays (snapshot buffer), King of the Court challengers + Target Practice
-  (src/ui/modes.js), the tutorial script, the MVP vote, the online protocol (net.js snapshots + interpolation, lobby.js
-  seats, tour.js brackets, spectating), the HUD's numbers (scoreboard text, callouts), audio event -> sound mapping.
+- 2026-12-08: PickleGame part 2: the match flow (events, callouts, results card, ranked results, intros), match setup +
+  weather roll, the controls (charge, serve bar, aim, bindings), the online protocol (snapshots, events, guest clock +
+  interpolation; PickleCore got the host's lag-compensated guest swings), replays, the game modes' flow (King of the
+  Court, Survival rounds, MVP vote, Target Practice), the tutorial + free practice, online lobbies, custom tournaments,
+  friends / presence / spectating (+ spectators on foot), the HUD (pop-ups, scoreboard text, meters, bars, contact
+  prediction, focus slow motion) and the sound logic (event -> sound cues, footsteps, music / ambience, volumes).
+  3696 / 3696 PickleGame cases and 691 / 691 PickleCore cases match. Both now build with `-ffp-contract=off` (fused
+  multiply-adds round differently from JavaScript). Every game decision is now in C++; what's left is the Unreal side.
   Pure drawing (three.js meshes, shaders, particles, the HTML menus) is not ported: Unreal redoes it (UMG, Niagara,
   materials), reading PickleGame for every decision.
 - Next: the Unreal project (`unreal/DinkUE/`, Milestone 1 below). It needs Xcode on the Mac to compile C++ (the owner is getting

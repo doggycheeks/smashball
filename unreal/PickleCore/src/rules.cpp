@@ -130,14 +130,11 @@ void rulesOnBall(const BallEvent& e) {
   int side = e.z > 0 ? 0 : 1, lh = Match.lastHitter;
   if (Match.bounces == 1) {
     if (side == lh) return fault(lh, "NET", "The ball didn't clear the net");
-    if (Match.shots == 1) {
-      Call c = serveCall(e.x, e.z, 1 - lh); Match.lastCall = c;
-      if (!c.in) return fault(lh, "FAULT", c.reason);
-    } else {
-      Call c = courtCall(e.x, e.z, 1 - lh); Match.lastCall = c;
-      if (!c.in) return fault(lh, "OUT", std::to_string((long)std::round(-c.margin * 100)) + " cm out");
-    }
-    Event in = ev("in"); in.n["x"] = e.x; in.n["z"] = e.z; emit(in);
+    const bool serve = Match.shots == 1;
+    Call c = serve ? serveCall(e.x, e.z, 1 - lh) : courtCall(e.x, e.z, 1 - lh); Match.lastCall = c;
+    if (!c.in) return serve ? fault(lh, "FAULT", c.reason) : fault(lh, "OUT", std::to_string((long)std::round(-c.margin * 100)) + " cm out");
+    // {call: Match.lastCall}: a serve call carries reason ('' when in), a court call doesn't
+    Event in = ev("in"); in.n["x"] = e.x; in.n["z"] = e.z; in.n["margin"] = c.margin; if (serve) in.s["reason"] = ""; emit(in);
   } else if (Match.bounces == 2) {
     endRally(lh, "POINT", "Double bounce");
   }
@@ -176,9 +173,18 @@ void rulesTick(double dt) {
 void fault(int side, const std::string& reason, const std::string& sub) {
   if ((Match.state == MState::Rally || Match.state == MState::Serving) && !Match.pend) endRally(1 - side, reason, sub);
 }
-// (online lag hold-back: no remote players in PickleCore yet, so a rally end is never held)
+// v1.8.9 online host: while the ball is on its way to a guest, a rally end is held back for as long as the guest lags
+// behind, because its swing - pressed in time on ITS screen - may still arrive and be replayed (sim.cpp remoteSwing).
+// If it arrives, the rewind clears this; if not, the point is called a moment later. (Any online player on the side
+// the ball is going to; it waits for the slowest of them.)
 void endRally(int winner, const std::string& reason, const std::string& sub) {
   if (Match.pend) return;
+  double lag = 0;
+  for (auto& p : Sim.players) if (Sim.ctrl[p.idx] == "remote" && p.side != Match.lastHitter) {
+    const auto& l = size_t(p.idx) < Sim.lagOf.size() ? Sim.lagOf[p.idx] : std::nullopt;
+    lag = std::max(lag, l ? *l : Sim.remoteLag);
+  }
+  if (lag > 0 && Match.state == MState::Rally && !Sim.cfg.tutorial) { Match.pend = Pend{winner, reason, sub, Sim.t + lag}; return; }
   endRallyNow(winner, reason, sub);
 }
 void endRallyNow(int winner, const std::string& reason, const std::string& sub) {

@@ -36,6 +36,8 @@ std::string skinFromT(double t);   // '#rrggbb'
 // A computer player's look, varied by its name (the same name always gives the same look). shirt / shorts: the
 // team colours ('' = the default computer colours).
 Json aiLookFor(const std::string& name, const std::string& shirt = "", const std::string& shorts = "");
+const Json& aiLookDefaults();   // AI_LOOK: the default computer player
+const Json& p2LookDefaults();   // P2_LOOK (main.js): an online opponent before their look arrives
 
 // Signature moves in the game's order (SIGS in constants.js).
 inline const std::vector<std::string> SIG_IDS = {"super", "freeze", "feather", "thunder", "moon", "banana"};

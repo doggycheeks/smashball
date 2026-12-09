@@ -1,8 +1,10 @@
 // PickleCore: port of src/core/rules.js, sim.js, ai.js and the scoring half of modes.js - the match itself.
 // simInit sets up a match; simTick advances exactly TICK (1/120 s). The Unreal side fills Sim.inputs for local
 // players every tick, reads Sim.events after it, and draws players / ball from Sim (interpolating prev -> pos).
-// Not ported yet (see ROADMAP.md): online play (lag compensation, remote players), kitchen battle shots (off in the
-// browser game since v2.4.1), DEV hacks, the tutorial / ball machine, Survival's generated levels.
+// Online (v1.8.9 lag compensation): a 'remote' player (an online guest on the host) owns its position (Input pos /
+// vel / posT), and its swings are replayed from the moment it pressed (remoteSwing over the last 0.5 s of history);
+// a rally end the guest could still prevent waits its lag (Match.pend). Not ported yet (see ROADMAP.md): kitchen battle
+// shots (off in the browser game since v2.4.1), DEV hacks, the tutorial / ball machine, Survival's generated levels.
 #pragma once
 #include <climits>
 #include <map>
@@ -41,6 +43,8 @@ struct Cfg {
 struct Input {
   double mx = 0, mz = 0; XZ aim; bool swing = false; std::optional<double> swingT; std::optional<Mods> swingMods;
   bool assist = false; double boost = 1; bool arm = false; std::optional<int> emote;
+  // a remote player's own report (the host's copy of the guest's 'in' message): where it is, its speed, when (Sim.t)
+  std::optional<XZ> pos; XZ vel; std::optional<double> posT; double alt = 0;
 };
 Input newInput(int side);
 
@@ -50,6 +54,8 @@ struct SimState {
   std::vector<std::string> ctrl;   // per player: 'human' (this machine), 'ai'
   std::vector<Input> inputs;
   std::optional<LastContact> lastContact; struct { int hits = 0, tunnelChecks = 0; } stats; int gen = 0;
+  double remoteLag = 0;                         // online host: how far behind a guest sees the game (s)
+  std::vector<std::optional<double>> lagOf;     // per remote player (lobbies)
 };
 inline SimState Sim;
 
@@ -85,7 +91,11 @@ constexpr MiniT MINI{0.72, 7, 1.15};
 void simInit(const Cfg& cfg, const std::vector<Look>& looks, const std::vector<std::string>& ctrl = {});
 void simTick();
 void swingRequest(Athlete& a, std::optional<double> t0);
+constexpr double REWIND_MAX = 0.5;   // a guest swing is replayed from at most this far back
+bool remoteSwing(Athlete& a, double t0, XZ aim, const Mods* mods);
+void histClear();
 void startSwing(Athlete& a, XZ aim, const Mods* mods, std::optional<double> tBody = std::nullopt);
+void driveHuman(Athlete& a, Input& inp, double dt);   // a human player: keys + auto-move (also the online guest predicting itself)
 void moveAthlete(Athlete& a, double desX, double desZ, double dt, double accelK = 1);
 void clampAthlete(Athlete& a);
 bool ballComing(int side);

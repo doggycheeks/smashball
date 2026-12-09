@@ -102,6 +102,7 @@ double jsRound(double x);
 double jsMax(double a, double b);
 double jsMin(double a, double b);
 std::u16string toUtf16(const std::string& s);        // the UTF-16 code units a JS string holds
+std::string jsSlice(const std::string& s, size_t n);   // s.slice(0, n): the first n UTF-16 units (half a pair stays, like JS)
 // v.length for a string (UTF-16 units) or an array; nothing for anything else (undefined.length / null.length)
 bool jsLength(const Json& v, double& len);
 bool jsLess(const Json& a, const Json& b);            // a < b (two strings: by code units, else as numbers; NaN -> false)

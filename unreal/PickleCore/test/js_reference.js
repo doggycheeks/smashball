@@ -160,6 +160,74 @@ for (let i = 0; i < 24; i++) {
 setCourtScale(1); setWeather({});
 Math.random = MAIN_RNG;
 
+// REMOTE: matches with online guests on this host (v1.8.9 lag compensation). A scripted guest moves itself (reports its
+// position every 4 ticks), serves, and presses for the ball `lag` seconds late, stamped with the time it pressed: the
+// host replays the swing from then (remoteSwing) and holds rally ends for the lag (Match.pend). No random draws.
+function remoteBot(B, j) {
+  const a = Sim.players[j], inp = Sim.inputs[j], sgn = a.side === 0 ? 1 : -1, st = Match.state;
+  if (st === 'serve' || st === 'point' || st === 'over') {
+    inp.pos = null; B.p = null; B.shot = -1;
+    if (st === 'serve' && Match.serverIdx === j) {
+      if (B.serveAt < 0) B.serveAt = Sim.t + 0.8;
+      if (Sim.t >= B.serveAt) { inp.aim = {x:-Math.sign(a.pos.x || 1) * 1.6, z:-sgn * 4.8}; inp.swing = true; inp.swingT = null; B.serveAt = -1; }
+    } else B.serveAt = -1;
+    return;
+  }
+  if (!B.p) B.p = {x:a.pos.x, z:a.pos.z};
+  let gx = B.p.x, gz = B.p.z;
+  if (Match.lastHitter !== a.side && Match.lastHitter >= 0 && Sim.ball.active) {
+    if (B.shot !== Match.shots) {   // a new ball coming: where to meet it
+      B.shot = Match.shots; B.plan = null; B.pressed = false;
+      const path = predictPath(Sim.ball, 3), need = st === 'serving' || Match.shots <= 1 ? 1 : 0;
+      for (const q of path.pts) if (q.z * sgn > 0.3 && q.nb >= need && q.y > 0.4 && q.y < 1.4) { B.plan = {t:Sim.t + q.t, x:q.x, z:q.z}; break; }
+    }
+    if (B.plan) {
+      gx = B.plan.x - sgn * 0.45; gz = B.plan.z + sgn * 0.35;
+      if (!B.pressed && Sim.t >= B.plan.t - 0.3 + B.lag) { B.pressed = true; inp.swing = true; inp.swingT = B.plan.t - 0.3; inp.aim = {x:(B.shot % 3 - 1) * 1.8, z:-sgn * 5}; }
+    }
+  }
+  const dx = gx - B.p.x, dz = gz - B.p.z, dl = Math.hypot(dx, dz), sp = Math.min(4.2, dl / TICK);
+  B.v = dl > 1e-9 ? {x:dx / dl * sp, z:dz / dl * sp} : {x:0, z:0};
+  B.p = {x:B.p.x + B.v.x * TICK, z:B.p.z + B.v.z * TICK};
+  if (B.tick % 4 === 0) { inp.pos = {x:B.p.x, z:B.p.z}; inp.vel = {x:B.v.x, z:B.v.z}; inp.posT = Sim.t; }
+  B.tick++;
+}
+for (let i = 0; i < 16; i++) {
+  Math.random = MAIN_RNG;
+  const n = i % 3 === 2 ? 4 : 2, diff = i % 4, target = 3 + (i % 3);
+  const remote = n === 2 ? [1] : [[1, 3], [2], [1]][i % 3 === 2 ? (i >> 2) % 3 : 0];
+  const lags = [R(0.05, 0.45), R(0.05, 0.45)];
+  const looks = [], li = [];
+  for (let k = 0; k < n; k++) {
+    const shape = Math.floor(Math.random() * 3), height = R(0.9, 1.1), sig = Math.floor(Math.random() * 6);
+    looks.push({paddleShape:SHAPES[shape], height, sig:SIGIDS[sig]}); li.push(shape, height, sig);
+  }
+  const seed = 7000 + i;
+  Math.random = mulberry32(seed);
+  setArenaColliders([]);
+  const ctrl = looks.map((l, k) => remote.includes(k) ? 'remote' : 'ai');
+  simInit({diff:DIFFS[diff], target, bestOf:1, weather:{wx:0, wz:0, wet:0}}, looks, ctrl);
+  const bots = remote.map((j, r) => ({j, lag:lags[r], tick:0, serveAt:-1, shot:-1, p:null}));
+  bots.forEach(B => { Sim.lagOf[B.j] = B.lag; }); Sim.remoteLag = Math.max(...bots.map(B => B.lag));
+  const counts = EVTYPES.map(() => 0); let ticks = 0, rallies = 0, winHash = 0, pends = 0, hadPend = false, rhits = 0;
+  while (Match.state !== 'over' && ticks < 120 * 600) {
+    for (const B of bots) remoteBot(B, B.j);
+    simTick(); ticks++;
+    if (Match.pend && !hadPend) pends++; hadPend = !!Match.pend;
+    for (const e of Sim.events) {
+      const k = EVTYPES.indexOf(e.type); if (k >= 0) counts[k]++;
+      if (e.type === 'hit' && remote.includes(e.idx)) rhits++;
+      if (e.type === 'rallyEnd') { rallies++; winHash = (winHash * 3 + e.winner + 1) % 1000000007; }
+    }
+    Sim.events.length = 0;
+  }
+  const res = [ticks, Sim.t, Match.score[0], Match.score[1], Sim.stats.hits, rallies, winHash, pends, rhits].concat(counts,
+    [Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z], ...Sim.players.map(a => [a.pos.x, a.pos.z, a.sig]));
+  line(['REMOTE', seed, diff, target, n, remote.length].concat(remote, lags.slice(0, remote.length), li), res);
+}
+setCourtScale(1); setWeather({});
+Math.random = MAIN_RNG;
+
 for (let i = 0; i < 40; i++) {   // helpers: netTopAt, gauss / rand sequence via the shared generator
   const x = R(-4, 4); line(['NETTOP', x], [netTopAt(x)]);
 }

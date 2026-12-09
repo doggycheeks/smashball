@@ -6,5 +6,5 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"; PC="$ROOT/unreal/PickleCore"; OU
 mkdir -p "$OUT"
 JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc
 (cd "$ROOT" && "$JSC" unreal/PickleCore/test/js_reference.js > "$OUT/ref.txt")
-clang++ -std=c++17 -O2 -Wall -Wextra -I"$PC/include" "$PC"/src/*.cpp "$PC/test/test_core.cpp" -o "$OUT/test_core"
+clang++ -std=c++17 -O2 -ffp-contract=off -Wall -Wextra -I"$PC/include" "$PC"/src/*.cpp "$PC/test/test_core.cpp" -o "$OUT/test_core"
 "$OUT/test_core" "$OUT/ref.txt"
