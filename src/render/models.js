@@ -23,7 +23,8 @@ async function loadCoreModels() {
   let shoes = null; try { shoes = await AssetLib.gltf('models/shoes.glb'); } catch (e) { console.warn('shoes.glb', e); }   // v2.9 extra shoe models
   let bottoms = null; try { bottoms = await AssetLib.gltf('models/bottoms.glb'); } catch (e) { console.warn('bottoms.glb', e); }   // v2.11 extra bottoms
   let cosmetics = null; try { cosmetics = await AssetLib.gltf('models/cosmetics.glb'); } catch (e) { console.warn('cosmetics.glb', e); }   // v2.24 hair styles, headwear, crown, jewellery
-  Models.core = {athlete:ath, paddles:pad, ball:ball, shoes, bottoms, cosmetics};
+  let machine = null; try { machine = await AssetLib.gltf('models/ballmachine.glb'); } catch (e) { console.warn('ballmachine.glb', e); }   // v2.24.2 tutorial ball machine
+  Models.core = {athlete:ath, paddles:pad, ball:ball, shoes, bottoms, cosmetics, machine};
 }
 async function loadCourtModel() { if (!Models.court) Models.court = await AssetLib.gltf('models/court.glb'); }
 

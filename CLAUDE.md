@@ -974,6 +974,23 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   default (old saves keep an unused `focus` key). The finale's slow motion (`FX.slowmo`) and replays' slow speeds stay.
   The Unreal port (PickleGame hud / settings / spectate) dropped the same. Don't bring it back without the owner.
 
+## v2.24.2 (Blender crowd + ball machine)
+- Owner: the crowd and the tutorial ball machine were the last physical things built from code primitives (capsule fans,
+  box machine). `blender/build_crowd.py` (`Blender --background --factory-startup --python blender/build_crowd.py [--
+  --preview]`) writes `assets/models/crowd.glb` and `assets/models/ballmachine.glb`. Wimbledon itself is still code-built
+  (map_wimbledon.js; its Blender twin is only for Unreal).
+- Fans `CrowdFan_<short|long|cap|bun>` (~600 tris) + `CrowdFan_<style>Lo` (~340) for seats more than `CROWD_NEAR` (10 m)
+  from the court's edges, all of them on Low: 8 InstancedMeshes (`buildCrowd`, maps.js). Origin = the seat point the maps
+  store, facing three +Z; feet rest on the step below (stands are 0.85 m deep x 0.42 m high rows - keep that if you
+  change a stand). No textures: vertex colour R = part ((p + 0.5) / 8: shirt, skin, hair, trousers, shoes, cap, shins),
+  coloured per fan by instance attributes (aShirt from the map palette, aSkin / aHair / aPants / aAcc, 30% bare legs).
+  Shape key `cheer` (stand in front of the seat, arms up) is copied into `aCheer` / `aCheerN` (`crowdFanGeometry`) and
+  driven by `uExcite`: each fan stands at its own threshold (30% stay seated), bounces, sits back down as it fades.
+  Seat variety uses a mixed hash: a plain multiplicative hash repeated the 4 styles every 4 seats (stripes).
+  crowd.glb is in the stadium + wimbledon asset lists (maps.json), loaded in loadMapAssets as `Models.crowd`.
+- Ball machine (`Models.core.machine`, maps.json core): launches along +Z; the feed starts 0.25 m in front at 0.95 m,
+  inside its chute; `MachineBall` takes S.ballColor. tutBuildProps clones it. The PickleGame test stubs `Models`.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only

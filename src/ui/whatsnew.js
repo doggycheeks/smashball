@@ -3,6 +3,10 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.24.2', 'A real crowd', [
+    'The Stadium and Wimbledon crowds are proper fans now: they sit in their seats, with different hair, caps, skin tones and clothes.',
+    'Win a point and they jump to their feet with their arms in the air, then sit back down as the cheering dies away.',
+    'The ball machine in the tutorial and free practice is a real machine on wheels, with a basket full of balls in your ball colour.']],
   ['2.24.1', 'No more slow motion', [
     'The game no longer slows down as the ball reaches you: every shot plays at full speed.',
     'The "Slow motion when hitting" setting is gone with it.']],

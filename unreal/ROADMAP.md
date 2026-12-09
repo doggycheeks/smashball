@@ -98,6 +98,10 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       'WimCeilingGlass' shouldn't block the sun, the lawn overlays are blended decals over the court),
       Poly Haven props / trees / skies, Lumen lighting, real shadows, Nanite foliage
 - [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd
+- [ ] Crowd: assets/models/crowd.glb (blender/build_crowd.py, v2.24.2): seated fans, 4 hair styles x full / Lo detail,
+      vertex colour R = body part (colour per fan in the material, e.g. per-instance custom data on an instanced static
+      mesh), shape key `cheer` = stand up + arms up (a static mesh drops morphs: bake the delta into a UV channel and play
+      it with World Position Offset, like the browser's shader). Tutorial ball machine: assets/models/ballmachine.glb.
 - [ ] Cameras: rally camera, finale / cinematic, replays
 - [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
 

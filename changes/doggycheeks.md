@@ -1,6 +1,20 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
-Working on: crowd fans + tutorial ball machine as Blender models (blender/build_crowd.py -> crowd.glb, ballmachine.glb). Branch doggycheeks/crowd-machine.
+
+## 2026-12-09 · v2.24.2 · PR #58 · crowd fans + ball machine built in Blender
+What: owner asked to make the crowd and the tutorial ball machine in Blender (they were code capsules / boxes).
+blender/build_crowd.py -> assets/models/crowd.glb (seated fans, 4 hair styles, full + Lo detail, part colours in the
+vertex colour, `cheer` shape key: stand up + arms up) and assets/models/ballmachine.glb (case on wheels, wire hopper of
+balls, launcher head + chute, control panel, handle). buildCrowd (maps.js) instances them (8 draw calls), colours each
+fan (shirt from the map palette, skin, hair, trousers / bare legs, cap) and stands them up on points in the shader;
+tutorial.js clones the machine (hopper balls in your ball colour). Crowd triangles: Stadium ~1.4 M (was ~0.65 M),
+Wimbledon ~2.4 M (was ~1.1 M). sim-test 74 / 74, PickleGame 3696 / 3696 (its tutorial harness now stubs `Models`),
+PickleCore 691 / 691. No schema change.
+Files: blender/build_crowd.py, assets/models/crowd.glb, assets/models/ballmachine.glb, assets/maps.json,
+src/render/maps.js, src/render/models.js, src/ui/tutorial.js, src/version.js, src/ui/whatsnew.js,
+unreal/PickleGame/test/js_reference.js, unreal/ROADMAP.md, CLAUDE.md, changes/doggycheeks.md
+Don't undo: keep `mergeSimple` in maps.js (map_wimbledon.js uses it). Keep the mixed seat hash (the plain one striped
+the styles). If you rebuild a stand with different row depth / height, check the fans' feet in build_crowd.py.
 
 ## 2026-12-09 · no game version (unreal/ only) · PR #57 · Unreal-ready asset export
 What: Unreal's glTF importer can't read webp textures (11 of 12 models require EXT_texture_webp) or m4a audio.

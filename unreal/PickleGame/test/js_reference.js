@@ -769,7 +769,7 @@ function tutRig(save) {
   const THREE = new Proxy({DoubleSide:2}, {get:(t, k) => k in t ? t[k] : function () { return obj(); }});
   const sounds = [], timers = [], log = [];
   const env = {document:{getElementById:el}, $:el, els, THREE, scene:{add() {}, remove() {}}, S:save, save() {}, HUD:{frame:0, hintT:0}, Game:{paused:false, mode:'tutorial'},
-    Visual:{rigs:[], paddles:[]}, sndPlay:k => sounds.push(k), vfxBurst() {}, setTimeout:(f, d) => timers.push([f, d]), performance:{now:() => 0},
+    Visual:{rigs:[], paddles:[]}, Models:{core:null}, sndPlay:k => sounds.push(k), vfxBurst() {}, setTimeout:(f, d) => timers.push([f, d]), performance:{now:() => 0},
     startMatch:m => log.push(m), quitToMenu() {}, quiz, sounds, timers};
   const api = new Function('scope', 'with (scope) {\n' + TUT_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
   return {api, env};
