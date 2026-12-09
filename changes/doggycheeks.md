@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+Working on: Wimbledon map built in Blender for the game (blender/build_wimbledon.py -> assets/models/map_wimbledon.glb + baked lightmap; map_wimbledon.js retired). Branch doggycheeks/wimbledon-blender-map.
 
 ## 2026-12-09 · v2.24.2 · PR #58 · crowd fans + ball machine built in Blender
 What: owner asked to make the crowd and the tutorial ball machine in Blender (they were code capsules / boxes).
