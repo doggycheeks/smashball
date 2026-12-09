@@ -217,13 +217,14 @@ const OUTFIT_MESHES = {
     halo:null, catears:null, horns:null, partyhat:null, viking:null, headphones:null},   // (v2.24 these and the crown: cosmetics.glb, cosmetics.js)
   glasses:{on:'Sunglasses', off:null, round:null, aviator:null, star:null, heart:null, shield:null}, wristbands:{on:'Wristbands', off:null},
   chain:{off:null},   // (v2.10 every necklace - the gold chain too - is built in code, fitted to the top: the skinned Chain floated)
-  shoes:{court:'Shoes', runner:'Shoes_runner', hightop:'Shoes_hightop', skate:'Shoes_skate', procourt:'Shoes_procourt', slipon:'Shoes_slipon', chunky:'Shoes_chunky'},
+  shoes:{court:'Shoes', runner:'Shoes_runner', hightop:'Shoes_hightop', skate:'Shoes_skate', procourt:'Shoes_procourt', slipon:'Shoes_slipon', chunky:'Shoes_chunky', retro:'Shoes_retro', knit:'Shoes_knit', strap:'Shoes_strap'},
   sleeve:{on:'Sleeve', off:null}, knees:{on:'KneeSleeves', off:null}
 };
 // v2.9 the shoe models in assets/models/shoes.glb (blender/build_shoes.py), bound to each athlete's own skeleton on
 // first use (AthleteRig.attachShoe). court / runner are the original two inside athlete.glb.
-const SHOE_MODELS = [['court', 'Court'], ['runner', 'Runner'], ['hightop', 'Hi-Top'], ['skate', 'Skate'], ['procourt', 'Pro Court'], ['slipon', 'Slip-On'], ['chunky', 'Chunky Trainer']];
-const EXTRA_SHOES = {hightop:1, skate:1, procourt:1, slipon:1, chunky:1};
+const SHOE_MODELS = [['court', 'Court'], ['runner', 'Runner'], ['hightop', 'Hi-Top'], ['skate', 'Skate'], ['procourt', 'Pro Court'], ['slipon', 'Slip-On'], ['chunky', 'Chunky Trainer'],
+  ['retro', 'Retro Runner'], ['knit', 'Knit'], ['strap', 'Strap Court']];   // (v2.25 shop shoes)
+const EXTRA_SHOES = {hightop:1, skate:1, procourt:1, slipon:1, chunky:1, retro:1, knit:1, strap:1};
 const EXTRA_BOTTOMS = {bike:1, leggings:1, capris:1, board:1, track:1};   // v2.11 (blender/build_character.py, PB_EXTRA_BOTTOMS=1 -> bottoms.glb)
 const FULL_LEG = {sweats:1, joggers:1, leggings:1, track:1};             // the skin under them isn't drawn
 // v2.11 bottom (and sock) designs: their own patterns, laid out round each LEG (the top designs were placed round the
@@ -544,6 +545,8 @@ class AthleteRig {
       m.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.bindMatrix);
       m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
       m.material.roughness = Math.max(0.55, m.material.roughness); m.material.metalness = 0; m.material.envMapIntensity = 0.35;
+      if (/_(knit|suede)$/.test(m.material.name)) {   // v2.25 fabric uppers: fully matte + a soft sheen, like the clothes
+        m.material.roughness = 1; if (typeof charMatUpgrade === 'function') m.material = charMatUpgrade(m.material); }
       if (typeof charMeshAO === 'function') charMeshAO(m);   // (v2.21 baked AO)
       g.add(m);
     });

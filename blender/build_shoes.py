@@ -72,6 +72,24 @@ MODELS = {
                    open=dict(t0=0.04, t1=0.46, w=0.82, floor=0.04, pad=0.0075),
                    laces=None, tongue=None, strap=False, pull=False, gores=True,
                    panels=[('apron', 'accent'), ('heelcap', 'accent')]),
+    # v2.25 shop shoes. upmat / accmat: the upper's / overlays' material (suede and knit are matte fabrics in the game)
+    'retro': dict(name='Retro Runner', W=0.98, top=lambda t: top_low(t, 0.098, 0.068, 0.05),
+                  sole=dict(h=0.022, heel=0.006, flare=0.003, round=0.7, spring=0.01, foxing=None),
+                  open=dict(t0=0.04, t1=0.40, w=0.84, floor=0.04, pad=0.0075),
+                  laces=(0.42, 0.74, 6), tongue=dict(t0=0.43, t1=0.3, rise=0.016, w=0.042),
+                  strap=False, pull=False, upmat='ShoesSuede', accmat='AccentSuede',
+                  panels=[('retroband', 'accent'), ('retroline', 'accent'), ('heelcap', 'accent')]),
+    'knit': dict(name='Knit', W=1.0, top=lambda t: top_low(t, 0.13, 0.074, 0.055),
+                 sole=dict(h=0.03, heel=0.008, flare=0.004, round=0.55, spring=0.012, foxing=None),
+                 open=dict(t0=0.05, t1=0.36, w=0.84, floor=0.045, pad=0.0045),
+                 laces=None, tongue=None, strap=False, pull=True, upmat='ShoesKnit', high=True,
+                 panels=[('counter', 'accent')]),
+    'strap': dict(name='Strap Court', W=1.02, top=lambda t: top_low(t, 0.104, 0.074, 0.056),
+                  sole=dict(h=0.027, heel=0.006, flare=0.005, round=0.55, spring=0.008, foxing=(0.009, 0.018)),
+                  open=dict(t0=0.04, t1=0.55, w=0.8, floor=0.042, pad=0.0075),
+                  laces=None, tongue=dict(t0=0.56, t1=0.4, rise=0.004, w=0.048),
+                  strap=False, pull=True, straps=[(0.51, 0.0095), (0.43, 0.0095)],
+                  panels=[('toecap', 'accent'), ('heelcap', 'accent')]),
 }
 
 
@@ -318,6 +336,12 @@ def panel_profiles(kind, spec):
         P += [(ty(0.74), h - 0.004), (ty(0.24), h - 0.004)]
         Q = chaikin([(0, y, z) for y, z in P], 2)
         return [(q.y, q.z) for q in Q]
+    if kind in ('retroband', 'retroline'):   # (retro) a bold band from the forefoot sweeping back and up, a thin line under it
+        lo, hi = ((0.014, 0.034), (0.056, 0.078)) if kind == 'retroband' else ((0.006, 0.0105), (0.047, 0.0515))
+        U = [k / 24 for k in range(25)]
+        top = [(ty(0.72 - 0.5 * u) - (0.006 if kind == 'retroband' else 0.0), h + lo[1] + (hi[1] - lo[1]) * u ** 1.15) for u in U]
+        bot = [(ty(0.70 - 0.5 * u), h + lo[0] + (hi[0] - lo[0]) * u ** 1.15) for u in reversed(U)]
+        return top + bot
     if kind == 'apron':      # a moc-toe apron line on the slip-on
         return ellipse(ty(0.84), h + 0.035, 0.07, 0.03)
     return []
@@ -361,9 +385,31 @@ def make_overlay(spec, side, opening, profile, mat, grow=0.0021, x_range=None):
     return ov
 
 
+def arch_over(objs, cx, y, zs, n=41, off=0.0035):
+    """(v2.25 straps) a path over the foot at y: rays cast in toward (cx, y, zs) from every direction over the top; the
+    outermost hit on any of objs (the upper, the tongue) + off, radii smoothed, gaps filled from their neighbours."""
+    C = Vector((cx, y, zs)); R = []
+    for k in range(n):
+        a = -math.pi / 2 + math.pi * k / (n - 1); d = Vector((math.sin(a), 0, math.cos(a))); best = None
+        for ob in objs:
+            ok, loc, nrm, idx = ob.ray_cast(C + d * 0.25, -d)
+            if ok:
+                r = (loc - C).length
+                if best is None or r > best: best = r
+        R.append(best)
+    known = [i for i, r in enumerate(R) if r is not None]
+    for i in range(n):
+        if R[i] is None:
+            lo = max((j for j in known if j < i), default=None); hi = min((j for j in known if j > i), default=None)
+            R[i] = R[lo] if hi is None else R[hi] if lo is None else R[lo] + (R[hi] - R[lo]) * (i - lo) / (hi - lo)
+    for _ in range(3): R = [R[0]] + [max(R[i], (R[i - 1] + 2 * R[i] + R[i + 1]) / 4) for i in range(1, n - 1)] + [R[-1]]
+    return [C + Vector((math.sin(-math.pi / 2 + math.pi * k / (n - 1)), 0, math.cos(-math.pi / 2 + math.pi * k / (n - 1)))) * (R[k] + off) for k in range(n)]
+
+
 def build_foot(key, spec, side, M):
     parts = []
-    up = upper_last(spec, side); up.data.materials.append(M['Shoes'])
+    UP, ACC = M[spec.get('upmat', 'Shoes')], M[spec.get('accmat', 'ShoeAccent')]
+    up = upper_last(spec, side); up.data.materials.append(UP)
     sole = sole_unit(spec, side); sole.data.materials.append(M['ShoeSole']); sole.data.materials.append(M['ShoeTread']); sole.data.materials.append(M['ShoeAccent'])
     # opening: a prism over the egg-shaped outline, down to the inner floor; its walls / floor become the lining
     o = spec['open']; outline = opening_outline(spec, side)
@@ -389,13 +435,13 @@ def build_foot(key, spec, side, M):
         q = rim[min(i + 1, len(rim) - 1)] - rim[max(i - 1, 0)]; q.z = 0; q.normalize()
         outv = Vector((q.y, -q.x, 0))
         secs.append([(p + outv * (r * math.cos(a)) + Vector((0, 0, r * 0.85 * math.sin(a))))[:] for a in np.linspace(0, 2 * math.pi, 10, endpoint=False)])
-    pad = loft('collar', secs, M['Shoes'])
+    pad = loft('collar', secs, UP)
     parts += [up, sole, pad]
     # accent overlays
     for kind, which in spec['panels']:
         prof = panel_profiles(kind, spec)
         if prof:
-            ov = make_overlay(spec, side, cutter, prof, M['ShoeAccent'])
+            ov = make_overlay(spec, side, cutter, prof, ACC)
             if ov: parts.append(ov)
     # tongue: follows the throat's top line, then rises out of the opening with a rounded tip
     if spec.get('tongue'):
@@ -414,7 +460,7 @@ def build_foot(key, spec, side, M):
                 a = j / 20 * 2 * math.pi; ca = math.cos(a)
                 ring.append((p[0] + w * math.copysign(abs(ca) ** 0.35, ca), p[1], p[2] + th * math.sin(a) - 0.0006 * abs(ca) * 4))
             secs.append(ring)
-        tongue = loft('tongue', secs, M['Shoes']); parts.append(tongue)
+        tongue = loft('tongue', secs, UP); parts.append(tongue)
     # laces: arched bars across the eyestay + a bow at the top
     if spec.get('laces'):
         t0, t1, n = spec['laces']; bars = []
@@ -468,6 +514,23 @@ def build_foot(key, spec, side, M):
             ring = [(p.x + 0.0035 * math.cos(a) * 0, p.y + 0.0035 * math.cos(a), p.z + 0.0035 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
             rv = Vector((1 if p.x > cxa else -1, 0, 0)) * 0.002
             parts.append(loft('rivet', [[(q[0] + rv.x * k, q[1], q[2]) for q in ring] for k in (0.0, 1.2)], M['Strings']))
+    # v2.25 instep straps (strap court): flat bands over the tongue from sole to sole, a pull tab on the outer end
+    for t, hw in spec.get('straps') or []:
+        y = ty(t); cx = center_x(t, side); zs = spec['sole']['h'] + 0.012
+        objs = [up] + [o for o in parts if o.name.startswith('tongue')]
+        path = arch_over(objs, cx, y, zs, off=0.0032)
+        secs = []
+        for i, p in enumerate(path):
+            nrm = (p - Vector((cx, y, zs))).normalized(); Y = Vector((0, 1, 0)); ring = []
+            for j in range(14):
+                a = j / 14 * 2 * math.pi; ca, sa = math.cos(a), math.sin(a)
+                ring.append((p + nrm * (0.0017 * math.copysign(abs(ca) ** 0.5, ca)) + Y * (hw * math.copysign(abs(sa) ** 0.4, sa)))[:])
+            secs.append(ring)
+        parts.append(loft('strap', secs, ACC))
+        e = path[-1] if side > 0 else path[0]   # (the outer side's end: a little rounded pull tab sticking out)
+        o = Vector((side, 0, 0)) * 0.006
+        tab = [[(q[0] + o.x * k, q[1], q[2] - 0.004 * k) for q in [(e.x + 0.0016 * math.cos(a), e.y + hw * 0.8 * math.sin(a) * (1 - 0.3 * k), e.z) for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)]] for k in (0.0, 0.6, 1.0)]
+        parts.append(loft('strap_tab', tab, ACC))
     # heel pull tab
     if spec.get('pull'):
         t = 0.0; y = Y0 - 0.002; cx = center_x(0.02, side)
@@ -495,7 +558,10 @@ def materials():
     if not bpy.data.materials.get('Shoes'): raise SystemExit('open blender/athlete.blend first')
     return {'Shoes': mat('Shoes_up', (0.92, 0.92, 0.93), 0.7), 'ShoeAccent': mat('ShoeAccent', (0.1, 0.3, 0.9), 0.6),
             'ShoeSole': mat('ShoeSole_x', (0.97, 0.97, 0.96), 0.8), 'ShoeTread': mat('ShoeTread_x', (0.12, 0.12, 0.12), 0.9),
-            'Strings': mat('Strings_x', (0.95, 0.95, 0.95), 0.8), 'ShoeLining': mat('ShoeLining', (0.1, 0.1, 0.11), 0.9)}
+            'Strings': mat('Strings_x', (0.95, 0.95, 0.95), 0.8), 'ShoeLining': mat('ShoeLining', (0.1, 0.1, 0.11), 0.9),
+            # v2.25: fabric uppers (the game makes them fully matte with a soft sheen)
+            'ShoesSuede': mat('Shoes_suede', (0.92, 0.92, 0.93), 0.95), 'AccentSuede': mat('ShoeAccent_suede', (0.1, 0.3, 0.9), 0.95),
+            'ShoesKnit': mat('Shoes_knit', (0.92, 0.92, 0.93), 0.95)}
 
 
 def join(objs, name):
@@ -550,7 +616,7 @@ def main():
         bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
         bmesh.ops.dissolve_degenerate(bm, dist=1e-7, edges=bm.edges); bm.to_mesh(ob.data); bm.free()
         while ob.data.uv_layers: ob.data.uv_layers.remove(ob.data.uv_layers[0])   # (no textures: UV seams only split vertices)
-        skin_like(ob, src, rig, high=key == 'hightop')
+        skin_like(ob, src, rig, high=key == 'hightop' or spec.get('high', False))
         out.append(ob)
         print('SHOE', key, len(ob.data.vertices), 'verts', [m.name for m in ob.data.materials])
     if PREVIEW:
