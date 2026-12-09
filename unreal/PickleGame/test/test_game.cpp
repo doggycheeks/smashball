@@ -216,6 +216,7 @@ static Json run(const std::string& k, const Json& in) {
     g.lobby = G["lobby"].b(); g.lobbyAuto = G["lobbyAuto"].b(); g.lobbyHost = G["lobbyHost"].b(); g.lobbyElos = G["lobbyElos"];
     if (G["peerElo"].isNum()) g.peerElo = G["peerElo"].d();
     for (auto& v : G["peopleElo"].elems()) g.peopleElo.push_back(v.isNum() ? std::optional<double>(v.d()) : std::nullopt);
+    g.humans = G["humans"];
     g.career = G["career"]; g.hacked = G["hacked"].b(); g.modeId = G["modeId"].s(); g.accountName = G["accountName"].s(); g.shake = G["shake"].b();
     g.today = in[7].s(); g.nowMs = in[8].d();
     std::string saveText = in[6].dump();
@@ -630,7 +631,7 @@ static Json run(const std::string& k, const Json& in) {
         Json opts = Json::obj({{"cfg", st.cfg}});
         if (st.mode == "guest") opts.set("ballColor", st.ballColor);
         opts.set("kind", st.ranked ? Json("ranked") : Json());
-        opts.set("lobby", Json::obj({{"looks", st.looks}, {"pnames", st.pnames}, {"ctrl", st.ctrl}, {"myIdx", st.myIdx}, {"elos", st.elos}}));
+        opts.set("lobby", Json::obj({{"looks", st.looks}, {"pnames", st.pnames}, {"ctrl", st.ctrl}, {"myIdx", st.myIdx}, {"elos", st.elos}, {"hum", st.hum}}));
         starts.push(Json::array({st.mode, opts})); app = "game";
       }
       Json net = Json::array(); for (auto& m : o.net) net.push(m);
@@ -661,7 +662,7 @@ static Json run(const std::string& k, const Json& in) {
     Json res = Json::array();
     auto lobbyStartJ = [&](const LobbyStart& st) {
       Json opts = Json::obj({{"cfg", st.cfg}, {"kind", st.ranked ? Json("ranked") : Json()},
-        {"lobby", Json::obj({{"looks", st.looks}, {"pnames", st.pnames}, {"ctrl", st.ctrl}, {"myIdx", st.myIdx}, {"elos", st.elos}})}});
+        {"lobby", Json::obj({{"looks", st.looks}, {"pnames", st.pnames}, {"ctrl", st.ctrl}, {"myIdx", st.myIdx}, {"elos", st.elos}, {"hum", st.hum}})}});
       app = "game"; lastOpts = opts; gameLobby = true;
       return Json::array({st.mode, opts});
     };

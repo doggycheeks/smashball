@@ -444,7 +444,8 @@ for (let n = 0; n < 36; n++) {
   const game = {mode, kind, names, pnames:chance(0.5) ? looks.map((l, i) => pick(['', 'Pat', 'Lee'])) : undefined, local, localSide:0,
     lobby, lobbyAuto:lobby && chance(0.5), lobbyHost:lobby && chance(0.5), lobbyElos:lobby && kind === 'ranked' ? looks.map(() => chance(0.8) ? RInt(300, 1700) : null) : undefined,
     peerElo:mode === 'host' && chance(0.7) ? RInt(300, 1700) : null, people:{}, lastOpts:career ? {career} : {}, recorded:false, hacked:chance(0.1),
-    modeId:chance(0.1) ? 'koc' : null, looksN:looks, accountName:chance(0.5) ? 'Riley' : '', stats:null, my:null};
+    modeId:chance(0.1) ? 'koc' : null, looksN:looks, accountName:chance(0.5) ? 'Riley' : '', stats:null, my:null,
+    humans:lobby && chance(0.6) ? looks.map(() => chance(0.5)) : null};   // (v2.25 a lobby's seats that are people)
   game.stats = {rallies:0, longest:0, hits:[0, 0], perfect:[0, 0], best:[0, 0], faults:[0, 0], winners:[0, 0]};
   game.my = {hits:0, perfect:0, best:0, won:0, lost:0, longest:0};
   if (lobby) for (let i = 0; i < np; i++) { const nm = (game.pnames || [])[i]; if (nm) game.people['p' + i] = {name:nm, elo:RInt(300, 1700), elo2:chance(0.5) ? RInt(300, 1700) : null}; }
@@ -474,7 +475,8 @@ for (let n = 0; n < 36; n++) {
   F.rec.reacts.length = 0;
   Sim.ctrl = looks.map(() => 'ai');
   let ticks = 0;
-  while (Match.state !== 'over' && ticks < 120 * 900) { simTick(); ticks++; if (Sim.events.length) F.handleEvents(); }
+  const aiCtrl = Sim.ctrl;   // (the match's own controls while its events are handled: gameOver's coins read who is human)
+  while (Match.state !== 'over' && ticks < 120 * 900) { simTick(); ticks++; if (Sim.events.length) { Sim.ctrl = ctrl; F.handleEvents(); Sim.ctrl = aiCtrl; } }
   globalThis.Date = RealDate;
   const E = F.els, R = F.rec;
   const res = E.resTitle ? [E.resTitle.textContent, E.resScore.textContent, strip(E.resStats.innerHTML), E.resSub.textContent,
@@ -487,7 +489,7 @@ for (let n = 0; n < 36; n++) {
 function game0(g, S0) {   // what the C++ test needs of Game
   return {mode:g.mode, kind:g.kind, names:g.names, pnames:g.pnames || [], local:g.local, localSide:g.localSide, lobby:g.lobby, lobbyAuto:g.lobbyAuto,
     lobbyHost:g.lobbyHost, lobbyElos:g.lobbyElos, peerElo:g.peerElo, career:g.lastOpts.career, hacked:g.hacked, modeId:g.modeId || '',
-    accountName:g.accountName, shake:S0.shake !== 'off',
+    accountName:g.accountName, shake:S0.shake !== 'off', humans:g.humans,
     peopleElo:g.looksN.map((_, i) => { const nm = (g.pnames || [])[i], p = Object.values(g.people).find(q => q.name === nm); return p ? (g.looksN.length > 2 && p.elo2 != null ? p.elo2 : p.elo) : null; })};
 }
 

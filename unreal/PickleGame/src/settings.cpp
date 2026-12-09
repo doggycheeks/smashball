@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "pickle/game/color.h"
+#include "pickle/game/shop.h"
 
 namespace pickle {
 
@@ -24,7 +25,7 @@ const Json& lookDefaults() {
     {"glasses", "off"}, {"wristbands", "off"}, {"chain", "off"}, {"shoes", "court"}, {"sleeve", "off"}, {"knees", "off"},
     {"topDesign", ""}, {"topDesign2", ""}, {"shoeAccent", ""}, {"shoeSole", ""}, {"shoeLaces", ""}, {"shoeFinish", ""},
     {"bottomDesign", ""}, {"bottomDesign2", ""}, {"sockDesign", ""}, {"sockDesign2", ""}, {"ears", ""}, {"watch", ""}, {"edgeColor", ""},
-    {"ballTrail", ""}, {"winFx", ""}, {"walkFx", ""},
+    {"ballTrail", ""}, {"winFx", ""}, {"walkFx", ""}, {"aura", ""},
     {"sig", "super"},
     {"nick", ""}, {"title", "rookie"}, {"phrase", ""}, {"celeb", "jump"}, {"emotes", strs({"clap", "fire", "oops", "gg"})}});
   return d;
@@ -45,7 +46,9 @@ const Json& saveDefaults() {
       {"lossStreak", 0}, {"lastWinDay", ""}, {"place", Json::null()},
       {"packWins", 0}, {"packs", Json::object()}, {"items", Json::object()}, {"packsOpened", 0},
       {"hits", 0}, {"perfectHits", 0}, {"ralliesWon", 0}, {"ralliesLost", 0}, {"winners", 0}, {"errors", 0}, {"longestRally", 0},
-      {"bestPower", 0}, {"streak", 0}, {"bestStreak", 0}, {"timePlayed", 0}});
+      {"bestPower", 0}, {"streak", 0}, {"bestStreak", 0}, {"timePlayed", 0},
+      // v2.25 coins + item shop (shop.cpp)
+      {"coins", 0}, {"coinsTotal", 0}, {"dailyDay", ""}, {"coinGift", false}, {"bought", 0}, {"dealsDay", ""}, {"dealIds", Json::array()}});
     Json career = Json::obj({{"done", Json::array()}, {"trophies", Json::array()}, {"cur", Json::null()}});
     return assigned(lookDefaults(), Json::obj({
       {"ballColor", "#f4d35e"}, {"ballSkin", ""}, {"court", "bluegreen"}, {"map", "random"}, {"diff", "medium"}, {"target", "11"},
@@ -65,7 +68,7 @@ bool progMerge(Json& S, const Json& src) {
   if (!src.truthy()) return false;
   bool changed = false;
   const Json& sp = src["prof"];
-  if (sp.truthy() && jsGreater(jsOr(sp["xp"], 0), jsOr(S["prof"]["xp"], 0))) { S.set("prof", assigned(saveDefaults()["prof"], sp)); changed = true; }
+  if (sp.truthy() && profAhead(sp, S["prof"])) { S.set("prof", assigned(saveDefaults()["prof"], sp)); changed = true; }   // (v2.25 equal XP: more coins ever received wins)
   const Json& sc = src["career"];
   if (sc.truthy()) {
     double have;

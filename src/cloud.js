@@ -126,12 +126,13 @@ function cloudApplyProfile(p) {
     for (const [k, v] of Object.entries(p.settings || {})) {
       if (!(k in DEF) || CLOUD_LOCAL_ONLY.has(k) || (k === 'style' && !(p.settings || {}).styleV18)) continue;   // (a style saved before v1.8 doesn't undo the new default)
       // v2.0 progress: keep whichever record is further along (playing signed out, then signing in, loses nothing)
-      if (k === 'prof') { if (v && (v.xp || 0) > (S.prof.xp || 0)) S.prof = Object.assign({}, DEF.prof, v); continue; }
+      if (k === 'prof') { if (v && profAhead(v, S.prof)) S.prof = Object.assign({}, DEF.prof, v); continue; }   // (v2.25 equal XP: more coins ever received wins)
       if (k === 'career') { if (v && (v.done || []).length > S.career.done.length) S.career = Object.assign({}, DEF.career, v); continue; }
       if (k === 'guestName') continue;
       S[k] = v;
     }
     save();
+    if (typeof coinsBoot === 'function') coinsBoot();   // (v2.25 a record from before the shop gets its starter coins)
     if (typeof renderProfileCard === 'function') renderProfileCard();
     if (typeof refreshPreview === 'function') refreshPreview();
     if (typeof audioVolumes === 'function') audioVolumes();

@@ -5,6 +5,10 @@
 function renderHome() {
   const box = $('homeCards'); if (!box) return;
   let html = '';
+  // v2.25 daily coins: claim once a day (local midnight), then a countdown
+  { const ready = S.prof.dailyDay !== todayKey();
+    html += `<button class="hCard daily${ready ? ' ready' : ''}" data-h="daily"><span class="hCoin"><i class="coinIco"></i></span><span class="hTxt"><span class="hKick">Daily coins</span>
+      <span class="hBig">${ready ? 'Claim ' + DAILY_COINS : 'Claimed'}</span><span class="hSmall" id="hDailyT">${ready ? 'Free coins every day: spend them in the Shop' : 'Next in ' + untilMidnight()}</span></span></button>`; }
   // ranked: your 1v1 rank, ELO and the way to the next rank
   try {
     const rec = myRanked('1v1'), rk = RANKS[rec.rank], next = RANKS[rec.rank + 1], king = isMeKingFor(rec, '1v1');
@@ -32,8 +36,37 @@ function renderHome() {
     <span class="hSmall" id="hfSmall"></span></span></button>`;
   box.innerHTML = html;
   homeFriendsText();
-  for (const b of box.querySelectorAll('[data-h]')) b.onclick = () => b.dataset.h === 'news' ? whatsNewOpen() : showScreen(b.dataset.h);
+  for (const b of box.querySelectorAll('[data-h]')) b.onclick = () => b.dataset.h === 'news' ? whatsNewOpen() : b.dataset.h === 'daily' ? dailyClaim(b) : showScreen(b.dataset.h);
 }
+// v2.25 time left until local midnight ('7h 42m')
+function untilMidnight() {
+  const n = new Date(), m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1), s = Math.max(0, Math.floor((m - n) / 1000));
+  return Math.floor(s / 3600) + 'h ' + Math.floor(s / 60) % 60 + 'm';
+}
+function dailyClaim(card) {
+  const got = claimDaily(S.prof, todayKey());
+  if (!got) return;
+  save(); coinPillUpdate();
+  if (card) { const r = card.getBoundingClientRect(); coinBurst(r.left + 40, r.top + r.height / 2); }
+  renderHome();
+}
+// a little burst of coins flying up from a point on the screen (DOM, no WebGL)
+function coinBurst(x, y) {
+  for (let i = 0; i < 14; i++) {
+    const c = document.createElement('i'); c.className = 'coinIco coinFly';
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, d = 60 + Math.random() * 90;
+    c.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px;animation-delay:${i * 18}ms`;
+    document.body.appendChild(c); setTimeout(() => c.remove(), 1100);
+  }
+}
+// keep the daily card's countdown fresh (and flip it back to Claim at midnight) while the home screen is open
+setInterval(() => {
+  if (typeof UI === 'undefined' || UI.screen !== 'sHome') return;
+  const t = document.getElementById('hDailyT'), card = document.querySelector('#homeCards .hCard.daily');
+  if (!card) return;
+  if (S.prof.dailyDay !== todayKey() && !card.classList.contains('ready')) renderHome();
+  else if (t && !card.classList.contains('ready')) t.textContent = 'Next in ' + untilMidnight();
+}, 30000);
 // the Friends card's online line (spectate.js friendsCounts calls this on every presence change)
 function homeFriendsText() {
   const k = $('hfKick'), sm = $('hfSmall'); if (!k || !sm) return;

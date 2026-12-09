@@ -33,6 +33,7 @@ struct FlowGame {   // Game.* (and a few settings) for this match
   std::optional<double> peerElo;         // online 1v1: the opponent's ELO from their hello
   Json career;                           // Game.lastOpts.career ({t, i}) or undefined
   bool recorded = false, hacked = false; std::string modeId;
+  Json humans;                           // Game.humans (v2.25): a lobby's seats that are people (array) or undefined
   bool shake = true;                     // S.shake != 'off'
   std::string today; double nowMs = 0;   // the local date key (first win of the day) + the time (seasons)
   bool meKing = false;                   // the ranked board says this player is the Pickle King (intro label)
