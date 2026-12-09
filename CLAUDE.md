@@ -1157,8 +1157,11 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   (built with `-ffp-contract=off`: fused multiply-adds round differently from JS). **A change to the game's logic in
   settings.js / profile.js / career.js / ranked.js / ranking.js / packs.js / shop.js / aura.js / dynres.js / main.js / net.js / lobby.js /
   tour.js / spectate.js / specwalk.js / ui/modes.js / tutorial.js / hud.js / audio.js / weather.js / the camera code in
-  fx.js / replay.js should be carried over there too** (or noted in your log). Next step (the UE 5.8 project) waits
-  for Xcode on the owner's Mac. Assets for it: `python3 unreal/tools/export_assets.py` writes Unreal-importable copies
+  fx.js / replay.js should be carried over there too** (or noted in your log). `unreal/DinkUE/` (Dec 9 2026)
+  = the UE 5.8 project, Milestone 1 (grey-box first playable, you vs the AI; its README has the controls, `build.sh` /
+  `package.sh` and the `-dinkauto` / `-dinkbot` test switches). PickleCore's sources are compiled INTO the game module
+  (wrappers in Source/DinkUE/Private/Core, which `#undef PI`); everything is built in code on the engine's Entry map.
+  Unreal needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`). Assets for it: `python3 unreal/tools/export_assets.py` writes Unreal-importable copies
   (PNG textures instead of webp, WAV instead of m4a, music / ambience cut to their loop) into `unreal/assets/ue/` (not
   committed; re-run after asset changes), checked by `unreal/tools/check_assets.py` (+ its `--blender` half).
 - **Blender MCP:** registered for this project in `.mcp.json` (`uvx mcp-for-blender`, same as the Claude Desktop app;

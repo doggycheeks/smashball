@@ -1,0 +1,44 @@
+# DinkUE: DINK! Pickleball in Unreal Engine 5.8 (Milestone 1: first playable)
+
+A grey-box version of the match: you vs the computer, singles, game to 11. The rules, physics and AI are PickleCore
+(`unreal/PickleCore`, the C++ port of the browser game's `src/core`), so the ball, the shots, the serving rules and
+the computer play exactly like the browser game. Everything you see is built in code from Unreal's basic shapes: no
+map or asset files yet.
+
+## Play it
+- **The app:** `./package.sh` builds `Packaged/Mac/DinkUE-Mac-Shipping.app` (or similar: the script prints the path).
+  Double-click it. The first package takes 15-30 minutes (Unreal cooks its shaders); later ones are quicker.
+- **In the editor:** double-click `DinkUE.uproject` (if it asks to rebuild modules, say Yes), then press Play. Or
+  compile from the terminal with `./build.sh` first.
+- Needs Unreal Engine 5.8 (Epic Games Launcher), Xcode, and Xcode's Metal Toolchain
+  (`xcodebuild -downloadComponent MetalToolchain`; without it Unreal stops with "missing Metal Toolchain").
+
+## Controls (the browser game's)
+- WASD or the arrows: move (auto-move helps you to the ball, like the browser game's default).
+- Mouse: aim (the yellow disc; on your serve it stays in the service box).
+- Hold and release the left button or Space: hit. The longer you hold, the harder (full at 0.7 s). On your serve the
+  bar fills over 1.2 s; let go in the green zone for a perfect serve.
+- Right button: power shot. Q / E: curve. Esc: back to the title screen (Esc there quits).
+- Title and result screens: keys 1-4 pick the computer (Rookie, Amateur, Pro, Legend); click or Enter plays.
+
+## How it's put together
+- `Source/DinkUE/Private/Core/Pickle_*.cpp` compile PickleCore's sources into the game module (one copy of its globals
+  in one binary). Edit `unreal/PickleCore/src/`, never these wrappers. They `#undef PI` first: Unreal's shared
+  precompiled header still defines the legacy `PI` macro, which would rewrite PickleCore's own constant.
+- `ADinkGameMode` (no pawn) spawns `ADinkMatch`, which runs the match like main.js's loop: fixed 1/120 s `simTick`,
+  then the events, then drawing interpolated between ticks (`bodyAt`, `paddlePose` at the render time). It builds the
+  court, net, players (capsule + head + box paddle), ball + blob shadow, aim disc, lights (sun, sky atmosphere, sky
+  light, fog, fixed exposure) and the broadcast camera. `ADinkHUD` draws the scoreboard, callouts, the charge / serve
+  bar and the title / result screens with the Canvas (no UI assets).
+- Coordinates: game metres (x right, y up, you at +z looking toward -z) -> Unreal centimetres: (x, y, z) -> (-z, x, y) x 100.
+- The map is the engine's empty `/Engine/Maps/Entry` (Config/DefaultEngine.ini), so the project has no .umap yet.
+
+## Test switches (command line)
+`-dinkauto` (the computer plays both sides), `-dinkbot` (a test bot presses your keys: serves with a ~0.75 s hold,
+swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..3`, `-dinkshot=<png>`,
+`-dinkshotat=<s>`, `-dinkquit=<s>`. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
+per hit. Example:
+```
+"/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/DinkUE.uproject" \
+  -game -windowed -ResX=1280 -ResY=720 -nosound -dinkbot -dinkshot=/tmp/shot.png -dinkshotat=14 -dinkquit=60
+```

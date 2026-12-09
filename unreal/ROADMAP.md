@@ -56,8 +56,14 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   `manifest.json` (what each map loads, loop lengths). `python3 unreal/tools/check_assets.py` checks it (structure,
   image sizes, audio lengths); `Blender --background --factory-startup --python unreal/tools/check_assets.py --
   --blender` imports every original and copy and compares them (all 12 the same).
-- Next: the Unreal project (`unreal/DinkUE/`, Milestone 1 below). It needs Xcode on the Mac to compile C++ (the owner is getting
-  it installed); until then the core can still grow and be tested with `unreal/PickleCore/test/run.sh` (clang++ only).
+- 2026-12-09: Milestone 1, the first playable: `unreal/DinkUE/` (Unreal 5.8 C++ project, see its README). PickleCore is
+  compiled into the game module and stepped exactly like main.js's loop; a grey-box court, capsule players with box
+  paddles, ball + blob shadow, broadcast camera, the browser game's controls (WASD, mouse aim, hold / release to hit,
+  serve bar, power, curve), you vs Rookie / Amateur / Pro / Legend, game to 11, title + result screens. Built in code
+  from the engine's basic shapes on the engine's empty Entry map (no .umap / .uasset yet). Checked with `-dinkauto`
+  (computer vs computer) and `-dinkbot` (a bot pressing the player's keys: serves + rallies through the real input
+  path). Needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`).
+- Next: Milestone 2 - the real athlete (skeleton, clothes, animations) and a real map, from the glTF exports.
 
 ## How the port maps the JavaScript
 - One header + source per JavaScript file, same function names (`ballSubstep`, `predictPath`, `solveShot`, ...), so a
@@ -69,11 +75,11 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [x] PickleCore: vectors, constants, ball physics (gravity, drag, spin, bounce, net, lines), shot solving, swings and
       hits, rules / scoring (singles, rulebook serving), the AI (all four levels).
 - [x] Tests: JS-vs-C++ comparisons (`unreal/PickleCore/test/run.sh`), down to whole matches.
-- [ ] Unreal project: grey-box court (flat planes + painted lines), a net, two capsule "players" each with a box
+- [x] Unreal project: grey-box court (flat planes + painted lines), a net, two capsule "players" each with a box
       paddle, a sphere ball with a simple shadow, one fixed broadcast camera.
-- [ ] Controls: WASD move, hold / release mouse or Space to charge and hit, mouse to aim; serve with the same bar.
-- [ ] You vs the AI, singles, game to 11, score on screen, a simple "You win / You lose" and restart.
-- [ ] Runs from the editor (Play) and as a packaged Mac app you double-click.
+- [x] Controls: WASD move, hold / release mouse or Space to charge and hit, mouse to aim; serve with the same bar.
+- [x] You vs the AI, singles, game to 11, score on screen, a simple "You win / You lose" and restart.
+- [x] Runs from the editor (Play) and as a packaged Mac app you double-click (`package.sh`; it needs `-package` or the app has no content inside).
 
 ## Later (in rough order)
 ### Gameplay

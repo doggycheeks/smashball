@@ -1,0 +1,77 @@
+// DINK! Pickleball (Unreal) - Milestone 1 (unreal/ROADMAP.md). One actor runs the whole match:
+// - the rules / physics / AI are PickleCore (the C++ port of the browser game's src/core), stepped at its fixed
+//   1/120 s tick exactly like main.js's loopFrame (simTick, then the events, then drawing interpolated between ticks);
+// - the grey-box court, players (capsules + box paddles), ball + blob shadow, lights and the broadcast camera are
+//   engine basic shapes built in code (no map or asset files yet);
+// - input follows main.js: WASD / arrows move, the mouse aims (ray onto the court, clampAim), hold the left button or
+//   Space to charge and release to hit (CHARGE_T 0.7 s, the serve bar SERVE_FILL 1.2 s), right button = power.
+// Game coordinates (metres, y up, you at +z looking toward -z) -> Unreal (cm, z up): (x, y, z) -> (-z, x, y) x 100.
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "DinkMatch.generated.h"
+
+class UStaticMeshComponent;
+class UStaticMesh;
+class UMaterialInterface;
+class UCameraComponent;
+
+enum class EDinkPhase : uint8 { Title, Playing, Over };
+
+struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
+
+UCLASS()
+class ADinkMatch : public AActor
+{
+	GENERATED_BODY()
+public:
+	ADinkMatch();
+	virtual void BeginPlay() override;
+	virtual void Tick(float Dt) override;
+
+	// read by the HUD
+	EDinkPhase Phase = EDinkPhase::Title;
+	int32 DiffIndex = 1;            // 0 Rookie, 1 Amateur, 2 Pro, 3 Legend (DIFF ids easy / medium / hard / legend)
+	int32 Winner = -1;
+	FDinkMsg Msg;
+	double RealT = 0;               // real seconds since start (messages)
+	bool bAuto = false;             // -dinkauto: the computer plays both sides (tests)
+	bool bBot = false;              // -dinkbot: a test bot presses YOUR keys (checks the human controls end to end)
+	static const TCHAR* DiffName(int32 I);
+	bool Charging() const { return Charge.bOn; }
+	bool ChargeServe() const { return Charge.bServe; }
+	float ChargeLevel() const;
+
+private:
+	struct FCharge { bool bOn = false, bPower = false, bServe = false; double T0 = 0; FKey Key; };
+	FCharge Charge;
+	TSet<FKey> BotKeys, BotPrev; double BotHold = -1; int32 HumanHits = 0;
+	void BotStep();
+	double Acc = 0;
+	FString ShotPath; double ShotAt = 6, QuitAt = -1; bool bShotDone = false;
+	FVector CamPos = FVector::ZeroVector; float CamX = 0;
+
+	UPROPERTY() TObjectPtr<USceneComponent> Root;
+	UPROPERTY() TObjectPtr<UCameraComponent> Cam;
+	UPROPERTY() TObjectPtr<UMaterialInterface> BaseMat;
+	UPROPERTY() TObjectPtr<UStaticMesh> MCube;
+	UPROPERTY() TObjectPtr<UStaticMesh> MSphere;
+	UPROPERTY() TObjectPtr<UStaticMesh> MCyl;
+	struct FPlayerVis { UStaticMeshComponent *Body = nullptr, *Head = nullptr, *Face = nullptr, *Handle = nullptr; };
+	TArray<FPlayerVis> PlayerVis;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> BallMesh;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shadow;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> AimMark;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
+
+	UStaticMeshComponent* Piece(UStaticMesh* Mesh, FLinearColor Col, bool bShadow = true);
+	void BoxAt(double CX, double CY, double CZ, double SX, double SY, double SZ, FLinearColor Col, bool bShadow = false);
+	void BuildCourt();
+	void BuildLights();
+	void BuildPlayers();
+	void StartMatch();
+	void ReadInput(class APlayerController* PC);
+	void HandleEvents();
+	void Draw(double Alpha, float Dt);
+	void Say(const FString& Title, const FString& Sub, FLinearColor Col, double Secs = 2.2);
+};
