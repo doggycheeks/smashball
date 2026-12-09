@@ -1,6 +1,13 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-08 · no game version (docs only) · Blender 5.3 from Steam
+What: the owner replaced Blender 5.2 with the Steam copy (5.3.1). On their Mac /Applications/Blender.app is now a
+shortcut to the Steam install, so every documented command still works. The make_audio.py run line (README + its
+docstring) now points at Blender 5.3's Python.
+Files: README.md, tools/make_audio.py, changes/doggycheeks.md
+Don't undo: nothing to undo; if your Blender is a different version, use your own version folder in that path.
+
 ## 2026-12-08 · v2.24.1 · PR (no-focus-slowmo) · no slow motion before a shot
 What: owner asked to remove the slow motion before a shot, from the game and the Unreal code. Removed the focus
 slow-mo (time slowed to 0.55x as your ball arrived), the kitchen-battle slow-mo, the movement boost that came with it,

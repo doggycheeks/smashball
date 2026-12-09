@@ -85,7 +85,7 @@ All sound is original, synthesized by `tools/make_audio.py` (numpy; AAC via macO
 paddle hits by power and sweet spot, bounces by surface (court, gym wood, sand/grass), net and net cord, footsteps
 and sneaker squeaks, crowd cheer / "aww" / applause, one ambience loop per map and an original music loop.
 `src/audio.js` positions effects in 3D around the camera and follows the Settings volumes (master, music,
-effects, ambience). Regenerate: `/Applications/Blender.app/Contents/Resources/5.2/python/bin/python3.13 tools/make_audio.py`.
+effects, ambience). Regenerate: `/Applications/Blender.app/Contents/Resources/5.3/python/bin/python3.13 tools/make_audio.py`.
 
 ## Layout
 - `index.html` – the game page; loads everything below with plain `<script>` tags (no ES modules).

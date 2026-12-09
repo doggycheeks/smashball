@@ -5,7 +5,7 @@
   crowd one-shots, ambience loops, music                  -> assets/audio/<name>.m4a   (AAC via macOS afconvert)
 
 Needs numpy (Blender's bundled Python has it) and, for the .m4a files, macOS `afconvert`:
-  /Applications/Blender.app/Contents/Resources/5.2/python/bin/python3.13 tools/make_audio.py
+  /Applications/Blender.app/Contents/Resources/5.3/python/bin/python3.13 tools/make_audio.py
 Loop files start with sound at sample 0 and their exact loop length is written to src/audio_manifest.js, so the
 game can find the loop points even when the AAC decoder keeps the encoder's priming silence.
 """
