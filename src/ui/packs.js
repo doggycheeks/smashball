@@ -17,9 +17,12 @@ const COS_LISTS = {
   neck:[['off', 'None'], ['on', 'Gold chain'], ['silver', 'Silver chain'], ['pearls', 'Pearls'], ['cuban', 'Cuban link'], ['medallion', 'Medallion']],
   ears:[['', 'None'], ['studs', 'Studs'], ['hoops', 'Hoops'], ['diamonds', 'Diamonds']],
   watch:[['', 'None'], ['sport', 'Sport'], ['smart', 'Smart'], ['gold', 'Gold']],
-  trail:[['', 'Standard'], ['ice', 'Ice'], ['fire', 'Fire'], ['gold', 'Gold'], ['rainbow', 'Rainbow'], ['electric', 'Electric']],
-  winfx:[['', 'None'], ['confetti', 'Confetti'], ['sparks', 'Sparks'], ['stars', 'Star burst'], ['fireworks', 'Fireworks'], ['lightning', 'Lightning strike'], ['royal', 'Royal shower']],
-  walkfx:[['', 'None'], ['smoke', 'Smoke'], ['sparkles', 'Sparkles'], ['flames', 'Flames'], ['aura', 'Aura'], ['storm', 'Storm']],
+  trail:[['', 'Standard'], ['ice', 'Ice'], ['fire', 'Fire'], ['gold', 'Gold'], ['rainbow', 'Rainbow'], ['electric', 'Electric'],
+    ['smoke', 'Smoke'], ['hearts', 'Hearts'], ['comet', 'Comet']],
+  winfx:[['', 'None'], ['confetti', 'Confetti'], ['sparks', 'Sparks'], ['stars', 'Star burst'], ['fireworks', 'Fireworks'], ['lightning', 'Lightning strike'], ['royal', 'Royal shower'],
+    ['bubbles', 'Bubbles'], ['coins', 'Coin rain'], ['shockwave', 'Shockwave']],
+  walkfx:[['', 'None'], ['smoke', 'Smoke'], ['sparkles', 'Sparkles'], ['flames', 'Flames'], ['aura', 'Aura'], ['storm', 'Storm'],
+    ['petals', 'Petals'], ['ice', 'Ice'], ['pixel', 'Pixel']],
   aura:[['', 'None'], ['golddust', 'Gold Dust'], ['frost', 'Frost'], ['shadow', 'Shadow'], ['electric', 'Electric'], ['rainbow', 'Rainbow'], ['ember', 'Ember']]   // v2.25 (aura.js)
 };
 function itemOwned(id) { return FREE_ITEMS.has(id) || !!(S.prof.items && S.prof.items[id]); }

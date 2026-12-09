@@ -18,7 +18,7 @@ const PIC_NONE = new Set(['glasses:off', 'neck:off', 'ears:', 'watch:', 'winfx:'
 const PIC_FX = {trail:1, winfx:1, walkfx:1, aura:1};   // kinds that borrow the effect pools (fx.js)
 const PIC_BODY = {design:1, bdesign:1, shoes:1, finish:1, hair:1, head:1, glasses:1, neck:1, ears:1, watch:1, walkfx:1, aura:1, winfx:1};
 // point-win effects: how long after it goes off the frame is taken (fireworks need their rockets to burst)
-const PIC_WIN_T = {confetti:0.5, sparks:0.45, stars:0.3, fireworks:1.0, lightning:0.08, royal:0.6};
+const PIC_WIN_T = {confetti:0.5, sparks:0.45, stars:0.3, fireworks:1.0, lightning:0.08, royal:0.6, bubbles:0.9, coins:0.9, shockwave:0.18};
 // the look fields that change how a body picture looks
 const PIC_LOOK = ['skin', 'hair', 'hairColor', 'headwear', 'headColor', 'glasses', 'chain', 'ears', 'watch', 'shirt', 'shorts', 'top',
   'bottom', 'shoes', 'shoeColor', 'shoeAccent', 'shoeSole', 'shoeLaces', 'shoeFinish', 'topDesign', 'topDesign2', 'bottomDesign',
