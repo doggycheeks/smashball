@@ -63,7 +63,7 @@ function shopSelect(id) {
   const kind = id.split(':')[0], v = id.split(':')[1], it = shopItem(id), field = shopField(id);
   UI.tryOn = {k:field, v, need:'', label:it ? it[1] : id, extra:kind === 'paddle' ? {paddleFinish:''} : null};   // (a rank finish hides a pattern)
   refreshPreview();
-  if (SHOP_FX[kind] && kind !== 'aura') previewShow(kind, v);
+  if (SHOP_FX[kind]) previewShow(kind, v);
   else if (typeof previewShowStop === 'function') previewShowStop();
   preview.view = {hair:'head', head:'head', glasses:'head', ears:'head', neck:'upper', watch:'upper', shoes:'feet', finish:'feet', paddle:'paddle'}[kind] || 'full';
   renderShop();

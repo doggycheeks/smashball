@@ -2,7 +2,7 @@
 // The rules / odds live in src/core/packs.js. Here: what is free and what a pack unlocks, the little painted
 // thumbnails used in Customize and on the pack cards, the Ranked "Packs" card and the pack-opening screen (a foil pack
 // that charges up and bursts open, then three cards to flip, coloured by rarity).
-const FREE_ITEMS = new Set(['design:', 'design:hoops', 'design:pinstripes', 'design:sash', 'design:split', 'design:sleeves',
+const FREE_ITEMS = new Set(['aura:', 'design:', 'design:hoops', 'design:pinstripes', 'design:sash', 'design:split', 'design:sleeves',
   'design:panels', 'design:chevron', 'design:gradient', 'shoes:court', 'shoes:runner', 'shoes:hightop', 'shoes:skate', 'finish:',
   // v2.10
   'hair:curls', 'hair:spiky', 'head:partyhat', 'head:headphones', 'glasses:off', 'glasses:on', 'glasses:round', 'neck:off', 'neck:on', 'neck:silver',
@@ -19,7 +19,8 @@ const COS_LISTS = {
   watch:[['', 'None'], ['sport', 'Sport'], ['smart', 'Smart'], ['gold', 'Gold']],
   trail:[['', 'Standard'], ['ice', 'Ice'], ['fire', 'Fire'], ['gold', 'Gold'], ['rainbow', 'Rainbow'], ['electric', 'Electric']],
   winfx:[['', 'None'], ['confetti', 'Confetti'], ['sparks', 'Sparks'], ['stars', 'Star burst'], ['fireworks', 'Fireworks'], ['lightning', 'Lightning strike'], ['royal', 'Royal shower']],
-  walkfx:[['', 'None'], ['smoke', 'Smoke'], ['sparkles', 'Sparkles'], ['flames', 'Flames'], ['aura', 'Aura'], ['storm', 'Storm']]
+  walkfx:[['', 'None'], ['smoke', 'Smoke'], ['sparkles', 'Sparkles'], ['flames', 'Flames'], ['aura', 'Aura'], ['storm', 'Storm']],
+  aura:[['', 'None'], ['golddust', 'Gold Dust'], ['frost', 'Frost'], ['shadow', 'Shadow'], ['electric', 'Electric'], ['rainbow', 'Rainbow'], ['ember', 'Ember']]   // v2.25 (aura.js)
 };
 function itemOwned(id) { return FREE_ITEMS.has(id) || !!(S.prof.items && S.prof.items[id]); }
 function itemRarity(id) { const it = packItem(id); return it ? it[2] : null; }
@@ -44,7 +45,7 @@ function itemTiles(container, kind, opts, L, key) {
     const sale = !open && typeof shopPrice === 'function' && shopPrice(id, shopDeals(S.prof, todayKey()));   // (v2.25 for sale in the Shop)
     if (r) { const sm = document.createElement('small'); sm.className = 'rar'; sm.textContent = open ? RARITY[r].name : sale ? 'Shop · ' + sale.price.toLocaleString('en-US') : RARITY[r].name + ' · Ranked packs'; t.appendChild(sm); }
     t.onclick = () => {
-      const show = {trail:1, winfx:1, walkfx:1}[kind] && typeof previewShow === 'function';   // (v2.11.2 the Effects showcase)
+      const show = {trail:1, winfx:1, walkfx:1, aura:1}[kind] && typeof previewShow === 'function';   // (v2.11.2 the Effects showcase)
       if (!open) { L.try(key, v, RARITY[r].name + (sale ? ' · in the Shop for ' + sale.price.toLocaleString('en-US') + ' coins' : ' · from Ranked packs'), name); if (show) previewShow(kind, v); return; }
       L.set(key, v); renderCustom(); if (show) previewShow(kind, v);
     };

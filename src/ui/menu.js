@@ -166,6 +166,7 @@ const CATS = {
     heading(L.el, 'Ball trail'); note('Colours the ball\'s trail after your hits (Settings → Ball trail must be on).'); itemTiles(L.el, 'trail', COS_LISTS.trail, L, 'ballTrail');
     heading(L.el, 'Point-win effect'); note('Plays where you stand when your side wins a point.'); itemTiles(L.el, 'winfx', COS_LISTS.winfx, L, 'winFx');
     heading(L.el, 'Walkout effect'); note('Surrounds you in your walkout before every match.'); itemTiles(L.el, 'walkfx', COS_LISTS.walkfx, L, 'walkFx');
+    heading(L.el, 'Aura'); note('Glows round your feet in rallies and rises round you between points.'); itemTiles(L.el, 'aura', COS_LISTS.aura, L, 'aura');
     note('Click an effect to see it in action on a court in the preview.');
     if (!preview.show) {   // (v2.11.2 a first showcase when you open the tab; v2.25 once the tiles' effect pictures are drawn: they borrow the same effect pools)
       const first = () => { if (UI.screen === 'sCustom' && UI.cat === 'Effects' && !preview.show) previewShow('trail', editLook().ballTrail || 'ice'); };
@@ -542,7 +543,8 @@ const SHOW_THEMES = Object.keys(THEMES);
 const SHOWS = {   // at: where the player stands (court frame: net at z 0, the player's half z > 0); cyc: one loop (s)
   trail:{at:{x:0.9, z:HL + 0.3}, cyc:2.9},
   winfx:{at:{x:0.3, z:HL - 1.6}, cyc:3.6},
-  walkfx:{at:{x:0.5, z:HL + 3.2}, cyc:5.6, to:HL - 0.6}
+  walkfx:{at:{x:0.5, z:HL + 3.2}, cyc:5.6, to:HL - 0.6},
+  aura:{at:{x:0.4, z:HL - 1.2}, cyc:5.2, low:2.5}   // v2.25 a rally (aura low: side steps + a swing), then standing still (it rises)
 };
 const SHOW_AIM = {x:-1.5, z:-(HL - 1.7)}, SHOW_T = 0.9;   // the serve's landing spot (diagonal service court) + flight time
 // round the court: grass, a sky and a little haze, so it reads as a place rather than a floating slab
@@ -558,8 +560,11 @@ function showEnv(on) {
   if (on) { if (!SHOW_ENV.ground.parent) pScene.add(SHOW_ENV.ground); pScene.background = SHOW_ENV.sky; pScene.fog = SHOW_ENV.fog; }
   else { pScene.remove(SHOW_ENV.ground); pScene.background = null; pScene.fog = null; }
 }
+// v2.25 the showcase's aura ring lives in the preview scene: drop it with the scene
+function showAuraDrop(P) { if (P && P.aura && P.aura.ring) { P.aura.ring.parent && P.aura.ring.parent.remove(P.aura.ring); P.aura.ring.material.dispose(); P.aura.ring.geometry.dispose(); P.aura.ring = null; } }
 function previewShow(kind, style) {
   if (!preview.rig) return;
+  showAuraDrop(preview.show);
   showEnv(true); $('preview').style.borderRadius = '14px';
   fxSetHost(pScene); fxClearAll(); FX.cam = pCam;
   preview.show = {kind, style, t:0, ct:0, ath:null};
@@ -586,6 +591,7 @@ async function showCourt(theme) {
 }
 function previewShowStop() {
   if (!preview.show) return;
+  showAuraDrop(preview.show);
   preview.show = null; fxClearAll(); fxSetHost(scene); FX.cam = null;
   if (preview.sball) preview.sball.visible = false;
   if (preview.showCourt) { pScene.remove(preview.showCourt); preview.showCourt = null; }
@@ -647,6 +653,21 @@ function previewShowcase(dt) {
     if (P.kind === 'winfx') {
       // the point is won: the effect goes off where you stand and you celebrate
       if (!P.fired && t > 0.35) { P.fired = true; if (P.style) cosWinFxAt(a.pos.x, a.pos.z, P.style, true); preview.rig.react(celebClip(look)); }
+    } else if (P.kind === 'aura') {
+      // a rally (the aura kept low): a couple of side steps there and back and a forehand; then standing still between
+      // points, where it rises round the whole body
+      const t0 = 0.25, t1 = 1.45, vx = t > t0 && t < t1 ? 2.2 * Math.sin(2 * Math.PI * (t - t0) / (t1 - t0)) : 0;
+      a.vel = {x:vx, z:0}; a.pos.x += vx * dt; a.prev = {x:a.pos.x, z:a.pos.z};
+      if (!P.fired && t > 1.5) {
+        P.fired = true; const b = bodyAt(a, t), f = fwdOf(a), r = rightOf(a);
+        a.swing = makeSwing(a, t, 'ground', 1, V3(b.x + f.x * 0.45 + r.x * 0.55, 0.8, b.z + f.z * 0.45 + r.z * 0.55), b, SHOW_AIM, false);
+      }
+      const A = P.aura || (P.aura = {acc:0, t:0, ring:null, style:'', H:AURA_LOW});
+      if (P.ct < 0.05) A.H = AURA_LOW;
+      const goal = t < D.low ? AURA_LOW : AURA_HIGH, k = (AURA_HIGH - AURA_LOW) / AURA_EASE * dt;
+      A.H = A.H < goal ? Math.min(goal, A.H + k) : Math.max(goal, A.H - k);
+      if (P.style) auraEmitAt(P.style, a.pos, A.H, dt, A, pScene, S.quality === 'low'); else if (A.ring) A.ring.visible = false;
+      state = t < D.low ? 'rally' : 'menu';
     } else {
       // the walkout: from behind the baseline onto the court, then your celebration, the effect round you all along
       const W0 = 0.3, W1 = 3.1, ramp = 0.45, dist = D.at.z - D.to, vmax = dist / (W1 - W0 - ramp);
