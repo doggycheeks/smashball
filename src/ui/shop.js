@@ -92,11 +92,15 @@ function shopBuyClick() {
   const id = SHOP.sel; if (!id || (SHOP.lock && SHOP.lock.id === id && performance.now() < SHOP.lock.until)) return;
   if (itemOwned(id)) return shopEquip(id);
   if (!(SHOP.confirm && SHOP.confirm.id === id && performance.now() < SHOP.confirm.until)) {   // first click: ask
-    SHOP.confirm = {id, until:performance.now() + 3000}; renderShopBuy();
+    SHOP.confirm = {id, from:performance.now(), until:performance.now() + 3000}; renderShopBuy();
     clearTimeout(SHOP.timer); SHOP.timer = setTimeout(() => { if (SHOP.confirm && SHOP.confirm.id === id) { SHOP.confirm = null; renderShopBuy(); } }, 3050);
     return;
   }
+  if (performance.now() - SHOP.confirm.from < 400) return;   // (the second click of a double-click on Buy: not a Confirm)
   SHOP.confirm = null; clearTimeout(SHOP.timer);
+  // never charge a price the player didn't see (the deals roll over at midnight between Buy and Confirm)
+  if (shopPrice(id, shopDeals(S.prof, todayKey())).price !== SHOP.priceShown) {
+    renderShop(); if (typeof toast === 'function') toast('The price changed (new day, new deals). Check it and buy again.'); return; }
   const r = buyItem(S.prof, id, todayKey());
   if (!r.ok) { renderShop(); return; }
   SHOP.lock = {id, until:performance.now() + 600};   // (a double click on Confirm must not also equip it)

@@ -106,8 +106,9 @@ function auraRingFor(st, style, host) {
   return m;
 }
 // one frame of an aura at pos (feet) with height limit H: ring + particles (st keeps its spawn carry / clock / ring)
+const auraHas = id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(AURAS, id);   // (not 'constructor' & co.)
 function auraEmitAt(style, pos, H, dt, st, host, low) {
-  const A = AURAS[style];
+  const A = auraHas(style) ? AURAS[style] : null;
   if (!A) { if (st.ring) st.ring.visible = false; return; }
   st.t = (st.t || 0) + dt;
   const ring = auraRingFor(st, style, host || scene), R = A.ring;
@@ -121,7 +122,7 @@ function auraEmitAt(style, pos, H, dt, st, host, low) {
 function auraUpdate(i, rig, dt) {
   const style = rig && rig.look && rig.look.aura;
   let st = AURA[i];
-  if (!style || !AURAS[style] || !rig.root.visible) { if (st && st.ring) st.ring.visible = false; return; }
+  if (!auraHas(style) || !rig.root.visible) { if (st && st.ring) st.ring.visible = false; return; }
   if (!st) st = AURA[i] = {H:AURA_HIGH, acc:0, t:0, ring:null, style:''};
   st.H = auraStep(st.H, typeof Match !== 'undefined' ? Match.state : '', dt);
   auraEmitAt(style, rig.root.position, st.H, dt, st, scene, S.quality === 'low');
@@ -133,7 +134,7 @@ function auraReset() {
 }
 // the item picture (itempics.js): the whole body in a frozen frame of the aura at full height
 function auraPicFrame(host, rig, look, style) {
-  if (!AURAS[style]) return null;
+  if (!auraHas(style)) return null;
   const st = {acc:0, t:0, ring:null, style:''}, pos = {x:0, z:0};
   const emit = () => {}; emit.step = dt => auraEmitAt(style, pos, AURA_HIGH, dt, st, host);
   const undo = picWithFx(emit, 1.0);
