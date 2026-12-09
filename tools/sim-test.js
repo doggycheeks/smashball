@@ -4,7 +4,7 @@
 (function () {
   const isNode = typeof require === 'function' && typeof process !== 'undefined';
   const out = isNode ? console.log : print;
-  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'dynres'].map(f => 'src/core/' + f + '.js');
+  const files = ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'shop', 'dynres'].map(f => 'src/core/' + f + '.js');
   if (isNode) { const fs = require('fs'), vm = require('vm'); for (const f of files) vm.runInThisContext(fs.readFileSync(f, 'utf8'), {filename:f}); }
   else for (const f of files) load(f);
   globalThis.__out = out;
@@ -801,6 +801,56 @@ function aiMatch(cfg, ticksMax) {   // AI vs AI until the match is over; returns
   st = run(run(dynresNew(), 1, 1 / 60, 4), 0.6, 1 / 30, 20); const h0 = st.hold, low = st.scale;
   run(st, h0 + 0.2, 1 / 60, 3); const up = st.scale; run(st, 0.6, 1 / 30, 20);
   check('dynres: a raise that brings the misses back makes it wait longer next time', low === 0.9 && up === 1 && st.scale === 0.9 && st.hold === h0 * 2, 'hold ' + h0 + ' -> ' + st.hold);
+}
+
+// ---------- 18. v2.25 coins + item shop (src/core/shop.js)
+{
+  check('shop: prices by rarity', shopPrice('design:dots', []).price === 150 && shopPrice('design:tiger', []).price === 400 && shopPrice('design:flames', []).price === 900 && shopPrice('design:galaxy', []).price === 1350);
+  check('shop: deal = 25% off, rounded down', shopPrice('design:galaxy', ['design:galaxy']).price === 1012 && shopPrice('design:dots', ['design:dots']).price === 112 && shopPrice('design:galaxy', ['design:galaxy']).deal === true && shopPrice('design:galaxy', []).deal === false && shopPrice('design:galaxy', ['design:galaxy']).base === 1350);
+  check('shop: free and rank-only things are not for sale', shopPrice('design:hoops', []) === null && shopPrice('paddleFinish:gold', []) === null && shopPrice('head:crown', []) === null);
+  const W = o => coinsForMatch(Object.assign({won:true, mode:'single', kind:'casual', practice:false, hacked:false, humanOpp:false, diff:'medium'}, o));
+  check('coins: win coins by CPU level', W({diff:'easy'}) === 10 && W({diff:'medium'}) === 25 && W({diff:'hard'}) === 45 && W({diff:'legend'}) === 70 && W({diff:'surv14'}) === 70 && W({diff:'nope'}) === 10);
+  check('coins: online with a human opponent pays 50 casual / 60 ranked', W({mode:'host', humanOpp:true}) === 50 && W({mode:'guest', kind:'ranked', humanOpp:true}) === 60);
+  check('coins: online without a human opponent pays the CPU rate', W({mode:'host', diff:'easy', humanOpp:false}) === 10 && W({mode:'guest', kind:'ranked', diff:'hard', humanOpp:false}) === 45);
+  check('coins: nothing for losses, local, tutorial, practice, spectating, hacks', W({won:false}) === 0 && W({mode:'local'}) === 0 && W({mode:'tutorial'}) === 0 && W({practice:true}) === 0 && W({mode:'watch'}) === 0 && W({hacked:true}) === 0);
+  const MI = (mode, humans, sides, mySide, kind) => coinsMatchInput(mode, kind || 'casual', false, false, 'easy', humans, sides, mySide).humanOpp;
+  check('coins: who counts as a human opponent', MI('host', [true, false], [0, 1], 0) === false && MI('guest', [true, true], [0, 1], 1) === true
+    && MI('guest', [true, false, true, false], [0, 1, 0, 1], 0, 'ranked') === false && MI('host', [true, true, true, true], [0, 1, 0, 1], 0) === true);
+  const mi = coinsMatchInput('single', 'career', true, false, 'hard', [true, false], [0, 1], 0);
+  check('coins: match input carries the fields', mi.mode === 'single' && mi.kind === 'career' && mi.practice === true && mi.hacked === false && mi.diff === 'hard');
+  { const p = {}; const a = claimDaily(p, '2026-12-9'), b = claimDaily(p, '2026-12-9'), c = claimDaily(p, '2026-12-10');
+    check('daily coins: 50 once a day', a === 50 && b === 0 && c === 50 && p.coins === 100 && p.coinsTotal === 100 && p.dailyDay === '2026-12-10'); }
+  { const p = {coins:5}; const a = coinStarter(p), b = coinStarter(p);
+    check('starter gift: 250 once', a === 250 && b === 0 && p.coins === 255 && p.coinsTotal === 250 && p.coinGift === true); }
+  const R = id => (packItem(id) || [])[2], day = '2026-12-9';
+  { const d1 = dailyDeals(day, {}), d2 = dailyDeals(day, {});
+    check('deals: the same all day, one per rarity in order', JSON.stringify(d1) === JSON.stringify(d2) && d1.length === 4 && d1.map(R).join() === 'common,rare,epic,legendary'); }
+  { const seen = {}; for (let i = 1; i <= 30; i++) seen[dailyDeals('2027-1-' + i, {})[3]] = 1;
+    check('deals: change from day to day', Object.keys(seen).length >= 10, Object.keys(seen).length + ' legendaries in 30 days'); }
+  { const own = {}; for (const x of PACK_ITEMS) if (x[2] === 'legendary') own[x[0]] = true;
+    const d = dailyDeals(day, own);
+    check('deals: owned items are skipped (legendary slot falls back to the nearest lower rarity)', d.length === 4 && d.every(id => !own[id]) && R(d[3]) === 'epic' && new Set(d).size === 4); }
+  { const all = {}; for (const x of PACK_ITEMS) all[x[0]] = true;
+    check('deals: none when you own everything', dailyDeals(day, all).length === 0); }
+  { const p = {coins:5000, items:{}}; const d = shopDeals(p, day).slice(); const r = buyItem(p, d[3], day);
+    check('deals: fixed for the day (buying one does not re-roll), new deals the next day', r.ok && r.price === 1012 && JSON.stringify(shopDeals(p, day)) === JSON.stringify(d) && JSON.stringify(shopDeals(p, '2026-12-10')) !== JSON.stringify(d)); }
+  { let ok = true; try { ok = shopDeals({items:{}}, day).length === 4 && shopDeals({dealIds:'x', dealsDay:day}, day).length === 4; } catch (e) { ok = false; }
+    check('deals: old or broken saves get fresh deals', ok); }
+  { const p = {coins:500, items:{}}; const day2 = '2030-1-1'; shopDeals(p, day2); p.dealIds = [];
+    const a = buyItem(p, 'design:tiger', day2), b = buyItem(p, 'design:tiger', day2), c = buyItem(p, 'design:galaxy', day2), d = buyItem(p, 'design:hoops', day2);
+    check('buy: pays, owns, refuses twice / too dear / not for sale', a.ok && a.price === 400 && p.coins === 100 && p.items['design:tiger'] === true && p.bought === 1
+      && !b.ok && b.why === 'owned' && !c.ok && c.why === 'coins' && !d.ok && d.why === 'not-for-sale' && p.coins === 100); }
+  { const p = {coins:2000, items:{}}; const d = shopDeals(p, day), id = d[1]; const r = buyItem(p, id, day);
+    check('buy: today\'s deal is charged at the deal price', r.ok && r.price === 300 && p.coins === 1700); }
+  check('sync: further-along record (xp, then coins ever earned, then items)', profAhead({xp:10}, {xp:5}) && !profAhead({xp:5}, {xp:10})
+    && profAhead({xp:5, coinsTotal:60}, {xp:5, coinsTotal:50}) && profAhead({xp:5, coinsTotal:50, items:{a:1, b:1}}, {xp:5, coinsTotal:50, items:{a:1}})
+    && !profAhead({xp:5, coinsTotal:50, items:{a:1}}, {xp:5, coinsTotal:50, items:{b:1}}) && !profAhead({}, {}));
+  const NEW = {'aura:golddust':'common', 'aura:frost':'common', 'aura:shadow':'rare', 'aura:electric':'epic', 'aura:rainbow':'epic', 'aura:ember':'legendary',
+    'shoes:retro':'rare', 'shoes:knit':'rare', 'shoes:strap':'epic', 'trail:smoke':'common', 'trail:hearts':'rare', 'trail:comet':'epic',
+    'winfx:bubbles':'common', 'winfx:coins':'rare', 'winfx:shockwave':'epic', 'walkfx:petals':'common', 'walkfx:ice':'rare', 'walkfx:pixel':'epic',
+    'paddle:topo':'common', 'paddle:aurora':'rare', 'ball:checker':'common', 'ball:lava':'epic'};
+  check('new items: 88 pack / shop items (66 + 22), unique ids, the 22 new ones at their rarity', PACK_ITEMS.length === 88 && new Set(PACK_ITEMS.map(x => x[0])).size === 88
+    && Object.entries(NEW).every(([id, r]) => R(id) === r));
 }
 
 __out('\n' + passed + ' passed, ' + failed + ' failed');
