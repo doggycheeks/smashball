@@ -1096,7 +1096,9 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   settings.js / profile.js / career.js / ranked.js / ranking.js / packs.js / dynres.js / main.js / net.js / lobby.js /
   tour.js / spectate.js / specwalk.js / ui/modes.js / tutorial.js / hud.js / audio.js / weather.js / the camera code in
   fx.js / replay.js should be carried over there too** (or noted in your log). Next step (the UE 5.8 project) waits
-  for Xcode on the owner's Mac.
+  for Xcode on the owner's Mac. Assets for it: `python3 unreal/tools/export_assets.py` writes Unreal-importable copies
+  (PNG textures instead of webp, WAV instead of m4a, music / ambience cut to their loop) into `unreal/assets/ue/` (not
+  committed; re-run after asset changes), checked by `unreal/tools/check_assets.py` (+ its `--blender` half).
 - **Blender MCP:** registered for this project in `.mcp.json` (`uvx mcp-for-blender`, same as the Claude Desktop app;
   the add-on `blender_mcp.py` is installed in Blender 5.2). It needs Blender open with the add-on's server started
   (N-panel → BlenderMCP → Connect). Headless Blender (`Blender --background ...`) still works for batch builds.
