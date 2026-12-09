@@ -18,6 +18,9 @@ round the player, new shoes, more effects) and some ranked-pack items moved into
 - New cosmetics: shoes Retro Runner / Knit / Strap Court (blender/build_shoes.py -> shoes.glb, baked AO), trails Smoke /
   Hearts / Comet, point-win Bubbles / Coin rain / Shockwave, walkouts Petals / Ice / Pixel, paddle Topo / Aurora, ball
   Checker / Lava. Particle atlas 4 x 3 (heart, coin, bubble, petal).
+- From the final review: Confirm never charges a price the player wasn't shown (deals roll over at midnight: the shop
+  re-renders instead), a Confirm within 0.4 s of Buy is ignored (a double-click no longer buys at once), aura ids are
+  checked as own keys (a look with 'constructor' threw every frame).
 Files: src/core/shop.js, src/core/aura.js, src/core/packs.js, src/settings.js, src/ui/{shop,itempics,packs,menu,
 lobbyhome,profile,ranked}.js, src/render/{aura,fx,particles,models,charmat,world}.js, src/main.js, index.html,
 blender/build_shoes.py, assets/models/shoes.glb, tools/sim-test.js, unreal/PickleGame (shop, aura, lobby hum, settings).
