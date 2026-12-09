@@ -130,14 +130,11 @@ void rulesOnBall(const BallEvent& e) {
   int side = e.z > 0 ? 0 : 1, lh = Match.lastHitter;
   if (Match.bounces == 1) {
     if (side == lh) return fault(lh, "NET", "The ball didn't clear the net");
-    if (Match.shots == 1) {
-      Call c = serveCall(e.x, e.z, 1 - lh); Match.lastCall = c;
-      if (!c.in) return fault(lh, "FAULT", c.reason);
-    } else {
-      Call c = courtCall(e.x, e.z, 1 - lh); Match.lastCall = c;
-      if (!c.in) return fault(lh, "OUT", std::to_string((long)std::round(-c.margin * 100)) + " cm out");
-    }
-    Event in = ev("in"); in.n["x"] = e.x; in.n["z"] = e.z; emit(in);
+    const bool serve = Match.shots == 1;
+    Call c = serve ? serveCall(e.x, e.z, 1 - lh) : courtCall(e.x, e.z, 1 - lh); Match.lastCall = c;
+    if (!c.in) return serve ? fault(lh, "FAULT", c.reason) : fault(lh, "OUT", std::to_string((long)std::round(-c.margin * 100)) + " cm out");
+    // {call: Match.lastCall}: a serve call carries reason ('' when in), a court call doesn't
+    Event in = ev("in"); in.n["x"] = e.x; in.n["z"] = e.z; in.n["margin"] = c.margin; if (serve) in.s["reason"] = ""; emit(in);
   } else if (Match.bounces == 2) {
     endRally(lh, "POINT", "Double bounce");
   }

@@ -21,6 +21,8 @@
 #include "pickle/game/settings.h"
 #include "pickle/game/setup.h"
 #include "pickle/game/survival.h"
+#include "pickle/game/tutorial.h"
+#include "pickle/physics.h"
 
 using namespace pickle;
 
@@ -485,6 +487,87 @@ static Json run(const std::string& k, const Json& in) {
       res.push(snap());
     }
     return Json::array({res, S["prof"]["targetBest"]});
+  }
+  // the tutorial + free practice, played by a scripted player (js_reference.js tutBot)
+  if (k == "TUTORIAL") {
+    const double seed = in[0].d(); const bool isFree = in[1].isStr(); const std::string freeKind = isFree ? in[1].s() : ""; const int secs = in[3].toInt32();
+    Json S = Json::obj({{"tutDone", false}, {"prof", Json::obj({{"targetBest", in[2]}})}, {"ballColor", "#f4d35e"}});
+    auto rb = mulberry(seed + 1);
+    auto R1 = [&](double x, double y) { return x + rb() * (y - x); }; auto ch = [&](double p) { return rb() < p; };
+    rng().seed(uint32_t(seed)); setArenaColliders({});
+    Cfg cfg; cfg.diff = "medium"; cfg.target = 11; cfg.bestOf = 1; cfg.tutorial = true;
+    Look L0; L0.paddleShape = "round"; L0.height = 1; L0.sig = "super";
+    simInit(cfg, {L0, Look{}}, {"human", "machine"});
+    Sim.events.clear();
+    Tutorial T;
+    if (isFree) T.startFree(freeKind, S, random01); else T.start(S, random01);
+    struct Plan { double lead; bool skip; int wait; XZ aim; Mods mods; };
+    bool armed = true; std::optional<Plan> plan;
+    Json out = Json::array(); std::vector<long> timers;
+    std::optional<std::string> lastFb; int lastStep = -1, answered = 0; long stepT = 0, answerAt = -1; int presses = 0;
+    for (long tick = 0; tick < 120L * secs; tick++) {
+      for (int i = int(timers.size()) - 1; i >= 0; i--) if (tick >= timers[size_t(i)]) { timers.erase(timers.begin() + i); T.quizNext(random01); }
+      const TutStep* st = T.free ? nullptr : &tutSteps()[size_t(T.step)];
+      if (!T.free && T.step != lastStep) { lastStep = T.step; stepT = 0; }
+      if (!T.free && ++stepT > 120 * 30 && st->id != "done") { T.enterStep(T.step + 1, S, random01); stepT = 0; out.push(Json::array({"skip", double(tick)})); }
+      if (st && st->quiz && T.quizN > answered) {
+        if (answerAt < 0) answerAt = tick + long(std::floor(rb() * 100)) + 20;
+        if (tick >= answerAt) {
+          answered = T.quizN; answerAt = -1; const std::string a = T.quiz.opts[size_t(std::floor(rb() * double(T.quiz.opts.size())))];
+          const int ms = T.quizAnswer(a); if (ms > 0) timers.push_back(tick + long(std::ceil(ms / 1000.0 * 120)));
+          out.push(Json::array({"quiz", double(tick), a}));
+        }
+      }
+      // the bot (tutBot)
+      {
+        const std::string sid = st ? st->id : ""; const std::string fk = T.free ? T.free->kind : "";
+        Athlete& a = Sim.players[0]; Input& inp = Sim.inputs[0];
+        inp.mx = inp.mz = 0; inp.assist = true;
+        bool pressed = false;
+        if (sid == "move" && T.ringVisible) { const double dx = T.ringPos.x - a.pos.x, dz = T.ringPos.z - a.pos.z, l = std::hypot(dx, dz); if (l > 0.05) { inp.mx = dx / l; inp.mz = dz / l; } }
+        else if (Match.state == MState::Drill || Match.state == MState::Point) { armed = true; plan.reset(); }
+        else {
+          const bool serving = Match.state == MState::Serve && Match.serverIdx == 0;
+          if (armed && (serving || (Match.state == MState::Rally && Match.lastHitter == 1))) {
+            if (!plan) {
+              const bool inBox = T.zoneRect && ch(0.6);
+              Plan P; P.lead = R1(0.02, 0.6); P.skip = !serving && ch(0.07); P.wait = int(std::floor(R1(10, 90)));
+              if (serving) { if (ch(0.75)) { P.aim.x = R1(-2.8, -0.2); P.aim.z = R1(-6.4, -2.6); } else { P.aim.x = R1(-3, 3); P.aim.z = R1(-6.6, -0.3); } }
+              else if (inBox) { P.aim.x = R1(T.zoneRect->x0, T.zoneRect->x1); P.aim.z = R1(T.zoneRect->z0, T.zoneRect->z1); }
+              else { P.aim.x = R1(-2.9, 2.9); P.aim.z = R1(-6.5, -0.3); }
+              P.mods.power = sid == "power" || fk == "high" ? ch(0.7) : ch(0.08);
+              if (sid == "curve") { const double c3[3] = {-1, 1, 0}; P.mods.curve = c3[int(std::floor(rb() * 3))]; } else P.mods.curve = ch(0.08) ? 1 : 0;
+              P.mods.charge = R1(0.2, 1);
+              plan = P;
+            }
+            bool go = false;
+            if (serving) go = --plan->wait <= 0;
+            else { const Path pred = predictPath(Sim.ball, 2.5, 1.0 / 120, 2); for (auto& q : pred.pts) if (q.z >= a.pos.z - 0.25) { go = q.t <= plan->lead; break; } }
+            if (go) {
+              armed = false;
+              if (!plan->skip) { inp.aim = plan->aim; inp.swing = true; inp.swingT.reset(); inp.swingMods = plan->mods; pressed = true; }
+            }
+          }
+        }
+        if (pressed) { presses++; T.onSwing(0); }
+      }
+      simTick();
+      for (auto& e : Sim.events) T.onEvent(eventJson(e), random01);
+      Sim.events.clear();
+      T.update(TICK, S, random01);
+      const Ball& b = Sim.ball;
+      if (b.active && Match.state == MState::Rally && Match.lastHitter == 1 && Match.bounces == 0 && Match.sinceHit == 0)
+        out.push(Json::array({"feed", double(tick), Json::array({b.p.x, b.p.y, b.p.z}), Json::array({b.v.x, b.v.y, b.v.z}), Json::array({b.w.x, b.w.y, b.w.z}),
+          Json::array({T.machinePos.x, T.machinePos.z, T.machineYaw}), Match.shots}));
+      if (!lastFb || T.fb != *lastFb) { lastFb = T.fb; out.push(Json::array({"fb", double(tick), T.step, T.count, T.fb})); }
+    }
+    const TargetGame& G = T.target;
+    Json zr = T.zoneRect ? Json::obj({{"x0", T.zoneRect->x0}, {"x1", T.zoneRect->x1}, {"z0", T.zoneRect->z0}, {"z1", T.zoneRect->z1}}) : Json::null();
+    out.push(Json::array({"end", T.step, T.count, T.ringI, T.zoneSide, zr, T.wait, T.advance,
+      T.free ? Json::array({T.free->kind, T.free->hits, T.free->ins, T.free->perfect}) : Json::null(),
+      T.free && T.free->kind == "target" ? Json::array({G.on, G.over, G.score, G.combo, G.left, G.hits, G.shots}) : Json::null(), S["tutDone"], S["prof"]["targetBest"],
+      Json::array({T.stepLabel, T.title, T.text, T.dots, T.exitLabel, T.showSkip, T.showPlay}), double(T.sounds.size()), presses, stateName(Match.state)}));
+    return out;
   }
   return Json("unknown case kind " + k);
 }

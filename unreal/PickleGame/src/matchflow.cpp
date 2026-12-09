@@ -45,6 +45,12 @@ Json eventJson(const Event& e) {
     else be.set("y", n("y"));
     return Json::obj({{"type", "ball"}, {"e", be}});
   }
+  if (e.type == "in") {   // {type:'in', call:{in, [reason], margin, x, z}} (rules.js: emit('in', {call:Match.lastCall}))
+    Json c = Json::obj({{"in", true}});
+    if (e.s.count("reason")) c.set("reason", e.s.at("reason"));
+    c.set("margin", e.n.at("margin")); c.set("x", e.n.at("x")); c.set("z", e.n.at("z"));
+    return Json::obj({{"type", "in"}, {"call", c}});
+  }
   Json o = Json::obj({{"type", e.type}});
   for (auto& [k, v] : e.n) {
     bool isBool = false; for (auto* b : BOOLS) if (k == b) isBool = true;

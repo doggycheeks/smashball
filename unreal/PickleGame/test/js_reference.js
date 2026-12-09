@@ -753,4 +753,95 @@ for (let n = 0; n < 40; n++) {   // Target Practice (the targets draw from their
   emitCase('TARGET', [seed, best, ops], [res, api.S().prof.targetBest]);
 }
 
+// ---------------------------------------------------------------- the tutorial + free practice (src/ui/tutorial.js)
+// A scripted player (its own generator) walks to the rings, swings at the machine's balls with random timing, aims and
+// mods, serves, answers the quiz, and skips a lesson after 30 s. The quiz's answer shuffle is the C++'s Fisher-Yates.
+const TUT_SRC = slice('src/ui/tutorial.js', 'const TUT = {', "$('tutSkip').addEventListener").replace('opts.sort(() => Math.random() - 0.5);',
+    'for (let i = opts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = opts[i]; opts[i] = opts[j]; opts[j] = x; }') +
+  slice('src/ui/modes.js', '// ---------------- Target Practice', 'function targetPanel') + '\nconst targetPanel = () => "";\n' +
+  'return {TUT, TUT_STEPS, tutorialStart, tutorialStop, tutEnterStep, tutorialUpdate, tutorialOnSwing, tutorialEvent, practiceFree, freeEnter, TGT};';
+function tutRig(save) {
+  const els = {}, el = id => els[id] || (els[id] = {id, textContent:'', innerHTML:'', style:{}, classList:{add() {}, remove() {}, contains:() => false, toggle() {}}, children:[], addEventListener() {}, appendChild() {},
+    querySelectorAll() { if (id !== 'tutFb') return []; quiz.n++; quiz.btns = [...this.innerHTML.matchAll(/data-a="([^"]*)"/g)].map(m => ({dataset:{a:m[1]}, onclick:null})); return quiz.btns; }});
+  const quiz = {n:0, btns:[]};
+  const obj = () => { const o = {position:{set(x, y, z) { o.position.x = x; o.position.y = y; o.position.z = z; }}, rotation:{}, scale:{set() {}, setScalar() {}}, material:{}, children:[{}, {}, {material:{}}],
+    add() {}, traverse() {}, rotateX() { return o; }, visible:true}; return o; };
+  const THREE = new Proxy({DoubleSide:2}, {get:(t, k) => k in t ? t[k] : function () { return obj(); }});
+  const sounds = [], timers = [], log = [];
+  const env = {document:{getElementById:el}, $:el, els, THREE, scene:{add() {}, remove() {}}, S:save, save() {}, HUD:{frame:0, hintT:0}, Game:{paused:false, mode:'tutorial'},
+    Visual:{rigs:[], paddles:[]}, sndPlay:k => sounds.push(k), vfxBurst() {}, setTimeout:(f, d) => timers.push([f, d]), performance:{now:() => 0},
+    startMatch:m => log.push(m), quitToMenu() {}, quiz, sounds, timers};
+  const api = new Function('scope', 'with (scope) {\n' + TUT_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+  return {api, env};
+}
+// the scripted player: one press per machine ball / serve (decided when the ball comes), the rings, the quiz
+function tutBot(B, rb, st, zone, freeKind) {
+  const a = Sim.players[0], inp = Sim.inputs[0], R1 = (x, y) => x + rb() * (y - x), ch = p => rb() < p;
+  inp.mx = inp.mz = 0; inp.assist = true;
+  if (st === 'move' && B.ring) { const dx = B.ring.x - a.pos.x, dz = B.ring.z - a.pos.z, l = Math.hypot(dx, dz); if (l > 0.05) { inp.mx = dx / l; inp.mz = dz / l; } return null; }
+  if (Match.state === 'drill' || Match.state === 'point') { B.armed = true; B.plan = null; return null; }
+  const serving = Match.state === 'serve' && Match.serverIdx === 0;
+  if (!B.armed || !(serving || (Match.state === 'rally' && Match.lastHitter === 1))) return null;
+  if (!B.plan) {
+    const inBox = zone && ch(0.6);
+    B.plan = {lead:R1(0.02, 0.6), skip:!serving && ch(0.07), wait:Math.floor(R1(10, 90)),
+      aim:serving ? (ch(0.75) ? {x:R1(-2.8, -0.2), z:R1(-6.4, -2.6)} : {x:R1(-3, 3), z:R1(-6.6, -0.3)})
+        : inBox ? {x:R1(zone.x0, zone.x1), z:R1(zone.z0, zone.z1)} : {x:R1(-2.9, 2.9), z:R1(-6.5, -0.3)},
+      mods:{power:st === 'power' || freeKind === 'high' ? ch(0.7) : ch(0.08), curve:st === 'curve' ? [-1, 1, 0][Math.floor(rb() * 3)] : ch(0.08) ? 1 : 0, charge:R1(0.2, 1)}};
+  }
+  const P = B.plan;
+  let go = false;
+  if (serving) go = --P.wait <= 0;
+  else {
+    const pred = predictPath(Sim.ball, 2.5, 1 / 120, 2);
+    for (const q of pred.pts) if (q.z >= a.pos.z - 0.25) { go = q.t <= P.lead; break; }
+  }
+  if (!go) return null;
+  B.armed = false;
+  if (P.skip) return null;
+  inp.aim = P.aim; inp.swing = true; inp.swingT = null; inp.swingMods = P.mods;
+  return P;
+}
+for (let n = 0; n < 24; n++) {
+  const seed = 9700 + n, freeKind = n < 10 ? null : ['target', 'mixed', 'ground', 'dink', 'volley', 'high', 'serve'][n % ['target', 'mixed', 'ground', 'dink', 'volley', 'high', 'serve'].length], best = RInt(0, 30), secs = freeKind ? RInt(20, 75) : 150;
+  const save = {tutDone:false, prof:{targetBest:best}, ballColor:'#f4d35e'};
+  const {api, env} = tutRig(save), T = api.TUT, rb = mulberry32(seed + 1);
+  Math.random = mulberry32(seed); setArenaColliders([]);
+  simInit({diff:'medium', target:11, bestOf:1, tutorial:true}, [{paddleShape:'round', height:1, sig:'super'}, {}], ['human', 'machine']);
+  Sim.events.length = 0;
+  if (freeKind) T.free = {kind:freeKind, hits:0, ins:0, perfect:0};
+  api.tutorialStart();
+  const B = {armed:true, plan:null, ring:null}, out = [], timers = [];
+  let lastFb = null, lastStep = -1, stepT = 0, answered = 0, answerAt = -1, presses = 0;
+  const fbNow = () => env.els.tutFb ? env.els.tutFb.innerHTML : '';
+  for (let tick = 0; tick < 120 * secs; tick++) {
+    for (let i = timers.length - 1; i >= 0; i--) if (tick >= timers[i][0]) { const f = timers[i][1]; timers.splice(i, 1); f(); }
+    const st = T.free ? null : api.TUT_STEPS[T.step];
+    if (!T.free && T.step !== lastStep) { lastStep = T.step; stepT = 0; }
+    if (!T.free && ++stepT > 120 * 30 && st.id !== 'done') { api.tutEnterStep(T.step + 1); stepT = 0; out.push(['skip', tick]); }
+    if (st && st.quiz && env.quiz.n > answered) {
+      if (answerAt < 0) answerAt = tick + Math.floor(rb() * 100) + 20;
+      if (tick >= answerAt) { answered = env.quiz.n; answerAt = -1; const b = env.quiz.btns[Math.floor(rb() * env.quiz.btns.length)];
+        env.timers.length = 0; b.onclick(); for (const [f, d] of env.timers.splice(0)) timers.push([tick + Math.ceil(d / 1000 * 120), f]); out.push(['quiz', tick, b.dataset.a]); }
+    }
+    B.ring = T.ring && T.ring.visible ? {x:T.ring.position.x, z:T.ring.position.z} : null;
+    const P = tutBot(B, rb, st ? st.id : null, T.zoneRect, T.free ? T.free.kind : null);
+    if (P) { presses++; api.tutorialOnSwing(0); }
+    simTick();
+    for (const e of Sim.events) api.tutorialEvent(e);
+    Sim.events.length = 0;
+    api.tutorialUpdate(TICK);
+    if (Sim.ball.active && Match.state === 'rally' && Match.lastHitter === 1 && Match.bounces === 0 && Match.sinceHit === 0)
+      out.push(['feed', tick, [Sim.ball.p.x, Sim.ball.p.y, Sim.ball.p.z], [Sim.ball.v.x, Sim.ball.v.y, Sim.ball.v.z], [Sim.ball.w.x, Sim.ball.w.y, Sim.ball.w.z],
+        [T.machine.position.x, T.machine.position.z, T.machine.rotation.y || 0], Match.shots]);
+    if (fbNow() !== lastFb) { lastFb = fbNow(); out.push(['fb', tick, T.step, T.count, lastFb]); }
+  }
+  const G = api.TGT, e = env.els;
+  out.push(['end', T.step, T.count, T.ringI, T.zoneSide, T.zoneRect || null, T.wait, T.advance || 0, T.free ? [T.free.kind, T.free.hits, T.free.ins, T.free.perfect] : null,
+    T.free && T.free.kind === 'target' ? [G.on, G.over, G.score, G.combo, G.left, G.hits, G.shots] : null, save.tutDone, save.prof.targetBest,
+    [e.tutStep.textContent, e.tutTitle.textContent, e.tutText.innerHTML, e.tutDots.innerHTML, e.tutExit.textContent, e.tutSkip.style.display !== 'none', e.tutPlay.style.display !== 'none'],
+    env.sounds.length, presses, Match.state]);
+  emitCase('TUTORIAL', [seed, freeKind, best, secs], wire(out));
+}
+
 print(lines.join('\n'));
