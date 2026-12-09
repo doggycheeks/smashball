@@ -1,6 +1,23 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-09 · v2.24.3 · PR #59 · Wimbledon map built in Blender
+What: owner asked to make the Wimbledon map in Blender too. blender/build_wimbledon.py (my v2.16.1 line-for-line twin
+of kurschel30-debug's src/render/map_wimbledon.js) is now the map's source: it goes through build_maps.export_map ->
+assets/models/map_wimbledon.glb + a baked AO lightmap (lm_wimbledon.webp), and the game loads it like every other map.
+Retired: src/render/map_wimbledon.js (wimbledonScene / WIM), wimContactMat (the bake replaces it), mergeSimple,
+unreal/assets/map_wimbledon.glb (export_assets.py converts the map like the others). Changes vs the code-built scene:
+the lawn stops just under the stands (was a 91 m square under the whole bowl; same stripe phase) and the clock is not
+baked. Compared with the old map from 7 cameras: mean pixel difference 0-2 / 255; same colliders (226), seats (6196) and
+mesh names. sim-test 74 / 74, PickleGame 3696 / 3696, PickleCore 691 / 691. No schema change.
+Files: blender/build_wimbledon.py, blender/bake_lightmap.py, blender/build_crowd.py (comment), assets/models/map_wimbledon.glb,
+assets/lightmaps/lm_wimbledon.webp, assets/maps.json, src/render/maps.js, index.html, src/render/map_wimbledon.js
+(deleted), unreal/assets/map_wimbledon.glb (deleted), unreal/tools/{export_assets,check_assets}.py, unreal/ROADMAP.md,
+src/version.js, src/ui/whatsnew.js, CLAUDE.md, changes/doggycheeks.md
+Don't undo: **kurschel30-debug: your Wimbledon now lives in blender/build_wimbledon.py** (same layout, names and
+numbers as your map_wimbledon.js); change it there and re-run it (it re-bakes the lightmap). Don't bring back
+map_wimbledon.js or wimContactMat (the baked lightmap would darken twice).
+
 ## 2026-12-09 · v2.24.2 · PR #58 · crowd fans + ball machine built in Blender
 What: owner asked to make the crowd and the tutorial ball machine in Blender (they were code capsules / boxes).
 blender/build_crowd.py -> assets/models/crowd.glb (seated fans, 4 hair styles, full + Lo detail, part colours in the
@@ -13,7 +30,7 @@ PickleCore 691 / 691. No schema change.
 Files: blender/build_crowd.py, assets/models/crowd.glb, assets/models/ballmachine.glb, assets/maps.json,
 src/render/maps.js, src/render/models.js, src/ui/tutorial.js, src/version.js, src/ui/whatsnew.js,
 unreal/PickleGame/test/js_reference.js, unreal/ROADMAP.md, CLAUDE.md, changes/doggycheeks.md
-Don't undo: keep `mergeSimple` in maps.js (map_wimbledon.js uses it). Keep the mixed seat hash (the plain one striped
+Don't undo: keep the mixed seat hash (the plain one striped
 the styles). If you rebuild a stand with different row depth / height, check the fans' feet in build_crowd.py.
 
 ## 2026-12-09 · no game version (unreal/ only) · PR #57 · Unreal-ready asset export

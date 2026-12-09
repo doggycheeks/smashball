@@ -11,7 +11,7 @@ crowd.glb - `CrowdFan_<short|long|cap|bun>`: one low-poly seated fan per hair st
     0 shirt   1 skin   2 hair   3 trousers   4 shoes   5 cap (accent)   6 shins (trousers or bare legs)
   Shape key `cheer` = standing up in front of the seat, arms up in a V (the game drives it on the GPU per fan when the
   crowd gets excited; it bounces between ~0.8 and 1). Feet rest on the step below (seated) / on the fan's own step
-  (standing): the map stands are rows 0.85 deep x 0.42 high (build_maps.py / map_wimbledon.js).
+  (standing): the map stands are rows 0.85 deep x 0.42 high (build_maps.py / build_wimbledon.py).
 ballmachine.glb - `BallMachine`: case on two wheels, wire hopper full of balls, launcher head + chute, control panel,
   handle. Origin on the ground, launch toward Blender -Y (three +Z); the game's feed starts 0.25 m in front at 0.95 m
   height, inside the chute (src/ui/tutorial.js). Material `MachineBall` is recoloured to the player's ball colour.

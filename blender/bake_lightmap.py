@@ -16,7 +16,7 @@ AO_DIST = 2.5          # m: how far away a surface still shades
 SAMPLES = 128
 REACH = 70.0           # m from the court centre: farther objects (skyline, hills, far buildings) are left out
 SKIP = ('Jumbotron', 'AdBoard', 'Banner', 'Ocean', 'Foam', 'Sky', 'Bulb', 'Leaves', 'Frond', 'frond', 'ChainLink', 'fence',
-        'Skyline', 'Hills', 'Flag', 'Cloud', 'Glass', 'Window', 'Lens')
+        'Skyline', 'Hills', 'Flag', 'Cloud', 'Glass', 'Window', 'Lens', 'WimClock')   # (a triangle-fan disc: each wedge its own island showed seams)
 SKIP_MAT = ('ChainLink', 'Bulb', 'Glass', 'Water', 'Ocean', 'Leaves', 'Frond', 'PalmFrond', 'Neon', 'FloodLight', 'GymLight',
             'Umbrella', 'Sky', 'Cloud')
 
