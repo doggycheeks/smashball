@@ -3,6 +3,9 @@
 // the version label on the home screen. Newest first; keep each line short and written for players.
 // When you ship an update: add an entry at the top (same version as src/version.js).
 const WHATS_NEW = [
+  ['2.24.1', 'No more slow motion', [
+    'The game no longer slows down as the ball reaches you: every shot plays at full speed.',
+    'The "Slow motion when hitting" setting is gone with it.']],
   ['2.24.0', 'Better-fitting accessories', [
     'Hair styles, fun hats, the crown, glasses, earrings, watches and necklaces are now real models that move with your player.',
     'The Pickle King crown sits properly on every hair style, even the afro.',

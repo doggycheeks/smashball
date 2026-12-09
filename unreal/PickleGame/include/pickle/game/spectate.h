@@ -156,7 +156,7 @@ struct Spectating {
   // every frame: a snapshot every 1 / WATCH_HZ s while somebody watches (snapshot() = netSnapshotObj(), ts = watchSnapTs)
   void watchTick(const SpecCtx& c, const std::function<Json()>& snapshot, double ts, SpecOut& o);
   void watchEvents(const std::vector<Json>& events, SpecOut& o) const;
-  static double watchSnapTs(const std::string& mode, double netTs, bool paused, double slowmo, double focus);
+  static double watchSnapTs(const std::string& mode, double netTs, bool paused, double slowmo);
 
   // ---- the spectator (Spec)
   int specGen = 0; bool specOn = false, specOpen = false;

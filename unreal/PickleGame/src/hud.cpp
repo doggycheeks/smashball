@@ -1,11 +1,10 @@
-// src/ui/hud.js + main.js loopFrame's focus slow motion. See hud.h.
+// src/ui/hud.js. See hud.h.
 #include "pickle/game/hud.h"
 
 #include <algorithm>
 #include <cmath>
 
 #include "pickle/constants.h"
-#include "pickle/physics.h"
 #include "pickle/swing.h"
 
 namespace pickle {
@@ -85,8 +84,6 @@ SigMeter sigMeter(const Athlete* a, int k, bool localMode) {
   return m;
 }
 
-void Hud::show(const std::vector<int>& local) { for (int i : {0, 1}) meter[i].use = size_t(i) < local.size(); }
-
 void Hud::hitResult(int idx, const Json& info, const std::vector<int>& local) {
   auto it = std::find(local.begin(), local.end(), idx);
   if (info.isNullish() || it == local.end()) return;
@@ -95,49 +92,10 @@ void Hud::hitResult(int idx, const Json& info, const std::vector<int>& local) {
   chg[k].res = hitPopup(info); chg[k].resT = 1.4;
 }
 
-std::optional<double> Hud::predictContactTime(const Athlete& a, std::optional<double> prevAbs) {
-  Path pred = predictPath(Sim.ball, 2.2, 1.0 / 120, 3);
-  V3 f = fwdOf(a), r = rightOf(a);
-  const PathPt* best = nullptr; double bc = 1e9;
-  for (const auto& pt : pred.pts) {
-    if (pt.t < 0.04) continue;
-    double dx = pt.x - a.pos.x, dz = pt.z - a.pos.z, lat = dx * r.x + dz * r.z, fw = dx * f.x + dz * f.z, hd = std::hypot(lat, fw);
-    double c = std::abs(hd - 0.72 * BODY_W) + std::max(0.0, 0.05 - fw) * 2.5;
-    if (pt.y < 0.22) c += 3;
-    if (pt.y > MAX_Y) c += 3;
-    if (Match.bounces + pt.nb >= 2) c += 6;
-    if (prevAbs) c += std::abs(Sim.t + pt.t - *prevAbs) * 2.5;
-    if (c < bc) { bc = c; best = &pt; }
-  }
-  if (!best || bc > 1.6) { lastReach.clear(); return std::nullopt; }
-  Stroke type = best->y > OVERHEAD_Y ? Stroke::Overhead : (Match.bounces + best->nb == 0 ? Stroke::Volley : Stroke::Ground);
-  lastContactAbs = Sim.t + best->t;
-  double hd = std::hypot(best->x - a.pos.x, best->z - a.pos.z);
-  bool dive = hd > REACH + DIVE.minGain;
-  lastReach = hd > diveReach() ? "far" : dive ? "dive" : "";
-  return best->t - (dive ? DIVE.tc : strokeDef(type).tc);
-}
-
-std::optional<double> Hud::meterTime(int k) const {
-  const HudMeter& m = meter[k];
-  if (!m.pred) return std::nullopt;
-  return *m.pred - (Sim.t - m.predSim);
-}
-
-Hud::Tick Hud::update(double dt, const std::vector<int>& local) {
+Hud::Tick Hud::update(double dt) {
   Tick out; frame++;
   if (coT > 0 && (coT -= dt) <= 0) out.calloutOff = true;
   if (hintT > 0 && (hintT -= dt) <= 0) out.hintOff = true;
-  for (int i : {0, 1}) {
-    HudMeter& m = meter[i]; const Athlete* a = playerAt(local, i);
-    if (!m.use || !a) { m.pred.reset(); continue; }
-    bool incoming = Match.state == MState::Rally && Match.lastHitter == 1 - a->side && (!isDoubles() || teamTaker(a->side) == a->idx);
-    if (incoming && (frame % 4 == 0 || !m.pred)) {
-      m.pred = predictContactTime(*a, m.pred ? m.contactAbs : std::nullopt);
-      m.predSim = Sim.t; m.contactAbs = lastContactAbs; m.reach = lastReach;
-    }
-    if (!incoming) { m.pred.reset(); m.contactAbs.reset(); }
-  }
   return out;
 }
 
@@ -164,21 +122,6 @@ std::optional<std::string> Hud::emoteStep(int i, double realDt, bool hasView) {
   HudEmote& e = emote[i];
   if (e.txt.empty() || size_t(i) >= Sim.players.size() || !hasView || (e.t -= realDt) <= 0) return std::nullopt;
   return e.txt;
-}
-
-double Focus::step(double dt, const std::string& mode, const std::vector<int>& local, const Hud& hud, bool focusOn, std::optional<double> battleLastT) {
-  double want = 1, rate = 8;
-  if ((mode == "single" || mode == "local" || mode == "tutorial") && Match.state == MState::Rally) {
-    for (size_t k = 0; k < local.size() && k < 2; k++) {
-      std::optional<double> tp = hud.meterTime(int(k)); int i = Sim.players[local[k]].side;
-      if (Battle.active && Battle.by == 1 - i) {
-        if (tp ? *tp > -0.15 : (battleLastT && Sim.t - *battleLastT < 0.12)) { want = std::min(want, BATTLE_SLOW); rate = 10; }
-      }
-      else if (focusOn && Match.lastHitter == 1 - i && tp && *tp < 0.45 && *tp > -0.2) want = std::min(want, 0.55);
-    }
-  }
-  focus = focus + (want - focus) * std::min(1.0, dt * rate);
-  return std::pow(focus, -0.6);
 }
 
 }  // namespace pickle

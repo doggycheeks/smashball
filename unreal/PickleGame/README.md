@@ -25,7 +25,7 @@ file ports one browser-game file, with the same names, so a change in the browse
 | `lobby` | `src/lobby.js`: online lobbies (seats, hello / seat / leave, match start), the ranked 2v2 queue's seating |
 | `tour` | `src/tour.js`: custom tournaments (bracket, seeding, results, bracket matches offline or in a lobby) |
 | `spectate` | `src/spectate.js` + `src/specwalk.js`: friends, presence, watch rooms, the spectator, spectators on foot |
-| `hud` | `src/ui/hud.js` + `main.js`'s focus slow motion: shot pop-ups, scoreboard text, signature meters, bars, contact prediction |
+| `hud` | `src/ui/hud.js`: shot pop-ups, scoreboard text, signature meters, charge / serve bars, emote bubbles |
 | `audio` | `src/audio.js` (logic): which sound each event plays (gain, pitch, position, bus), footsteps, music / ambience, volumes |
 
 Test: `test/run.sh` (macOS: jsc + clang++). `test/js_reference.js` runs the browser game's own JavaScript on generated

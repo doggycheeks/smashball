@@ -347,7 +347,7 @@ for (let n = 0; n < 40; n++) {
 const FLOW_SRC = readFile('src/settings.js') + '\n' + readFile('src/ui/ranked.js') + '\n' + readFile('src/ui/profile.js') + '\n' + readFile('src/ui/career.js') + '\n' +   // (ranked.js first: profile.js draws its card at load)
   slice('src/ui/packs.js', 'const tierName', '\nconst ') + '\n' +
   slice('src/ui/packs.js', 'function packsAfterRanked', 'function packsTotal') + slice('src/render/fx.js', 'function fxHit(info)', 'function fxUpdate') +
-  slice('src/main.js', '// ---------- sim events -> UI', 'const BATTLE_SLOW') + slice('src/main.js', 'function introStart()', 'function quitToMenu()') +
+  slice('src/main.js', '// ---------- sim events -> UI', '// ---------- cameras + drawing') + slice('src/main.js', 'function introStart()', 'function quitToMenu()') +
   slice('src/main.js', 'function gameOver(w)', 'function togglePause()');
 const FIXED_NOW = Date.UTC(2026, 11, 8, 15, 0, 0);
 const RealDate = Date;
@@ -1052,7 +1052,7 @@ function specRig(seed) {
     setTimeout:(f, ms) => { timers.push({f, ms, done:false}); return timers.length; }, clearTimeout:id => { if (id && timers[id - 1]) timers[id - 1].done = true; },
     setInterval:() => 1, clearInterval() {}, WebSocket:function (url) { const s = {url, readyState:0, sent:[], closed:false, send(x) { this.sent.push(x); }, close() { this.closed = true; this.readyState = 3; }}; sockets.push(s); return s; },
     GAME_SERVER:'', GAME_VERSION:'2.24.0', app:'menu', UI:{screen:'x'}, Game:{mode:'single', paused:false, kind:'casual', lobby:null, names:['You', 'CPU'], pnames:null}, Replay:{on:false},
-    FX:{replay:false, slowmo:1, focus:1}, Net:{role:null, multi:null, ts:1, peerName:''}, Sim:{cfg:null, players:[], events:[]}, Lobby:{on:false, auto:null}, isDoubles() {},
+    FX:{replay:false, slowmo:1}, Net:{role:null, multi:null, ts:1, peerName:''}, Sim:{cfg:null, players:[], events:[]}, Lobby:{on:false, auto:null}, isDoubles() {},
     Cloud:{sb:null, user:null, profile:null}, cloudName:() => env.Cloud.profile ? env.Cloud.profile.username : null, goSignIn() {}, rankIcon:(id, size) => '<RI ' + id + ' ' + size + '>',
     localSides:() => [env.idx], idx:0, snapN:0, netSnapshotObj:() => ({k:'st', n:++env.snapN}), netGuestSnapshot:m => log.snaps.push(wire(m)), netSend:(ch, m) => log.net.push(wire(m)),
     netClose() { log.netClose++; env.Net.role = null; }, showLoading:(on, t) => log.loading.push(on ? ['show', t] : ['hide']), setLoading:(p, t) => log.loading.push([p, t]),
@@ -1255,14 +1255,13 @@ for (let n = 0; n < 40; n++) {
   emitCase('SPECPOSTS', null, out);
 }
 
-// ---------------------------------------------------------------- HUD (src/ui/hud.js + main.js loopFrame's focus slow motion)
+// ---------------------------------------------------------------- HUD (src/ui/hud.js)
 const HUD_SRC = slice('src/ui/hud.js', 'const HUD = {', null) + slice('src/main.js', 'function chargeLevel(k)', 'function chargeStart') +
-  '\nfunction focusStep(dt) {\n' + slice('src/main.js', '  let want = 1, rate = 8;', '  const sdt = Game.paused') + '  return boost;\n}\n' +
-  'return {HUD, hudShow, hudHitResult, hudUpdate, hudEmote, callout, hudHint, focusStep};';
+  '\nreturn {HUD, hudShow, hudHitResult, hudUpdate, hudEmote, callout, hudHint};';
 for (let n = 0; n < 14; n++) {
   const seed = 9500 + n, np = n % 3 === 1 ? 4 : 2, mode = pick(['single', 'single', 'local', 'host', 'guest']), diff = pick(['easy', 'medium', 'hard']);
   const local = mode === 'local' ? (np === 4 ? [0, 2] : [0, 1]) : mode === 'guest' ? [1] : [0];
-  const bestOf = chance(0.4) ? 3 : 1, practice = chance(0.15), focus = chance(0.8) ? 'on' : 'off', via = pick(['p2p', 'relay', 'server']);
+  const bestOf = chance(0.4) ? 3 : 1, practice = chance(0.15), via = pick(['p2p', 'relay', 'server']);
   const looks = Array.from({length:np}, () => ({paddleShape:pick(['round', 'wide']), height:R(0.9, 1.1), sig:pick(['super', 'freeze', 'feather', 'thunder', 'moon', 'banana', 'bogus'])}));
   const names = np === 4 ? ['You + Sam', 'Kai + Nalu'] : ['You', 'Kai'], pnames = chance(0.5) ? (np === 4 ? ['You', 'Kai', '', 'Nalu'] : ['', 'Kai']) : null;
   const els = {}, el = id => els[id] || (els[id] = {id, textContent:'', innerHTML:'', style:{}, offsetWidth:0,
@@ -1271,7 +1270,7 @@ for (let n = 0; n < 14; n++) {
   let clock = 1000, held = [{power:false, curve:0}, {power:false, curve:0}];
   const W = 1280, vs = mode === 'local' ? (np === 4 ? [{x:0, w:1, ks:[0, 1]}] : [{x:0, w:0.5, ks:[0]}, {x:0.5, w:0.5, ks:[1]}]) : [{x:0, w:1, ks:[0]}];   // (local doubles: one shared camera)
   class V3c { set() { return this; } project() { this.x = 0; this.y = 0; this.z = 0; return this; } }
-  const env = {$:el, Game:{mode, names, pnames, local}, Net:{rtt:0, via}, Visual:{rigs:[]}, S:{focus}, FX:{focus:1}, Charge:[null, null],
+  const env = {$:el, Game:{mode, names, pnames, local}, Net:{rtt:0, via}, Visual:{rigs:[]}, S:{}, Charge:[null, null],
     heldMods:i => held[i], views:() => vs, innerWidth:W, innerHeight:720, THREE:{Vector3:V3c}, performance:{now:() => clock},
     BATTLE_SLOW:0.5, CHARGE_T:0.7, SERVE_FILL:1.2};
   const H = new Function('scope', 'with (scope) {\n' + HUD_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
@@ -1296,7 +1295,6 @@ for (let n = 0; n < 14; n++) {
     if (chance(0.004)) { op.sig = [RInt(0, np - 1), pick([0.4, 0.99, 1, 1.2]), chance(0.4)]; Sim.players[op.sig[0]].sig = op.sig[1]; Sim.players[op.sig[0]].sigArmed = op.sig[2]; }
     op.rd = R(8, 40); clock += op.rd; op.dt = R(0.005, 0.05);
     H.hudUpdate(op.dt);
-    const b = H.focusStep(op.dt);
     ops.push(op);
     if (ticks % 3 === 0) {
       const t = id => el(id).textContent;
@@ -1306,14 +1304,12 @@ for (let n = 0; n < 14; n++) {
         rec.push(on('chg' + k) ? [el('chgFill' + k).style.width, el('chg' + k).classList.s.has('full'), el('chg' + k).classList.s.has('charging'), t('chgRes' + k), el('chgRes' + k).style.color] : 0);
         rec.push(on('sbar' + k) ? [el('sbFill' + k).style.height, el('sbar' + k).classList.s.has('green'), el('sbar' + k).classList.s.has('full'), el('sbar' + k).style.left] : 0);
         rec.push(on('sig' + k) ? [t('sigName' + k), el('sigFill' + k).style.width, el('sig' + k).classList.s.has('full'), el('sig' + k).classList.s.has('armed'), t('sigKey' + k), el('sig' + k).style.left, el('sig' + k).style.right] : 0);
-        const m = H.HUD.meter[k]; rec.push([m.pred ?? null, m.pred == null ? null : m.predSim, m.contactAbs ?? null, m.reach || '']);
       }
       for (let i = 0; i < 4; i++) rec.push(on('emo' + i) ? t('emo' + i) : 0);
-      rec.push(env.FX.focus, b);
       out.push(rec);
     }
   }
-  emitCase('HUD', [seed, np, mode, local, diff, bestOf, practice, focus, via, looks.map(l => [l.paddleShape, l.height, l.sig]), names, pnames, ops],
+  emitCase('HUD', [seed, np, mode, local, diff, bestOf, practice, via, looks.map(l => [l.paddleShape, l.height, l.sig]), names, pnames, ops],
     [out, ticks, Match.score.slice()]);
 }
 
