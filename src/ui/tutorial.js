@@ -44,18 +44,19 @@ const TUT_STEPS = [
 // ---------------------------------------------------------------- scene helpers
 function tutBuildProps() {
   if (TUT.machine) return;
+  // v2.24.2: the machine is a Blender model (blender/build_crowd.py -> ballmachine.glb); it launches along +Z, the feed
+  // starts 0.25 m in front of it at 0.95 m, inside its chute. The balls in its hopper take the player's ball colour.
   const g = new THREE.Group();
-  const dark = new THREE.MeshStandardMaterial({color:0x2a3240, roughness:0.55, metalness:0.3});
-  const accent = new THREE.MeshStandardMaterial({color:0xf4c542, roughness:0.4, metalness:0.1});
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.45), dark); body.position.y = 0.45; g.add(body);
-  const legGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.25, 8);
-  for (const [x, z] of [[-0.22, -0.17], [0.22, -0.17], [-0.22, 0.17], [0.22, 0.17]]) { const l = new THREE.Mesh(legGeo, dark); l.position.set(x, 0.12, z); g.add(l); }
-  const hopper = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.18, 0.3, 16, 1, true), accent); hopper.position.y = 0.85; g.add(hopper);
-  hopper.material.side = THREE.DoubleSide;
-  const ballGeo = new THREE.SphereGeometry(BALL_R, 12, 8), ballMat = new THREE.MeshStandardMaterial({color:new THREE.Color(S.ballColor || '#f4d35e'), roughness:0.6});
-  for (let i = 0; i < 14; i++) { const b = new THREE.Mesh(ballGeo, ballMat); const a = i * 2.4, r = 0.06 + (i % 4) * 0.04; b.position.set(Math.cos(a) * r, 0.86 + (i % 3) * 0.04, Math.sin(a) * r); g.add(b); }
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.4, 14), dark); tube.rotation.x = Math.PI / 2; tube.position.set(0, 0.62, 0.3); g.add(tube);
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const src = Models.core && Models.core.machine;
+  if (src) {
+    const m = src.scene.clone(true);
+    m.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      if (o.material && o.material.name === 'MachineBall') { o.material = o.material.clone(); o.material.color.set(S.ballColor || '#f4d35e'); }
+    });
+    g.add(m);
+  }
   TUT.machine = g;
   TUT.zone = new THREE.Mesh(new THREE.BoxGeometry(1, 0.004, 1), new THREE.MeshBasicMaterial({color:0x5ee08a, transparent:true, opacity:0.38, depthWrite:false}));
   const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.LineBasicMaterial({color:0xb6ffcb}));

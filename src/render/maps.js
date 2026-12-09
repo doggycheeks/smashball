@@ -49,6 +49,7 @@ async function loadMapAssets(id) {
     const t = new THREE.Texture(bmp); t.flipY = false; t.channel = 1; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true;
     MapFX.lm[id] = t;
   }
+  if (!Models.crowd && AssetLib.buffer('models/crowd.glb')) Models.crowd = await AssetLib.gltf('models/crowd.glb');   // v2.24.2 Blender fans
   if (!Models['map_' + id]) Models['map_' + id] = id === 'wimbledon' ? {scene:wimbledonScene()} : await AssetLib.gltf('models/map_' + id + '.glb');
 }
 
@@ -116,39 +117,97 @@ function drawJumbo() {
   J.t.needsUpdate = true;
 }
 
-// stadium crowd: thousands of simple fans on the seat positions, animated on the GPU
+// Stadium crowd (v2.24.2: Blender fans, blender/build_crowd.py -> crowd.glb). One InstancedMesh per hair style
+// and detail level (CrowdFan_short / long / cap / bun ~600 triangles, CrowdFan_<style>Lo ~340 for the far rows), animated
+// on the GPU. The fan has no textures: its vertex colour's
+// R is the PART ((part + 0.5) / 8: 0 shirt, 1 skin, 2 hair, 3 trousers, 4 shoes, 5 cap, 6 shins = trousers or bare legs),
+// coloured per fan here. Its shape key `cheer` (stand up, arms up) is copied into aCheer / aCheerN and driven by uExcite:
+// each fan stands at its own excitement threshold (30% stay seated), bounces while it lasts, and sits back down as the
+// excitement fades.
+const CROWD_SKIN = [0xf1c8a8, 0xe0ac8a, 0xc68b62, 0xa0673f, 0x7a4a2a, 0x5a3520, 0xf6d6bd, 0xd29a76];
+const CROWD_HAIR = [0x16110d, 0x2b1d14, 0x4a3020, 0x6e4a2c, 0xc9a25e, 0x8c3b1f, 0x8f8a86, 0x1d1a18];
+const CROWD_PANTS = [0x2f4a6b, 0x1c1c22, 0xb9a27a, 0x6b6f76, 0x1f2a44, 0x3d5a80, 0xd9d4c7, 0x2a2f38];
+const CrowdGeo = {}, CROWD_NEAR = 10;
+function crowdFanGeometry(name) {
+  if (CrowdGeo[name] !== undefined) return CrowdGeo[name];
+  let src = null;
+  if (Models.crowd) Models.crowd.scene.traverse(o => { if (o.isMesh && o.name === name) src = o; });
+  if (!src) return (CrowdGeo[name] = null);
+  const g = src.geometry.clone(), c = g.getAttribute('color'), mp = g.morphAttributes.position, mn = g.morphAttributes.normal;
+  const part = new Float32Array(c.count);
+  for (let i = 0; i < c.count; i++) part[i] = c.getX(i);
+  g.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); g.deleteAttribute('color');
+  g.setAttribute('aCheer', mp && mp[0] ? mp[0] : new THREE.BufferAttribute(new Float32Array(c.count * 3), 3));
+  g.setAttribute('aCheerN', mn && mn[0] ? mn[0] : new THREE.BufferAttribute(new Float32Array(c.count * 3), 3));
+  g.morphAttributes = {};
+  for (const k of ['uv', 'uv1', 'tangent']) if (g.getAttribute(k)) g.deleteAttribute(k);
+  return (CrowdGeo[name] = g);
+}
 function buildCrowd(seats, pal) {
-  const body = new THREE.CapsuleGeometry(0.17, 0.42, 3, 6); body.translate(0, 0.38, 0);
-  const head = new THREE.SphereGeometry(0.12, 8, 6); head.translate(0, 0.86, 0);
-  const geo = THREE.BufferGeometryUtils ? THREE.BufferGeometryUtils.mergeGeometries([body, head]) : mergeSimple(body, head);
-  const n = seats.length, phase = new Float32Array(n), mat = new THREE.MeshLambertMaterial({color:0xffffff});
+  const grp = new THREE.Group(); grp.name = 'Crowd';
+  const names = ['short', 'long', 'cap', 'bun'];
+  const styles = [...names.map(s => crowdFanGeometry('CrowdFan_' + s)), ...names.map(s => crowdFanGeometry('CrowdFan_' + s + 'Lo'))];
+  if (styles.some(g => !g)) { console.warn('crowd.glb missing: no crowd'); return grp; }
+  const mat = new THREE.MeshLambertMaterial({color:0xffffff});
   const U = {uTime:{value:0}, uExcite:{value:0}};
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = 'attribute float aPhase; uniform float uTime; uniform float uExcite;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      `#include <begin_vertex>
-       float bob = sin(uTime * (1.5 + aPhase * 0.7) + aPhase * 6.28) * 0.03;
-       float jump = max(0.0, sin(uTime * 9.0 + aPhase * 12.0)) * 0.35 * uExcite * step(0.3, fract(aPhase * 7.3));
-       transformed.y += bob + jump;
-       if (transformed.y > 0.9) transformed.x += sin(uTime * 7.0 + aPhase * 20.0) * 0.12 * uExcite;`);
+    sh.vertexShader = `attribute float aPhase; attribute float aPart; attribute vec3 aCheer; attribute vec3 aCheerN;
+      attribute vec3 aShirt; attribute vec3 aSkin; attribute vec3 aHair; attribute vec4 aPants; attribute vec3 aAcc;
+      uniform float uTime; uniform float uExcite; varying vec3 vFanCol;
+      ` + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+       float fanTh = fract(aPhase * 7.3);
+       float fanCh = fanTh < 0.3 ? 0.0 : smoothstep(fanTh * 0.6 - 0.1, fanTh * 0.6 + 0.12, uExcite);
+       fanCh *= 0.84 + 0.16 * sin(uTime * 9.0 + aPhase * 12.0);
+       objectNormal = normalize(objectNormal + aCheerN * fanCh);
+       float fanP = floor(aPart * 8.0);
+       vFanCol = fanP < 0.5 ? aShirt : fanP < 1.5 ? aSkin : fanP < 2.5 ? aHair : fanP < 3.5 ? aPants.rgb
+               : fanP < 4.5 ? vec3(0.82 - 0.6 * step(0.6, fract(aPhase * 3.1))) : fanP < 5.5 ? aAcc : mix(aPants.rgb, aSkin, aPants.w);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+       transformed += aCheer * fanCh;
+       transformed.x += sin(uTime * (1.1 + aPhase * 0.6) + aPhase * 6.28) * 0.025 * smoothstep(0.2, 0.9, position.y) * (1.0 - fanCh);
+       transformed.x += sin(uTime * 7.0 + aPhase * 20.0) * 0.09 * fanCh * smoothstep(1.2, 1.75, transformed.y);`);
+    sh.fragmentShader = 'varying vec3 vFanCol;\n' + sh.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( vFanCol, opacity );');
   };
-  mat.customProgramCacheKey = () => 'crowd';
-  const im = new THREE.InstancedMesh(geo, mat, n);
-  const m4 = new THREE.Matrix4(), col = new THREE.Color();
+  mat.customProgramCacheKey = () => 'crowd2';
   const palette = pal || [0xe63946, 0xf4c542, 0x2a9d8f, 0x1d4ed8, 0xffffff, 0x111827, 0xf97316, 0x7c3aed, 0x22c55e, 0xec4899];
-  seats.forEach(([x, y, z], i) => {
-    const sx = x, sy = z - 0.03, sz = -y;                     // Blender (x, y, z) -> three (x, z, -y)
-    m4.makeRotationY(Math.atan2(-sx, -sz)); m4.setPosition(sx, sy, sz);
-    m4.scale(new THREE.Vector3(1, 0.85 + ((i * 7919) % 100) / 400, 1));
-    im.setMatrixAt(i, m4); im.setColorAt(i, col.setHex(palette[(i * 2654435761 >>> 0) % palette.length]).offsetHSL(0, 0, ((i % 13) - 6) / 60));
-    phase[i] = ((i * 0.6180339) % 1);
+  const hash = (i, k) => {   // well-mixed per seat + purpose (plain multiplicative hashes repeat every few seats)
+    let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(k + 1, 0x85ebca77);
+    h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return h >>> 0;
+  };
+  const lists = styles.map(() => []);
+  // fans more than CROWD_NEAR m from the court's edges (most of the stands) use the ~340-triangle Lo mesh, all of them on Low
+  seats.forEach(([x, y], i) => {
+    const far = S.quality === 'low' || Math.hypot(Math.max(0, Math.abs(x) - HW), Math.max(0, Math.abs(y) - HL)) > CROWD_NEAR;
+    lists[hash(i, 7) % names.length + (far ? names.length : 0)].push(i);
   });
-  geo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1));
-  im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.receiveShadow = false;
+  const m4 = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), Sc = new THREE.Vector3();
+  styles.forEach((geo, si) => {
+    const ids = lists[si], n = ids.length; if (!n) return;
+    const g = geo.clone(), A = {aPhase:[1], aShirt:[3], aSkin:[3], aHair:[3], aPants:[4], aAcc:[3]};
+    for (const k in A) A[k] = new Float32Array(n * A[k][0]);
+    const im = new THREE.InstancedMesh(g, mat, n); im.name = 'Crowd_' + si;
+    ids.forEach((i, j) => {
+      const [x, y, z] = seats[i], sx = x, sy = z - 0.03, sz = -y;   // Blender (x, y, z) -> three (x, z, -y)
+      const s = 0.94 + (hash(i, 3) % 100) / 100 * 0.12;
+      q.setFromAxisAngle(up, Math.atan2(-sx, -sz)); m4.compose(P.set(sx, sy, sz), q, Sc.set(s * (0.95 + (hash(i, 5) % 100) / 100 * 0.12), s, s));
+      im.setMatrixAt(j, m4);
+      A.aPhase[j] = (i * 0.6180339) % 1;
+      col.setHex(palette[hash(i, 0) % palette.length]).offsetHSL(0, 0, ((i % 13) - 6) / 60); col.toArray(A.aShirt, j * 3);
+      col.setHex(CROWD_SKIN[hash(i, 1) % CROWD_SKIN.length]).toArray(A.aSkin, j * 3);
+      col.setHex(CROWD_HAIR[hash(i, 2) % CROWD_HAIR.length]).toArray(A.aHair, j * 3);
+      col.setHex(CROWD_PANTS[hash(i, 4) % CROWD_PANTS.length]).toArray(A.aPants, j * 4); A.aPants[j * 4 + 3] = hash(i, 6) % 10 < 3 ? 1 : 0;
+      col.setHex(palette[hash(i, 8) % palette.length]).toArray(A.aAcc, j * 3);
+    });
+    for (const k in A) g.setAttribute(k, new THREE.InstancedBufferAttribute(A[k], k === 'aPhase' ? 1 : k === 'aPants' ? 4 : 3));
+    im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.receiveShadow = false;
+    im.computeBoundingSphere(); im.boundingSphere.radius += 1.5;   // fans stand up / raise their arms in the shader
+    grp.add(im);
+  });
   MapFX.crowdU = U;
-  return im;
+  return grp;
 }
-function mergeSimple(a, b) {   // tiny fallback merge (positions + normals)
+function mergeSimple(a, b) {   // tiny fallback merge (positions + normals), used by map_wimbledon.js
   const g = new THREE.BufferGeometry(), ia = a.index.array, ib = b.index.array, na = a.attributes.position.count;
   const cat = (k) => { const x = a.attributes[k].array, y = b.attributes[k].array, o = new Float32Array(x.length + y.length); o.set(x); o.set(y, x.length); return o; };
   g.setAttribute('position', new THREE.BufferAttribute(cat('position'), 3)); g.setAttribute('normal', new THREE.BufferAttribute(cat('normal'), 3));

@@ -6,6 +6,7 @@
   "models/cosmetics.glb",
   "models/paddles.glb",
   "models/ball.glb",
+  "models/ballmachine.glb",
   "audio/hit_soft_0.wav",
   "audio/hit_soft_1.wav",
   "audio/hit_med_0.wav",
@@ -42,6 +43,7 @@
    "assets": [
     "models/court.glb",
     "models/map_stadium.glb",
+    "models/crowd.glb",
     "hdri/sky_stadium.hdr",
     "hdri/sky_stadium_bg.webp",
     "audio/amb_stadium.m4a",
@@ -94,6 +96,7 @@
    "name": "Wimbledon",
    "assets": [
     "models/court.glb",
+    "models/crowd.glb",
     "audio/amb_stadium.m4a"
    ]
   }
