@@ -844,4 +844,87 @@ for (let n = 0; n < 24; n++) {
   emitCase('TUTORIAL', [seed, freeKind, best, secs], wire(out));
 }
 
+// ---------------------------------------------------------------- lobbies (src/lobby.js): seats, hello / seat / leave, starts
+const LOBBY_SRC = readFile('src/settings.js') + '\n' + slice('src/main.js', 'const P2_LOOK =', '\n') + '\n' + slice('src/ui/profile.js', 'const esc0 =', '\n') + '\n' +
+  slice('src/ui/ranked.js', 'const R2_DEF =', 'const rkModeName') + '\n' + readFile('src/lobby.js') +
+  '\nreturn {Lobby, lobbyOpen, lobbyRecv, lobbySeat, lobbyStart, lobbyBackToRoom, lobbyAutoOpen, lobbyAutoStart, lobbyBroadcast, renderLobby, lobbyCode, S:() => S};';
+function lobbyRig() {
+  const els = {}, cls = () => { const c = new Set(); return {add:x => c.add(x), remove:x => c.delete(x), contains:x => c.has(x), toggle:(x, f) => (f ? c.add(x) : c.delete(x))}; };
+  const el = id => els[id] || (els[id] = {id, textContent:'', innerHTML:'', value:'', style:{}, classList:cls(), children:[], addEventListener() {}, appendChild() {}, querySelectorAll:() => []});
+  const hostOnly = el('_hostOnly'), log = {starts:[], net:[], left:[], tour:0, quit:0}, sent = [];
+  const ws = {readyState:1, send:x => sent.push(JSON.parse(x))};
+  const env = {document:{getElementById:el, querySelectorAll:q => q.includes('hostOnly') ? [hostOnly] : []}, $:el, els, localStorage:{getItem:() => null, setItem() {}}, save() {},
+    showScreen() {}, netClose() { env.Net.srv = null; }, netServerWake() {}, performance:{now:() => 1000}, WebSocket:function () { return ws; }, GAME_SERVER:'wss://x',
+    Net:{}, setTimeout:() => 1, clearTimeout() {}, setInterval:() => 1, clearInterval() {}, app:'menu', quitToMenu() { log.quit++; }, profName:() => 'Host Pat', tourUid:() => 'uid-me',
+    GAME_VERSION:'2.24.0', netSend() {}, MAPS:Object.fromEntries(['stadium', 'rooftop', 'park', 'beach', 'gym', 'wimbledon'].map(k => [k, {}])), UI:{screen:'sLobby'}, seg() {},
+    hudShow() {}, audioAmbience() {}, AIS:{}, Game:{paused:false}, showMsg:(a) => log.left.push(a), netOnMsg:m => log.net.push(JSON.parse(JSON.stringify(m))),
+    startMatch:(m, o) => { log.starts.push([m, JSON.parse(JSON.stringify(o))]); env.app = 'game'; }, tourLobbyCheck() { log.tour++; }, qmClose() {}, needAccount:() => true,
+    netCleanCode:c => c, navigator:{}, CODE_ABC:'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', THREE:globalThis.THREE, hostOnly, log, sent, ws};
+  const api = new Function('scope', 'with (scope) {\n' + LOBBY_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+  return {api, env};
+}
+for (let n = 0; n < 60; n++) {
+  const host = n % 3 !== 2, auto = host && n % 5 === 4 ? RInt(2, 4) : 0, seed = 9900 + n;
+  const {api, env} = lobbyRig(), S = api.S(), L = api.Lobby;
+  const save = {diff:pick(['easy', 'medium', 'hard']), venue:pick(['random', 'park', 'gym', undefined]), bestOf:pick(['1', '3', undefined]), lobbyFormat:pick(['singles', 'doubles', undefined]),
+    court:pick(['bluegreen', undefined]), shirt:pick(['#112233', '#abcdef']), shorts:'#222222', ballColor:'#f4d35e', prof:{elo:RInt(300, 1500), rankedGames:RInt(0, 30)}};
+  for (const k of Object.keys(save)) if (save[k] === undefined) delete save[k];
+  Object.assign(S, save);
+  Math.random = mulberry32(seed);
+  const code = api.lobbyCode();
+  if (auto) api.lobbyAutoOpen(code, true, auto); else api.lobbyOpen(code, host);
+  const me = host ? 0 : RInt(1, 5), ops = [['srv', {_srv:'hello', id:me}]], view = () => {
+    api.renderLobby(); const e = env.els;
+    return [e.lbCode.textContent, e.lbStatus.textContent, e.lbRankedNote.innerHTML, e.lbTeamA.innerHTML, e.lbTeamB.innerHTML, e.lbGuestInfo.textContent,
+      !env.hostOnly.classList.contains('hidden'), !e.lbGuestInfo.classList.contains('hidden'), !e.lbCopy.classList.contains('hidden'), L.host ? !!e.lbStart.disabled : false];
+  };
+  const name = () => pick(['Sam', 'A very long player name over twenty', '🥒 Pickle Fan', 7, '', null, '<b>x</b>', '1234567890123456789🥒z']);
+  const eloV = () => pick([undefined, 640, '812.6', -5, 'abc', null, 1333]);
+  for (let k = 0; k < 16; k++) {
+    const id = RInt(1, 6), r = RI();
+    if (host) {
+      if (r < 0.3) ops.push(['raw', id + '|' + JSON.stringify({k:'lhello', uid:pick([null, 'u' + id, '']), name:name(), elo:eloV(), elo2:eloV(), look:pick([undefined, {shirt:'#123456', hair:'bun'}, null]), v:chance(0.9) ? '2.24.0' : '2.0.0'})]);
+      else if (r < 0.42) ops.push(['raw', id + '|' + JSON.stringify({k:'lseat', seat:pick([0, 1, 2, 3, 3, 7, -1, '2', 'x'])})]);
+      else if (r < 0.5) ops.push(['srv', {_srv:'leave', id}]);
+      else if (r < 0.54) ops.push(['raw', id + '|' + JSON.stringify({_srv:'leave', id:0})]);
+      else if (r < 0.62) ops.push(['raw', id + '|' + JSON.stringify(pick([{k:'in', mx:0.5}, {k:'sw', t:1}, {k:'ping', c:3}, {k:'ready'}]))]);
+      else if (r < 0.66) ops.push(['raw', pick(['garbage', '1234567|{"k":"in"}', 'x|{}', '[1,2]', '{"k":"pong","c":1}', '7|null', '12|"str"'])]);
+      else if (r < 0.72) ops.push(['myseat', RInt(0, 3)]);
+      else if (r < 0.82) ops.push(['set', pick([['format', pick(['singles', 'doubles'])], ['diff', pick(['easy', 'hard', 'legend'])], ['map', pick(['random', 'beach'])], ['bestOf', pick(['1', '3'])], ['ranked', pick(['on', 'off'])]])]);
+      else if (r < 0.9) ops.push(['start']);
+      else if (r < 0.95) ops.push(['back']);
+      else ops.push(['autostart']);
+    } else {
+      const seats = Array.from({length:4}, () => pick([-1, -1, 0, me, RInt(1, 6)]));
+      const people = {}; for (const s of seats) if (s >= 0) people[s] = {name:name(), elo:RInt(0, 1700), elo2:pick([undefined, RInt(0, 1700)]), look:{shirt:'#00ff00'}, host:s === 0 || undefined};
+      if (r < 0.3) ops.push(['raw', JSON.stringify({k:'lobby', seats, people, format:pick(['singles', 'doubles']), diff:pick(['easy', 'medium', 'legend']), map:pick(['random', 'gym', 'nowhere']), bestOf:pick(['1', '3']), ranked:chance(0.3)})]);
+      else if (r < 0.38) ops.push(['raw', JSON.stringify({k:'lerr', to:pick([me, me + 1]), msg:'Your game is a different version'})]);
+      else if (r < 0.55) { const np = pick([2, 4]), assign = {}; for (let i = 1; i < np; i++) if (chance(0.6)) assign[pick([me, RInt(1, 6)])] = i;
+        ops.push(['raw', JSON.stringify({k:'lstart', cfg:{diff:'hard', target:11, bestOf:1, format:np === 4 ? 'doubles' : 'singles', map:'park', weather:null}, looks:Array.from({length:np}, () => ({shirt:'#fff'})),
+          pnames:['A', 'B', 'C', 'D'].slice(0, np), assign, ball:'#ffee00', elos:pick([null, [500, 600, 700, 800].slice(0, np)]), ranked:chance(0.3), auto:chance(0.2)})]); }
+      else if (r < 0.65) ops.push(['raw', JSON.stringify({k:'tolobby'})]);
+      else if (r < 0.7) ops.push(['srv', {_srv:'left'}]);
+      else if (r < 0.92) ops.push(['raw', JSON.stringify(pick([{k:'state', t:1}, {k:'ev', e:[]}, {k:'ping', c:2}, {k:'mvp', win:1}]))]);
+      else ops.push(['raw', pick(['garbage', '[1]', 'null', '3|{"k":"in"}'])]);
+    }
+  }
+  const res = [];
+  for (const op of ops) {
+    env.sent.length = 0; Object.assign(env.log, {starts:[], net:[], left:[], tour:0, quit:0}); env.els.lobbyMsg = null;
+    const [kind, a] = op;
+    if (kind === 'srv') { if (env.Net.srv === env.ws) api.lobbyRecv(env.ws, JSON.stringify(a)); }
+    else if (kind === 'raw') { if (env.Net.srv === env.ws) api.lobbyRecv(env.ws, a); }
+    else if (!L.on) {}
+    else if (kind === 'myseat') { if (L.host) api.lobbySeat(0, a); }
+    else if (kind === 'set') { L[a[0]] = a[0] === 'ranked' ? a[1] === 'on' : a[1]; if (a[0] === 'format') S.lobbyFormat = a[1]; api.lobbyBroadcast(); }
+    else if (kind === 'start') api.lobbyStart();
+    else if (kind === 'back') api.lobbyBackToRoom();
+    else if (kind === 'autostart') api.lobbyAutoStart(true);
+    const msgEl = env.els.lobbyMsg;
+    res.push([env.sent.slice(), [L.on, L.host, L.code, L.myId, L.seats.slice(), wire(L.people), L.format, L.diff, L.map, L.bestOf, L.inMatch, L.status, L.ranked, L.auto ? L.auto.n : null,
+      env.Net.multi ? wire([env.Net.multi.idxOfId, env.Net.multi.ratings]) : null], env.log.starts, env.log.net, env.log.left, env.log.tour, msgEl ? msgEl.textContent : null, env.log.quit, view(), env.app]);
+  }
+  emitCase('LOBBY', [seed, host, auto, me, save, code, ops], wire(res));
+}
+
 print(lines.join('\n'));

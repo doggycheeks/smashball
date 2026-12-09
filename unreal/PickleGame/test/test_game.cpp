@@ -1,6 +1,7 @@
 // Replays the cases written by test/js_reference.js through PickleGame and compares every value.
 // Build + run:  unreal/PickleGame/test/run.sh
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -10,6 +11,7 @@
 #include "pickle/game/career.h"
 #include "pickle/game/dynres.h"
 #include "pickle/game/json.h"
+#include "pickle/game/lobby.h"
 #include "pickle/game/matchflow.h"
 #include "pickle/game/modes_flow.h"
 #include "pickle/game/netproto.h"
@@ -569,6 +571,52 @@ static Json run(const std::string& k, const Json& in) {
       Json::array({T.stepLabel, T.title, T.text, T.dots, T.exitLabel, T.showSkip, T.showPlay}), double(T.sounds.size()), presses, stateName(Match.state)}));
     return out;
   }
+  // lobbies: random message sequences on a host's or a guest's lobby
+  if (k == "LOBBY") {
+    const bool host = in[1].truthy(); const int autoN = in[2].toInt32();
+    auto r0 = mulberry(1);
+    Json S = loadSave(nullptr, nullptr, r0); assign(S, in[4]);
+    auto rnd = mulberry(uint32_t(in[0].d()));
+    Lobby L; const std::string code = lobbyCode(rnd);
+    if (code != in[5].s()) return Json("lobbyCode differs: " + code);
+    if (autoN) L.autoOpen(code, true, autoN, S); else L.open(code, host, S);
+    const LobbyMe me = lobbyMe(S, "Host Pat", Json("uid-me"), "2.24.0");
+    std::string app = "menu";
+    Json res = Json::array();
+    for (auto& op : in[6].elems()) {
+      const std::string kind = op[0].s(); LobbyOut o;
+      if (kind == "srv") o = L.recv(op[1].dump(), me, S, rnd);
+      else if (kind == "raw") o = L.recv(op[1].s(), me, S, rnd);
+      else if (!L.on) {}
+      else if (kind == "myseat") { if (L.host) o = L.seat(0, op[1], S, rnd); }
+      else if (kind == "set") o = L.set(op[1][0].s(), op[1][1].s(), S);
+      else if (kind == "start") o = L.start(S, rnd);
+      else if (kind == "back") o = L.backToRoom();
+      else if (kind == "autostart") o = L.autoStart(true, S, rnd);
+      Json sent = Json::array(); for (auto& m : o.send) sent.push(m);
+      Json starts = Json::array();
+      if (o.start) {
+        const LobbyStart& st = *o.start;
+        Json opts = Json::obj({{"cfg", st.cfg}});
+        if (st.mode == "guest") opts.set("ballColor", st.ballColor);
+        opts.set("kind", st.ranked ? Json("ranked") : Json());
+        opts.set("lobby", Json::obj({{"looks", st.looks}, {"pnames", st.pnames}, {"ctrl", st.ctrl}, {"myIdx", st.myIdx}, {"elos", st.elos}}));
+        starts.push(Json::array({st.mode, opts})); app = "game";
+      }
+      Json net = Json::array(); for (auto& m : o.net) net.push(m);
+      Json left = Json::array(); if (o.leftSeat >= 0) left.push(o.leftName + " LEFT");
+      int quit = 0;
+      if (o.fail && o.failWasMatch && app == "game") quit = 1;   // (the harness's quitToMenu only counts)
+      if (o.backToRoom && app == "game") app = "menu";
+      Json seats = Json::array({L.seats[0], L.seats[1], L.seats[2], L.seats[3]});
+      const LobbyView v = L.view(S);
+      res.push(Json::array({sent, Json::array({L.on, L.host, L.code, L.myId ? Json(*L.myId) : Json::null(), seats, L.people, L.format, L.diff, L.map, L.bestOf, L.inMatch, L.status, L.ranked,
+          L.autoN ? Json(*L.autoN) : Json::null(), L.multi ? Json::array({L.idxOfId, L.ratings}) : Json::null()}),
+        starts, net, left, o.tourCheck ? 1 : 0, o.fail && !o.failWasTour ? Json(*o.fail) : Json::null(), quit,
+        Json::array({v.code, v.status, v.rankedNote, v.teamA, v.teamB, v.guestInfo, v.hostControls, v.guestInfoShown, v.copyShown, v.startDisabled}), app}));
+    }
+    return res;
+  }
   return Json("unknown case kind " + k);
 }
 
@@ -582,7 +630,7 @@ int main(int argc, char** argv) {
     const std::string k = c["k"].s();
     Json got = wire(run(k, c["in"])); std::string where;
     checks++; perKind[k]++;
-    if (!same(got, c["out"], where)) { if (fails++ < 12) std::printf("FAIL line %d %s%s\n", lineNo, k.c_str(), where.c_str()); }
+    if (!same(got, c["out"], where)) { if (std::getenv("PG_DUMP") && fails < 2) std::printf("GOT %s\nEXP %s\n", got.dump().c_str(), c["out"].dump().c_str()); if (fails++ < 12) std::printf("FAIL line %d %s%s\n", lineNo, k.c_str(), where.c_str()); }
   }
   std::printf("cases:"); for (auto& [k, n] : perKind) std::printf(" %s %d", k.c_str(), n); std::printf("\n");
   std::printf("%d / %d cases match (largest relative difference %.2g)\n", checks - fails, checks, worst);
