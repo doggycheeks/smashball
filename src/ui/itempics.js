@@ -228,15 +228,15 @@ async function picRender(job) {
   return c;
 }
 
-// one picture in flight at a time (main.js calls this every menu frame). Effect pictures wait while the Effects
-// showcase or a match uses the effect pools; jobs whose tiles all left the page are dropped (they come back if the
+// one picture in flight at a time (main.js calls this every menu frame). An effect picture borrows the effect pools
+// for one frame: during a preview showcase the showcase's loop then starts over (showCycle); jobs whose tiles all left the page are dropped (they come back if the
 // tiles are shown again). PICS.onFxIdle runs once when no effect picture is left to draw (the Effects tab starts its
 // showcase then).
 function itemPicsFxPending() { return PICS.queue.some(j => PIC_FX[j.id.split(':')[0]]) || !!(PICS.busy && PIC_FX[PICS.busy.id.split(':')[0]]); }
 function itemPicsPump() {
   if (PICS.onFxIdle && !itemPicsFxPending()) { const f = PICS.onFxIdle; PICS.onFxIdle = null; f(); }
   if (PICS.busy || !PICS.queue.length || !picInit()) return;
-  const fxBusy = (typeof app !== 'undefined' && app === 'game') || (typeof preview !== 'undefined' && !!preview.show);
+  const fxBusy = typeof app !== 'undefined' && app === 'game';
   for (let i = 0; i < PICS.queue.length;) {
     const job = PICS.queue[i];
     job.tiles = job.tiles.filter(c => c.isConnected);
@@ -244,7 +244,9 @@ function itemPicsPump() {
     job.seen = true;   // (a tile made this frame may not be in the page yet: give it one frame)
     if (!job.tiles.length || (fxBusy && PIC_FX[job.id.split(':')[0]])) { i++; continue; }
     PICS.queue.splice(i, 1); PICS.busy = job;
-    picRender(job).then(pic => {
+    const run = picRender(job);   // (an effect picture is drawn right here, before the first await)
+    if (PIC_FX[job.id.split(':')[0]] && typeof preview !== 'undefined' && preview.show) showCycle(preview.show);
+    run.then(pic => {
       PICS.cache.set(job.pk, pic);
       if (PICS.cache.size > PIC_LRU) PICS.cache.delete(PICS.cache.keys().next().value);
       for (const c of job.tiles) picBlit(c, pic);

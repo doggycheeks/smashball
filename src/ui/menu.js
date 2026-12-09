@@ -5,11 +5,14 @@ $('version').textContent = 'v' + GAME_VERSION + ' · ' + GAME_BUILD;
 const UI = {screen:null, prev:'sHome', editP2:false, cat:'Body', fromPause:false};
 function showScreen(id) {
   if (UI.screen && UI.screen !== id) UI.prev = UI.screen;
-  if (id !== 'sCustom') { UI.tryOn = null; if (typeof previewShowStop === 'function') previewShowStop(); }   // (v2.8 a try-on only lasts while you're in Customize)
+  // (v2.8 a try-on only lasts while you're in Customize; v2.25 or the Shop: leaving either, or going from one to the other, ends it)
+  if (!((id === 'sCustom' || id === 'sShop') && id === UI.screen)) { UI.tryOn = null; if (typeof previewShowStop === 'function') previewShowStop(); }
+  if (id === 'sShop' && UI.screen !== 'sShop' && typeof SHOP !== 'undefined') { SHOP.sel = null; SHOP.confirm = null; }
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   UI.screen = id;
   if (id === 'sHome') { UI.editP2 = false; UI.fromPause = false; mountPreview('homeStage', 'full'); refreshPreview(); }
   if (id === 'sCustom') { mountPreview('customStage', CAT_VIEW[UI.cat] || 'full'); renderCustom(); refreshPreview(); }
+  if (id === 'sShop' && typeof renderShop === 'function') { UI.editP2 = false; mountPreview('shopStage', 'full'); renderShop(); refreshPreview(); }   // v2.25
   if (typeof courtPreview === 'function') courtPreview(id === 'sCustom' && UI.cat === 'Court');
   if (id === 'sSettings') renderSettings();
   if (id === 'sAccount' && typeof renderAccount === 'function') renderAccount();
@@ -30,7 +33,7 @@ function hideScreens() { if (typeof previewShowStop === 'function') previewShowS
 const NAV_TAB = {sTour:'multi',   // (v2.23.3: no Play tab: the home screen's PLAY button opens sPlay)
   sHome:'home',   // (v2.23.5 Lobby tab, owner: a way back to the home lobby)
   sMulti:'multi', sLobby:'multi', sLocal:'multi', sPractice:'practice', sHow:'practice',
-  sCustom:'custom', sAccount:'stats', sSettings:'set'};
+  sCustom:'custom', sShop:'shop', sAccount:'stats', sSettings:'set'};
 function navUpdate(id) {
   const on = !!id && !UI.fromPause;
   $('topNav').classList.toggle('on', on); $('profCard').classList.toggle('on', on);
@@ -484,7 +487,7 @@ function initPreview() { Cloth.enabled = false; refreshPreview(); }   // (v2.10 
 function refreshPreview() {
   if (!Models.core) return;
   const base = UI.screen === 'sCustom' && UI.editP2 ? S.p2 : S;
-  const look = UI.screen === 'sCustom' && UI.tryOn ? Object.assign({}, base, {[UI.tryOn.k]:UI.tryOn.v}) : base;   // (v2.8 try-on)
+  const look = (UI.screen === 'sCustom' || UI.screen === 'sShop') && UI.tryOn ? Object.assign({}, base, {[UI.tryOn.k]:UI.tryOn.v}, UI.tryOn.extra || {}) : base;   // (v2.8 try-on; v2.25 the Shop too)
   if (preview.rig) pTurn.remove(preview.rig.root);
   if (preview.paddle) pTurn.remove(preview.paddle);
   if (preview.ball) pTurn.remove(preview.ball);
@@ -497,8 +500,8 @@ function refreshPreview() {
   preview.fx = rankFxFor(look, pTurn);   // v2.7 rank paddle / crown effects in the preview too
 }
 function renderPreview(dt, now) {
-  if (!UI.screen || !['sHome', 'sCustom'].includes(UI.screen)) return;
-  if (preview.show && (UI.screen !== 'sCustom' || UI.cat !== 'Effects')) previewShowStop();
+  if (!UI.screen || !['sHome', 'sCustom', 'sShop'].includes(UI.screen)) return;
+  if (preview.show && !(UI.screen === 'sCustom' && UI.cat === 'Effects') && !(UI.screen === 'sShop' && SHOP.sel && SHOP_FX[SHOP.sel.split(':')[0]])) previewShowStop();
   if (preview.show && preview.rig) { previewShowcase(dt); pr.render(pScene, pCam); return; }   // v2.12.1 the effect court
   if (preview.rig) {
     preview.swayT = (preview.swayT || 0) + dt;

@@ -41,10 +41,11 @@ function itemTiles(container, kind, opts, L, key) {
     if (r) t.style.setProperty('--rar', RARITY[r].col);
     t.appendChild(itemThumb(id, L.look, 52, key));
     const nm = document.createElement('span'); nm.innerHTML = (open ? '' : LOCK_SVG) + esc0(name); t.appendChild(nm);
-    if (r) { const sm = document.createElement('small'); sm.className = 'rar'; sm.textContent = RARITY[r].name + (open ? '' : ' · Ranked packs'); t.appendChild(sm); }
+    const sale = !open && typeof shopPrice === 'function' && shopPrice(id, shopDeals(S.prof, todayKey()));   // (v2.25 for sale in the Shop)
+    if (r) { const sm = document.createElement('small'); sm.className = 'rar'; sm.textContent = open ? RARITY[r].name : sale ? 'Shop · ' + sale.price.toLocaleString('en-US') : RARITY[r].name + ' · Ranked packs'; t.appendChild(sm); }
     t.onclick = () => {
       const show = {trail:1, winfx:1, walkfx:1}[kind] && typeof previewShow === 'function';   // (v2.11.2 the Effects showcase)
-      if (!open) { L.try(key, v, RARITY[r].name + ' · from Ranked packs', name); if (show) previewShow(kind, v); return; }
+      if (!open) { L.try(key, v, RARITY[r].name + (sale ? ' · in the Shop for ' + sale.price.toLocaleString('en-US') + ' coins' : ' · from Ranked packs'), name); if (show) previewShow(kind, v); return; }
       L.set(key, v); renderCustom(); if (show) previewShow(kind, v);
     };
     box.appendChild(t);
