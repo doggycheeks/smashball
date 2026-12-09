@@ -158,8 +158,9 @@ function lobbyStart() {
   const ranked = Lobby.ranked && (lobbyAllPlayers() || !!Lobby.auto);   // (v2.8 the 2v2 queue fills empty seats with CPUs)
   Net.multi = {idxOfId:assign, ratings}; Lobby.inMatch = true;
   if (Lobby.auto) clearTimeout(Lobby.auto.timer);
-  lobbySend({k:'lstart', cfg, looks, pnames, assign, ball:S.ballColor, elos:ratings, ranked, auto:!!Lobby.auto});
-  startMatch('host', {cfg, kind:ranked ? 'ranked' : undefined, lobby:{looks, pnames, ctrl, myIdx:myIdx >= 0 ? myIdx : 0, elos:ratings}});
+  const hum = ctrl.map(c => c !== 'ai');   // (v2.25 which seats are people: coins pay the online rate only against a human)
+  lobbySend({k:'lstart', cfg, looks, pnames, assign, ball:S.ballColor, elos:ratings, ranked, auto:!!Lobby.auto, hum});
+  startMatch('host', {cfg, kind:ranked ? 'ranked' : undefined, lobby:{looks, pnames, ctrl, myIdx:myIdx >= 0 ? myIdx : 0, elos:ratings, hum}});
 }
 function lobbyStartGuest(m) {
   const myIdx = m.assign[Lobby.myId];
@@ -167,7 +168,7 @@ function lobbyStartGuest(m) {
   Net.myIdx = myIdx; Lobby.inMatch = true; Net.snaps = [];
   const ctrl = m.looks.map((l, i) => i === myIdx ? 'human' : 'remote');
   if (m.auto && !Lobby.auto) Lobby.auto = {n:0};
-  startMatch('guest', {cfg:m.cfg, ballColor:m.ball, kind:m.ranked ? 'ranked' : undefined, lobby:{looks:m.looks, pnames:m.pnames, ctrl, myIdx, elos:m.elos || null}});
+  startMatch('guest', {cfg:m.cfg, ballColor:m.ball, kind:m.ranked ? 'ranked' : undefined, lobby:{looks:m.looks, pnames:m.pnames, ctrl, myIdx, elos:m.elos || null, hum:Array.isArray(m.hum) ? m.hum : null}});
 }
 // after a match: everyone back in the lobby (the host decides)
 function lobbyBackToRoom() {

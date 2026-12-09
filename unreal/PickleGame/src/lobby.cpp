@@ -202,8 +202,10 @@ void Lobby::startTo(Json& S, const std::function<double()>& random, LobbyOut& o)
   const int myIdx = indexOf(seats, 0);
   const bool rk = ranked && (allPlayers() || autoN.has_value());   // (v2.8 the 2v2 queue fills empty seats with CPUs)
   multi = true; idxOfId = assign; ratings = rat; inMatch = true;
-  o.send.push_back(Json::obj({{"k", "lstart"}, {"cfg", cfg}, {"looks", looks}, {"pnames", pnames}, {"assign", assign}, {"ball", std::as_const(S)["ballColor"]}, {"elos", rat}, {"ranked", rk}, {"auto", autoN.has_value()}}));
-  LobbyStart st; st.mode = "host"; st.cfg = cfg; st.looks = looks; st.pnames = pnames; st.ctrl = ctrl; st.myIdx = myIdx >= 0 ? myIdx : 0; st.elos = rat; st.ranked = rk;
+  Json hum = Json::array();   // (v2.25 which seats are people: coins pay the online rate only against a human)
+  for (size_t i = 0; i < ctrl.size(); i++) hum.push(ctrl[i].s() != "ai");
+  o.send.push_back(Json::obj({{"k", "lstart"}, {"cfg", cfg}, {"looks", looks}, {"pnames", pnames}, {"assign", assign}, {"ball", std::as_const(S)["ballColor"]}, {"elos", rat}, {"ranked", rk}, {"auto", autoN.has_value()}, {"hum", hum}}));
+  LobbyStart st; st.mode = "host"; st.cfg = cfg; st.looks = looks; st.pnames = pnames; st.ctrl = ctrl; st.myIdx = myIdx >= 0 ? myIdx : 0; st.elos = rat; st.ranked = rk; st.hum = hum;
   o.start = st;
 }
 void Lobby::startGuest(const Json& m, LobbyOut& o) {
@@ -215,6 +217,7 @@ void Lobby::startGuest(const Json& m, LobbyOut& o) {
   if (m["auto"].truthy() && !autoN) autoN = 0;
   LobbyStart st; st.mode = "guest"; st.cfg = m["cfg"]; st.ballColor = m["ball"]; st.ranked = m["ranked"].truthy(); st.looks = m["looks"]; st.pnames = m["pnames"];
   st.ctrl = ctrl; st.myIdx = myIdx; st.elos = m["elos"].truthy() ? m["elos"] : Json::null();
+  st.hum = m["hum"].isArr() ? m["hum"] : Json::null();
   o.start = st;
 }
 // after a match: everyone back in the lobby (the host decides)

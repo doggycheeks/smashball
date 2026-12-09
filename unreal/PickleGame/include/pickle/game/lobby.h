@@ -29,7 +29,7 @@ struct LobbyMe { std::string name; double elo = 500, elo2 = 500; Json look; Json
 LobbyMe lobbyMe(Json& S, const std::string& name, const Json& uid, const std::string& version);
 
 // startMatch(mode, {cfg, kind, ballColor, lobby:{looks, pnames, ctrl, myIdx, elos}})
-struct LobbyStart { std::string mode; Json cfg, looks, pnames, ctrl; Json myIdx; Json elos; bool ranked = false; Json ballColor; };
+struct LobbyStart { std::string mode; Json cfg, looks, pnames, ctrl; Json myIdx; Json elos; bool ranked = false; Json ballColor; Json hum; };
 struct LobbyOut {
   std::vector<Json> send;                 // messages for the socket (JSON text = send[i].dump())
   std::optional<std::string> fail;        // lobbyFail(msg): the lobby closed (failWasMatch: quit the match too; failWasTour: back to the tournament)

@@ -89,6 +89,39 @@ function renderProfileCard() {
   if (pk) $('profInfo').innerHTML += '<span class="profPacks" title="Unopened ranked packs (Play → Ranked)">🎁 ' + pk + '</span>';
   $('profBar').style.width = Math.round(L.into / L.need * 100) + '%';
   el.title = L.into + ' / ' + L.need + ' XP to level ' + (L.level + 1);
+  coinPillUpdate();
+}
+// ---- v2.25 coins (rules in src/core/shop.js) ----
+function coinPillUpdate() {
+  const el = document.getElementById('coinPill'); if (!el) return;
+  el.innerHTML = '<i class="coinIco"></i><b>' + Math.floor(+S.prof.coins || 0).toLocaleString('en-US') + '</b>';
+  el.title = 'Coins: win matches and claim your daily coins, spend them in the Shop';
+}
+// a short message bottom right for a few seconds (v2.25)
+function toast(msg, ms) {
+  document.querySelectorAll('.toastMsg').forEach(o => o.remove());   // (one at a time: two would sit on top of each other)
+  const t = document.createElement('div'); t.className = 'toastMsg'; t.textContent = msg; document.body.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('on'));
+  setTimeout(() => { t.classList.remove('on'); setTimeout(() => t.remove(), 400); }, ms || 4200);
+}
+// the starter gift, once per progress record (at boot, and when the account sync brings in a record from before v2.25)
+function coinsBoot() {
+  if (!coinStarter(S.prof)) return;
+  save(); coinPillUpdate();
+  toast(STARTER_COINS + ' coins to start your collection. Open the Shop!');
+}
+// A finished match: the coins for a win (src/core/shop.js decides), added to the save; returns the results-card line.
+// Who is human: a lobby's seats (Game.humans, sent by the host), else the match's controls (an online 1v1 opponent is 'remote').
+function gameOverCoins(won) {
+  const me = Sim.players[localSides()[0]] || Sim.players[0];
+  const humans = Array.isArray(Game.humans) ? Game.humans : Sim.players.map(p => (Sim.ctrl[p.idx] || 'ai') !== 'ai');
+  const m = coinsMatchInput(Game.mode, Game.kind, !!Sim.cfg.practice, !!Game.hacked, Sim.cfg.diff, humans, Sim.players.map(p => p.side), me.side);
+  m.won = !!won;
+  const c = coinsForMatch(m);
+  if (!c) return won || Game.mode === 'watch' ? '' : '<div class="dim">Win to earn coins</div>';
+  addCoins(S.prof, c); save(); coinPillUpdate();
+  const lvl = (OPTS.diff.find(d => d[0] === Sim.cfg.diff) || [0, 'Legend+'])[1];
+  return `<div><b>+${c} coins</b> · ${m.humanOpp ? 'online win' : 'win vs ' + lvl + ' CPU'}</div>`;
 }
 // avatar picker (click the card)
 function openProfile() {

@@ -15,7 +15,7 @@ Math.random = mulberry32(12345);
 var window = globalThis, self = globalThis, navigator = {userAgent:''};
 var URL = function (u) { this.href = String(u); };
 load('src/vendor/three.bundle.js');
-for (const f of ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'dynres']) load('src/core/' + f + '.js');
+for (const f of ['constants', 'vec', 'physics', 'swing', 'rules', 'modes', 'ai', 'sim', 'ranking', 'packs', 'shop', 'dynres', 'aura']) load('src/core/' + f + '.js');
 
 const RI = mulberry32(99);                     // the inputs' own generator
 const R = (a, b) => a + RI() * (b - a), RInt = (a, b) => Math.floor(R(a, b + 1)), pick = arr => arr[Math.floor(RI() * arr.length)];
@@ -129,6 +129,51 @@ for (let c = 0; c < 30; c++) {
 }
 emitCase('PACKTIER', [-1, 0, 1, 2, 3, 4, 5, 6, 7], [-1, 0, 1, 2, 3, 4, 5, 6, 7].map(packTierOf));
 
+// ---------------------------------------------------------------- shop.js (v2.25 coins + item shop)
+const SHOP_DAYS = ['2026-12-9', '2026-12-10', '2026-12-31', '2027-1-1', '2027-2-28', '2030-6-15', '', 'x'];
+const DIFFS = ['easy', 'medium', 'hard', 'legend', 'surv3', 'surv20', 'nope', 'constructor', '', 'toString'];
+for (let i = 0; i < 300; i++) {
+  const m = {};
+  for (const [k, vals] of [['won', [true, false, 1, 0, 'yes', null]], ['mode', ['single', 'host', 'guest', 'local', 'tutorial', 'watch', 'x']],
+    ['kind', ['casual', 'ranked', 'career', 'local', '']], ['practice', [false, true, 0, 1, null]], ['hacked', [false, true, 0, 1]],
+    ['humanOpp', [false, true, 0, 1]], ['diff', DIFFS.concat([null, 5])]]) if (chance(0.9)) m[k] = pick(vals);
+  emitCase('COINS', m, coinsForMatch(m));
+}
+emitCase('COINS0', null, [coinsForMatch(null), coinsForMatch(undefined), coinsForMatch({})]);
+for (let i = 0; i < 200; i++) { const day = chance(0.7) ? '2027-' + RInt(1, 12) + '-' + RInt(1, 28) : pick(SHOP_DAYS), owned = ownedSet(); emitCase('DEALS', [day, owned], dailyDeals(day, owned)); }
+{ const all = {}; for (const x of PACK_ITEMS) all[x[0]] = true; emitCase('DEALS', ['2026-12-9', all], dailyDeals('2026-12-9', all)); }
+const ALL_SHOP = PACK_ITEMS.map(x => x[0]).concat(['design:hoops', 'head:crown', 'nope', '', 'paddleFinish:gold']);
+emitCase('PRICE', ALL_SHOP, ALL_SHOP.map(id => [shopPrice(id, []), shopPrice(id, [id]), shopPrice(id, 'notArray'), shopPrice(id, null)]));
+for (let c = 0; c < 40; c++) {
+  const prof = wire(chance(0.2) ? {} : {coins:messyNum(0, 3000), coinsTotal:messyNum(0, 3000), dailyDay:chance(0.3) ? pick(SHOP_DAYS) : undefined,
+    coinGift:chance(0.3) ? pick([true, false, 1]) : undefined, bought:messyNum(0, 9), items:chance(0.2) ? undefined : ownedSet(),
+    dealsDay:chance(0.3) ? pick(SHOP_DAYS) : undefined, dealIds:chance(0.3) ? pick([[], 'x', ['design:dots'], null]) : undefined}) || {};
+  const p0 = wire(prof), steps = [];
+  for (let g = 0; g < 20; g++) {
+    const op = pick(['daily', 'starter', 'deals', 'buy', 'buy', 'buy', 'add']), day = pick(SHOP_DAYS.slice(0, 4));
+    let arg = null, res;
+    if (op === 'daily') res = claimDaily(prof, day);
+    else if (op === 'starter') res = coinStarter(prof);
+    else if (op === 'deals') res = shopDeals(prof, day).slice();
+    else if (op === 'add') { arg = pick([0, -5, 12.7, '30', 'abc', 100]); addCoins(prof, arg); res = null; }
+    else { arg = chance(0.5) && Array.isArray(prof.dealIds) && prof.dealIds.length ? pick(prof.dealIds) : pick(ALL_SHOP); res = buyItem(prof, arg, day); }
+    steps.push([op, day, arg, res, wire(prof)]);
+  }
+  emitCase('SHOPFLOW', [p0, steps.map(s => [s[0], s[1], s[2]])], steps.map(s => [s[3], s[4]]));
+}
+for (let i = 0; i < 100; i++) {
+  const mk = () => chance(0.1) ? (chance(0.5) ? null : undefined) : {xp:messyNum(0, 50), coinsTotal:messyNum(0, 50), items:chance(0.3) ? undefined : ownedSet()};
+  const a = wire(mk()), b = chance(0.2) ? wire(a) : wire(mk());
+  emitCase('AHEAD', [a === undefined ? null : a, b === undefined ? null : b], profAhead(a === undefined ? null : a, b === undefined ? null : b));
+}
+for (let i = 0; i < 100; i++) {
+  const n = pick([2, 4]), humans = [], sides = [];
+  for (let k = 0; k < n; k++) { humans.push(pick([true, false, 1, 0, null])); sides.push(n === 2 ? k : k % 2); }
+  const mode = pick(['single', 'host', 'guest', 'local']), kind = pick(['casual', 'ranked', 'career']), diff = pick(DIFFS.slice(0, 7));
+  const prac = pick([false, true, 0, 1]), hack = pick([false, true, 0]), mySide = pick([0, 1]);
+  emitCase('COININPUT', [mode, kind, prac, hack, diff, humans, sides, mySide], coinsMatchInput(mode, kind, prac, hack, diff, humans, sides, mySide));
+}
+
 // ---------------------------------------------------------------- dynres.js
 for (let c = 0; c < 40; c++) {
   const st = dynresNew(), frames = [], res = [];
@@ -141,6 +186,15 @@ for (let c = 0; c < 40; c++) {
     const ch = dynresUpdate(st, f); res.push([ch, st.scale, st.refresh, st.hold, st.lastUp, st.overT, st.underT]);
   }
   emitCase('DYNRES', frames, res);
+}
+
+// ---------------------------------------------------------------- aura.js (v2.25): the height limit's easing
+{ const STATES = ['serve', 'serving', 'rally', 'point', 'over', 'drill', 'menu', '', null];
+  for (let c = 0; c < 30; c++) {
+    const H0 = c % 5 === 0 ? null : R(0.5, 2.5), steps = [], res = []; let H = H0;
+    for (let i = 0; i < 120; i++) { const st = pick(STATES), dt = chance(0.05) ? R(-0.1, 0.6) : R(0, 0.05); steps.push([st, dt]); H = auraStep(H, st, dt); res.push(H); }
+    emitCase('AURA', [H0, steps], [AURA_LOW, AURA_HIGH, AURA_EASE, AURA_R, AURA_IDS, STATES.map(auraLowState), res]);
+  }
 }
 
 // ---------------------------------------------------------------- modes.js: Survival's ladder
@@ -399,7 +453,8 @@ for (let n = 0; n < 36; n++) {
   const game = {mode, kind, names, pnames:chance(0.5) ? looks.map((l, i) => pick(['', 'Pat', 'Lee'])) : undefined, local, localSide:0,
     lobby, lobbyAuto:lobby && chance(0.5), lobbyHost:lobby && chance(0.5), lobbyElos:lobby && kind === 'ranked' ? looks.map(() => chance(0.8) ? RInt(300, 1700) : null) : undefined,
     peerElo:mode === 'host' && chance(0.7) ? RInt(300, 1700) : null, people:{}, lastOpts:career ? {career} : {}, recorded:false, hacked:chance(0.1),
-    modeId:chance(0.1) ? 'koc' : null, looksN:looks, accountName:chance(0.5) ? 'Riley' : '', stats:null, my:null};
+    modeId:chance(0.1) ? 'koc' : null, looksN:looks, accountName:chance(0.5) ? 'Riley' : '', stats:null, my:null,
+    humans:lobby && chance(0.6) ? looks.map(() => chance(0.5)) : null};   // (v2.25 a lobby's seats that are people)
   game.stats = {rallies:0, longest:0, hits:[0, 0], perfect:[0, 0], best:[0, 0], faults:[0, 0], winners:[0, 0]};
   game.my = {hits:0, perfect:0, best:0, won:0, lost:0, longest:0};
   if (lobby) for (let i = 0; i < np; i++) { const nm = (game.pnames || [])[i]; if (nm) game.people['p' + i] = {name:nm, elo:RInt(300, 1700), elo2:chance(0.5) ? RInt(300, 1700) : null}; }
@@ -429,7 +484,8 @@ for (let n = 0; n < 36; n++) {
   F.rec.reacts.length = 0;
   Sim.ctrl = looks.map(() => 'ai');
   let ticks = 0;
-  while (Match.state !== 'over' && ticks < 120 * 900) { simTick(); ticks++; if (Sim.events.length) F.handleEvents(); }
+  const aiCtrl = Sim.ctrl;   // (the match's own controls while its events are handled: gameOver's coins read who is human)
+  while (Match.state !== 'over' && ticks < 120 * 900) { simTick(); ticks++; if (Sim.events.length) { Sim.ctrl = ctrl; F.handleEvents(); Sim.ctrl = aiCtrl; } }
   globalThis.Date = RealDate;
   const E = F.els, R = F.rec;
   const res = E.resTitle ? [E.resTitle.textContent, E.resScore.textContent, strip(E.resStats.innerHTML), E.resSub.textContent,
@@ -442,7 +498,7 @@ for (let n = 0; n < 36; n++) {
 function game0(g, S0) {   // what the C++ test needs of Game
   return {mode:g.mode, kind:g.kind, names:g.names, pnames:g.pnames || [], local:g.local, localSide:g.localSide, lobby:g.lobby, lobbyAuto:g.lobbyAuto,
     lobbyHost:g.lobbyHost, lobbyElos:g.lobbyElos, peerElo:g.peerElo, career:g.lastOpts.career, hacked:g.hacked, modeId:g.modeId || '',
-    accountName:g.accountName, shake:S0.shake !== 'off',
+    accountName:g.accountName, shake:S0.shake !== 'off', humans:g.humans,
     peopleElo:g.looksN.map((_, i) => { const nm = (g.pnames || [])[i], p = Object.values(g.people).find(q => q.name === nm); return p ? (g.looksN.length > 2 && p.elo2 != null ? p.elo2 : p.elo) : null; })};
 }
 

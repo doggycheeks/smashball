@@ -11,7 +11,7 @@ const LOOK_DEF = {
   // shoe finish (a ranked pack reward)
   topDesign:'', topDesign2:'', shoeAccent:'', shoeSole:'', shoeLaces:'', shoeFinish:'',
   // v2.10 bottom / sock designs, earrings, watch, paddle edge colour, ball trail, point-win and walkout effects (cosmetics.js, fx.js)
-  bottomDesign:'', bottomDesign2:'', sockDesign:'', sockDesign2:'', ears:'', watch:'', edgeColor:'', ballTrail:'', winFx:'', walkFx:'',
+  bottomDesign:'', bottomDesign2:'', sockDesign:'', sockDesign2:'', ears:'', watch:'', edgeColor:'', ballTrail:'', winFx:'', walkFx:'', aura:'',   // (v2.25 aura: a shop item, src/render/aura.js)
   sig:'super',  // v2.2 signature move (SIGS in constants.js)
   // v2.2 personality (travels with the look, so online players see it): nickname, earned title, catchphrase,
   // point celebration, the four emotes (keys 1-4)
@@ -32,7 +32,9 @@ const DEF = Object.assign({}, LOOK_DEF, {
     season:'', seasons:{}, seasonPeak:0, seasonKing:false, wasKing:false, peakRank:0, lossStreak:0, lastWinDay:'', place:null,
     packWins:0, packs:{}, items:{}, packsOpened:0,
     // v2.23.5 lifetime career stats (counted from v2.23.5 on; older saves start at 0)
-    hits:0, perfectHits:0, ralliesWon:0, ralliesLost:0, winners:0, errors:0, longestRally:0, bestPower:0, streak:0, bestStreak:0, timePlayed:0},   // v2.9 ranked packs (src/core/packs.js)   // v2.6 seasons + rewards   // v2.5 ranked ELO (src/core/ranking.js)   // level comes from xp; rating 2.00-8.00 (pickleball style)
+    hits:0, perfectHits:0, ralliesWon:0, ralliesLost:0, winners:0, errors:0, longestRally:0, bestPower:0, streak:0, bestStreak:0, timePlayed:0,
+    // v2.25 coins + item shop (src/core/shop.js)
+    coins:0, coinsTotal:0, dailyDay:'', coinGift:false, bought:0, dealsDay:'', dealIds:[]},   // v2.9 ranked packs (src/core/packs.js)   // v2.6 seasons + rewards   // v2.5 ranked ELO (src/core/ranking.js)   // level comes from xp; rating 2.00-8.00 (pickleball style)
   career:{done:[], trophies:[], cur:null}                         // done: 'tour:match' keys won; trophies: tour ids won
 });
 let S = JSON.parse(JSON.stringify(DEF));
@@ -53,7 +55,7 @@ S.prof = Object.assign({}, DEF.prof, S.prof || {}); S.career = Object.assign({},
 const PROG_KEY = 'pb3d-progress';
 function progMerge(src) {   // keep whichever record is further along (same rule as the account sync in cloud.js)
   if (!src) return false; let changed = false;
-  if (src.prof && (src.prof.xp || 0) > (S.prof.xp || 0)) { S.prof = Object.assign({}, DEF.prof, src.prof); changed = true; }
+  if (src.prof && profAhead(src.prof, S.prof)) { S.prof = Object.assign({}, DEF.prof, src.prof); changed = true; }   // (v2.25 equal XP: more coins ever received wins)
   if (src.career && (src.career.done || []).length > S.career.done.length) { S.career = Object.assign({}, DEF.career, src.career); changed = true; }
   return changed;
 }

@@ -18,6 +18,8 @@ const CHARMAT = [
   [/^Hair$/, {roughness:0.42, specularIntensity:0.75, sheen:0.55, sheenRoughness:0.32, sheenColor:'#b49a80', envMapIntensity:0.6}],
   [/^(EyeIris|EyePupil)$/, {roughness:0.35, clearcoat:1, clearcoatRoughness:0.03}],
   [/^EyeWhite$/, {roughness:0.4, clearcoat:0.8, clearcoatRoughness:0.06}],
+  // v2.25 suede / knit shoe uppers
+  [/^Shoe\w*_(knit|suede)$/, {roughness:1, sheen:0.7, sheenRoughness:0.6, sheenColor:'#9c9c9c', fabric:true}],
   // smooth synthetic fabrics: less fuzz
   [/_(nylon|poly)$/i, {sheen:0.45, sheenRoughness:0.45, sheenColor:'#8c8c8c', normalScaleMul:1.25, fabric:true}],
   // cotton / knit / fleece / terry / mesh / twill: soft fuzzy edge + a deeper weave

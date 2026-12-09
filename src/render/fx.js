@@ -68,7 +68,7 @@ function fxTrailStep(dt, ballPos, ballSpeed, style, rally, force) {
   }
   const ts = TRAILS[style];   // v2.10 the last hitter's trail cosmetic (look.ballTrail)
   const show = S.trail === 'off' && !force ? 0 : clamp((ballSpeed - (ts ? 3 : 7)) / (ts ? 5 : 8), 0, 1) * (rally ? 1 : 0.4);
-  const tw = ts ? 2.1 : 0.9, now = performance.now() / 1000;
+  const tw = ts ? (ts.width || 2.1) : 0.9, fe = ts && ts.fade || 1.5, now = performance.now() / 1000;
   const blend = ts && !ts.additive ? THREE.NormalBlending : THREE.AdditiveBlending;   // (v2.10 a coloured trail washed out to white when added onto a bright court)
   if (trailMesh.material.blending !== blend) { trailMesh.material.blending = blend; trailMesh.material.toneMapped = !ts; trailMesh.material.needsUpdate = true; }
   const pos = trailGeo.attributes.position.array, col = trailGeo.attributes.color.array;
@@ -80,7 +80,7 @@ function fxTrailStep(dt, ballPos, ballSpeed, style, rally, force) {
     const side = dir.cross(toCam).normalize().multiplyScalar(BALL_R * tw * (1 - i / TRAIL_N));
     let jx = 0, jy = 0; if (ts && ts.jitter && i > 1) { jx = (Math.random() - 0.5) * ts.jitter; jy = (Math.random() - 0.5) * ts.jitter; }
     pos.set([p.x + side.x + jx, p.y + side.y + jy, p.z + side.z, p.x - side.x + jx, p.y - side.y + jy, p.z - side.z], i * 6);
-    const al = show * (ts ? 0.85 : 0.55) * (1 - i / TRAIL_N) ** 1.5;
+    const al = show * (ts ? 0.85 : 0.55) * (1 - i / TRAIL_N) ** fe;
     if (ts) { const c = ts.col(i / TRAIL_N, now); col.set([c.r, c.g, c.b, al, c.r, c.g, c.b, al], i * 8); }
     else col.set([1, 0.95, 0.7, al, 1, 0.95, 0.7, al], i * 8);
   }
@@ -247,7 +247,18 @@ const TRAILS = {   // col: the ribbon's colour along it (u 0 head .. 1 tail); fx
     _tc.setHSL((PFX.t * 0.8) % 1, 0.95, 0.62); PFX.spawn({x:p.x, y:p.y, z:p.z, vy:pRnd(-0.2, 0.2), life:0.55, tex:PT.glow, size:0.12, size1:0.02, c0:[_tc.r, _tc.g, _tc.b, 0.9], c1:[_tc.r, _tc.g, _tc.b, 0]}); }},
   electric:{col:(u, t) => _tc.setRGB(0.45 + 0.4 * Math.random(), 0.45 + 0.4 * Math.random(), 1), jitter:0.05, fx:p => {
     for (let k = 0; k < 2; k++) { const d = pDir(), v = pRnd(1.5, 3.5); PFX.spawn({x:p.x, y:p.y, z:p.z, vx:d[0] * v, vy:d[1] * v, vz:d[2] * v, life:pRnd(0.08, 0.16), tex:PT.spark, w:0.05, h:0.015, stretch:0.04, c0:[0.85, 0.85, 1, 1], c1:[0.55, 0.4, 1, 0]}); }
-    if (Math.random() < 0.5) PFX.spawn({x:p.x, y:p.y, z:p.z, life:0.12, tex:PT.glow, size:0.25, size1:0.1, c0:[0.6, 0.5, 1, 0.6], c1:[0.6, 0.5, 1, 0]}); }}
+    if (Math.random() < 0.5) PFX.spawn({x:p.x, y:p.y, z:p.z, life:0.12, tex:PT.glow, size:0.25, size1:0.1, c0:[0.6, 0.5, 1, 0.6], c1:[0.6, 0.5, 1, 0]}); }},
+  // v2.25 shop trails (width: ribbon width x the ball's radius; fade: how fast the ribbon fades toward its tail)
+  smoke:{col:(u) => _tc.setRGB(0.55 + 0.25 * (1 - u), 0.55 + 0.25 * (1 - u), 0.58 + 0.25 * (1 - u)), width:1.3, fx:p => {   // a thin grey ribbon shedding puffs
+    if (Math.random() < 0.55) PFX.spawn({alpha:true, x:p.x + pRnd(-0.03, 0.03), y:p.y, z:p.z + pRnd(-0.03, 0.03), vy:pRnd(0.05, 0.25), life:pRnd(0.6, 0.9), tex:PT.smoke,
+      size:pRnd(0.1, 0.14), size1:0.32, spin:pRnd(-1, 1), c0:pcol(0x9a9aa2, 0.4), c1:pcol(0xb8b8c0, 0), drag:1.5}); }},
+  hearts:{col:(u) => _tc.setRGB(1, 0.42 + 0.35 * (1 - u), 0.66 + 0.2 * (1 - u)), fx:p => {   // a pink ribbon, little hearts floating off it
+    if (Math.random() < 0.45) PFX.spawn({alpha:true, x:p.x + pRnd(-0.05, 0.05), y:p.y, z:p.z + pRnd(-0.05, 0.05), vy:pRnd(0.2, 0.45), life:pRnd(0.7, 1.0), tex:PT.heart,
+      size:pRnd(0.13, 0.19), size1:0.06, rot:pRnd(-0.35, 0.35), spin:pRnd(-1, 1), flutter:1.2, c0:Math.random() < 0.3 ? [1, 0.85, 0.92, 1] : [1, 0.3, 0.55, 1], c1:[1, 0.4, 0.6, 0], drag:1}); }},
+  comet:{col:(u) => _tc.setRGB(0.7 + 0.3 * (1 - u) ** 2, 0.82 + 0.18 * (1 - u), 1), width:2.6, fade:0.8, additive:true, fx:p => {   // a white-blue head, a long fading tail, sparks
+    PFX.spawn({x:p.x, y:p.y, z:p.z, life:0.1, tex:PT.glow, size:0.38, size1:0.2, c0:[0.85, 0.93, 1, 0.9], c1:[0.5, 0.7, 1, 0]});
+    for (let k = 0; k < 2; k++) { const d = pDir(), v = pRnd(0.6, 1.6); PFX.spawn({x:p.x, y:p.y, z:p.z, vx:d[0] * v, vy:d[1] * v, vz:d[2] * v, life:pRnd(0.25, 0.5), tex:PT.spark,
+      w:0.05, h:0.014, stretch:0.05, c0:[0.8, 0.9, 1, 1], c1:[0.3, 0.5, 1, 0], drag:2}); } }}
 };
 // v2.11.2 every effect pool can be moved into another scene (the Customize preview's showcase) and back
 const FXH = {host:null, gen:0};
@@ -327,6 +338,26 @@ function cosWinFxAt(x, z, style, small) {   // small: the Customize preview (fir
           fxLater(() => { for (let i = 0; i < 26; i++) { const d = pDir(), r = pRnd(0.5, 1.6) * K; PFX.spawn({x:e.x + d[0] * r, y:e.y + d[1] * r - 0.3, z:e.z + d[2] * r, vy:-0.4, life:pRnd(0.25, 0.5), tex:PT.star, size:pRnd(0.06, 0.11), size1:0.01, twinkle:40, c0:[1, 1, 1, 1], c1:[1, 0.9, 0.6, 0]}); } }, 550);
         }});
     }, k * 260);
+  } else if (style === 'bubbles') {   // v2.25 a froth of bubbles rising round you, popping as they go
+    PFX.emit({x, y:0.1, z, life:0.8, tick:(e, dt) => { for (e.n = (e.n || 0) + 150 * dt; e.n >= 1; e.n--) { const a = Math.random() * 6.28, r = pRnd(0.1, 0.8) * K;
+      PFX.spawn({alpha:true, x:x + Math.cos(a) * r, y:pRnd(0.05, 0.5), z:z + Math.sin(a) * r, vx:pRnd(-0.2, 0.2), vy:pRnd(0.5, 1.3) * K, vz:pRnd(-0.2, 0.2), life:pRnd(1.0, 1.8),
+        tex:PT.bubble, size:pRnd(0.1, 0.24) * K, size1:0.2 * K, spin:pRnd(-1, 1), flutter:1.4, c0:[0.85, 0.95, 1, 0.9], c1:[0.75, 0.9, 1, 0.5], drag:0.4}); } }});
+    for (const ms of [700, 1000, 1300, 1600]) fxLater(() => { for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = pRnd(0.2, 0.9) * K;
+      PFX.spawn({x:x + Math.cos(a) * r, y:pRnd(0.8, 2.0) * K, z:z + Math.sin(a) * r, life:0.22, tex:PT.ring, size:0.08, size1:0.3, c0:[0.9, 0.97, 1, 0.9], c1:[0.8, 0.95, 1, 0]}); } }, ms);
+    vfxRing({x, y:0, z}, 0x9fe3ff, 1.3 * K, true, 0.5);
+  } else if (style === 'coins') {   // v2.25 a gold flash, then coins rain down spinning and bounce on the court
+    PFX.spawn({x, y:1.0, z, life:0.45, tex:PT.glow, size:1.8 * K, size1:0.5, c0:[1, 0.85, 0.35, 0.85], c1:[1, 0.7, 0.2, 0]});
+    vfxRing({x, y:0, z}, 0xffd23f, 1.6 * K, true, 0.5);
+    PFX.emit({x, y:0, z, life:0.9, tick:(e, dt) => { for (e.n = (e.n || 0) + 160 * dt; e.n >= 1; e.n--) { const a = Math.random() * 6.28, r = pRnd(0, 1.0) * K;
+      PFX.spawn({alpha:true, x:x + Math.cos(a) * r, y:(small ? 2.0 : 3.0) + pRnd(0, 0.6), z:z + Math.sin(a) * r, vy:pRnd(-1, 0), life:pRnd(1.3, 1.8), tex:PT.coin,
+        w:pRnd(0.15, 0.2) * (small ? 0.9 : 1), h:pRnd(0.06, 0.2) * (small ? 0.9 : 1), spin:pRnd(-8, 8), grav:7, c0:[1, 0.8, 0.22, 1], c1:[1, 0.75, 0.2, 0], drag:0.3}); } }});
+  } else if (style === 'shockwave') {   // v2.25 two fast rings along the court, a skirt of dust, a small camera shake
+    vfxRing({x, y:0, z}, 0xffffff, 3.2 * K, true, 0.35); fxLater(() => vfxRing({x, y:0, z}, 0x9fd4ff, 4.4 * K, true, 0.5), 120);
+    for (let i = 0; i < 34; i++) { const a = i / 34 * 6.28 + pRnd(-0.08, 0.08), v = pRnd(3, 5) * K;
+      PFX.spawn({alpha:true, x:x + Math.cos(a) * 0.3, y:0.08, z:z + Math.sin(a) * 0.3, vx:Math.cos(a) * v, vy:pRnd(0.1, 0.5), vz:Math.sin(a) * v, life:pRnd(0.6, 0.9),
+        tex:PT.smoke, size:0.25, size1:0.7, spin:pRnd(-1, 1), c0:pcol(0xcfc6b4, 0.45), c1:pcol(0xcfc6b4, 0), drag:3}); }
+    PFX.spawn({x, y:0.3, z, life:0.25, tex:PT.glow, size:1.4 * K, size1:2.2 * K, c0:[0.8, 0.9, 1, 0.7], c1:[0.6, 0.8, 1, 0]});
+    if (!small) FX.shake = Math.max(FX.shake, 0.06);
   } else if (style === 'lightning') {
     cosBolt(x + 0.3, z, 0x9b8cff); fxLater(() => cosBolt(x - 0.4, z + 0.2, 0xc4b8ff), 130);
     vfxRing({x, y:0, z}, 0x9b8cff, 2.4 * K, true, 0.55); if (!small) FX.shake = Math.max(FX.shake, 0.04);
@@ -369,5 +400,19 @@ function cosWalkEmit(dt, st, pos, shirt) {   // (v2.11.2 also the Customize show
     if (Math.random() < 0.35) { const p = ring(pRnd(0.3, 0.7), pRnd(0.2, 1.2)); PFX.spawn(Object.assign(p, {life:0.14, tex:PT.glow, size:pRnd(0.3, 0.6), size1:0.1, c0:[0.6, 0.55, 1, 0.5], c1:[0.5, 0.4, 1, 0]})); }
     if (Math.random() < 0.8) { const p = ring(0.5, pRnd(0.1, 0.5)), d = pDir(); PFX.spawn(Object.assign(p, {vx:d[0] * 2, vy:Math.abs(d[1]) * 2, vz:d[2] * 2, life:0.15, tex:PT.spark, w:0.05, h:0.015, stretch:0.04, c0:[0.85, 0.85, 1, 1], c1:[0.55, 0.4, 1, 0]})); }
     if (Math.random() < 0.05) cosBolt(pos.x + pRnd(-1, 1), pos.z + pRnd(-1, 1), 0x9b8cff);
+  } else if (st === 'petals') {   // v2.25 blossom petals swirling round you
+    for (let k = 0; k < 2; k++) { const p = ring(pRnd(0.35, 0.8), pRnd(0.2, 1.8)), sp = pRnd(0.6, 1.1), w = Math.random();
+      PFX.spawn(Object.assign(p, {alpha:true, vx:-(p.z - pos.z) * sp, vy:pRnd(-0.15, 0.25), vz:(p.x - pos.x) * sp, life:pRnd(1.2, 1.8), tex:PT.petal, w:pRnd(0.07, 0.09), h:pRnd(0.11, 0.15),
+        size1:0.06, spin:pRnd(-3, 3), flutter:2, c0:w < 0.35 ? [1, 0.93, 0.96, 1] : w < 0.75 ? [1, 0.66, 0.8, 1] : [0.98, 0.5, 0.7, 1], c1:[1, 0.75, 0.85, 0], drag:0.6})); }
+  } else if (st === 'ice') {   // v2.25 a frost ring at your feet, ice crystals rising, a cold mist
+    for (let k = 0; k < 2; k++) { const p = ring(pRnd(0.3, 0.6), pRnd(0, 0.4)); PFX.spawn(Object.assign(p, {vy:pRnd(0.4, 1.0), life:pRnd(0.8, 1.3), tex:PT.star, size:pRnd(0.08, 0.14), size1:0.02,
+      spin:pRnd(-3, 3), twinkle:18, c0:phot(0xbfe8ff, 0.4, 1), c1:pcol(0x7fc8ff, 0), drag:0.5})); }
+    if (Math.random() < 0.35) { const p = ring(pRnd(0.3, 0.7), 0.05); PFX.spawn(Object.assign(p, {alpha:true, vx:(p.x - pos.x) * 0.3, vy:0.08, vz:(p.z - pos.z) * 0.3, life:pRnd(1.2, 1.6),
+      tex:PT.smoke, size:0.3, size1:0.8, c0:pcol(0xe6f6ff, 0.35), c1:pcol(0xe6f6ff, 0), drag:0.8})); }
+    if (Math.random() < 0.06) vfxRing({x:pos.x, y:0, z:pos.z}, 0xa8e0ff, 1.4, true, 0.9);
+  } else if (st === 'pixel') {   // v2.25 square pixels rising round you in your shirt colour (the confetti chip's 0.76 x 0.4 drawn square)
+    for (let k = 0; k < 3; k++) { const p = ring(pRnd(0.25, 0.6), pRnd(0, 0.9)), s = pRnd(0.06, 0.095), r = Math.random();
+      PFX.spawn(Object.assign(p, {alpha:true, vy:pRnd(0.6, 1.3), life:pRnd(0.8, 1.2), tex:PT.confetti, rot:0, w:s, h:s * 1.9, size1:s * 0.4,
+        c0:r < 0.2 ? [1, 1, 1, 1] : r < 0.6 ? pcol(shirt || '#4fc3ff', 1) : phot(shirt || '#4fc3ff', 0.45, 1), c1:pcol(shirt || '#4fc3ff', 0)})); }
   }
 }

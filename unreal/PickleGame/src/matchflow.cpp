@@ -1,4 +1,5 @@
 #include "pickle/game/matchflow.h"
+#include "pickle/game/shop.h"
 
 #include <algorithm>
 #include <cctype>
@@ -214,6 +215,24 @@ Results MatchFlow::gameOver(int w, Json& S) {
     Json myJ = Json::obj({{"hits", my.hits}, {"perfect", my.perfect}, {"best", my.best}, {"won", my.won}, {"lost", my.lost}, {"longest", my.longest}});
     profileStatsAdd(S["prof"], won, myJ, stats.winners[mySide], stats.faults[mySide], Sim.t);
     r.prog.push_back("+" + xr["xp"].toString() + " XP" + (xr["levelUp"].truthy() ? " · Level up! Level " + xr["level"].toString() : ""));
+    {   // v2.25 coins for a win (profile.js gameOverCoins): a lobby's seats say who is human, else the match's controls
+      Json humans = Json::array(), sides = Json::array();
+      for (auto& p : Sim.players) {
+        sides.push(p.side);
+        humans.push(p.idx < int(g.ctrl.size()) && !g.ctrl[size_t(p.idx)].empty() && g.ctrl[size_t(p.idx)] != "ai");
+      }
+      if (g.humans.isArr()) humans = g.humans;
+      Json m = coinsMatchInput(g.mode, g.kind, Sim.cfg.practice, g.hacked, Sim.cfg.diff, humans, sides, mySide);
+      m.set("won", won);
+      int c = coinsForMatch(m);
+      if (!c) { if (!won && g.mode != "watch") r.prog.push_back("Win to earn coins"); }
+      else {
+        addCoins(S["prof"], c);
+        std::string lvl = "Legend+";
+        for (auto& d : OPTS()["diff"].elems()) if (d[0].toString() == Sim.cfg.diff) { lvl = d[1].toString(); break; }
+        r.prog.push_back("+" + std::to_string(c) + " coins · " + (m["humanOpp"].b() ? std::string("online win") : "win vs " + lvl + " CPU"));
+      }
+    }
     if (g.kind == "ranked") {
       double oppElo = g.mode == "single" ? (cpuElo(Sim.cfg.diff) ? cpuElo(Sim.cfg.diff) : 850) : (g.peerElo ? *g.peerElo : ELO_START);
       double teamElo = NAN;

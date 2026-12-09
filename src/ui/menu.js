@@ -5,11 +5,14 @@ $('version').textContent = 'v' + GAME_VERSION + ' · ' + GAME_BUILD;
 const UI = {screen:null, prev:'sHome', editP2:false, cat:'Body', fromPause:false};
 function showScreen(id) {
   if (UI.screen && UI.screen !== id) UI.prev = UI.screen;
-  if (id !== 'sCustom') { UI.tryOn = null; if (typeof previewShowStop === 'function') previewShowStop(); }   // (v2.8 a try-on only lasts while you're in Customize)
+  // (v2.8 a try-on only lasts while you're in Customize; v2.25 or the Shop: leaving either, or going from one to the other, ends it)
+  if (!((id === 'sCustom' || id === 'sShop') && id === UI.screen)) { UI.tryOn = null; if (typeof previewShowStop === 'function') previewShowStop(); }
+  if (id === 'sShop' && UI.screen !== 'sShop' && typeof SHOP !== 'undefined') { SHOP.sel = null; SHOP.confirm = null; }
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   UI.screen = id;
   if (id === 'sHome') { UI.editP2 = false; UI.fromPause = false; mountPreview('homeStage', 'full'); refreshPreview(); }
   if (id === 'sCustom') { mountPreview('customStage', CAT_VIEW[UI.cat] || 'full'); renderCustom(); refreshPreview(); }
+  if (id === 'sShop' && typeof renderShop === 'function') { UI.editP2 = false; mountPreview('shopStage', 'full'); renderShop(); refreshPreview(); }   // v2.25
   if (typeof courtPreview === 'function') courtPreview(id === 'sCustom' && UI.cat === 'Court');
   if (id === 'sSettings') renderSettings();
   if (id === 'sAccount' && typeof renderAccount === 'function') renderAccount();
@@ -30,7 +33,7 @@ function hideScreens() { if (typeof previewShowStop === 'function') previewShowS
 const NAV_TAB = {sTour:'multi',   // (v2.23.3: no Play tab: the home screen's PLAY button opens sPlay)
   sHome:'home',   // (v2.23.5 Lobby tab, owner: a way back to the home lobby)
   sMulti:'multi', sLobby:'multi', sLocal:'multi', sPractice:'practice', sHow:'practice',
-  sCustom:'custom', sAccount:'stats', sSettings:'set'};
+  sCustom:'custom', sShop:'shop', sAccount:'stats', sSettings:'set'};
 function navUpdate(id) {
   const on = !!id && !UI.fromPause;
   $('topNav').classList.toggle('on', on); $('profCard').classList.toggle('on', on);
@@ -137,12 +140,12 @@ const CATS = {
     heading(L.el, 'Finish'); itemTiles(L.el, 'finish', SHOE_FINISHES, L, 'shoeFinish');
   },
   Headwear:L => {
-    heading(L.el, 'Headwear'); tiles(L.el, OPTS.headwear.concat(S.prof.wasKing && !UI.editP2 ? [['crown', '👑 Pickle King crown']] : []), () => L.look.headwear, v => L.set('headwear', v));
+    heading(L.el, 'Headwear'); tiles(L.el, OPTS.headwear.concat(S.prof.wasKing && !UI.editP2 ? [['crown', 'Pickle King crown']] : []), () => L.look.headwear, v => L.set('headwear', v));
     if (!S.prof.wasKing || UI.editP2) {   // v2.8: the locked crown can still be tried on in the preview
       const tb = document.createElement('div'); tb.className = 'tiles';
-      const t = document.createElement('button'); t.className = 'tile locked' + (isTrying('crown', 'headwear') ? ' trying' : '');
+      const t = document.createElement('button'); t.className = 'tile itemTile locked' + (isTrying('crown', 'headwear') ? ' trying' : '');
       const need = UI.editP2 ? 'Player 1 only' : 'Become the Pickle King';
-      t.innerHTML = '🔒 👑 Pickle King crown<small>' + need + ' · click to preview</small>'; t.onclick = () => L.try('headwear', 'crown', need, 'Pickle King crown');
+      t.appendChild(itemPic('head:crown', L.look, 52)); t.insertAdjacentHTML('beforeend', '<span>' + LOCK_SVG + 'Pickle King crown</span><small>' + need + ' · click to preview</small>'); t.onclick = () => L.try('headwear', 'crown', need, 'Pickle King crown');
       tb.appendChild(t); L.el.appendChild(tb);
       if (!S.prof.wasKing) { const n = document.createElement('p'); n.className = 'sub'; n.textContent = 'Pickle King crown: become the Pickle King in ranked (the single top player, Platinum or above) to unlock it for good.'; L.el.appendChild(n); }
     }
@@ -163,8 +166,12 @@ const CATS = {
     heading(L.el, 'Ball trail'); note('Colours the ball\'s trail after your hits (Settings → Ball trail must be on).'); itemTiles(L.el, 'trail', COS_LISTS.trail, L, 'ballTrail');
     heading(L.el, 'Point-win effect'); note('Plays where you stand when your side wins a point.'); itemTiles(L.el, 'winfx', COS_LISTS.winfx, L, 'winFx');
     heading(L.el, 'Walkout effect'); note('Surrounds you in your walkout before every match.'); itemTiles(L.el, 'walkfx', COS_LISTS.walkfx, L, 'walkFx');
+    heading(L.el, 'Aura'); note('Glows round your feet in rallies and rises round you between points.'); itemTiles(L.el, 'aura', COS_LISTS.aura, L, 'aura');
     note('Click an effect to see it in action on a court in the preview.');
-    if (!preview.show) previewShow('trail', L.look.ballTrail || 'ice');   // (v2.11.2 a first showcase when you open the tab)
+    if (!preview.show) {   // (v2.11.2 a first showcase when you open the tab; v2.25 once the tiles' effect pictures are drawn: they borrow the same effect pools)
+      const first = () => { if (UI.screen === 'sCustom' && UI.cat === 'Effects' && !preview.show) previewShow('trail', editLook().ballTrail || 'ice'); };
+      if (itemPicsFxPending()) PICS.onFxIdle = first; else first();
+    }
   },
   Paddle:L => {
     heading(L.el, 'Shape'); tiles(L.el, OPTS.paddleShape, () => L.look.paddleShape, v => L.set('paddleShape', v));
@@ -176,7 +183,7 @@ const CATS = {
         b.className = 'tile' + ((L.look.paddleFinish || '') === id ? ' on' : '') + (open ? '' : ' locked') + (!open && isTrying(id, 'paddleFinish') ? ' trying' : '');
         const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
         if (id) paintPaddleFinish(x, 256, 512, id); else { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); }
-        b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
+        b.appendChild(cv); const t = document.createElement('span'); t.innerHTML = (open ? '' : LOCK_SVG) + esc0(name); b.appendChild(t);
         if (!open) { const s2 = document.createElement('small'); s2.textContent = UI.editP2 ? 'Player 1 only' : 'Reach ' + RANKS[need].name; b.appendChild(s2); }
         b.onclick = () => { if (!open) return L.try('paddleFinish', id, UI.editP2 ? 'Player 1 only' : 'Reach ' + RANKS[need].name, name + ' paddle'); L.set('paddleFinish', id); renderCustom(); };
         box.appendChild(b);
@@ -191,7 +198,7 @@ const CATS = {
       const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const x = cv.getContext('2d'); x.scale(0.25, 0.1875);
       if (id === 'carbon') { x.fillStyle = L.look.paddleColor; x.fillRect(0, 0, 256, 512); x.globalAlpha = 0.18; x.fillStyle = '#000'; for (let i = 0; i < 512; i += 16) x.fillRect(0, i, 256, 8); x.globalAlpha = 1; }
       else paintPaddlePattern(x, 256, 512, id, L.look.paddleColor, acc);
-      b.appendChild(cv); const t = document.createElement('span'); t.textContent = open ? name : '🔒 ' + name; b.appendChild(t);
+      b.appendChild(cv); const t = document.createElement('span'); t.innerHTML = (open ? '' : LOCK_SVG) + esc0(name); b.appendChild(t);
       const needTxt = pk ? RARITY[itemRarity('paddle:' + id)].name + ' · Ranked packs' : 'Level ' + need;
       if (!open || pk) { const s = document.createElement('small'); s.textContent = open ? RARITY[itemRarity('paddle:' + id)].name : needTxt; if (pk) s.style.color = RARITY[itemRarity('paddle:' + id)].col; b.appendChild(s); }
       b.onclick = () => { if (!open) return L.try('paddlePattern', id, needTxt, name + ' pattern'); L.set('paddlePattern', id); renderCustom(); };
@@ -235,7 +242,7 @@ const CATS = {
     for (const [id, name, , need] of TITLES) {
       const open = titleOpen(id); if (id === 'dev' && !open) continue;   // (v2.13.1 only developers see the DEV title)
       const t = document.createElement('button');
-      t.className = 'tile' + ((L.look.title || 'rookie') === id ? ' on' : '') + (open ? '' : ' locked'); t.innerHTML = (open ? '' : '🔒 ') + name + '<small>' + need + '</small>';
+      t.className = 'tile' + ((L.look.title || 'rookie') === id ? ' on' : '') + (open ? '' : ' locked'); t.innerHTML = (open ? '' : LOCK_SVG) + name + '<small>' + need + '</small>';
       t.onclick = () => { if (!open) return; L.set('title', id); [...tb.children].forEach(x => x.classList.remove('on')); t.classList.add('on'); };
       tb.appendChild(t);
     }
@@ -318,7 +325,7 @@ function renderTryNote() {
   const t = UI.tryOn;
   n.classList.toggle('on', !!t);
   if (!t) return;
-  n.innerHTML = '<b>Preview</b> · 🔒 ' + esc0(t.label || 'Locked item') + '<small>' + esc0(t.need || 'Locked') + '</small><button class="btn small">Back to mine</button>';
+  n.innerHTML = '<b>Preview</b> · ' + LOCK_SVG + esc0(t.label || 'Locked item') + '<small>' + esc0(t.need || 'Locked') + '</small><button class="btn small">Back to mine</button>';
   n.querySelector('button').onclick = () => { UI.tryOn = null; refreshPreview(); renderCustom(); };
 }
 
@@ -481,7 +488,7 @@ function initPreview() { Cloth.enabled = false; refreshPreview(); }   // (v2.10 
 function refreshPreview() {
   if (!Models.core) return;
   const base = UI.screen === 'sCustom' && UI.editP2 ? S.p2 : S;
-  const look = UI.screen === 'sCustom' && UI.tryOn ? Object.assign({}, base, {[UI.tryOn.k]:UI.tryOn.v}) : base;   // (v2.8 try-on)
+  const look = (UI.screen === 'sCustom' || UI.screen === 'sShop') && UI.tryOn ? Object.assign({}, base, {[UI.tryOn.k]:UI.tryOn.v}, UI.tryOn.extra || {}) : base;   // (v2.8 try-on; v2.25 the Shop too)
   if (preview.rig) pTurn.remove(preview.rig.root);
   if (preview.paddle) pTurn.remove(preview.paddle);
   if (preview.ball) pTurn.remove(preview.ball);
@@ -494,8 +501,8 @@ function refreshPreview() {
   preview.fx = rankFxFor(look, pTurn);   // v2.7 rank paddle / crown effects in the preview too
 }
 function renderPreview(dt, now) {
-  if (!UI.screen || !['sHome', 'sCustom'].includes(UI.screen)) return;
-  if (preview.show && (UI.screen !== 'sCustom' || UI.cat !== 'Effects')) previewShowStop();
+  if (!UI.screen || !['sHome', 'sCustom', 'sShop'].includes(UI.screen)) return;
+  if (preview.show && !(UI.screen === 'sCustom' && UI.cat === 'Effects') && !(UI.screen === 'sShop' && SHOP.sel && SHOP_FX[SHOP.sel.split(':')[0]])) previewShowStop();
   if (preview.show && preview.rig) { previewShowcase(dt); pr.render(pScene, pCam); return; }   // v2.12.1 the effect court
   if (preview.rig) {
     preview.swayT = (preview.swayT || 0) + dt;
@@ -536,7 +543,8 @@ const SHOW_THEMES = Object.keys(THEMES);
 const SHOWS = {   // at: where the player stands (court frame: net at z 0, the player's half z > 0); cyc: one loop (s)
   trail:{at:{x:0.9, z:HL + 0.3}, cyc:2.9},
   winfx:{at:{x:0.3, z:HL - 1.6}, cyc:3.6},
-  walkfx:{at:{x:0.5, z:HL + 3.2}, cyc:5.6, to:HL - 0.6}
+  walkfx:{at:{x:0.5, z:HL + 3.2}, cyc:5.6, to:HL - 0.6},
+  aura:{at:{x:0.4, z:HL - 1.2}, cyc:5.2, low:2.5}   // v2.25 a rally (aura low: side steps + a swing), then standing still (it rises)
 };
 const SHOW_AIM = {x:-1.5, z:-(HL - 1.7)}, SHOW_T = 0.9;   // the serve's landing spot (diagonal service court) + flight time
 // round the court: grass, a sky and a little haze, so it reads as a place rather than a floating slab
@@ -552,8 +560,11 @@ function showEnv(on) {
   if (on) { if (!SHOW_ENV.ground.parent) pScene.add(SHOW_ENV.ground); pScene.background = SHOW_ENV.sky; pScene.fog = SHOW_ENV.fog; }
   else { pScene.remove(SHOW_ENV.ground); pScene.background = null; pScene.fog = null; }
 }
+// v2.25 the showcase's aura ring lives in the preview scene: drop it with the scene
+function showAuraDrop(P) { if (P && P.aura && P.aura.ring) { P.aura.ring.parent && P.aura.ring.parent.remove(P.aura.ring); P.aura.ring.material.dispose(); P.aura.ring.geometry.dispose(); P.aura.ring = null; } }
 function previewShow(kind, style) {
   if (!preview.rig) return;
+  showAuraDrop(preview.show);
   showEnv(true); $('preview').style.borderRadius = '14px';
   fxSetHost(pScene); fxClearAll(); FX.cam = pCam;
   preview.show = {kind, style, t:0, ct:0, ath:null};
@@ -580,6 +591,7 @@ async function showCourt(theme) {
 }
 function previewShowStop() {
   if (!preview.show) return;
+  showAuraDrop(preview.show);
   preview.show = null; fxClearAll(); fxSetHost(scene); FX.cam = null;
   if (preview.sball) preview.sball.visible = false;
   if (preview.showCourt) { pScene.remove(preview.showCourt); preview.showCourt = null; }
@@ -641,6 +653,20 @@ function previewShowcase(dt) {
     if (P.kind === 'winfx') {
       // the point is won: the effect goes off where you stand and you celebrate
       if (!P.fired && t > 0.35) { P.fired = true; if (P.style) cosWinFxAt(a.pos.x, a.pos.z, P.style, true); preview.rig.react(celebClip(look)); }
+    } else if (P.kind === 'aura') {
+      // a rally (the aura kept low): a couple of side steps there and back and a forehand; then standing still between
+      // points, where it rises round the whole body
+      const t0 = 0.25, t1 = 1.45, vx = t > t0 && t < t1 ? 2.2 * Math.sin(2 * Math.PI * (t - t0) / (t1 - t0)) : 0;
+      a.vel = {x:vx, z:0}; a.pos.x += vx * dt; a.prev = {x:a.pos.x, z:a.pos.z};
+      if (!P.fired && t > 1.5) {
+        P.fired = true; const b = bodyAt(a, t), f = fwdOf(a), r = rightOf(a);
+        a.swing = makeSwing(a, t, 'ground', 1, V3(b.x + f.x * 0.45 + r.x * 0.55, 0.8, b.z + f.z * 0.45 + r.z * 0.55), b, SHOW_AIM, false);
+      }
+      const A = P.aura || (P.aura = {acc:0, t:0, ring:null, style:'', H:AURA_LOW});
+      if (P.ct < 0.05) A.H = AURA_LOW;
+      A.H = auraStep(A.H, t < D.low ? 'rally' : 'menu', dt);
+      if (P.style) auraEmitAt(P.style, a.pos, A.H, dt, A, pScene, S.quality === 'low'); else if (A.ring) A.ring.visible = false;
+      state = t < D.low ? 'rally' : 'menu';
     } else {
       // the walkout: from behind the baseline onto the court, then your celebration, the effect round you all along
       const W0 = 0.3, W1 = 3.1, ramp = 0.45, dist = D.at.z - D.to, vmax = dist / (W1 - W0 - ramp);

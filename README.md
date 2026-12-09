@@ -38,14 +38,16 @@ Working on the game with someone else? Read the "Working together" rules at the 
 Stylized sporty athletes (`blender/build_character.py`, 4 body types): real fingers, a face with eyelids, irises and
 lips, styled hair. Tops: tee, polo, tank, athletic dress, long sleeve, hoodie, crewneck, jersey; bottoms: shorts, skort,
 basketball shorts, sweatpants, joggers (+ v2.11 bike shorts, board shorts, capris, leggings, track pants in
-`assets/models/bottoms.glb`); seven shoe models (court and runner in the athlete; Hi-Top, Skate, Pro Court,
-Slip-On and Chunky Trainer from `blender/build_shoes.py` -> `assets/models/shoes.glb`) with a colour per part (upper,
+`assets/models/bottoms.glb`); ten shoe models (court and runner in the athlete; Hi-Top, Skate, Pro Court,
+Slip-On, Chunky Trainer, Retro Runner, Knit and Strap Court from `blender/build_shoes.py` -> `assets/models/shoes.glb`) with a colour per part (upper,
 accent, sole, laces) and finishes; 22 top designs drawn by a shader (`TOP_DESIGNS` in `src/render/models.js`); extras:
 sunglasses, wristbands, chain, compression sleeve, knee sleeves. Collars, cuffs, waistbands and side stripes get an
 automatic contrasting trim colour. v2.10: procedural hair styles, headwear, glasses, necklaces, earrings and watches
 fitted to each athlete (`src/render/cosmetics.js`), designs on bottoms / socks, paddle patterns, ball skins and effects
 (trails, point-win, walkout: `src/render/fx.js`). Ranked packs (`src/core/packs.js`, `src/ui/packs.js`): every 8 ranked wins at Gold+
-earn a pack of your rank holding 3 cosmetics (some designs, shoes and finishes only come from packs).
+earn a pack of your rank holding 3 cosmetics. v2.25: coins for wins and a daily claim buy items in the Shop
+(`src/core/shop.js`, `src/ui/shop.js`; 4 daily deals, prices by rarity), auras round the player (`src/core/aura.js`,
+`src/render/aura.js`), item pictures rendered on your own character (`src/ui/itempics.js`).
 Strokes (`blender/pb_anims.py`) use a unit turn → load → hip-led swing → pivot follow-through → recovery hop.
 
 ## Shots
@@ -93,7 +95,7 @@ effects, ambience). Regenerate: `/Applications/Blender.app/Contents/Resources/5.
 - `src/cloud.js` – Supabase: accounts, profile sync, match recording, stats, leaderboard, Realtime matchmaking.
 - `supabase/` – `schema.sql` (paste into the SQL editor) and `README.md` (dashboard setup steps).
 - `src/vendor/three.bundle.js` – three.js r187 + GLTFLoader, DRACOLoader, MeshoptDecoder, SkeletonUtils, bundled to one IIFE (`window.THREE`).
-- `src/core/` – simulation with no THREE/DOM dependency: constants, ball physics (swept net/court collisions), paddle swings + swept hit test, rules, AI, fixed-timestep sim, ranked ELO (`ranking.js`), ranked packs (`packs.js`) and the extra game modes' rules (`modes.js`: rally scoring, King of the Court, Mini, Survival).
+- `src/core/` – simulation with no THREE/DOM dependency: constants, ball physics (swept net/court collisions), paddle swings + swept hit test, rules, AI, fixed-timestep sim, ranked ELO (`ranking.js`), ranked packs (`packs.js`), coins / shop (`shop.js`), the aura's height rule (`aura.js`), automatic resolution (`dynres.js`) and the extra game modes' rules (`modes.js`: rally scoring, King of the Court, Mini, Survival).
 - `src/render/` – scene/models, debug view (H), asset library (lazy, per map), `custom_model.js` (imported .glb players), `particles.js` (the effects' sprite engine), `weather.js` (weather + lighting conditions), `replay.js` (instant replays + the rally camera).
 - `src/lobby.js` – online lobbies for up to 4 players over the match server.
 - `src/tour.js` – online tournaments (brackets over a Supabase Realtime channel; matches offline or as lobbies). `src/specwalk.js` – spectators walking round the court in first person (their bodies shown to everyone else). `src/ui/modes.js` – Game modes screen, King of the Court / Survival / Target Practice flow, MVP vote.

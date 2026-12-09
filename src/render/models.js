@@ -38,7 +38,9 @@ const PADDLE_PATTERNS = [['carbon', 'Carbon', 0], ['stripes', 'Stripes', 0], ['s
   ['hex', 'Honeycomb', 0], ['flames', 'Flames', 4], ['lightning', 'Lightning', 5], ['camo', 'Camo', 7], ['galaxy', 'Galaxy', 9],
   // v2.10: 'pack' = a ranked pack reward (item 'paddle:<id>')
   ['marble', 'Marble', 0], ['pixelp', 'Pixel', 0], ['sunset', 'Sunset', 'pack'], ['neon', 'Neon Grid', 'pack'], ['tigerp', 'Tiger', 'pack'],
-  ['graffiti', 'Graffiti', 'pack'], ['circuit', 'Circuit', 'pack'], ['holo', 'Hologram', 'pack']];
+  ['graffiti', 'Graffiti', 'pack'], ['circuit', 'Circuit', 'pack'], ['holo', 'Hologram', 'pack'],
+  // v2.25 shop items
+  ['topo', 'Topo', 'pack'], ['aurora', 'Aurora', 'pack']];
 const _patCache = new Map();
 // v2.6 rank reward paddle finishes (unlocked by peak rank, src/core/ranking.js RANK_PADDLES). VFX (shine, smoke) later.
 const PADDLE_FINISH = {
@@ -131,6 +133,26 @@ function paintPaddlePattern(x, W, H, pat, base, acc) {
     for (let k = 0; k < 34; k++) { let px = Math.round(rnd() * 8) * 32, py = Math.round(rnd() * 16) * 32; x.beginPath(); x.moveTo(px, py); for (let j = 0; j < 4; j++) { if (rnd() < 0.5) px += (rnd() < 0.5 ? -1 : 1) * 32; else py += (rnd() < 0.5 ? -1 : 1) * 32; x.lineTo(px, py); } x.stroke(); x.beginPath(); x.arc(px, py, 5, 0, 7); x.fill(); } }
   else if (pat === 'holo') { const g = x.createLinearGradient(0, 0, W, H); ['#ff9ad5', '#9ad5ff', '#b6ffb0', '#fff59a', '#c7a6ff', '#ff9ad5'].forEach((c, i) => g.addColorStop(i / 5, c)); x.fillStyle = g; x.fillRect(0, 0, W, H);
     x.globalAlpha = 0.25; x.fillStyle = '#fff'; for (let k = 0; k < 20; k++) x.fillRect(0, k * 26, W, 6); x.globalAlpha = 1; }
+  else if (pat === 'topo') {   // v2.25 contour lines of a made-up hillside, every 5th line heavier
+    const hs = []; for (let k = 0; k < 7; k++) hs.push([rnd() * W, rnd() * H, 60 + rnd() * 120, (rnd() < 0.3 ? -1 : 1) * (0.6 + rnd() * 0.8)]);
+    const img = x.getImageData(0, 0, W, H), d = img.data, ac = new THREE.Color(acc), r = ac.r * 255, g = ac.g * 255, b = ac.b * 255;
+    const hAt = (px, py) => { let h = 0.15 * Math.sin(px / 41) * Math.cos(py / 57); for (const [cx, cy, rr, a] of hs) h += a * Math.exp(-((px - cx) ** 2 + (py - cy) ** 2) / (rr * rr)); return h * 9; };
+    for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+      const h = hAt(px, py), gx = hAt(px + 1, py) - h, gy = hAt(px, py + 1) - h, gl = Math.max(1e-4, Math.hypot(gx, gy));
+      const f = Math.abs(h - Math.round(h)) / gl, major = Math.round(h) % 5 === 0, wpx = major ? 1.6 : 0.8, k = Math.max(0, 1 - f / wpx) * (major ? 1 : 0.8);
+      if (k > 0) { const i = (py * W + px) * 4; d[i] += (r - d[i]) * k; d[i + 1] += (g - d[i + 1]) * k; d[i + 2] += (b - d[i + 2]) * k; }
+    }
+    x.putImageData(img, 0, 0);
+  }
+  else if (pat === 'aurora') {   // v2.25 soft green-violet bands over a night sky, a few stars
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#050a1e'); g.addColorStop(1, '#0d1238'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#fff'; for (let k = 0; k < 40; k++) { x.globalAlpha = 0.3 + rnd() * 0.6; x.fillRect(rnd() * W, rnd() * H, 2, 2); } x.globalAlpha = 1;
+    x.globalCompositeOperation = 'lighter'; x.filter = 'blur(14px)';
+    [['rgba(60,255,160,.55)', 0.3], ['rgba(40,220,255,.4)', 0.5], ['rgba(170,90,255,.45)', 0.68], ['rgba(90,255,140,.35)', 0.85]].forEach(([c, yy], k) => {
+      x.strokeStyle = c; x.lineWidth = 46 - k * 6; x.beginPath();
+      for (let px = -20; px <= W + 20; px += 8) x.lineTo(px, H * yy + 38 * Math.sin(px / W * Math.PI * 2 + k * 1.7) + 16 * Math.sin(px / 23 + k)); x.stroke(); });
+    x.filter = 'none'; x.globalCompositeOperation = 'source-over';
+  }
   x.restore();
 }
 function paddlePatternTex(pat, base, acc, orig) {
@@ -195,13 +217,14 @@ const OUTFIT_MESHES = {
     halo:null, catears:null, horns:null, partyhat:null, viking:null, headphones:null},   // (v2.24 these and the crown: cosmetics.glb, cosmetics.js)
   glasses:{on:'Sunglasses', off:null, round:null, aviator:null, star:null, heart:null, shield:null}, wristbands:{on:'Wristbands', off:null},
   chain:{off:null},   // (v2.10 every necklace - the gold chain too - is built in code, fitted to the top: the skinned Chain floated)
-  shoes:{court:'Shoes', runner:'Shoes_runner', hightop:'Shoes_hightop', skate:'Shoes_skate', procourt:'Shoes_procourt', slipon:'Shoes_slipon', chunky:'Shoes_chunky'},
+  shoes:{court:'Shoes', runner:'Shoes_runner', hightop:'Shoes_hightop', skate:'Shoes_skate', procourt:'Shoes_procourt', slipon:'Shoes_slipon', chunky:'Shoes_chunky', retro:'Shoes_retro', knit:'Shoes_knit', strap:'Shoes_strap'},
   sleeve:{on:'Sleeve', off:null}, knees:{on:'KneeSleeves', off:null}
 };
 // v2.9 the shoe models in assets/models/shoes.glb (blender/build_shoes.py), bound to each athlete's own skeleton on
 // first use (AthleteRig.attachShoe). court / runner are the original two inside athlete.glb.
-const SHOE_MODELS = [['court', 'Court'], ['runner', 'Runner'], ['hightop', 'Hi-Top'], ['skate', 'Skate'], ['procourt', 'Pro Court'], ['slipon', 'Slip-On'], ['chunky', 'Chunky Trainer']];
-const EXTRA_SHOES = {hightop:1, skate:1, procourt:1, slipon:1, chunky:1};
+const SHOE_MODELS = [['court', 'Court'], ['runner', 'Runner'], ['hightop', 'Hi-Top'], ['skate', 'Skate'], ['procourt', 'Pro Court'], ['slipon', 'Slip-On'], ['chunky', 'Chunky Trainer'],
+  ['retro', 'Retro Runner'], ['knit', 'Knit'], ['strap', 'Strap Court']];   // (v2.25 shop shoes)
+const EXTRA_SHOES = {hightop:1, skate:1, procourt:1, slipon:1, chunky:1, retro:1, knit:1, strap:1};
 const EXTRA_BOTTOMS = {bike:1, leggings:1, capris:1, board:1, track:1};   // v2.11 (blender/build_character.py, PB_EXTRA_BOTTOMS=1 -> bottoms.glb)
 const FULL_LEG = {sweats:1, joggers:1, leggings:1, track:1};             // the skin under them isn't drawn
 // v2.11 bottom (and sock) designs: their own patterns, laid out round each LEG (the top designs were placed round the
@@ -522,6 +545,8 @@ class AthleteRig {
       m.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.bindMatrix);
       m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
       m.material.roughness = Math.max(0.55, m.material.roughness); m.material.metalness = 0; m.material.envMapIntensity = 0.35;
+      if (/_(knit|suede)$/.test(m.material.name)) {   // v2.25 fabric uppers: fully matte + a soft sheen, like the clothes
+        m.material.roughness = 1; if (typeof charMatUpgrade === 'function') m.material = charMatUpgrade(m.material); }
       if (typeof charMeshAO === 'function') charMeshAO(m);   // (v2.21 baked AO)
       g.add(m);
     });
@@ -1352,7 +1377,8 @@ function makeBallModel(color, skin) {
   return b;
 }
 // v2.10 ball skins (S.ballSkin, local like the ball colour): a shader pattern from the object-space direction
-const BALL_SKINS = [['', 'Classic'], ['twotone', 'Two-tone'], ['stripe', 'Racing stripe'], ['swirl', 'Swirl'], ['rainbow', 'Rainbow'], ['glow', 'Glow'], ['galaxy', 'Galaxy']];
+const BALL_SKINS = [['', 'Classic'], ['twotone', 'Two-tone'], ['stripe', 'Racing stripe'], ['swirl', 'Swirl'], ['rainbow', 'Rainbow'], ['glow', 'Glow'], ['galaxy', 'Galaxy'],
+  ['checker', 'Checker'], ['lava', 'Lava']];   // (v2.25 shop items)
 function applyBallSkin(m, skin, color) {
   const id = BALL_SKINS.findIndex(x => x[0] === skin); if (id <= 0) return;
   const c2 = new THREE.Color(color).getHSL({}).l > 0.6 ? new THREE.Color(color).offsetHSL(0.5, 0, -0.25) : new THREE.Color('#ffffff');
@@ -1367,6 +1393,11 @@ function applyBallSkin(m, skin, color) {
         else if (uBS == 4) { vec3 k = clamp(abs(mod(fract(a / 6.2832 + d.y * 0.3) * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); c = mix(vec3(1.0), k, 0.75); }
         else if (uBS == 5) totalEmissiveRadiance += c * 0.9;
         else if (uBS == 6) { c = mix(vec3(0.02, 0.02, 0.08), vec3(0.45, 0.2, 0.8), 0.5 + 0.5 * sin(a * 2.0 + d.y * 5.0)) * 0.7; vec3 q = floor(d * 22.0); star = step(0.93, fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453)); c += vec3(star); totalEmissiveRadiance += vec3(star) * 1.5; }
+        else if (uBS == 7) { float u = floor((a / 6.2832 + 0.5) * 8.0), v = floor(acos(clamp(d.y, -1.0, 1.0)) / 3.1416 * 6.0); c = mod(u + v, 2.0) < 0.5 ? c : uB2; }
+        else if (uBS == 8) {   // lava: dark crust, glowing cracks
+          float f = abs(sin(d.x * 9.0 + sin(d.y * 7.0) * 1.5) * sin(d.y * 8.0 + sin(d.z * 9.0) * 1.5) * sin(d.z * 7.0 + sin(d.x * 8.0) * 1.5));
+          float cr = 1.0 - smoothstep(0.0, 0.1, f); vec3 hot = vec3(1.0, 0.38, 0.05);
+          c = mix(vec3(0.09, 0.05, 0.04), hot, cr); totalEmissiveRadiance += hot * cr * 1.8; }
         diffuseColor.rgb = c; }
       #include <lights_physical_fragment>`);
   };

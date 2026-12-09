@@ -418,7 +418,7 @@ async function startMatch(mode, opts) {
   const W = mode === 'watch' ? opts.watch : null;   // v2.8 spectating: {cfg, looks, names, pnames, idx, who} from the watched player
   const doubles = format === 'doubles' && (mode === 'single' || mode === 'local' || mode === 'watch' || !!LB);
   Game.kind = W ? 'watch' : opts.kind || (LB ? 'casual' : mode === 'host' || mode === 'guest' ? (Net.ranked ? 'ranked' : 'casual') : mode === 'single' ? 'casual' : mode);
-  Game.lobby = !!LB; Game.lobbyElos = LB && LB.elos ? LB.elos : null;
+  Game.lobby = !!LB; Game.lobbyElos = LB && LB.elos ? LB.elos : null; Game.humans = LB && LB.hum ? LB.hum : null;   // (v2.25 lobby seats that are people; else from Sim.ctrl)
   Game.local = W ? [W.idx | 0] : LB ? [LB.myIdx] : mode === 'guest' ? [1] : mode === 'local' ? (doubles ? [0, 2] : [0, 1]) : [0];
   Game.localSide = W ? (W.idx | 0) % 2 : LB ? LB.myIdx % 2 : Game.localSide;
   const peer = Net.peerName || 'Friend';   // v1.6: online opponents show their account name
@@ -589,6 +589,7 @@ function gameOver(w) {
     const r = profileMatchEnd(won, Match.score[mySide], Game.kind);
     profileStatsAdd(won, Game.my, Game.stats.winners[mySide], Game.stats.faults[mySide], Sim.t);   // v2.23.5 lifetime Career stats
     prog += `<div><b>+${r.xp} XP</b>${r.levelUp ? ` · <span class="good">Level up! Level ${r.level}</span>` : ''}</div>`;
+    prog += gameOverCoins(won);   // v2.25 coins for a win
     if (Game.kind === 'ranked') {   // v2.5 ELO: the CPU's ELO for its level, an online opponent's from their hello
       let oppElo = Game.mode === 'single' ? CPU_ELO[Sim.cfg.diff] || 850 : (Net.peerElo != null ? Net.peerElo : ELO_START), teamElo;
       const E = Game.lobbyElos;
@@ -776,7 +777,7 @@ function loop(now) {
 function loopFrame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (dt > 0) fpsAvg += (1 / dt - fpsAvg) * 0.05;
-  if (app !== 'game') { renderPreview(dt, now); audioFrame(0); return; }
+  if (app !== 'game') { itemPicsPump(); renderPreview(dt, now); audioFrame(0); return; }   // (v2.25 item pictures, a few per frame)
   readInputs();
   if (Game.intro) introUpdate(dt);
   if (Replay.on) { replayFrame(dt); if (Game.mode === 'guest' || Game.mode === 'watch') handleEvents(); return; }   // v2.18 replay (the match waits)
@@ -816,6 +817,7 @@ requestAnimationFrame(loop);
   showLoading(false);
   app = 'menu'; showScreen('sHome');
   if (typeof rankedSeasonCheck === 'function' && rankedSeasonCheck()) renderProfileCard();   // v2.6 a new ranked season
+  coinsBoot();   // v2.25 the one-time starter coins
   setTimeout(whatsNewMaybe, 600);   // v2.4.1 the update log, once per new version
 })();
 

@@ -6,9 +6,9 @@
 // stars, flames) and alpha-blended matter (confetti, smoke). Simulated on the CPU (a few thousand at most), drawn with
 // one instanced call per pool. Emitters (rockets, fountains) live here too. API: PFX.spawn(opts), PFX.emit(opts),
 // PFX.update(dt), PFX.clear(); PFX.meshes are moved between scenes by fxSetHost (fx.js).
-const PT = {glow:0, spark:1, star:2, confetti:3, smoke:4, flame:5, ring:6, ember:7};
+const PT = {glow:0, spark:1, star:2, confetti:3, smoke:4, flame:5, ring:6, ember:7, heart:8, coin:9, bubble:10, petal:11};   // (v2.25 the third row: heart .. petal)
 function pfxAtlas() {
-  const C = 128, cv = document.createElement('canvas'); cv.width = C * 4; cv.height = C * 2; const x = cv.getContext('2d');
+  const C = 128, cv = document.createElement('canvas'); cv.width = C * 4; cv.height = C * 3; const x = cv.getContext('2d');   // (4 x 3 cells)
   const cell = (i, fn) => { x.save(); x.translate((i % 4) * C, Math.floor(i / 4) * C); fn(C); x.restore(); };
   const radial = (cx, cy, r, stops) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
   cell(0, c => { x.fillStyle = radial(c / 2, c / 2, c / 2, [[0, 'rgba(255,255,255,1)'], [0.25, 'rgba(255,255,255,.55)'], [0.6, 'rgba(255,255,255,.12)'], [1, 'rgba(255,255,255,0)']]); x.fillRect(0, 0, c, c); });
@@ -34,6 +34,28 @@ function pfxAtlas() {
   cell(6, c => { x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = c * 0.05; x.filter = 'blur(2px)'; x.beginPath(); x.arc(c / 2, c / 2, c * 0.42, 0, 7); x.stroke(); x.filter = 'none';
     x.fillStyle = radial(c / 2, c / 2, c / 2, [[0.75, 'rgba(255,255,255,0)'], [0.84, 'rgba(255,255,255,.35)'], [0.93, 'rgba(255,255,255,0)']]); x.fillRect(0, 0, c, c); });
   cell(7, c => { x.fillStyle = radial(c / 2, c / 2, c * 0.22, [[0, 'rgba(255,255,255,1)'], [0.5, 'rgba(255,255,255,.8)'], [1, 'rgba(255,255,255,0)']]); x.fillRect(0, 0, c, c); });
+  // v2.25 (shop effects) the third row
+  cell(8, c => {   // a heart, soft-edged, lighter at the top-left
+    x.beginPath(); const m = c / 2; x.moveTo(m, c * 0.84);
+    x.bezierCurveTo(c * 0.1, c * 0.52, c * 0.08, c * 0.18, c * 0.32, c * 0.18); x.bezierCurveTo(c * 0.44, c * 0.18, m, c * 0.28, m, c * 0.34);
+    x.bezierCurveTo(m, c * 0.28, c * 0.56, c * 0.18, c * 0.68, c * 0.18); x.bezierCurveTo(c * 0.92, c * 0.18, c * 0.9, c * 0.52, m, c * 0.84); x.closePath();
+    const g = x.createLinearGradient(c * 0.2, c * 0.15, c * 0.7, c * 0.85); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#c8c8c8');
+    x.fillStyle = g; x.filter = 'blur(1px)'; x.fill(); x.filter = 'none'; });
+  cell(9, c => {   // a coin face-on: rim, a raised inner disc, a shine (tinted gold by the colour)
+    const m = c / 2; x.fillStyle = '#b0b0b0'; x.beginPath(); x.arc(m, m, c * 0.42, 0, 7); x.fill();
+    const g = x.createLinearGradient(0, c * 0.15, 0, c * 0.85); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#bdbdbd');
+    x.fillStyle = g; x.beginPath(); x.arc(m, m, c * 0.34, 0, 7); x.fill();
+    x.strokeStyle = 'rgba(150,150,150,.9)'; x.lineWidth = c * 0.03; x.beginPath(); x.arc(m, m, c * 0.25, 0, 7); x.stroke();
+    x.fillStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.ellipse(c * 0.4, c * 0.36, c * 0.08, c * 0.04, -0.7, 0, 7); x.fill(); });
+  cell(10, c => {   // a soap bubble: clear middle, bright thin rim, a highlight
+    const m = c / 2; x.fillStyle = radial(m, m, c * 0.44, [[0, 'rgba(255,255,255,.04)'], [0.78, 'rgba(255,255,255,.12)'], [0.93, 'rgba(255,255,255,.85)'], [1, 'rgba(255,255,255,0)']]);
+    x.beginPath(); x.arc(m, m, c * 0.44, 0, 7); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.ellipse(c * 0.36, c * 0.33, c * 0.09, c * 0.05, -0.7, 0, 7); x.fill(); });
+  cell(11, c => {   // a petal: a long soft teardrop with a crease
+    x.beginPath(); x.moveTo(c / 2, c * 0.08); x.bezierCurveTo(c * 0.82, c * 0.32, c * 0.78, c * 0.8, c / 2, c * 0.92); x.bezierCurveTo(c * 0.22, c * 0.8, c * 0.18, c * 0.32, c / 2, c * 0.08); x.closePath();
+    const g = x.createLinearGradient(0, c * 0.08, 0, c * 0.92); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#d8d8d8');
+    x.fillStyle = g; x.filter = 'blur(1px)'; x.fill(); x.filter = 'none';
+    x.strokeStyle = 'rgba(190,190,190,.7)'; x.lineWidth = c * 0.02; x.beginPath(); x.moveTo(c / 2, c * 0.2); x.lineTo(c / 2, c * 0.82); x.stroke(); });
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; return t;
 }
 const PFX_VS = `
@@ -53,7 +75,7 @@ const PFX_FS = `
 uniform sampler2D map; varying vec2 vUv; varying vec4 vCol; varying float vTex;
 void main() {
   vec2 cell = vec2(mod(vTex, 4.0), floor(vTex / 4.0));
-  vec4 t = texture2D(map, vec2((cell.x + vUv.x) / 4.0, (1.0 - cell.y + vUv.y) / 2.0));   // (the canvas is flipped: row 0 is the top half)
+  vec4 t = texture2D(map, vec2((cell.x + vUv.x) / 4.0, (2.0 - cell.y + vUv.y) / 3.0));   // (the canvas is flipped: row 0 is the top third)
   gl_FragColor = vec4(vCol.rgb * t.rgb, vCol.a * t.a);
   if (gl_FragColor.a < 0.003) discard;
   #include <colorspace_fragment>

@@ -106,8 +106,20 @@
   #profName{font:italic 900 19px/1 var(--head);letter-spacing:.4px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #profInfo{color:var(--dim);font:600 11.5px var(--font);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .xp{height:5px;border-radius:3px;background:var(--well);margin-top:5px;overflow:hidden;display:block} #profBar{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent))}
-  .tnTabs{margin-right:min(296px,30.5vw)}
-  @media (max-width:1240px){.profCard{width:auto;padding:5px} .profTxt{display:none} .tnTabs{margin-right:60px} .tnLogo small{display:none}}
+  .tnCoins{margin-right:min(296px,30.5vw)}
+  @media (max-width:1240px){.profCard{width:auto;padding:5px} .profTxt{display:none} .tnCoins{margin-right:60px} .tnLogo small{display:none}}
+  /* v2.25 coins: the balance pill in the top bar, the coin icon, the daily card, the claim burst */
+  .tnCoins{flex:none;pointer-events:auto;display:flex;align-items:center;gap:7px;padding:6px 13px 6px 8px;border-radius:20px;background:rgba(10,4,50,.45);border:1px solid rgba(255,255,255,.18);font:800 16px var(--font);color:#fff;white-space:nowrap}
+  .coinIco{display:inline-block;width:20px;height:20px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#fff6b8,#ffc23d 45%,#b9780a);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25),0 0 0 1.5px #a86a06}
+  .hCard.daily{--g:linear-gradient(135deg,#ffd23d,#ff8a1f)} .hCard.daily .hCoin{display:grid;place-items:center;width:62px;height:62px;flex:none} .hCard.daily .hCoin .coinIco{width:46px;height:46px}
+  .hCard.daily:not(.ready){filter:saturate(.55) brightness(.92)} .hCard.daily.ready .hCoin .coinIco{animation:coinBob 1.6s ease-in-out infinite}
+  @keyframes coinBob{50%{transform:translateY(-4px) rotate(-8deg)}}
+  .coinFly{position:fixed;z-index:60;pointer-events:none;animation:coinFly .9s cubic-bezier(.2,.7,.3,1) forwards}
+  .toastMsg{position:fixed;right:22px;bottom:22px;z-index:70;max-width:360px;padding:12px 16px;border-radius:12px;background:rgba(10,4,50,.88);border:1px solid rgba(255,255,255,.2);
+    color:#fff;font:700 15px/1.35 var(--font);box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;transform:translateY(10px);transition:opacity .3s,transform .3s;pointer-events:none}
+  .toastMsg.on{opacity:1;transform:none}
+  @keyframes coinFly{to{transform:translate(var(--dx),var(--dy)) scale(.6);opacity:0}}
+  @media (prefers-reduced-motion:reduce){.hCard.daily.ready .hCoin .coinIco,.coinFly{animation:none}}
   /* ---------------- v2.13 menus: mode tiles, page headers, pickers ---------------- */
   .bigMenu{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:clamp(12px,1.6vw,20px);width:100%;max-width:1180px}
   .bigMenu>button{all:unset;box-sizing:border-box;pointer-events:auto;cursor:pointer;position:relative;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-end;
@@ -185,7 +197,7 @@
   .rkRewards{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
   .rkReward{all:unset;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line);text-align:center}
   .rkReward canvas{width:30px;height:45px;border-radius:15px 15px 6px 6px;box-shadow:0 0 0 2px rgba(255,255,255,.12)} .rkReward b{font-size:12px} .rkReward small{font-size:10.5px;color:var(--dim)}
-  .rkReward.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .rkReward.locked{opacity:.5;cursor:pointer} .rkReward .crownIcon{font-size:30px;line-height:45px}
+  .rkReward.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .rkReward.locked{opacity:.5;cursor:pointer} .rkReward .crownIcon{display:flex;justify-content:center;align-items:center;height:45px}
   .rkRes{display:flex;gap:14px;align-items:center;padding:12px 4px 4px;text-align:left;justify-content:center}
   .rkResTop{font-size:16px} .rkPromo{color:var(--good);font:italic 900 22px var(--head);text-transform:uppercase} .rkDemo{color:var(--bad);font:italic 900 20px var(--head);text-transform:uppercase}
   .tourItem{all:unset;pointer-events:auto;cursor:pointer;display:flex;gap:14px;align-items:center;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid transparent}
@@ -264,6 +276,41 @@
   .modeCard .btn{margin-top:14px}
   /* customize */
   #sCustom .wrap{gap:20px}
+  /* v2.25 item shop: deals + every item on the left, the preview and the buy panel on the right */
+  #sShop .wrap{gap:22px}
+  .shopMain{flex:1;min-width:0;overflow:auto;padding:2px 6px 10px 2px}
+  .shopSide{flex:0 0 clamp(290px,28vw,420px);min-width:0;display:flex;flex-direction:column;gap:12px;min-height:0}
+  .shopStage{flex:1;min-width:0;min-height:280px;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line2);background:radial-gradient(ellipse at 50% 88%,rgba(212,255,58,.14),transparent 58%),var(--well)}
+  .shopHead{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin:0 0 12px}
+  .shopHead h2{font:italic 800 clamp(26px,2.5vw,36px)/1 var(--head);margin:0}
+  .shopTimer{font-size:14px;color:#c9d2ff;background:var(--well);padding:5px 12px;border-radius:12px}
+  .shopDeals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:28px}
+  .shopDeal,.shopIt{position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;color:#fff;font:inherit;cursor:pointer;pointer-events:auto;background:var(--tile);transition:transform .12s}
+  .shopDeal{padding:12px;border-radius:14px;border:2px solid var(--c);box-shadow:0 5px 0 rgba(0,0,0,.35)}
+  .shopDeal:hover,.shopIt:hover{transform:translateY(-2px)} .shopDeal:focus-visible,.shopIt:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+  .shopDeal.sel,.shopIt.sel{outline:3px solid #fff;outline-offset:2px}
+  .shopArt{align-self:stretch;display:grid;place-items:center;border-radius:10px}
+  .shopDeal .shopArt{height:clamp(118px,11vw,156px);background:radial-gradient(circle at 50% 62%,color-mix(in srgb,var(--c) 42%,transparent),rgba(0,0,0,.25))}
+  .shopOff{position:absolute;top:10px;left:10px;z-index:1;background:var(--pop);font-weight:800;font-size:13px;padding:3px 8px;border-radius:4px;transform:skewX(-10deg)}
+  .shopRar{font-size:12px;font-weight:700;color:var(--c);letter-spacing:.04em;text-transform:uppercase;margin-top:9px}
+  .shopNm{font:700 21px/1.1 var(--head)}
+  .shopPrice{display:flex;align-items:center;gap:6px;margin-top:5px;font-weight:700;font-size:17px}
+  .shopPrice .coinIco{width:16px;height:16px} .shopPrice s{color:#9aa3d6;font-weight:400;font-size:14px}
+  .shopOwn{color:var(--accent);font-style:normal;font-weight:700}
+  .seg.shopCats{display:flex;margin-bottom:14px} .seg.shopCats button{font-size:clamp(14px,1.9vh,18px);padding:8px 13px}
+  .shopGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px}
+  .shopIt{padding:9px;border-radius:12px;border:1px solid var(--line2);border-bottom:3px solid var(--c)}
+  .shopIt .shopArt{height:96px;background:rgba(0,0,0,.18)}
+  .shopIt .shopNm{font-size:16px;margin-top:6px} .shopIt .shopPrice{font-size:15px;margin-top:2px}
+  .shopBuy{display:flex;flex-direction:column;gap:10px;padding:16px}
+  .shopSel{display:flex;flex-direction:column;gap:2px} .shopSel .shopRar{margin-top:0} .shopSel b{font:700 26px/1.1 var(--head)}
+  .shopBtn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px} .shopBtn .coinIco{width:18px;height:18px}
+  .btn.primary.shopBtn.confirm::before{background:var(--pop)} .btn.primary.shopBtn.confirm{color:#fff}
+  .shopSub{font-size:13px;color:#c9d2ff;text-align:center}
+  .shopPick{display:flex;flex-direction:column;gap:4px;text-align:center;color:#c9d2ff;padding:6px 0} .shopPick b{color:#fff;font:700 22px/1.1 var(--head)}
+  @media (max-width:1180px){ .shopDeals{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @media (max-width:820px){ #sShop .wrap{flex-direction:column} .shopSide{flex-basis:auto} }
+  @media (prefers-reduced-motion:reduce){ .shopDeal,.shopIt{transition:none} .shopDeal:hover,.shopIt:hover{transform:none} }
   .catList{display:flex;flex-direction:column;gap:6px;flex:0 0 180px}
   .catList .chip{position:relative;isolation:isolate;border:0;background:transparent;border-radius:0;text-align:left;padding:10px 16px;font:italic 800 19px/1 var(--head);text-transform:uppercase;letter-spacing:.5px;color:rgba(255,255,255,.8)}
   .catList .chip::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:8px;transform:skewX(-10deg);background:rgba(255,255,255,.08);transition:background .12s}
@@ -339,7 +386,7 @@
   #tryNote{position:absolute;top:10px;left:50%;transform:translate(-50%,-6px);opacity:0;pointer-events:none;transition:.2s;z-index:3;display:flex;align-items:center;gap:10px;
     background:rgba(12,18,32,.88);border:1px solid #f4c542;border-radius:12px;padding:8px 10px 8px 14px;font-size:13px;white-space:nowrap;max-width:94%}
   #tryNote.on{opacity:1;transform:translate(-50%,0);pointer-events:auto} #tryNote b{color:#f4c542} #tryNote small{color:var(--dim);margin-left:2px}
-  .sw.locked{opacity:.3;position:relative} .sw.locked::after{content:'🔒';position:absolute;inset:0;display:grid;place-items:center;font-size:12px}
+  .sw.locked{opacity:.3;position:relative} .sw.locked::after{content:'';position:absolute;inset:0;background:#fff;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 7V5a3.5 3.5 0 0 1 7 0v2' fill='none' stroke='black' stroke-width='1.8'/%3E%3Crect x='2.5' y='7' width='11' height='8' rx='2'/%3E%3C/svg%3E") center/12px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 7V5a3.5 3.5 0 0 1 7 0v2' fill='none' stroke='black' stroke-width='1.8'/%3E%3Crect x='2.5' y='7' width='11' height='8' rx='2'/%3E%3C/svg%3E") center/12px no-repeat}
   .emoteRow{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:5px 0} .emoteRow kbd{margin-right:4px}
   .emoteBtn{all:unset;pointer-events:auto;cursor:pointer;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.06);font-size:15px;border:1px solid transparent}
   .emoteBtn.on{border-color:var(--accent);background:rgba(212,255,58,.15)}
@@ -450,8 +497,9 @@
   /* v2.9 item tiles (top designs, shoes, finishes) */
   .itemTiles{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))} .itemTile{padding:8px 6px 7px;font-size:12px;position:relative;overflow:hidden;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.02) 55%,color-mix(in srgb,var(--rar,transparent) 38%,transparent))}
   .itemTile::after{content:'';position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--rar,transparent)}
-  .itemTile canvas, .itemTile .finThumb{display:block;margin:0 auto 5px} .finThumb{border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.14) inset,0 2px 8px rgba(0,0,0,.4)}
-  .emoThumb{display:flex;align-items:center;justify-content:center;margin:0 auto 5px;border-radius:14px;background:radial-gradient(circle at 40% 35%,rgba(255,255,255,.14),rgba(255,255,255,.03));line-height:1}
+  .itemTile canvas{display:block;margin:0 auto 5px}
+  .itemPic{border-radius:12px;background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.10),rgba(255,255,255,0) 70%)}
+  .lockIco{width:.95em;height:.95em;vertical-align:-.1em;margin-right:4px;opacity:.85}
   .itemTile small.rar{color:var(--rar,var(--dim));font-weight:800;letter-spacing:.3px}
   .autoChip{display:inline-block;margin:0 0 8px;font-size:12px}
   /* v2.9 ranked packs card */
@@ -695,6 +743,14 @@
     </div>
   </div></div>
 
+  <div class="screen backdrop" id="sShop"><div class="wrap">
+    <div class="shopMain" id="shopMain"></div>
+    <div class="shopSide">
+      <div class="stage shopStage" id="shopStage"></div>
+      <div class="shopBuy card" id="shopBuy"></div>
+    </div>
+  </div></div>
+
   <div class="screen backdrop" id="sAccount"><div class="wrap" style="flex-direction:column;max-width:860px;margin:0 auto">
     <div class="topbar"><h2>Career stats</h2><button class="btn small ghost" data-back>← Back</button></div>
     <div id="accTabs" style="margin-bottom:12px"></div>
@@ -748,9 +804,11 @@
     <button data-go="sMulti" data-tab="multi">Multiplayer</button>
     <button data-go="sPractice" data-tab="practice">Practice</button>
     <button data-go="sCustom" data-tab="custom">Customize</button>
+    <button data-go="sShop" data-tab="shop">Shop</button>
     <button data-go="sAccount" data-tab="stats">Career stats</button>
     <button class="tnGear" data-go="sSettings" data-tab="set" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width="3.6" stroke-dasharray="3.1 2.87"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button>
   </div>
+  <div class="tnCoins" id="coinPill" title="Coins"></div>
 </nav>
 <!-- v2.0 profile card (menus, top right) -->
 <button class="profCard" id="profCard"><span class="profAv" id="profAv">🥒</span><span class="profTxt"><span id="profName">ROOKIE</span><span id="profInfo">Level 1 · Rating 2.50</span><span class="xp"><span id="profBar"></span></span></span></button>
@@ -823,7 +881,9 @@
 <script src="src/core/sim.js"></script>
 <script src="src/core/ranking.js"></script>
 <script src="src/core/packs.js"></script>
+<script src="src/core/shop.js"></script>
 <script src="src/core/dynres.js"></script>
+<script src="src/core/aura.js"></script>
 <script src="src/settings.js"></script>
 <script src="src/render/assets.js"></script>
 <script src="src/render/cloth.js"></script>
@@ -841,6 +901,7 @@
 <script src="src/render/perf.js"></script>
 <script src="src/render/particles.js"></script>
 <script src="src/render/fx.js"></script>
+<script src="src/render/aura.js"></script>
 <script src="src/ui/menu.js"></script>
 <script src="src/ui/hud.js"></script>
 <script src="src/ui/tutorial.js"></script>
@@ -849,6 +910,8 @@
 <script src="src/ui/whatsnew.js"></script>
 <script src="src/ui/rankicons.js"></script>
 <script src="src/ui/packs.js"></script>
+<script src="src/ui/itempics.js"></script>
+<script src="src/ui/shop.js"></script>
 <script src="src/ui/ranked.js"></script>
 <script src="src/ui/lobbyhome.js"></script>
 <script src="src/vendor/supabase.js"></script>

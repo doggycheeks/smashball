@@ -2,7 +2,8 @@
 // Win ranked matches at Gold or above: every PACK_WINS wins earn a pack of your CURRENT rank (gold .. champion). A pack
 // holds PACK_CARDS rewards rolled by rarity (higher ranks roll rarer); an item you already own comes back as XP instead.
 // Items are cosmetics. Their ids are '<kind>:<value>': design (tops, bottoms and socks) | shoes | finish | hair | head |
-// glasses | neck | ears | watch | paddle (face pattern) | ball (skin) | trail | winfx | walkfx (v2.10: every category). Progress lives in S.prof (packWins, packs,
+// glasses | neck | ears | watch | paddle (face pattern) | ball (skin) | trail | winfx | walkfx (v2.10: every category) | aura (v2.25).
+// v2.25: every item here can also be bought for coins in the Shop (src/core/shop.js). Progress lives in S.prof (packWins, packs,
 // items), so it syncs with the account like the rest of the profile.
 const PACK_WINS = 8, PACK_CARDS = 3;
 const PACK_TIERS = ['gold', 'platinum', 'diamond', 'ruby', 'champion'];   // = RANKS ids from index 2 up
@@ -40,7 +41,15 @@ const PACK_ITEMS = [
   // v2.11 bottom / sock designs (laid out round the legs)
   ['bdesign:camo', 'Camo bottoms', 'common'], ['bdesign:checker', 'Checker bottoms', 'common'], ['bdesign:splatter', 'Paint splatter bottoms', 'rare'],
   ['bdesign:tiger', 'Tiger bottoms', 'rare'], ['bdesign:flames', 'Flame bottoms', 'epic'], ['bdesign:lightning', 'Lightning bottoms', 'epic'],
-  ['bdesign:galaxy', 'Galaxy bottoms', 'legendary'], ['bdesign:goldpipe', 'Gold piping', 'legendary']
+  ['bdesign:galaxy', 'Galaxy bottoms', 'legendary'], ['bdesign:goldpipe', 'Gold piping', 'legendary'],
+  // v2.25 shop launch: auras (look.aura), shoes, effects, paddle patterns, ball designs
+  ['aura:golddust', 'Gold Dust aura', 'common'], ['aura:frost', 'Frost aura', 'common'], ['aura:shadow', 'Shadow aura', 'rare'],
+  ['aura:electric', 'Electric aura', 'epic'], ['aura:rainbow', 'Rainbow aura', 'epic'], ['aura:ember', 'Ember aura', 'legendary'],
+  ['shoes:retro', 'Retro Runner shoes', 'rare'], ['shoes:knit', 'Knit shoes', 'rare'], ['shoes:strap', 'Strap Court shoes', 'epic'],
+  ['trail:smoke', 'Smoke trail', 'common'], ['trail:hearts', 'Hearts trail', 'rare'], ['trail:comet', 'Comet trail', 'epic'],
+  ['winfx:bubbles', 'Bubbles', 'common'], ['winfx:coins', 'Coin rain', 'rare'], ['winfx:shockwave', 'Shockwave', 'epic'],
+  ['walkfx:petals', 'Petal walkout', 'common'], ['walkfx:ice', 'Ice walkout', 'rare'], ['walkfx:pixel', 'Pixel walkout', 'epic'],
+  ['paddle:topo', 'Topo paddle', 'common'], ['paddle:aurora', 'Aurora paddle', 'rare'], ['ball:checker', 'Checker ball', 'common'], ['ball:lava', 'Lava ball', 'epic']
 ];
 const packItem = id => PACK_ITEMS.find(x => x[0] === id) || null;
 
