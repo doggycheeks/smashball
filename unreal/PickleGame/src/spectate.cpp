@@ -386,10 +386,10 @@ void Spectating::watchEvents(const std::vector<Json>& events, SpecOut& o) const 
   const Json ev = evFilter(events);
   if (ev.size()) watchSend(Json::obj({{"k", "ev"}, {"ev", ev}}), o);
 }
-double Spectating::watchSnapTs(const std::string& mode, double netTs, bool paused, double slowmo, double focus) {
+double Spectating::watchSnapTs(const std::string& mode, double netTs, bool paused, double slowmo) {
   if (mode == "guest") return netTs ? netTs : 1;
   if (paused) return 0.001;
-  return jsMax(0.001, (slowmo ? slowmo : 1) * (focus ? focus : 1));
+  return jsMax(0.001, slowmo ? slowmo : 1);
 }
 
 // ---------------------------------------------------------------- the spectator

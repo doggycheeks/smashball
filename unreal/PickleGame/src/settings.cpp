@@ -51,7 +51,7 @@ const Json& saveDefaults() {
       {"ballColor", "#f4d35e"}, {"ballSkin", ""}, {"court", "bluegreen"}, {"map", "random"}, {"diff", "medium"}, {"target", "11"},
       {"quality", "high"}, {"showFps", "off"}, {"style", "realistic"}, {"styleV18", 0}, {"autoMove", "on"}, {"physics", "on"}, {"trail", "on"},
       {"shake", "on"}, {"cine", "on"}, {"landMark", "on"}, {"camDist", 1}, {"keybinds", Json::obj({{"p1", Json::object()}, {"p2", Json::object()}})},
-      {"customModel", "on"}, {"customYaw", "front"}, {"customSize", 1}, {"seenVersion", ""}, {"rankFx", "on"}, {"aimMode", "mouse"}, {"focus", "on"},
+      {"customModel", "on"}, {"customYaw", "front"}, {"customSize", 1}, {"seenVersion", ""}, {"rankFx", "on"}, {"aimMode", "mouse"},
       {"volMaster", 0.8}, {"volMusic", 0.5}, {"volSfx", 0.9}, {"volAmb", 0.7}, {"musicTrack", "auto"},
       {"p2", p2Defaults()},
       {"format", "singles"}, {"bestOf", "1"}, {"venue", "random"}, {"localFormat", "singles"}, {"rallyCam", "on"},

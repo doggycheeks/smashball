@@ -256,7 +256,6 @@ function handleEvents() {
   Sim.events.length = 0;
 }
 
-const BATTLE_SLOW = 0.5;   // time scale while a kitchen-battle ball is coming at a local player
 // ---------- cameras + drawing ----------
 const _bp = new THREE.Vector3(), _spinAxis = new THREE.Vector3();
 
@@ -783,24 +782,8 @@ function loopFrame(now) {
   if (Replay.on) { replayFrame(dt); if (Game.mode === 'guest' || Game.mode === 'watch') handleEvents(); return; }   // v2.18 replay (the match waits)
   if (Game.mode === 'guest' || Game.mode === 'watch') { handleEvents(); guestFrame(dt); replayTick(); watchTick(); specTick(dt); return; }
   if (Game.intro || peersWaiting()) { handleEvents(); render(acc / TICK, dt); watchTick(); return; }   // (the walkout intro / v2.4.1 a player still loading: the match waits)
-  // focus slow-mo: time eases down while a local player's ball is arriving (offline modes only)
-  // v1.5.3: a kitchen-battle ball coming at you runs at half speed for its whole flight (the quick-time windows stay
-  // the same in game time, so they are twice as long in real time); eased in/out so nothing jumps
-  let want = 1, rate = 8;
-  if ((Game.mode === 'single' || Game.mode === 'local' || Game.mode === 'tutorial') && Match.state === 'rally') {
-    localSides().forEach((idx, k) => {
-      const m = HUD.meter[k], tp = m.pred != null ? meterTime(m) : null, i = Sim.players[idx].side;
-      if (Battle.active && Battle.by === 1 - i) {   // until just after your swing moment (or the first instant before a prediction exists)
-        if (tp != null ? tp > -0.15 : (Battle.last && Sim.t - Battle.last.t < 0.12)) { want = Math.min(want, BATTLE_SLOW); rate = 10; }
-      }
-      else if (S.focus !== 'off' && Match.lastHitter === 1 - i && tp != null && tp < 0.45 && tp > -0.2) want = Math.min(want, 0.55);
-    });
-  }
-  FX.focus = (FX.focus || 1) + (want - (FX.focus || 1)) * Math.min(1, dt * rate);
-  // v1.5.1: move faster in game time while time is slowed (0.55x slow-mo -> your player runs at ~0.8x real speed)
-  const boost = Math.pow(FX.focus, -0.6);
-  for (const i of localSides()) if (Sim.inputs[i]) Sim.inputs[i].boost = boost;   // (player indices)
-  const sdt = Game.paused ? 0 : dt * FX.slowmo * FX.focus * (Sim.cfg.speed || 1);   // (v2.18 Mini Pickleball runs faster)
+  // (v2.24.1: no slow motion before a shot any more - the focus / kitchen-battle slow-mo was removed, owner's call)
+  const sdt = Game.paused ? 0 : dt * FX.slowmo * (Sim.cfg.speed || 1);   // (v2.18 Mini Pickleball runs faster)
   if (Match.state !== 'over') {
     acc += sdt;
     let n = 0;

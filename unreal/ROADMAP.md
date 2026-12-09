@@ -42,7 +42,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   interpolation; PickleCore got the host's lag-compensated guest swings), replays, the game modes' flow (King of the
   Court, Survival rounds, MVP vote, Target Practice), the tutorial + free practice, online lobbies, custom tournaments,
   friends / presence / spectating (+ spectators on foot), the HUD (pop-ups, scoreboard text, meters, bars, contact
-  prediction, focus slow motion) and the sound logic (event -> sound cues, footsteps, music / ambience, volumes).
+  prediction, focus slow motion - both removed again in v2.24.1, owner's call) and the sound logic (event -> sound
+  cues, footsteps, music / ambience, volumes).
   3696 / 3696 PickleGame cases and 691 / 691 PickleCore cases match. Both now build with `-ffp-contract=off` (fused
   multiply-adds round differently from JavaScript). Every game decision is now in C++; what's left is the Unreal side.
   Pure drawing (three.js meshes, shaders, particles, the HTML menus) is not ported: Unreal redoes it (UMG, Niagara,

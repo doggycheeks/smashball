@@ -344,7 +344,6 @@ function renderSettings() {
   heading(p, 'Gameplay');
   row('Auto-move to the ball', setChips('autoMove', OPTS.onoff), 'Get close to the ball and your player is pulled onto the right spot (forehand or backhand), so near misses still connect');
   row('Landing marker', setChips('landMark', OPTS.onoff), 'Shows where a ball in the air will bounce');
-  row('Slow motion when hitting', setChips('focus', OPTS.onoff), 'Time slows as the ball reaches you (vs AI and 2 players)');
   row('Aim (vs AI / online)', setChips('aimMode', OPTS.aimMode), 'Keyboard: hold a direction while hitting (up = deep, down = short)');
   heading(p, 'Sound');
   row('Master volume', vol('volMaster'));

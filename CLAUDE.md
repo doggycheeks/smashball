@@ -138,10 +138,10 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   ends the battle. The AI's grade is set in `aiUpdate` (`DIFF.*.battle` crack point, `battlePerfect`).
 - (Removed in v2.3.) HUD: `hudBattle()` drew the shrinking ring from the timing-meter prediction; the target ring is the ball's own
   projected size (+10 px), so the closing ring lands on the ball at the moment to swing (smoothed like the meter).
-  A battle ball coming at a local player runs at `BATTLE_SLOW` (0.5, main.js) until just after the swing moment, in
+  (Removed in v2.24.1, no slow motion at all.) A battle ball coming at a local player ran at `BATTLE_SLOW` (0.5, main.js) until just after the swing moment, in
   offline modes, whatever the focus setting (windows: Perfect ~±90 ms, Good ~±200 ms real time). The host sends `Battle` (+ `Match.lastHitter`) in each snapshot (`bt`), so the guest gets the ring.
-- Focus slow-mo movement boost (v1.5.1): `Sim.inputs[i].boost = focus^-0.6` (set in main.js), applied to human speed +
-  acceleration in `driveHuman` -> ~0.8x real-time speed at the 0.55x slow-down.
+- (Removed in v2.24.1 with the focus slow motion.) Focus slow-mo movement boost (v1.5.1): `Sim.inputs[i].boost = focus^-0.6`
+  (set in main.js), applied to human speed + acceleration in `driveHuman`. sim.js still reads `inp.boost || 1`; nothing sets it now.
 
 ## v1.5.5
 - Kitchen battles need BOTH players within `BATTLE.zone` (kitchen + 1.0 m). v1.5.6: any shot starts one (dinks after the
@@ -967,6 +967,13 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   rank-FX anchor (`rig.crown`, `crownTips`, `crownR`) comes from the node extras `pb` (JSON: centre / tips / r per hair,
   offset per body type), placed with `headRestInv`. `cosTube` stays (fx.js uses it).
 
+## v2.24.1 (no slow motion before a shot)
+- Owner: remove the slow motion before a shot. Gone: the focus slow-mo (time eased to 0.55x while a local player's ball
+  arrived), the kitchen-battle `BATTLE_SLOW` (battles are off anyway), the movement boost, `FX.focus`, the contact-time
+  prediction that only drove them (`HUD.meter`, `meterTime`, `predictContactTime`), the Settings row and the `focus`
+  default (old saves keep an unused `focus` key). The finale's slow motion (`FX.slowmo`) and replays' slow speeds stay.
+  The Unreal port (PickleGame hud / settings / spectate) dropped the same. Don't bring it back without the owner.
+
 ## Supabase (v1.6)
 - `src/cloud.js` (+ vendored `src/vendor/supabase.js`, supabase-js 2.119.0 UMD): project
   `bzpugqbtftdnrxbgesjk`, publishable key in `CLOUD_URL` / `CLOUD_KEY`. Accounts are optional, email + password only
@@ -1102,7 +1109,6 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 
 ## Known limitations
 - Split-screen has no post-processing (bloom and grade only run with a single view).
-- The online guest doesn't get the focus slow motion.
 - The tutorial is single-player (mouse + keyboard controls only).
 - An imported custom model has no swing animation of its own: the paddle follows the hidden athlete's hand.
 
@@ -1110,7 +1116,6 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
 - **Paddle drawing:** the hitbox paddle follows the swing path; the DRAWN paddle is `AthleteRig.update()`'s return value,
   taken from the hand after IK (the body lunges/hops/crouches toward an out-of-reach paddle first). Never draw the
   hitbox pose directly or the paddle floats out of the hand. Paddle size = `PADDLE_SCALE` (per style) x height slider.
-- **Contact prediction** (`HUD.meter[k].pred`, `meterTime`) runs on game time (`Sim.t`); since v2.3 it is not drawn, it only drives the focus / kitchen-battle slow motion.
 - **Hidden screens/overlays** are only faded out. `.btn` sets `pointer-events:auto`, so index.html has a rule that
   turns clicks off for everything inside `.screen:not(.on)` / `.overlay:not(.on)`. Keep it, or invisible buttons
   (pause → Restart / Quit) catch clicks during play.

@@ -755,7 +755,7 @@ static Json run(const std::string& k, const Json& in) {
         else if (kk == "tick") {
           c.now += a.d(); c.paused = b.truthy(); const double slowmo = b.truthy() ? 0.5 : 1;
           sp.tick(a.d() / 1000, c, o);
-          sp.watchTick(c, [&] { return Json::obj({{"k", "st"}, {"n", ++snapN}}); }, Spectating::watchSnapTs(c.mode, netTs, c.paused, slowmo, 1), o);
+          sp.watchTick(c, [&] { return Json::obj({{"k", "st"}, {"n", ++snapN}}); }, Spectating::watchSnapTs(c.mode, netTs, c.paused, slowmo), o);
         }
         else if (kk == "events") sp.watchEvents(a.elems(), o);
         else if (kk == "net") sp.net(a, c, o);
@@ -833,14 +833,14 @@ static Json run(const std::string& k, const Json& in) {
   if (k == "HUD") {
     int np = in[1].toInt32(); std::string mode = in[2].s(); std::vector<int> local; for (auto& v : in[3].elems()) local.push_back(v.toInt32());
     Cfg cfg; cfg.diff = in[4].s(); cfg.target = 5; cfg.bestOf = in[5].toInt32(); cfg.practice = in[6].truthy();
-    bool focusOn = in[7].s() != "off"; std::string via = in[8].s();
-    std::vector<Look> looks; for (auto& l : in[9].elems()) { Look L; L.paddleShape = l[0].s(); L.height = l[1].d(); L.sig = l[2].s(); looks.push_back(L); }
-    std::vector<std::string> names, pnames; for (auto& v : in[10].elems()) names.push_back(v.s());
-    for (auto& v : in[11].elems()) pnames.push_back(v.s());
-    const Json& ops = in[12];
+    std::string via = in[7].s();
+    std::vector<Look> looks; for (auto& l : in[8].elems()) { Look L; L.paddleShape = l[0].s(); L.height = l[1].d(); L.sig = l[2].s(); looks.push_back(L); }
+    std::vector<std::string> names, pnames; for (auto& v : in[9].elems()) names.push_back(v.s());
+    for (auto& v : in[10].elems()) pnames.push_back(v.s());
+    const Json& ops = in[11];
     rng().seed(uint32_t(in[0].d())); setArenaColliders({});
     simInit(cfg, looks, std::vector<std::string>(np, "ai"));
-    Hud hud; hud.show(local); Focus fc; ChargeSlots ch; Held held[2] = {{false, 0}, {false, 0}}; double rtt = 0;
+    Hud hud; ChargeSlots ch; Held held[2] = {{false, 0}, {false, 0}}; double rtt = 0;
     bool coOn = false; Json hintOp; std::string pingTxt; double clock = 1000; std::optional<double> lastNow;
     bool loc = mode == "local"; const double W = 1280;
     Json out = Json::array(); long ticks = 0; size_t oi = 0;
@@ -862,7 +862,7 @@ static Json run(const std::string& k, const Json& in) {
       // ---- hudUpdate
       Scoreboard sb = scoreboard(names, pnames);
       if (mode == "host" || mode == "guest") pingTxt = pingText(rtt, via);
-      Hud::Tick tk = hud.update(op["dt"].d(), local);
+      Hud::Tick tk = hud.update(op["dt"].d());
       if (tk.calloutOff) coOn = false;
       if (tk.hintOff) hintOp = Json(0.0);
       Json modes = Json::array();
@@ -879,20 +879,15 @@ static Json run(const std::string& k, const Json& in) {
         const Athlete* a = size_t(kk) < local.size() ? &Sim.players[local[kk]] : nullptr;
         SigMeter sm = sigMeter(a, kk, loc);
         per.push(sm.show ? Json::array({sm.name, jsNumberToString(sm.fill) + "%", sm.full, sm.armed, sm.key, sm.right ? "auto" : "18px", sm.right ? "18px" : "auto"}) : Json(0.0));
-        const HudMeter& m = hud.meter[kk];
-        per.push(Json::array({m.pred ? Json(*m.pred) : Json::null(), m.pred ? Json(m.predSim) : Json::null(), m.contactAbs ? Json(*m.contactAbs) : Json::null(), m.reach}));
       }
       Json emo = Json::array();
       for (int i = 0; i < 4; i++) { auto t = hud.emoteStep(i, rd, true); emo.push(t ? Json(*t) : Json(0.0)); }
-      double b = fc.step(op["dt"].d(), mode, local, hud, focusOn);
-      for (auto& a : local) Sim.inputs[a].boost = b;
       if (ticks % 3 == 0) {
         auto pips = [&](int i) { std::string h; for (bool w : sb.pips[i]) h += std::string("<i class=\"") + (w ? "on" : "") + "\"></i>"; return h; };
         Json rec = Json::array({double(ticks), sb.call, sb.sinfo, sb.server == 0, sb.server == 1, pips(0), pips(1), pingTxt, coOn, hintOp.isUndef() ? Json::null() : hintOp});
         rec.push(modes[0]); rec.push(modes[1]);
-        for (int i = 0; i < 8; i++) rec.push(per[i]);
+        for (int i = 0; i < 6; i++) rec.push(per[i]);
         for (auto& e : emo.elems()) rec.push(e);
-        rec.push(fc.focus); rec.push(b);
         out.push(rec);
       }
     }

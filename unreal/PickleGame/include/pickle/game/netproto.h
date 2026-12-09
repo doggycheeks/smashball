@@ -21,7 +21,7 @@ Json diveToNet(const std::optional<Dive>& dv);
 std::optional<Dive> diveFromNet(const Json& o);
 
 // ---- host
-// the state message (also what spectators get, and what a replay records). slowmo = the host's focus slow motion (1 = none)
+// the state message (also what spectators get, and what a replay records). slowmo = the host's time scale (FX.slowmo: the finale's slow motion; 1 = none)
 Json snapshotObj(double slowmo = 1);
 // the events other machines need (hit info cut down). events: the browser-shaped events of the frame (eventJson on
 // each tick's Sim.events, right after the tick: a hit's info is the contact at that moment)

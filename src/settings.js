@@ -22,7 +22,7 @@ const P2_DEF = Object.assign({}, LOOK_DEF, {shirt:'#e11d48', shorts:'#1f2937', p
 const DEF = Object.assign({}, LOOK_DEF, {
   ballColor:'#f4d35e', ballSkin:'', court:'bluegreen', map:'random', diff:'medium', target:'11',
   // settings
-  quality:'high', showFps:'off', style:'realistic', styleV18:0, autoMove:'on', physics:'on', trail:'on', shake:'on', cine:'on', landMark:'on', camDist:1, keybinds:{p1:{}, p2:{}}, customModel:'on', customYaw:'front', customSize:1, seenVersion:'', rankFx:'on', aimMode:'mouse', focus:'on',
+  quality:'high', showFps:'off', style:'realistic', styleV18:0, autoMove:'on', physics:'on', trail:'on', shake:'on', cine:'on', landMark:'on', camDist:1, keybinds:{p1:{}, p2:{}}, customModel:'on', customYaw:'front', customSize:1, seenVersion:'', rankFx:'on', aimMode:'mouse',
   volMaster:0.8, volMusic:0.5, volSfx:0.9, volAmb:0.7, musicTrack:'auto',
   p2:P2_DEF,
   // v2.0 quick match setup, profile card, career

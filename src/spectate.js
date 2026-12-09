@@ -236,7 +236,7 @@ function watchTick() {   // every frame in a match: a snapshot every 1 / WATCH_H
   const now = performance.now(); if (now - Watch.lastSnap < 1000 / WATCH_HZ) return;
   Watch.lastSnap = now;
   const o = netSnapshotObj();
-  o.ts = Game.mode === 'guest' ? (Net.ts || 1) : Game.paused ? 0.001 : Math.max(0.001, (FX.slowmo || 1) * (FX.focus || 1));
+  o.ts = Game.mode === 'guest' ? (Net.ts || 1) : Game.paused ? 0.001 : Math.max(0.001, FX.slowmo || 1);
   watchSend(o);
 }
 function watchEvents(events) { if (!Watch.viewers.size) return; const ev = netEvFilter(events); if (ev.length) watchSend({k:'ev', ev}); }

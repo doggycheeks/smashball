@@ -1,6 +1,18 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-08 · v2.24.1 · PR (no-focus-slowmo) · no slow motion before a shot
+What: owner asked to remove the slow motion before a shot, from the game and the Unreal code. Removed the focus
+slow-mo (time slowed to 0.55x as your ball arrived), the kitchen-battle slow-mo, the movement boost that came with it,
+the contact-time prediction that only drove them, and the Settings row "Slow motion when hitting". The finale's slow
+motion and replay speeds are unchanged. Unreal: PickleGame's Focus / prediction / focus setting default gone, tests
+updated (3696 / 3696). sim-test 74 / 74.
+Files: src/main.js, src/ui/hud.js, src/ui/menu.js, src/settings.js, src/spectate.js, src/version.js, src/ui/whatsnew.js,
+unreal/PickleGame/{include/pickle/game/hud.h, include/pickle/game/spectate.h, include/pickle/game/netproto.h, src/hud.cpp,
+src/settings.cpp, src/spectate.cpp, test/*, README.md}, unreal/ROADMAP.md, CLAUDE.md, changes/doggycheeks.md
+Don't undo: the owner wants no slow motion before shots. Don't bring back FX.focus / BATTLE_SLOW / HUD.meter or the
+setting without asking them.
+
 ## 2026-12-08 · no game version (unreal/ only) · PickleGame part 2: every remaining game decision in C++
 What: owner asked to keep porting the rest of the game. New in unreal/PickleGame/: match flow (events, callouts,
 results card, ranked results, intros), match setup + weather roll, controls (charge, serve bar, aim, bindings), the
