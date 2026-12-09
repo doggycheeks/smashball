@@ -1,5 +1,6 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
+Working on: crowd fans + tutorial ball machine as Blender models (blender/build_crowd.py -> crowd.glb, ballmachine.glb). Branch doggycheeks/crowd-machine.
 
 ## 2026-12-09 · no game version (unreal/ only) · PR #57 · Unreal-ready asset export
 What: Unreal's glTF importer can't read webp textures (11 of 12 models require EXT_texture_webp) or m4a audio.
