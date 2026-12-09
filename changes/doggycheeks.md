@@ -1,6 +1,20 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
-Working on: Unreal port part 2 (unreal/PickleGame/: match flow, weather, replays, modes, tutorial, MVP vote, online protocol...). Branch doggycheeks/unreal-game-2.
+
+## 2026-12-08 · no game version (unreal/ only) · PickleGame part 2: every remaining game decision in C++
+What: owner asked to keep porting the rest of the game. New in unreal/PickleGame/: match flow (events, callouts,
+results card, ranked results, intros), match setup + weather roll, controls (charge, serve bar, aim, bindings), the
+online protocol (snapshots, events, guest clock / interpolation), replays, game modes' flow (King of the Court,
+Survival, MVP vote, Target Practice), tutorial + free practice, lobbies, tournaments, friends / presence / spectating
+(+ on foot), the HUD's text / meters / contact prediction / focus slow motion, and the sound logic (event -> sound
+cues, footsteps, music, volumes). PickleCore got one additive piece: the host's lag-compensated online guests. Tests:
+PickleGame 3696 / 3696, PickleCore 691 / 691. Both test scripts now build with -ffp-contract=off (clang's fused
+multiply-add rounded a 10.5% meter differently from JS).
+Files: unreal/PickleGame/**, unreal/PickleCore/{include/pickle/sim.h, src/sim.cpp, src/rules.cpp, test/*},
+unreal/ROADMAP.md, CLAUDE.md, changes/doggycheeks.md
+Don't undo: nothing in the browser game changed. If you change the logic in a JS file listed in CLAUDE.md's Unreal
+bullet (main.js, net.js, lobby.js, tour.js, spectate.js, hud.js, audio.js...), the C++ copy should follow (or say so in
+your log and I'll carry it over). Keep -ffp-contract=off in the test scripts.
 
 ## 2026-12-08 · no game version (unreal/ only) · PickleGame: the rest of the game's logic in C++ (part 1)
 What: owner asked to start translating the rest of the game into C++ for Unreal, kept separate from PickleCore. New
