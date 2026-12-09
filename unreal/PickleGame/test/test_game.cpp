@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include "pickle/constants.h"
 #include "pickle/game/camera.h"
@@ -22,6 +23,7 @@
 #include "pickle/game/input.h"
 #include "pickle/game/settings.h"
 #include "pickle/game/setup.h"
+#include "pickle/game/spectate.h"
 #include "pickle/game/survival.h"
 #include "pickle/game/tour.h"
 #include "pickle/game/tutorial.h"
@@ -669,6 +671,167 @@ static Json run(const std::string& k, const Json& in) {
           L.target ? Json(*L.target) : Json::null(), L.weatherPick, L.tour}), Tn.bodyHtml(S), over, tourInfo, app}));
     }
     return res;
+  }
+  if (k == "FRIENDS") {
+    const bool online = in[1].truthy(), signedIn = in[2].truthy(); const std::string myId = in[3].s(); const Json& cname = in[4];
+    const Json& presence = in[6]; const Json& rows = in[7]; const Json& dbErr = in[8]; const bool loadOn = in[9].truthy(); const Json& queue = in[10]; const Json& lob = in[11];
+    const Json& ctxs = in[13]; const Json& S = in[14];
+    auto rnd = mulberry(in[0].d());
+    rnd();   // (settings.js draws the guest name as it loads)
+    Friends F; F.anonId = friendsAnonId(rnd);
+    const std::string cn = signedIn && cname.truthy() ? cname.s() : "", id = signedIn ? myId : F.anonId;
+    const auto presJ = [](const Presence& p) {
+      return p.q.isUndef() ? Json::obj({{"st", p.st}, {"d", p.d}, {"wk", p.wk}}) : Json::obj({{"st", p.st}, {"q", p.q}, {"d", p.d}, {"wk", p.wk}});
+    };
+    PresenceCtx pc0; pc0.watchKey = Json::null();
+    Json track0 = Json::null();
+    if (online) { F.chOn = true; F.key = id; track0 = presencePayload(!signedIn, id, cn, S, "2.24.0", myPresence(pc0), 1765200000000.0); F.sync(presence); }
+    if (loadOn && online && signedIn) { if (dbErr.truthy()) F.loadFailed(dbErr.s()); else F.loaded(rows, myId); }
+    F.queue = queue.truthy() ? queue.toString() : ""; F.msg = in[12].s();
+    Json pres = Json::array(); Json who, wkey;
+    for (const Json& c : ctxs.elems()) {
+      MatchDescCtx md; md.mode = c["mode"].s(); md.kind = c["kind"].s(); md.cfg = c["cfg"]; md.players = int(c["players"].d()); md.lobby = c["lobby"].truthy(); md.peerName = c["peer"].s();
+      PresenceCtx pc; pc.inMatch = c["app"] == Json("game") || c["app"] == Json("loading"); pc.mode = md.mode; pc.specWho = c["who"].truthy() ? c["who"].s() : "";
+      pc.matchDesc = matchDesc(md); pc.watchKey = c["wkey"]; pc.queue = F.queue; pc.lobbyOn = lob["on"].truthy(); pc.lobbyAuto = lob["auto"].truthy();
+      pres.push(Json::array({presJ(myPresence(pc)), pc.matchDesc}));
+    }
+    PresenceCtx pm; pm.watchKey = Json::null(); pm.queue = F.queue; pm.lobbyOn = lob["on"].truthy(); pm.lobbyAuto = lob["auto"].truthy();
+    const Presence mine = myPresence(pm);
+    const Json track = online ? presencePayload(!signedIn, id, cn, S, "2.24.0", mine, 1765200000000.0) : Json::null();
+    const OnlineSummary os = F.summary(mine);
+    Json q = Json::object(); for (auto& e : os.q) q.set(e.first, e.second);
+    const Json all = F.all();
+    Json per = Json::array();
+    for (const Json& f : all.elems()) {
+      const FriendStatus st = friendStatus(f); const CanWatch w = canWatch(f, "2.24.0");
+      per.push(Json::array({Json::obj({{"cls", st.cls}, {"text", st.text}}), Json::obj({{"ok", w.ok}, {"why", w.why}}), friendRank(f), friendRank(f, true)}));
+    }
+    const FriendsView v = F.view(online, signedIn, "2.24.0", mine);
+    const auto icon = [](const std::string& rid, int size) { return "<RI " + rid + " " + std::to_string(size) + ">"; };
+    Json cards = Json::array();
+    for (size_t i = 0; i < all.size() && i < 3; i++) cards.push(F.cardHtml(all[i], "2.24.0", icon));
+    if (rows.size()) { Json f = rows[0]; f.set("on", Json::null()); cards.push(F.cardHtml(f, "2.24.0", icon)); }
+    return Json::array({F.anonId, online ? Json(F.key) : Json::null(), track0, F.online, F.list.isNullish() ? Json::null() : F.list, F.err,
+      Json::obj({{"n", os.n}, {"playing", os.playing}, {"watching", os.watching}, {"q", q}}), F.onlineText(true, mine), F.onlineText(false, mine), pres, track, all, per,
+      Json::array({v.refreshShown, v.note, v.list}), cards});
+  }
+  if (k == "WATCH" || k == "SPEC") {
+    const auto personsJ = [](const Spectating& sp) {
+      Json o = Json::array();
+      for (auto& p : sp.people) o.push(Json::array({p.sid, p.x, p.z, p.yaw, p.n, p.look, Json(p.src), p.t}));
+      return o;
+    };
+    const auto bodiesJ = [](const Spectating& sp) {
+      Json o = Json::array(); for (auto& b : sp.bodies) o.push(Json::array({b.sid, b.x, b.z, b.yaw, b.vx, b.vz})); return o;
+    };
+    const auto sentJ = [](int n, int at, const std::vector<std::string>& texts) {
+      Json o = Json::array();
+      for (int i = 0; i < n; i++) { Json a = Json::array(); if (i == at - 1) for (auto& t : texts) a.push(t); o.push(a); }
+      return o;
+    };
+    auto rnd = mulberry(in[0].d());
+    rnd(); friendsAnonId(rnd);   // (the browser draws the guest name and Friends.anonId as settings.js / spectate.js load)
+    Spectating sp; SpecCtx c; c.now = 1000; Json res = Json::array(); std::vector<bool> closed;
+    const auto closedJ = [&]() { Json o = Json::array(); for (bool b : closed) o.push(b); return o; };
+    if (k == "WATCH") {
+      const Json& init = in[6];
+      c.app = "game"; c.mode = init[0].s(); c.netMulti = init[1].truthy(); const double netTs = init[2].d();
+      c.signedIn = in[1].truthy(); c.cloudName = in[2].truthy() ? in[2].s() : "";
+      WatchMatch m; m.cfg = Json::obj({{"diff", "hard"}, {"target", 11}});
+      m.looks = Json::array({lookOf(Json::obj({{"shirt", "#123456"}, {"hair", "bun"}})), lookOf(Json::object())});
+      m.names = in[3]; m.pnames = in[4]; m.idx = int(in[5].d());
+      int snapN = 0;
+      for (const Json& op : in[7].elems()) {
+        const std::string kk = op[0].s(); const Json& a = op[1]; const Json& b = op[2];
+        SpecOut o; const int n0 = sp.watchGen;
+        if (kk == "start") sp.watchHostStart(c, m, rnd, o);
+        else if (kk == "open") sp.watchSocketOpen(int(a.d()) + 1);
+        else if (kk == "recv") sp.watchRecv(int(a.d()) + 1, b.s(), c, m, o);
+        else if (kk == "close") sp.watchClosed(int(a.d()) + 1, c, o);
+        else if (kk == "retry") sp.watchRetry(c, rnd, o);
+        else if (kk == "stop") sp.watchHostStop(o);
+        else if (kk == "tick") {
+          c.now += a.d(); c.paused = b.truthy(); const double slowmo = b.truthy() ? 0.5 : 1;
+          sp.tick(a.d() / 1000, c, o);
+          sp.watchTick(c, [&] { return Json::obj({{"k", "st"}, {"n", ++snapN}}); }, Spectating::watchSnapTs(c.mode, netTs, c.paused, slowmo, 1), o);
+        }
+        else if (kk == "events") sp.watchEvents(a.elems(), o);
+        else if (kk == "net") sp.net(a, c, o);
+        else if (kk == "mode") { c.mode = a.s(); c.app = b.s(); }
+        else if (kk == "reset") sp.reset(a.truthy());
+        while (int(closed.size()) < sp.watchGen) closed.push_back(false);
+        if (o.closeWatch) closed[size_t(o.closeWatch - 1)] = true;
+        Json urls = Json::array(); if (o.openWatch) urls.push(*o.openWatch); (void)n0;
+        Json timers = Json::array(); if (o.watchRetry) timers.push(15000);
+        Json toasts = Json::array(); for (auto& t : o.toasts) toasts.push(Json::array({t.first, t.second}));
+        Json net = Json::array(); for (auto& x : o.net) net.push(wire(x));
+        Json viewers = Json::array(); for (auto& v : sp.viewers) viewers.push(v);
+        Json names = Json::object(); for (auto& e : sp.names) names.set(std::to_string(e.first), e.second);
+        Json sids = Json::object(); for (auto& e : sp.sids) sids.set(std::to_string(e.first), e.second);
+        const auto badge = sp.watchBadge(c);
+        res.push(Json::array({sentJ(sp.watchGen, sp.watchGen, o.watchSend), urls, closedJ(), timers, o.track, net, toasts,
+          Json::array({sp.key, viewers, wire(names), sp.matchId, wire(sids)}), Json::array({badge.first, badge.second}), personsJ(sp), bodiesJ(sp), sp.border}));
+      }
+      return wire(res);
+    }
+    // SPEC: the spectator
+    c.app = "menu"; c.mode = "single"; c.netRole = in[2].truthy() ? in[2].s() : ""; c.S = in[3]; c.cloudName = in[1].truthy() ? in[1].s() : "";
+    std::vector<Box> boxes;
+    for (const Json& b : in[4].elems()) boxes.push_back(Box{V3(b["min"]["x"].d(), b["min"]["y"].d(), b["min"]["z"].d()), V3(b["max"]["x"].d(), b["max"]["y"].d(), b["max"]["z"].d())});
+    std::string fmsg; int pendingStarts = 0; std::set<std::string> keys; bool lockedNow = false;
+    for (const Json& op : in[5].elems()) {
+      const std::string kk = op[0].s(); const Json& a = op[1]; const Json& b = op[2]; const Json& cc = op[3];
+      SpecOut o; Json camOut = Json::null(); int unlocks = 0;
+      const auto resetSp = [&](bool all) { sp.reset(all); if (lockedNow) unlocks++; };   // (walkStop: the caller frees a locked pointer)
+      if (kk == "spectate") sp.spectate(a, "2.24.0", c, o);
+      else if (kk == "open") sp.specSocketOpen(int(a.d()) + 1);
+      else if (kk == "recv") sp.specRecv(int(a.d()) + 1, b.s(), c, rnd, o);
+      else if (kk == "close") sp.specClosed(int(a.d()) + 1, int(b.d()), c, o);
+      else if (kk == "giveup") { for (int g = 1; g <= sp.specGen; g++) sp.specGiveUp(g, c, o); }
+      else if (kk == "loaded") { if (pendingStarts > 0) { pendingStarts--; c.app = "game"; c.mode = "watch"; resetSp(false); sp.walkStart(boxes, rnd); sp.specLoaded(o); } }
+      else if (kk == "walk") {
+        c.now += a.d(); keys.clear(); for (auto& kn : b.keys()) keys.insert(kn); c.paused = cc.truthy();
+        const auto cam = sp.walkCamera(a.d() / 1000, keys, c, boxes);
+        camOut = cam ? Json::array({Json::array({cam->x, cam->y, cam->z}), Json::array({cam->pitch, cam->yaw, 0}), cam->fov}) : Json(false);
+        sp.tick(a.d() / 1000, c, o);
+      }
+      else if (kk == "mouse") {
+        const bool locked = op[4].truthy(); lockedNow = locked;
+        if (a == Json("down")) sp.mouseDown(c, locked, o); else if (a == Json("up")) sp.mouseUp(); else sp.mouseMove(b.d(), cc.d(), locked, c);
+      }
+      else if (kk == "keyV") { lockedNow = b.truthy(); sp.keyV(a.truthy(), b.truthy(), c, o); }
+      else if (kk == "replay") c.replay = a.truthy();
+      else if (kk == "tick") { c.now += a.d(); sp.tick(a.d() / 1000, c, o); }
+      else if (kk == "quit") { c.app = "menu"; sp.spectateStop(c, o); resetSp(true); }
+      if (o.quit) resetSp(true);
+      pendingStarts += int(o.start.size());
+      if (o.friendsMsgClear) fmsg = "";
+      if (o.ended) fmsg = *o.ended;
+      while (int(closed.size()) < sp.specGen) closed.push_back(false);
+      if (o.closeSpec) closed[size_t(o.closeSpec - 1)] = true;
+      Json urls = Json::array(); if (o.openSpec) urls.push(*o.openSpec);
+      Json timers = Json::array(); if (o.giveUp) timers.push(20000);
+      Json starts = Json::array(); for (auto& w : o.start) starts.push(Json::array({"watch", wire(Json::obj({{"cfg", w["cfg"]}, {"watch", w}}))}));
+      Json snaps = Json::array(); for (auto& x : o.snaps) snaps.push(wire(x));
+      Json evs = Json::array(); for (auto& x : o.events) evs.push(x);
+      Json loading = Json::array(); for (auto& x : o.loading) loading.push(x);
+      Json screens = Json::array(); if (o.ended) screens.push("sFriends");
+      res.push(Json::array({sentJ(sp.specGen, sp.specGen, o.specSend), urls, closedJ(), timers, starts, snaps, evs, loading, screens, o.quit ? 1 : 0, o.netClose ? 1 : 0,
+        c.netRole.empty() ? Json::null() : Json(c.netRole), fmsg, Json::array({false}), o.hint ? Json(*o.hint) : Json::null(),
+        Json::array({o.pointerLock ? 1 : 0, (o.pointerUnlock ? 1 : 0) + unlocks}),
+        Json::array({sp.specKey, sp.who, sp.specMatchId.isNullish() ? Json("__undefined__") : sp.specMatchId, sp.pending.truthy(), sp.loadingMatch}),
+        Json::array({sp.on, sp.fp, sp.sid.empty() ? Json::null() : Json(sp.sid), sp.x, sp.z, sp.yaw, sp.pitch, sp.vx, sp.vz, sp.dragging}),
+        camOut, personsJ(sp), bodiesJ(sp), sp.border, c.app}));
+    }
+    return wire(res);
+  }
+  if (k == "LOCALECMP") {
+    Json o = Json::array(); for (const Json& pr : in.elems()) o.push(localeCompareLower(pr[0].s(), pr[1].s())); return o;
+  }
+  if (k == "SPECPOSTS") {
+    Json o = Json::array();
+    for (auto& p : specBorderPosts()) o.push(Json::array({double(float(p.first)), double(float(p.second))}));
+    return o;
   }
   return Json("unknown case kind " + k);
 }

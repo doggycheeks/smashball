@@ -1029,4 +1029,230 @@ for (let n = 0; n < 40; n++) {
   emitCase('TOUR', [seed, host, me, now, opt, wire({venue:S.venue, prof:S.prof}), wire(ops)], res);
 }
 
+
+// ---------------------------------------------------------------- friends, presence, spectating (src/spectate.js + src/specwalk.js)
+// The random ids (Math.random().toString(36)) are swapped for the C++'s specRandId (see spectate.h); friendsTrack counts its calls.
+const SPEC_SRC = readFile('src/settings.js') + '\n' + slice('src/lobby.js', 'const lookOf =', '\n') + '\n' + slice('src/ui/profile.js', 'const xpStep', 'function profName') + '\n' +
+  slice('src/ui/profile.js', 'const esc0 =', '\n') + '\n' + slice('src/net.js', 'function netEvFilter', 'function netHostInput') + '\n' +
+  'function specRid(n) { let s = ""; for (let i = 0; i < n; i++) s += "0123456789abcdefghijklmnopqrstuvwxyz"[Math.floor(Math.random() * 36)]; return s; }\n' +
+  (readFile('src/spectate.js') + '\n' + readFile('src/specwalk.js')).replace(/Math\.random\(\)\.toString\(36\)\.slice\(2, (\d+)\)/g, (_, e) => 'specRid(' + (e - 2) + ')')
+    .replace('function friendsTrack(now) {', 'function friendsTrack(now) { trackCalls.n++;') +
+  '\nreturn {Friends, Watch, Spec, SPW, friendsPresenceStart, myPresence, matchDesc, friendsTrack, onlineSummary, onlineText, friendsLoad, friendsAll, friendStatus, canWatch, friendRank,' +
+  ' renderFriends, friendCard, watchHostStart, watchHostStop, watchBadge, watchTick, watchEvents, spectate, spectateStop, specWalkStart, specWalkCamera, specTick, specNet, specReset, specBorderShow, S:() => S};';
+if ((SPEC_SRC.match(/specRid\(/g) || []).length !== 5 || !SPEC_SRC.includes('trackCalls.n++')) throw new Error('spectate.js patch');
+function specRig(seed) {
+  const els = {}, cls = () => { const c = new Set(); return {add:x => c.add(x), remove:x => c.delete(x), contains:x => c.has(x), toggle:(x, f) => (f ? c.add(x) : c.delete(x))}; };
+  const el = id => els[id] || (els[id] = {id, textContent:'', innerHTML:'', value:'', style:{}, classList:cls(), children:[], addEventListener() {}, appendChild() {}, querySelectorAll:() => []});
+  const log = {}, timers = [], sockets = [], handlers = {}, chans = [];
+  const clearLog = () => Object.assign(log, {net:[], toasts:[], starts:[], snaps:[], loading:[], screens:[], quit:0, netClose:0, hint:null, lock:0, unlock:0});
+  clearLog();
+  const ctx2d = {font:'', fillStyle:'', textAlign:'', textBaseline:'', measureText:t => ({width:t.length * 20}), beginPath() {}, roundRect() {}, rect() {}, fill() {}, fillText() {}};
+  const env = {document:{getElementById:el, querySelectorAll:() => [], createElement:() => ({width:0, height:0, getContext:() => ctx2d}), pointerLockElement:null, exitPointerLock() { log.unlock++; }},
+    $:el, els, localStorage:{getItem:() => null, setItem() {}}, save() {}, performance:{now:() => env.now}, Date:{now:() => 1765200000000}, now:1000,
+    setTimeout:(f, ms) => { timers.push({f, ms, done:false}); return timers.length; }, clearTimeout:id => { if (id && timers[id - 1]) timers[id - 1].done = true; },
+    setInterval:() => 1, clearInterval() {}, WebSocket:function (url) { const s = {url, readyState:0, sent:[], closed:false, send(x) { this.sent.push(x); }, close() { this.closed = true; this.readyState = 3; }}; sockets.push(s); return s; },
+    GAME_SERVER:'', GAME_VERSION:'2.24.0', app:'menu', UI:{screen:'x'}, Game:{mode:'single', paused:false, kind:'casual', lobby:null, names:['You', 'CPU'], pnames:null}, Replay:{on:false},
+    FX:{replay:false, slowmo:1, focus:1}, Net:{role:null, multi:null, ts:1, peerName:''}, Sim:{cfg:null, players:[], events:[]}, Lobby:{on:false, auto:null}, isDoubles() {},
+    Cloud:{sb:null, user:null, profile:null}, cloudName:() => env.Cloud.profile ? env.Cloud.profile.username : null, goSignIn() {}, rankIcon:(id, size) => '<RI ' + id + ' ' + size + '>',
+    localSides:() => [env.idx], idx:0, snapN:0, netSnapshotObj:() => ({k:'st', n:++env.snapN}), netGuestSnapshot:m => log.snaps.push(wire(m)), netSend:(ch, m) => log.net.push(wire(m)),
+    netClose() { log.netClose++; env.Net.role = null; }, showLoading:(on, t) => log.loading.push(on ? ['show', t] : ['hide']), setLoading:(p, t) => log.loading.push([p, t]),
+    showScreen:id => log.screens.push(id), showMsg:(a, b) => log.toasts.push([a, b]), quitToMenu() { log.quit++; env.app = 'menu'; env.api.specReset(true); },
+    startMatch:(m, o) => { log.starts.push([m, wire(o)]); return new Promise(res => env.pendingStarts.push(res)); }, pendingStarts:[], hudHint:h => { log.hint = h; },
+    keys:{}, renderer:{domElement:{addEventListener:(t, f) => { handlers['canvas:' + t] = f; }, requestPointerLock() { log.lock++; }}}, addEventListener:(t, f) => { handlers[t] = f; },
+    scene:{add() {}, remove() {}}, Clock:{tickStart:0, span:0}, readyPose:() => ({}), makeAthlete:() => ({}),
+    AthleteRig:function () { this.root = new THREE.Group(); this.update = () => {}; }, THREE:globalThis.THREE, trackCalls:{n:0}, log, clearLog, timers, sockets, handlers, chans};
+  env.Math = Object.create(Math); env.Math.random = mulberry32(seed);   // (its own generator: three.js draws Math.random for every object's uuid)
+  env.api = new Function('scope', 'with (scope) {\n' + SPEC_SRC + '\n}')(new Proxy(env, {has:(t, k) => k in t, get:(t, k) => t[k], set:(t, k, v) => { t[k] = v; return true; }}));
+  return {api:env.api, env};
+}
+const fireTimers = (env, ms) => { for (const t of env.timers) if (!t.done && t.ms === ms) { t.done = true; t.f(); } };
+const SPEC_IDS = ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u9', 'u10', 'u11', 'u12'];
+const SPEC_NAMES = ['Sam', 'sam', 'Zed', 'ann', 'Ann B', 'ann_b', 'ann-b', 'x.y', 'Bob1', 'bob', null, 'Dink Dawson', 'A<b>', 'A very long name for a friend here', '🥒 Pickle',
+  'Élodie', 'elodie', 'émile', 'Ñora', 'nora', 'Łukasz', '🎾 Ace'];
+const specMeta = (id, anon) => ({id, anon, n:pick(SPEC_NAMES), v:chance(0.85) ? '2.24.0' : '2.0.0', st:pick(['menu', 'match', 'match', 'queue', 'watch']), q:pick([null, 'casual', 'ranked', 'ranked2', 'lobby']),
+  d:pick(['vs CPU · Pro', '', 'In queue · Ranked 1v1', undefined, 'Watching x', 'Online lobby']), wk:pick([null, 'wabc123', '', 'wq<>&']), av:pick([undefined, '🎾', '']), ab:pick([undefined, '#123456'])});
+for (let n = 0; n < 50; n++) {
+  const seed = 11000 + n, online = n % 9 !== 8, signedIn = n % 7 !== 6, myId = 'u' + RInt(1, 12);
+  const {api, env} = specRig(seed), F = api.Friends;
+  const cname = pick(['Pat', null, 'Ana Banana']);
+  env.Cloud = {sb:online ? {channel:(name, o) => { const ch = {name, key:o.config.presence.key, h:{}, on(t, f, cb) { ch.h[f.event] = cb; return ch; }, subscribe(cb) { cb('SUBSCRIBED'); return ch; },
+    track:p => { env.log.track = wire(p); return Promise.resolve(); }, presenceState:() => env.presence}; env.chans.push(ch); return ch; }, removeChannel() {},
+    from:() => ({select:() => ({limit:() => env.dbErr ? Promise.resolve({error:{message:env.dbErr}}) : Promise.resolve({data:env.rows, error:null})})})} : null,
+    user:signedIn ? {id:myId} : null, profile:signedIn && cname ? {username:cname} : null};
+  const S = api.S(); const sv = {guestName:pick([undefined, 'Guesty', '']), avatar:pick([undefined, '🎾']), avatarBg:pick([undefined, '#ff00ff'])};
+  for (const k of Object.keys(sv)) if (sv[k] !== undefined) S[k] = sv[k];
+  const presence = {};
+  for (let i = RInt(0, 9); i > 0; i--) { const id = chance(0.15) ? 'anon-' + RInt(100, 999) : pick(SPEC_IDS.concat([myId])); const metas = []; for (let j = RInt(1, 2); j > 0; j--) metas.push(specMeta(chance(0.9) ? id : pick([undefined, 'u99']), id.startsWith('anon'))); presence[id] = metas; }
+  env.presence = presence;
+  const rows = [];
+  for (let i = RInt(0, 8); i > 0; i--) rows.push({id:chance(0.1) ? myId : pick(SPEC_IDS), username:pick(SPEC_NAMES), xp:pick([undefined, null, 0, 350, '1200', 'abc', 9000]), elo:pick([null, undefined, 640, '812.6', 'abc', 1450.4]),
+    rank:pick([null, 0, 3, 6, 7, -1, 2.5, '4']), games:pick([0, 3, 10, 25, null, '12']), king:pick([true, false, null, 1]), elo2:pick([null, 900, 1700]), rank2:pick([null, 1, 5]), games2:pick([0, 4, 15, undefined]),
+    av:pick([null, '🎾', '']), ab:pick([null, '#123456'])});
+  env.rows = wire(rows); env.dbErr = chance(0.12) ? pick(['permission denied', 'timeout']) : null;
+  api.friendsPresenceStart(); fireTimers(env, 0);
+  const track0 = env.log.track || null; env.log.track = null;
+  if (online) { const ch = env.chans[env.chans.length - 1]; ch.h.sync(); }
+  const loadOn = chance(0.85); if (loadOn) { api.friendsLoad(true); drainMicrotasks(); }
+  F.queue = pick([null, null, 'casual', 'ranked2', 'weird']); env.Lobby = {on:chance(0.2), auto:chance(0.5) ? {n:2} : null};
+  F.msg = pick(['', '', 'x left the match.', '<b>bye</b>']);
+  const ctxs = [], pres = [];
+  for (let i = 0; i < 4; i++) {
+    const c = {app:pick(['menu', 'game', 'loading']), mode:pick(['single', 'watch', 'host', 'guest', 'local', 'tutorial']), kind:pick(['casual', 'career', 'ranked']), lobby:chance(0.2),
+      cfg:pick([null, {diff:pick(['easy', 'legend', 'nope'])}, {diff:'hard', practice:true}]), players:pick([2, 4]), peer:pick(['', 'Rival']), who:pick([null, 'Sam']), wkey:pick([null, 'wkey1'])};
+    Object.assign(env, {app:c.app}); Object.assign(env.Game, {mode:c.mode, kind:c.kind, lobby:c.lobby}); env.Sim.cfg = c.cfg; env.Sim.players = new Array(c.players).fill({}); env.Net.peerName = c.peer;
+    api.Spec.who = c.who; api.Watch.key = c.wkey;
+    ctxs.push(c); pres.push([wire(api.myPresence()), api.matchDesc()]);
+  }
+  env.app = 'menu'; env.Game.mode = 'single';
+  api.friendsTrack(true); fireTimers(env, 0); const track = env.log.track || null;
+  const all = api.friendsAll();
+  const per = all.map(f => [api.friendStatus(f), api.canWatch(f), api.friendRank(f), api.friendRank(f, true)]);
+  env.els.frNote = null; env.els.frList = null; api.renderFriends();
+  const view = [!env.els.frRefresh.classList.contains('hidden'), env.els.frNote.textContent + env.els.frNote.innerHTML, env.els.frList.innerHTML];
+  const cards = []; for (const f of all.slice(0, 3)) { api.friendCard(f); cards.push(env.els.frCardBody.innerHTML); }
+  if (rows.length) { api.friendCard(wire(Object.assign({}, rows[0], {on:null}))); cards.push(env.els.frCardBody.innerHTML); }
+  emitCase('FRIENDS', [seed, online, signedIn, myId, cname, sv, presence, env.rows, env.dbErr, loadOn, F.queue, env.Lobby, F.msg, ctxs, wire(S)],
+    [F.anonId, F.key, track0, wire(F.online), wire(F.list ?? null), F.err, wire(api.onlineSummary()), api.onlineText(true), api.onlineText(false), pres, track, wire(all), wire(per), view, cards]);
+}
+const specPeople = SPW => [...SPW.people.values()].map(p => [p.sid, p.x, p.z, p.yaw, p.n, wire(p.look), p.src, p.t]);
+const specBodiesOut = SPW => [...SPW.bodies.entries()].map(([sid, b]) => [sid, b.x, b.z, b.yaw, b.ath.vel.x, b.ath.vel.z]);
+const specLook = () => pick([undefined, {shirt:'#ff0000', hair:'bun'}, {shirt:'#00ff00'}, null]);
+const specEvents = () => { const ev = []; for (let i = RInt(0, 4); i > 0; i--) ev.push(pick([{type:'hit', side:1, idx:0, info:{power:0.7, type:'drive', dtc:0.01, edge:false, sweet:0.9, extra:1}}, {type:'ball', e:{type:'bounce', x:1}},
+  {type:'ball', e:{type:'roll'}}, {type:'sound', n:1}, {type:'rallyEnd', w:0}, {type:'sig', idx:1}, {type:'emote', e:2}])); return ev; };
+// the watched player: its watch room + the spectators' bodies it collects
+for (let n = 0; n < 40; n++) {
+  const seed = 12000 + n, {api, env} = specRig(seed), W = api.Watch, SPW = api.SPW;
+  const cname = pick(['Pat', null]), signedIn = n % 10 !== 9;
+  env.Cloud = {sb:null, user:signedIn ? {id:'me'} : null, profile:cname ? {username:cname} : null};
+  env.app = 'game'; env.Game.mode = pick(['single', 'host', 'guest', 'single']); env.Net.multi = chance(0.3) ? {} : null; env.Net.ts = pick([1, 0.5, 0]);
+  env.Game.names = pick([['You', 'CPU'], ['You + Ana', 'Bo + Cy'], ['Ana + You', 'CPU'], null]); env.Game.pnames = pick([null, ['You', 'CPU', 'P3', null]]);
+  env.Sim.cfg = {diff:'hard', target:11}; env.Sim.players = [{look:{shirt:'#123456', hair:'bun'}}, {look:null}]; env.idx = pick([0, 1]);
+  const init = [env.Game.mode, !!env.Net.multi, env.Net.ts];
+  const ops = [], res = [];
+  const go = op => {
+    ops.push(op);
+    RUN_W(op);
+  };
+  const RUN_W = op => {
+    env.clearLog(); env.trackCalls.n = 0; const sent0 = env.sockets.map(s => s.sent.length), n0 = env.sockets.length, t0 = env.timers.length;
+    const [kk, a, b] = op;
+    if (kk === 'start') api.watchHostStart();
+    else if (kk === 'open') env.sockets[a].readyState = 1;
+    else if (kk === 'recv') env.sockets[a].onmessage({data:b});
+    else if (kk === 'close') env.sockets[a].onclose({code:1000});
+    else if (kk === 'retry') fireTimers(env, 15000);
+    else if (kk === 'stop') api.watchHostStop();
+    else if (kk === 'tick') { env.now += a; env.Game.paused = !!b; env.FX.slowmo = b ? 0.5 : 1; api.specTick(a / 1000); api.watchTick(); }
+    else if (kk === 'events') api.watchEvents(a);
+    else if (kk === 'net') api.specNet(a);
+    else if (kk === 'mode') { env.Game.mode = a; env.app = b; }
+    else if (kk === 'reset') api.specReset(a);
+    const sent = env.sockets.map((s, i) => s.sent.slice(sent0[i] || 0));
+    api.watchBadge();
+    res.push([sent, env.sockets.slice(n0).map(s => s.url), env.sockets.map(s => s.closed), env.timers.slice(t0).map(t => t.ms), env.trackCalls.n, env.log.net, env.log.toasts,
+      [W.key, [...W.viewers], wire(W.names), W.matchId, wire(W.sids || {})], [env.els.watchers.classList.contains('on'), env.els.watchers.textContent],
+      specPeople(SPW), specBodiesOut(SPW), !!SPW.border]);
+  };
+  go(['start']);
+  for (let k = 0; k < 30; k++) {
+    const r = RI(), cur = env.sockets.length;
+    if (r < 0.05) go(['start']);
+    else if (r < 0.12 && cur) go(['open', cur - 1]);
+    else if (r < 0.5 && cur) {
+      const from = RInt(1, 6), sock = chance(0.9) ? cur - 1 : RInt(0, cur - 1);
+      const msg = pick([{_srv:'hello'}, {_srv:'join', id:from}, {_srv:'join', id:from}, {_srv:'leave', id:pick([from, RInt(1, 6), '3'])},
+        {k:'whi', n:pick(['Viewer', null, 'A very long viewer name indeed', 'ann']), sid:pick(['s' + from, undefined, 's1']), look:specLook()}, {k:'wpos', sid:'s' + from, x:R(-9, 9), z:R(-12, 12), yaw:R(-3, 3)},
+        {k:'wpos', sid:'s' + from, x:'2.5', z:'1', yaw:'x'}]);
+      const raw = msg._srv ? JSON.stringify(msg) : pick([from + '|', from + '|', 'x|', '123456|']) + JSON.stringify(msg);
+      go(['recv', sock, chance(0.04) ? pick(['garbage', 'null', '"s"', '3|[1]']) : raw]);
+    }
+    else if (r < 0.56 && cur) go(['close', chance(0.8) ? cur - 1 : RInt(0, cur - 1)]);
+    else if (r < 0.6) go(['retry']);
+    else if (r < 0.63) go(['stop']);
+    else if (r < 0.8) go(['tick', pick([16, 40, 60, 200, 1500, 4000]), pick([0, 0, 0, 1])]);
+    else if (r < 0.86) go(['events', specEvents()]);
+    else if (r < 0.94) go(['net', pick([{k:'specs', l:[['p1', 1.234, 5.678, 0.5], ['p2', null, 2, 1], 'bad', [SPW.sid, 0, 0, 0]]}, {k:'specs', l:'x'}, {k:'speclook', sid:'p1', n:'Peer one', look:{shirt:'#abcdef'}}, {k:'speclook', n:'nosid'}])]);
+    else if (r < 0.97) go(['mode', pick(['single', 'host', 'guest', 'watch']), pick(['game', 'game', 'menu'])]);
+    else go(['reset', chance(0.5)]);
+  }
+  emitCase('WATCH', [seed, signedIn, cname, env.Game.names, env.Game.pnames, env.idx, init, wire(ops)], res);
+}
+// the spectator: joining, the match feed, walking round the court, the other spectators' bodies
+for (let n = 0; n < 40; n++) {
+  const seed = 13000 + n, {api, env} = specRig(seed), SP = api.Spec, SPW = api.SPW;
+  const cname = pick(['Pat', null]);
+  env.Cloud = {sb:null, user:{id:'me'}, profile:cname ? {username:cname} : null};
+  env.Net.role = pick([null, null, 'host']); env.Game.mode = 'single'; const role0 = env.Net.role;
+  const S = api.S(); S.shirt = pick(['#112233', '#ffffff']);
+  const boxes = []; for (let i = RInt(0, 5); i > 0; i--) { const x = R(2, 9), z = R(-12, 12), w = R(0.2, 3), d = R(0.2, 3), y = pick([-0.5, 0, 0.3, 1.9]); boxes.push({min:{x, y, z}, max:{x:x + w, y:y + R(0.1, 2.5), z:z + d}}); }
+  Arena.boxes = boxes;
+  const friend = () => ({id:'u2', name:pick(['Ann', 'Bo Bo', null]), on:chance(0.9) ? {st:'match', v:chance(0.92) ? '2.24.0' : '2.0.0', wk:pick(['wroom1', 'wroom1', 'wroom2', 'w a/b', '']), d:'vs CPU'} : null});
+  const ops = [], res = [];
+  const go = op => { ops.push(op); RUN_S(op); };
+  const cam = {position:{set(x, y, z) { cam.p = [x, y, z]; }}, rotation:{set(a, b, c, o) { cam.r = [a, b, c, o]; }}, fov:60, updateProjectionMatrix() {}, userData:{}};
+  const RUN_S = op => {
+    env.clearLog(); const sent0 = env.sockets.map(s => s.sent.length), n0 = env.sockets.length, t0 = env.timers.length, ev0 = env.Sim.events.length; let camOut = null;
+    const [kk, a, b, c] = op;
+    if (kk === 'spectate') api.spectate(a);
+    else if (kk === 'open') env.sockets[a].readyState = 1;
+    else if (kk === 'recv') env.sockets[a].onmessage({data:b});
+    else if (kk === 'close') env.sockets[a].onclose({code:b});
+    else if (kk === 'giveup') fireTimers(env, 20000);
+    else if (kk === 'loaded') { const res0 = env.pendingStarts.shift(); if (res0) { env.app = 'game'; env.Game.mode = 'watch'; api.specReset(); api.specWalkStart(); res0(); drainMicrotasks(); } }
+    else if (kk === 'walk') {
+      env.now += a; env.keys = a ? b : {}; env.Game.paused = !!c; cam.p = null; cam.r = null; cam.fov = 60;
+      const drew = api.specWalkCamera(cam, a / 1000); camOut = drew ? [cam.p, cam.r.slice(0, 3), cam.fov] : false; api.specTick(a / 1000);
+    }
+    else if (kk === 'mouse') {
+      env.document.pointerLockElement = op[4] ? env.renderer.domElement : null;
+      if (a === 'down') env.handlers['canvas:mousedown'](); else if (a === 'up') env.handlers.mouseup(); else env.handlers.mousemove({movementX:b, movementY:c});
+    }
+    else if (kk === 'keyV') { env.document.pointerLockElement = b ? env.renderer.domElement : null; env.handlers.keydown({code:'KeyV', repeat:a}); }
+    else if (kk === 'replay') { env.Replay.on = a; env.FX.replay = a; }
+    else if (kk === 'tick') { env.now += a; api.specTick(a / 1000); }
+    else if (kk === 'quit') { env.app = 'menu'; api.spectateStop(); api.specReset(true); }
+    const sent = env.sockets.map((s, i) => s.sent.slice(sent0[i] || 0));
+    res.push([sent, env.sockets.slice(n0).map(s => s.url), env.sockets.map(s => s.closed), env.timers.slice(t0).map(t => t.ms), env.log.starts, env.log.snaps, env.Sim.events.slice(ev0),
+      env.log.loading, env.log.screens, env.log.quit, env.log.netClose, env.Net.role, env.api.Friends.msg, [env.els.frCard.classList.contains('on')], env.log.hint, [env.log.lock, env.log.unlock],
+      [SP.key, SP.who, SP.matchId ?? '__undefined__', !!SP.pending, SP.loading], [SPW.on, SPW.fp, SPW.sid, SPW.x, SPW.z, SPW.yaw, SPW.pitch, SPW.vx ?? 0, SPW.vz ?? 0, SPW.dragging],
+      camOut, specPeople(SPW), specBodiesOut(SPW), !!SPW.border, env.app]);
+  };
+  go(['spectate', friend()]);
+  const keySets = [{}, {KeyW:true}, {KeyW:true, ShiftLeft:true}, {KeyS:true, KeyA:true}, {KeyD:true, KeyQ:true}, {ArrowLeft:true, ArrowUp:true}, {KeyE:true}];
+  for (let k = 0; k < 44; k++) {
+    const r = RI(), cur = env.sockets.length;
+    if (r < 0.03) go(['spectate', friend()]);
+    else if (r < 0.1 && cur) go(['open', cur - 1]);
+    else if (r < 0.42 && cur) {
+      const msg = chance(0.04) ? {_srv:'left'} : pick([{_srv:'hello'}, {_srv:'hello'}, {k:'wstart', id:pick([1, 1, 2, 3, undefined]), cfg:{diff:'hard'}, looks:[{}], names:['Pat', 'CPU'], idx:0, who:'Pat'},
+        {k:'st', t:1}, {k:'ev', ev:[{type:'hit'}, {type:'sound'}]}, {k:'ev', ev:'x'}, {k:'wspec', l:[['q1', R(-9, 9), R(-12, 12), R(-3, 3)], ['q2', 1, 2, 3], [SPW.sid || 'sZ', 0, 0, 0]]},
+        {k:'wlook', sid:pick(['q1', 'q2', 'q3']), n:pick(['Q', null]), look:specLook()}]);
+      go(['recv', chance(0.9) ? cur - 1 : RInt(0, cur - 1), chance(0.04) ? pick(['bad', 'null', '[]']) : JSON.stringify(msg)]);
+    }
+    else if (r < 0.435 && cur) go(['close', chance(0.85) ? cur - 1 : RInt(0, cur - 1), pick([1000, 4006, 4002])]);
+    else if (r < 0.45) go(['giveup']);
+    else if (r < 0.56) go(['loaded']);
+    else if (r < 0.82) go(['walk', pick([16, 16, 33, 100, 500]), pick(keySets), chance(0.1)]);
+    else if (r < 0.88) go(['mouse', pick(['down', 'up', 'move', 'move']), R(-200, 200), R(-150, 150), chance(0.4)]);
+    else if (r < 0.92) go(['keyV', chance(0.15), chance(0.5)]);
+    else if (r < 0.95) go(['replay', chance(0.3)]);
+    else if (r < 0.97) go(['tick', 4000]);
+    else go(['quit']);
+  }
+  Arena.boxes = [];
+  emitCase('SPEC', [seed, cname, role0, wire(S), boxes, wire(ops)], res);
+}
+{ // the friends list's name order (localeCompare on lowercased names)
+  const pool = SPEC_NAMES.filter(x => x != null).concat(['élodie', 'ELODIE', 'Émile', 'emile', 'Zoë', 'zoe', 'Ångström', 'angstrom', 'ß', 'ss', '🥒', '🎾', '👁 Watch', 'a b', 'ab', 'a-b', 'a_b', 'A1', 'a2', '', 'x~', 'x$', 'x0']);
+  const pairs = [['Élodie', 'élodie'], ['ÉMILE', 'émile'], ['Zoë', 'ZOË'], ['Ångström', 'ångström'], ['ÆON', 'æon'], ['Łukasz', 'łukasz']];
+  for (let i = 0; i < 400; i++) pairs.push([pick(pool), pick(pool)]);
+  emitCase('LOCALECMP', pairs, pairs.map(([x, y]) => Math.sign(String(x).toLowerCase().localeCompare(String(y).toLowerCase()))));
+}
+{ // the rope's posts (regulation court)
+  const {api} = specRig(1); api.specBorderShow(true);
+  const im = api.SPW.border.children[0], a = im.instanceMatrix.array, out = [];
+  for (let i = 0; i < im.count; i++) out.push([a[i * 16 + 12], a[i * 16 + 14]]);
+  emitCase('SPECPOSTS', null, out);
+}
+
 print(lines.join('\n'));
