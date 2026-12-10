@@ -5,6 +5,17 @@ A grey-box version of the match: you vs the computer, singles, game to 11. The r
 the computer play exactly like the browser game. Everything you see is built in code from Unreal's basic shapes: no
 map or asset files yet.
 
+## First: import the assets (once, and after any asset change)
+The maps, court and models come from the browser game's glTF files, converted by `python3 unreal/tools/export_assets.py`
+(-> unreal/assets/ue/). `Tools/import_assets.py` imports them into this project, headless (~2 min):
+```
+"/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd" "$PWD/DinkUE.uproject" \
+  -run=pythonscript -script="$PWD/Tools/import_assets.py" -unattended -nosplash -nullrhi -nosound
+```
+It makes one level per map (`Content/Dink/Levels/L_<map>`: the court + the map's scene), then runs
+`Tools/make_materials.py` (the court shader `M_CourtSurface`, the sky dome `M_SkyDome`, `M_Tinted`, the sky cubemaps).
+`Content/` is generated: not committed. Without it the game falls back to the grey-box court.
+
 ## Play it
 - **The app:** `./package.sh` builds `Packaged/Mac/DinkUE-Mac-Shipping.app` (or similar: the script prints the path).
   Double-click it. The first package takes 15-30 minutes (Unreal cooks its shaders); later ones are quicker.
@@ -19,7 +30,8 @@ map or asset files yet.
 - Hold and release the left button or Space: hit. The longer you hold, the harder (full at 0.7 s). On your serve the
   bar fills over 1.2 s; let go in the green zone for a perfect serve.
 - Right button: power shot. Q / E: curve. Esc: back to the title screen (Esc there quits).
-- Title and result screens: keys 1-4 pick the computer (Rookie, Amateur, Pro, Legend); click or Enter plays.
+- Title and result screens: keys 1-4 pick the computer (Rookie, Amateur, Pro, Legend), M the map (Random = a new map
+  each match, like the browser game), C the court colours; click or Enter plays.
 
 ## How it's put together
 - `Source/DinkUE/Private/Core/Pickle_*.cpp` compile PickleCore's sources into the game module (one copy of its globals
@@ -31,12 +43,15 @@ map or asset files yet.
   light, fog, fixed exposure) and the broadcast camera. `ADinkHUD` draws the scoreboard, callouts, the charge / serve
   bar and the title / result screens with the Canvas (no UI assets).
 - Coordinates: game metres (x right, y up, you at +z looking toward -z) -> Unreal centimetres: (x, y, z) -> (-z, x, y) x 100.
-- The map is the engine's empty `/Engine/Maps/Entry` (Config/DefaultEngine.ini), so the project has no .umap yet.
+- The game starts on the engine's empty `/Engine/Maps/Entry` (Config/DefaultEngine.ini) and streams the chosen map's
+  level in (`LoadMap`, turned 90 deg: Interchange puts glTF (x, y, z) at Unreal (x, z, y)). `DinkMaps.cpp` = the
+  browser game's MAPS table (sun, sky light, fog, exposure, photo sky on a dome) + the court's colours (THEMES).
+  Roofs (`*Ceiling*` meshes) cast no shadow, like the browser game.
 
 ## Test switches (command line)
 `-dinkauto` (the computer plays both sides), `-dinkbot` (a test bot presses your keys: serves with a ~0.75 s hold,
 swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..3`, `-dinkshot=<png>`,
-`-dinkshotat=<s>`, `-dinkquit=<s>`. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
+`-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```
 "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/DinkUE.uproject" \

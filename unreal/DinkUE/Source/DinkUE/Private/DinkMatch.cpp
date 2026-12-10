@@ -7,6 +7,7 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/LevelStreamingDynamic.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -112,9 +113,26 @@ void ADinkMatch::BuildCourt()
 	}
 }
 
+// A map = the level made by Tools/import_assets.py (the court + the map's glTF scene), streamed in at the origin.
+bool ADinkMatch::LoadMap(const FString& Choice)
+{
+	FString Id = Choice;
+	if (Id == TEXT("random")) { const TArray<FString> Ids = MapIds(); Id = Ids[FMath::RandRange(0, Ids.Num() - 1)]; }
+	if (MapLevel) { MapLevel->SetShouldBeLoaded(false); MapLevel->SetShouldBeVisible(false); MapLevel->SetIsRequestingUnloadAndRemoval(true); MapLevel = nullptr; }
+	MapId = Id; bMapStyled = false;
+	for (UStaticMeshComponent* C : GreyCourt) C->SetVisibility(Id == TEXT("grey"));
+	if (Id == TEXT("grey")) { StyleMap(); return true; }
+	bool bOk = false;
+	MapLevel = ULevelStreamingDynamic::LoadLevelInstance(GetWorld(), TEXT("/Game/Dink/Levels/L_") + Id, FVector::ZeroVector, FRotator(0, 90, 0), bOk);
+	if (!bOk) for (UStaticMeshComponent* C : GreyCourt) C->SetVisibility(true);
+	// (Interchange puts glTF (x, y, z) at Unreal (x, z, y); this game's code uses (-z, x, y): a 90 deg yaw, no mirror)
+	UE_LOG(LogTemp, Display, TEXT("DINK map %s %s"), *Id, bOk ? TEXT("loaded") : TEXT("missing (run Tools/import_assets.py)"));
+	return bOk;
+}
+
 void ADinkMatch::BuildLights()
 {
-	UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(this);
+	Sun = NewObject<UDirectionalLightComponent>(this);
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetIntensity(6.f);
 	Sun->SetAtmosphereSunLight(true);
@@ -123,32 +141,32 @@ void ADinkMatch::BuildLights()
 	Sun->SetWorldRotation(FRotator(-48.f, 35.f, 0.f));
 	AddInstanceComponent(Sun);
 
-	USkyAtmosphereComponent* Sky = NewObject<USkyAtmosphereComponent>(this);
-	Sky->RegisterComponent();
-	AddInstanceComponent(Sky);
+	Atmosphere = NewObject<USkyAtmosphereComponent>(this);
+	Atmosphere->RegisterComponent();
+	AddInstanceComponent(Atmosphere);
 
-	USkyLightComponent* SkyLight = NewObject<USkyLightComponent>(this);
+	SkyLight = NewObject<USkyLightComponent>(this);
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->bRealTimeCapture = true;
 	SkyLight->SetIntensity(1.2f);
 	SkyLight->RegisterComponent();
 	AddInstanceComponent(SkyLight);
 
-	UExponentialHeightFogComponent* Fog = NewObject<UExponentialHeightFogComponent>(this);
+	Fog = NewObject<UExponentialHeightFogComponent>(this);
 	Fog->SetFogDensity(0.004f);
 	Fog->RegisterComponent();
 	AddInstanceComponent(Fog);
 
 	// fixed exposure (no eye adaptation pumping as the camera moves)
-	UPostProcessComponent* PP = NewObject<UPostProcessComponent>(this);
-	PP->bUnbound = true;
-	FPostProcessSettings& S = PP->Settings;
+	PostFX = NewObject<UPostProcessComponent>(this);
+	PostFX->bUnbound = true;
+	FPostProcessSettings& S = PostFX->Settings;
 	S.bOverride_AutoExposureMethod = true; S.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true; S.AutoExposureApplyPhysicalCameraExposure = false;
 	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = 1.0f;
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.f;
-	PP->RegisterComponent();
-	AddInstanceComponent(PP);
+	PostFX->RegisterComponent();
+	AddInstanceComponent(PostFX);
 }
 
 void ADinkMatch::BuildPlayers()
@@ -179,7 +197,11 @@ void ADinkMatch::BeginPlay()
 	int32 D = -1; if (FParse::Value(Cmd, TEXT("dinkdiff="), D)) DiffIndex = FMath::Clamp(D, 0, 3);
 
 	BuildLights();
+	const int32 N0 = Pieces.Num();
 	BuildCourt();
+	for (int32 I = N0; I < Pieces.Num(); I++) GreyCourt.Add(Pieces[I]);
+	FParse::Value(Cmd, TEXT("dinkmap="), MapChoice);
+	LoadMap(MapChoice);
 	BuildPlayers();
 	// a match is set up behind the title screen so the players stand on court
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]);
@@ -189,6 +211,7 @@ void ADinkMatch::BeginPlay()
 
 void ADinkMatch::StartMatch()
 {
+	if (MapChoice == TEXT("random") && Phase != EDinkPhase::Title) LoadMap(MapChoice);
 	rng().seed(uint32(FPlatformTime::Cycles64() & 0xffffffffu) | 1u);
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); C.target = 11; C.bestOf = 1;
 	simInit(C, {Look{}, Look{}}, {bAuto ? "ai" : "human", "ai"});
@@ -220,6 +243,18 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	{
 		const FKey Nums[4] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
 		for (int I = 0; I < 4; I++) if (Hit(Nums[I])) DiffIndex = I;
+		if (Hit(EKeys::M))
+		{
+			TArray<FString> Ids = MapIds(); Ids.Insert(TEXT("random"), 0);
+			MapChoice = Ids[(Ids.IndexOfByKey(MapChoice) + 1) % Ids.Num()];
+			LoadMap(MapChoice);
+		}
+		if (Hit(EKeys::C))
+		{
+			static const TCHAR* Th[4] = {TEXT("bluegreen"), TEXT("redgray"), TEXT("greentan"), TEXT("purpleblack")};
+			int32 K = 0; for (int32 I = 0; I < 4; I++) if (CourtTheme == Th[I]) K = I;
+			CourtTheme = Th[(K + 1) % 4]; bMapStyled = false; if (!MapLevel) StyleMap();
+		}
 		if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar) || Hit(EKeys::LeftMouseButton)) StartMatch();
 		else if (Hit(EKeys::Escape)) UKismetSystemLibrary::QuitGame(GetWorld(), PC, EQuitPreference::Quit, false);
 		return;
@@ -392,6 +427,7 @@ void ADinkMatch::Tick(float Dt)
 		if (N == 15) Acc = 0;   // way behind: drop time rather than spiral
 		Alpha = Acc / TICK;
 	}
+	if (!bMapStyled && MapLevel && MapLevel->IsLevelVisible()) StyleMap();
 	HandleEvents();
 	Draw(Alpha, Dt);
 

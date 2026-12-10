@@ -57,7 +57,11 @@ void ADinkHUD::DrawHUD()
 			Text(FString::Printf(TEXT("%d  %s"), I + 1, ADinkMatch::DiffName(I)), X0 + I * CW + CW / 2, Y + 12 * K, 1.5f * K,
 				On ? FLinearColor(0.05f, 0.08f, 0.15f) : White, true);
 		}
-		Y += 110 * K;
+		Y += 80 * K;
+		Text(FString::Printf(TEXT("M  map: %s%s      C  court colours: %s"), *ADinkMatch::MapName(M->MapChoice),
+			M->MapChoice == TEXT("random") ? *FString::Printf(TEXT(" (now %s)"), *ADinkMatch::MapName(M->MapId)) : TEXT(""), *M->CourtTheme),
+			SW / 2, Y, 1.4f * K, White, true);
+		Y += 70 * K;
 		Text(M->Phase == EDinkPhase::Title ? TEXT("Click or press Enter to play") : TEXT("Click or press Enter to play again"), SW / 2, Y, 2.0f * K, Lime, true); Y += 80 * K;
 		Text(TEXT("WASD move  -  mouse aims  -  hold and release click or Space to hit (longer = harder)"), SW / 2, Y, 1.3f * K, Dim, true); Y += 40 * K;
 		Text(TEXT("right-click = power shot  -  Q / E curve  -  Esc quits"), SW / 2, Y, 1.3f * K, Dim, true);

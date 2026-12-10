@@ -15,6 +15,12 @@ class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
 class UCameraComponent;
+class UDirectionalLightComponent;
+class USkyLightComponent;
+class USkyAtmosphereComponent;
+class UExponentialHeightFogComponent;
+class UPostProcessComponent;
+class ULevelStreamingDynamic;
 
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
@@ -63,6 +69,23 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shadow;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> AimMark;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
+	TArray<UStaticMeshComponent*> GreyCourt;   // the grey-box court: hidden once a real map level is loaded
+	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
+	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
+	UPROPERTY() TObjectPtr<USkyAtmosphereComponent> Atmosphere;
+	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> Fog;
+	UPROPERTY() TObjectPtr<UPostProcessComponent> PostFX;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> SkyDome;
+	UPROPERTY() TObjectPtr<ULevelStreamingDynamic> MapLevel;
+	bool bMapStyled = false;
+	bool LoadMap(const FString& Id);
+	void StyleMap();      // DinkMaps.cpp: lighting / sky / fog per map, the court's colours
+public:
+	FString MapId;        // park / beach / rooftop / gym / stadium / wimbledon (grey = the grey box)
+	FString MapChoice = TEXT("random");
+	FString CourtTheme = TEXT("bluegreen");
+	static TArray<FString> MapIds();
+	static FString MapName(const FString& Id);
 
 	UStaticMeshComponent* Piece(UStaticMesh* Mesh, FLinearColor Col, bool bShadow = true);
 	void BoxAt(double CX, double CY, double CZ, double SX, double SY, double SZ, FLinearColor Col, bool bShadow = false);
