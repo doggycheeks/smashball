@@ -1,4 +1,5 @@
 #include "DinkMatch.h"
+#include "DinkAthlete.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -181,6 +182,27 @@ void ADinkMatch::BuildPlayers()
 		V.Handle = Piece(MCube, Hex(0x2a2a2a), true);
 	}
 	BallMesh = Piece(MSphere, COL_BALL, true);
+	BallScale = BALL_R * 2 * 1.4;   // the grey-box ball: the 1 m basic sphere drawn 1.4x so it reads from the broadcast camera
+	const FDinkLook Looks[2] = {FDinkLook::Player(), FDinkLook::Computer()};
+	for (int I = 0; I < 2; I++)
+	{
+		TSharedPtr<FDinkAthlete> At = MakeShared<FDinkAthlete>();
+		if (!At->Build(this, Root, Looks[I])) { Athletes.Reset(); break; }
+		Athletes.Add(At);
+	}
+	if (Athletes.Num() == 2)
+	{
+		for (FPlayerVis& V : PlayerVis) for (UStaticMeshComponent* C : {V.Body, V.Head, V.Face, V.Handle}) C->SetVisibility(false);
+		// the game's ball model (radius BALL_R) in the default ball colour (settings.js ballColor)
+		if (UStaticMesh* BM = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dink/Props/Ball/ball/StaticMeshes/ball.ball")))
+		{
+			BallMesh->SetStaticMesh(BM);
+			UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(BM->GetMaterial(0), this);
+			MI->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#f4d35e"))));
+			BallMesh->SetMaterial(0, MI);
+			BallScale = 1;   // the model is already ball-sized, like the browser's
+		}
+	}
 	Shadow = Piece(MCyl, COL_SHADOW, false);
 	AimMark = Piece(MCyl, COL_AIM, false);
 }
@@ -194,6 +216,7 @@ void ADinkMatch::BeginPlay()
 	FParse::Value(Cmd, TEXT("dinkshot="), ShotPath);
 	FParse::Value(Cmd, TEXT("dinkshotat="), ShotAt);
 	FParse::Value(Cmd, TEXT("dinkquit="), QuitAt);
+	FParse::Value(Cmd, TEXT("dinkclose="), CloseCam);
 	int32 D = -1; if (FParse::Value(Cmd, TEXT("dinkdiff="), D)) DiffIndex = FMath::Clamp(D, 0, 3);
 
 	BuildLights();
@@ -205,7 +228,7 @@ void ADinkMatch::BeginPlay()
 	BuildPlayers();
 	// a match is set up behind the title screen so the players stand on court
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]);
-	simInit(C, {Look{}, Look{}}, {"ai", "ai"});
+	simInit(C, {FDinkLook::Player().Sim(), FDinkLook::Computer().Sim()}, {"ai", "ai"});
 	if (bAuto || bBot) StartMatch();
 }
 
@@ -214,7 +237,7 @@ void ADinkMatch::StartMatch()
 	if (MapChoice == TEXT("random") && Phase != EDinkPhase::Title) LoadMap(MapChoice);
 	rng().seed(uint32(FPlatformTime::Cycles64() & 0xffffffffu) | 1u);
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); C.target = 11; C.bestOf = 1;
-	simInit(C, {Look{}, Look{}}, {bAuto ? "ai" : "human", "ai"});
+	simInit(C, {FDinkLook::Player().Sim(), FDinkLook::Computer().Sim()}, {bAuto ? "ai" : "human", "ai"});
 	Sim.inputs[0].assist = true;   // auto-move on (the browser game's default)
 	Acc = 0; Winner = -1; Charge = FCharge(); Msg = FDinkMsg();
 	Phase = EDinkPhase::Playing;
@@ -307,6 +330,14 @@ void ADinkMatch::HandleEvents()
 	auto Name = [](int Side) { return Side == 0 ? FString(TEXT("You")) : FString(TEXT("Computer")); };
 	for (const Event& E : Sim.events)
 	{
+		// the athletes' reactions (main.js: the other side's split step on a hit; celebrate / disappoint on a point)
+		if (Athletes.Num() == 2)
+		{
+			if (E.type == "hit")
+				for (int I = 0; I < 2; I++) { if (Sim.players[I].side != E.num("side", 0)) Athletes[I]->SplitStep(); }
+			else if (E.type == "rallyEnd")
+				for (int I = 0; I < 2; I++) Athletes[I]->React(Sim.players[I].side == E.num("winner", 0) ? TEXT("celebrate") : TEXT("disappoint"));
+		}
 		if (E.type == "serveSetup")
 		{
 			const int Sv = E.num("server", 0), Svi = E.num("serverIdx", Sv);
@@ -344,6 +375,14 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	// main.js render(): draw between the last two ticks; poses are evaluated at that time
 	const double Tr = Sim.t - TICK + Alpha * TICK;
 	Clock.tickStart = Sim.t - TICK; Clock.span = 0;
+	const Ball& B0 = Sim.prevBall; const Ball& B1 = Sim.ball;
+	const V3 Bp{FMath::Lerp(B0.p.x, B1.p.x, Alpha), FMath::Lerp(B0.p.y, B1.p.y, Alpha), FMath::Lerp(B0.p.z, B1.p.z, Alpha)};
+	if (Athletes.Num() == 2)
+	{
+		rig::Ctx Ctx; Ctx.state = stateName(Match.state); Ctx.live = Match.state == MState::Rally; Ctx.server = Match.serverIdx;
+		for (int I = 0; I < 2 && I < (int)Sim.players.size(); I++) Athletes[I]->Pose(Sim.players[I], Tr, Bp, Dt, Ctx);
+	}
+	else
 	for (int I = 0; I < Sim.players.size() && I < PlayerVis.Num(); I++)
 	{
 		const Athlete& A = Sim.players[I];
@@ -365,10 +404,8 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	}
 	Clock.tickStart = Sim.t;
 
-	const Ball& B0 = Sim.prevBall; const Ball& B1 = Sim.ball;
-	const V3 Bp{FMath::Lerp(B0.p.x, B1.p.x, Alpha), FMath::Lerp(B0.p.y, B1.p.y, Alpha), FMath::Lerp(B0.p.z, B1.p.z, Alpha)};
 	BallMesh->SetWorldLocation(U(Bp));
-	BallMesh->SetWorldScale3D(FVector(BALL_R * 2 * 1.4));   // drawn 1.4x so it reads from the broadcast camera (the rules use BALL_R)
+	BallMesh->SetWorldScale3D(FVector(BallScale));
 	const double Sr = BALL_R * 2.6 / (1 + FMath::Max(0.0, Bp.y) * 0.5);
 	Shadow->SetWorldLocation(U({Bp.x, 0.0062, Bp.z}));
 	Shadow->SetWorldScale3D(FVector(Sr, Sr, 0.001));
@@ -389,6 +426,13 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	const V3 Eye{CamX, 4.0, HL + 5.3}, Tgt{CamX * 0.4, 0.2, -1.6};
 	Cam->SetWorldLocation(U(Eye));
 	Cam->SetWorldRotation((U(Tgt) - U(Eye)).Rotation());
+	if (CloseCam >= 0 && CloseCam < (int)Sim.players.size())   // -dinkclose=<player>: a test close-up from the side
+	{
+		const V3 P = bodyAt(Sim.players[CloseCam], Tr);
+		const V3 E2{P.x + 2.2, 1.3, P.z + (Sim.players[CloseCam].side == 0 ? -1.6 : 1.6)}, T2{P.x, 1.0, P.z};
+		Cam->SetWorldLocation(U(E2));
+		Cam->SetWorldRotation((U(T2) - U(E2)).Rotation());
+	}
 }
 
 // Test bot (-dinkbot): holds Space like a player would - a ~0.75 s hold on its serve (the green zone), a short charge

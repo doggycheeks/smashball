@@ -1,9 +1,10 @@
-# DinkUE: DINK! Pickleball in Unreal Engine 5.8 (Milestone 1: first playable)
+# DinkUE: DINK! Pickleball in Unreal Engine 5.8 (first playable: real maps and athletes)
 
 A grey-box version of the match: you vs the computer, singles, game to 11. The rules, physics and AI are PickleCore
 (`unreal/PickleCore`, the C++ port of the browser game's `src/core`), so the ball, the shots, the serving rules and
-the computer play exactly like the browser game. Everything you see is built in code from Unreal's basic shapes: no
-map or asset files yet.
+the computer play exactly like the browser game. The six maps, the athletes (with their clothes, hair, shoes and
+animations), the paddles and the ball are the browser game's own models; without imported assets it falls back to a
+grey box built from Unreal's basic shapes.
 
 ## First: import the assets (once, and after any asset change)
 The maps, court and models come from the browser game's glTF files, converted by `python3 unreal/tools/export_assets.py`
@@ -14,6 +15,9 @@ The maps, court and models come from the browser game's glTF files, converted by
 ```
 It makes one level per map (`Content/Dink/Levels/L_<map>`: the court + the map's scene), then runs
 `Tools/make_materials.py` (the court shader `M_CourtSurface`, the sky dome `M_SkyDome`, `M_Tinted`, the sky cubemaps).
+It also runs `Tools/import_athlete.py` (every garment / hair / shoe of athlete.glb as its own skeletal mesh, the clips,
+the paddles, the ball, under `Content/Dink/Chars` / `Content/Dink/Props`) and `Tools/export_rig.py` (the skeleton and
+clips as text, `Content/DinkRaw/athlete_rig.txt`, read by the C++ rig at start-up).
 `Content/` is generated: not committed. Without it the game falls back to the grey-box court.
 
 ## Play it
@@ -39,9 +43,16 @@ It makes one level per map (`Content/Dink/Levels/L_<map>`: the court + the map's
   precompiled header still defines the legacy `PI` macro, which would rewrite PickleCore's own constant.
 - `ADinkGameMode` (no pawn) spawns `ADinkMatch`, which runs the match like main.js's loop: fixed 1/120 s `simTick`,
   then the events, then drawing interpolated between ticks (`bodyAt`, `paddlePose` at the render time). It builds the
-  court, net, players (capsule + head + box paddle), ball + blob shadow, aim disc, lights (sun, sky atmosphere, sky
+  court, net, the players, ball + blob shadow, aim disc, lights (sun, sky atmosphere, sky
   light, fog, fixed exposure) and the broadcast camera. `ADinkHUD` draws the scoreboard, callouts, the charge / serve
   bar and the title / result screens with the Canvas (no UI assets).
+- The athletes (`DinkAthlete.cpp`): `Rig/AthleteRig.cpp` is the browser game's AthleteRig (models.js) in plain C++
+  (clip blending like THREE.AnimationMixer, the arm IK, the paddle in the hand, lunges, dives, turn-and-run,
+  reactions), checked against the JavaScript by `Tools/rigtest/run.sh` (records a match in headless Chrome and
+  replays it: bones within 1e-7 m). Each frame its bone matrices are mapped onto a `UPoseableMeshComponent` body; the
+  outfit follows it (leader pose). The paddle is drawn from the hand like world.js's applyPose. The looks are the
+  browser's defaults (LOOK_DEF for you, AI_LOOK for the computer). Not yet: body-type morphs, hats flattening hair,
+  cosmetics, the extra bottoms / shoes, paddle patterns.
 - Coordinates: game metres (x right, y up, you at +z looking toward -z) -> Unreal centimetres: (x, y, z) -> (-z, x, y) x 100.
 - The game starts on the engine's empty `/Engine/Maps/Entry` (Config/DefaultEngine.ini) and streams the chosen map's
   level in (`LoadMap`, turned 90 deg: Interchange puts glTF (x, y, z) at Unreal (x, z, y)). `DinkMaps.cpp` = the
@@ -51,7 +62,7 @@ It makes one level per map (`Content/Dink/Levels/L_<map>`: the court + the map's
 ## Test switches (command line)
 `-dinkauto` (the computer plays both sides), `-dinkbot` (a test bot presses your keys: serves with a ~0.75 s hold,
 swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..3`, `-dinkshot=<png>`,
-`-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
+`-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player). The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```
 "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/DinkUE.uproject" \

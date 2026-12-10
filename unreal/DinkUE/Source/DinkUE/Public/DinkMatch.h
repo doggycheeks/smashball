@@ -1,7 +1,8 @@
 // DINK! Pickleball (Unreal) - Milestone 1 (unreal/ROADMAP.md). One actor runs the whole match:
 // - the rules / physics / AI are PickleCore (the C++ port of the browser game's src/core), stepped at its fixed
 //   1/120 s tick exactly like main.js's loopFrame (simTick, then the events, then drawing interpolated between ticks);
-// - the grey-box court, players (capsules + box paddles), ball + blob shadow, lights and the broadcast camera are
+// - the players are the real athletes (DinkAthlete: athlete.glb posed by the ported AthleteRig, real paddle + ball;
+//   capsules + box paddles only if those assets are missing); the grey-box court, blob shadow, lights and the broadcast camera are
 //   engine basic shapes built in code (no map or asset files yet);
 // - input follows main.js: WASD / arrows move, the mouse aims (ray onto the court, clampAim), hold the left button or
 //   Space to charge and release to hit (CHARGE_T 0.7 s, the serve bar SERVE_FILL 1.2 s), right button = power.
@@ -21,6 +22,7 @@ class USkyAtmosphereComponent;
 class UExponentialHeightFogComponent;
 class UPostProcessComponent;
 class ULevelStreamingDynamic;
+class FDinkAthlete;
 
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
@@ -54,6 +56,8 @@ private:
 	TSet<FKey> BotKeys, BotPrev; double BotHold = -1; int32 HumanHits = 0;
 	void BotStep();
 	double Acc = 0;
+	double BallScale = 1;
+	int32 CloseCam = -1;
 	FString ShotPath; double ShotAt = 6, QuitAt = -1; bool bShotDone = false;
 	FVector CamPos = FVector::ZeroVector; float CamX = 0;
 
@@ -65,6 +69,7 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> MCyl;
 	struct FPlayerVis { UStaticMeshComponent *Body = nullptr, *Head = nullptr, *Face = nullptr, *Handle = nullptr; };
 	TArray<FPlayerVis> PlayerVis;
+	TArray<TSharedPtr<FDinkAthlete>> Athletes;   // the real athletes (DinkAthlete.h); the capsules stay as a fallback
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BallMesh;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shadow;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> AimMark;

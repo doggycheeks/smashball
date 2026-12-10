@@ -64,6 +64,10 @@ for m in MAPS:
 unreal.EditorAssetLibrary.save_directory('/Game/Dink')
 import sys
 sys.path.insert(0, HERE)
+import export_rig, import_athlete   # the athlete, paddles, ball (Content/Dink/Chars, Props) + the C++ rig's skeleton / clips
+log('rig: ' + export_rig.run())
+if not ONLY:
+    import_athlete.run()
 import make_materials   # the game's own materials (court shader, sky dome, tint)
 make_materials.run()
 log('done')

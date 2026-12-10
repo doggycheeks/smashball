@@ -1,6 +1,21 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
-Working on: Unreal Milestone 1 (first playable, grey-box court, you vs the AI) in unreal/DinkUE/, branch doggycheeks/unreal-m1
+
+## 2026-12-09 · (no game version: Unreal only) · branch doggycheeks/unreal-m1 · Unreal first playable: maps + real athletes
+What: owner asked for the full Unreal version in stages (maps, athlete, effects, menus, sound, online) and said missing
+features are fine if time runs out. Done: Milestone 1 (grey-box first playable, you vs the AI), the six real maps
+(glTF import, per-map lighting / sky / fog, court colours), and the real athletes.
+- `unreal/DinkUE/Source/DinkUE/Private/Rig/` = models.js's AthleteRig in plain C++ (clip blending like
+  THREE.AnimationMixer, arm IK, paddle in the hand, lunges, dives, turn-and-run, reactions). `Tools/rigtest/run.sh`
+  records a match in headless Chrome and replays it: bones within ~1e-8 m of the JavaScript.
+- `DinkAthlete.cpp`: athlete.glb imported as skeletal meshes (`Tools/import_athlete.py`, run by import_assets.py), body
+  on a UPoseableMeshComponent with the outfit following it, LOOK_DEF / AI_LOOK outfits + colours, real paddle + ball.
+  The skeleton + clips go to the rig as text (`Tools/export_rig.py` -> Content/DinkRaw/athlete_rig.txt, staged).
+- Not done (ROADMAP "Later"): effects, menus / Customize / Shop / progress, sound, online, body-type morphs, cosmetics.
+Files: unreal/DinkUE/** (Source, Tools, Config, README), unreal/ROADMAP.md. Browser game untouched (no version bump,
+no schema change).
+Don't undo: the rig must stay a line-for-line port of models.js (rigtest compares them); a change to AthleteRig in
+models.js should be carried over to Rig/AthleteRig.cpp and re-checked with Tools/rigtest/run.sh.
 
 ## 2026-12-09 · v2.25.0 · PR #60 · Item shop, coins, auras, new cosmetics
 What: owner asked for an item shop paid with coins earned by winning, a free daily coin claim, new cosmetics (auras

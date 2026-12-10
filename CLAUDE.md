@@ -1161,7 +1161,7 @@ on GitHub is the only shared place, so every Claude keeps a change log the other
   = the UE 5.8 project, Milestone 1 (grey-box first playable, you vs the AI; its README has the controls, `build.sh` /
   `package.sh` and the `-dinkauto` / `-dinkbot` test switches). PickleCore's sources are compiled INTO the game module
   (wrappers in Source/DinkUE/Private/Core, which `#undef PI`); everything is built in code on the engine's Entry map.
-  Unreal needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`). Assets for it: `python3 unreal/tools/export_assets.py` writes Unreal-importable copies
+  Since Dec 9 2026 it loads the six real maps and the real athletes (`Private/Rig/` = models.js's AthleteRig in C++, checked against the JavaScript by `unreal/DinkUE/Tools/rigtest/run.sh`; **a change to AthleteRig in models.js should be carried over there**). Unreal needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`). Assets for it: `python3 unreal/tools/export_assets.py` writes Unreal-importable copies
   (PNG textures instead of webp, WAV instead of m4a, music / ambience cut to their loop) into `unreal/assets/ue/` (not
   committed; re-run after asset changes), checked by `unreal/tools/check_assets.py` (+ its `--blender` half).
 - **Blender MCP:** registered for this project in `.mcp.json` (`uvx mcp-for-blender`, same as the Claude Desktop app;

@@ -63,7 +63,12 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   from the engine's basic shapes on the engine's empty Entry map (no .umap / .uasset yet). Checked with `-dinkauto`
   (computer vs computer) and `-dinkbot` (a bot pressing the player's keys: serves + rallies through the real input
   path). Needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`).
-- Next: Milestone 2 - the real athlete (skeleton, clothes, animations) and a real map, from the glTF exports.
+- Dec 9 2026, Milestone 2 (part): the six real maps (glTF import, per-map lighting, court colours, photo skies) and the
+  real athletes: athlete.glb imported as skeletal meshes, posed every frame by `DinkUE/Source/DinkUE/Private/Rig`
+  (the browser game's AthleteRig in plain C++: clip blending, arm IK, the paddle in the hand, lunges, dives,
+  turn-and-run, reactions; `DinkUE/Tools/rigtest/run.sh` replays a headless-Chrome match and matches the JavaScript's
+  bones to ~1e-8 m), the default looks' outfits and colours, the real paddles and ball.
+- Next: effects (trails, hit sparks, point-win), menus / Customize / Shop / progress, sound, online (see Later).
 
 ## How the port maps the JavaScript
 - One header + source per JavaScript file, same function names (`ballSubstep`, `predictPath`, `solveShot`, ...), so a
@@ -94,8 +99,9 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Local 2-player (split screen or shared camera), gamepads
 
 ### Graphics (the reason to use Unreal)
-- [ ] The real athlete: skeleton + clothes + shoes + hair from Blender (glTF/FBX), Unreal materials (skin, fabric)
-- [ ] Animations: the existing clips, then Unreal's IK (hand on the paddle, reach, lunge, dive)
+- [x] The real athlete: skeleton + clothes + shoes + hair from the glTF (Dec 9 2026; still to do: body-type morphs,
+      hats flattening hair, bottoms.glb / shoes.glb / cosmetics.glb pieces, Unreal skin / fabric materials)
+- [x] Animations: the existing clips + the browser's own IK, ported (hand on the paddle, reach, lunge, dive)
 - [ ] Customize: outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
       (the code-generated hair styles / hats / crown / glasses / jewellery are rigged Blender meshes since v2.24:
       assets/models/cosmetics.glb, built by blender/build_cosmetics.py)
