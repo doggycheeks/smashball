@@ -184,6 +184,11 @@ def main():
             open(os.path.join(OUT, 'lightmaps', f[:-5] + '.png'), 'wb').write(webp_to_png(open(os.path.join(SRC, 'lightmaps', f), 'rb').read(), f[:-5]))
             man['lightmaps'].append(out_name('lightmaps/' + f))
 
+    # sounds made only for the port (make_ue_audio.py: the voice-free stadium crowd bed)
+    import make_ue_audio
+    make_ue_audio.main()
+    man['audio']['amb_crowd.wav'] = {'from': 'make_ue_audio.py', 'loop': True}
+
     man['core'] = [out_name(r) for r in maps['core']]
     for mid, m in maps['maps'].items():
         man['maps'][mid] = {'name': m['name'], 'files': [out_name(r) for r in m['assets']]}

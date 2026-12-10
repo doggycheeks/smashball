@@ -1,7 +1,10 @@
 // Match effects and sound for the Unreal game:
 // - sound: every game event goes through PickleGame's audioOnEvent (src/audio.js's choices: which hit / bounce / net /
 //   crowd sound, gain, pitch, where), footsteps + sneaker squeaks (Footsteps), the match music and the map's ambience
-//   loop, at the browser's default bus volumes; spatial sounds play at their place in the world;
+//   loop, at the browser's default bus volumes; spatial sounds play at their place in the world. The ambience only
+//   plays in a match (like the browser, whose menu has no map), and the crowd never uses the browser's synthetic voices
+//   (owner: they sounded like creepy not-quite-talking): the stadium bed is amb_crowd (unreal/tools/make_ue_audio.py)
+//   and cheers / aww are the applause;
 // - the ball trail (fx.js fxTrailStep: points every 1/60 s, shown above 7 m/s, fainter outside rallies), hit sparks,
 //   point-win confetti in the winner's colours, the landing marker (main.js: the next bounce of the ball in flight).
 // Particles are pooled basic shapes (M_Glow additive / lit confetti); no Niagara assets.
@@ -26,6 +29,7 @@ public:
 	void SetTeamColor(int Side, const FLinearColor& C) { TeamCol[Side & 1] = C; }
 	void OnEvent(const pickle::Event& E);              // before Sim.events is cleared
 	void StartMusic();
+	void SetVolume(float V);                           // the player's sound setting (1 on, 0.5 quiet, 0 off)
 	// every frame: Ball = the drawn ball position (game metres)
 	void Update(float Dt, const pickle::V3& Ball, bool bInGame);
 
@@ -39,6 +43,9 @@ private:
 	UAudioComponent* Music = nullptr;
 	UAudioComponent* Amb = nullptr;
 	FString MusicCur = TEXT("music_main");
+	FString AmbName;            // this map's ambience loop (played only in a match)
+	bool bAmbOn = false;
+	float Vol = 1;
 	FLinearColor TeamCol[2] = {FLinearColor::White, FLinearColor::White};
 	// trail
 	static constexpr int TRAIL_N = 22;

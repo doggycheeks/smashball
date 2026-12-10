@@ -2,6 +2,10 @@
 #include "DinkAthlete.h"
 #include "DinkFX.h"
 #include "DinkCrowd.h"
+#include "DinkHUD.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Engine/GameViewportClient.h"
 #include "pickle/game/camera.h"
 #include "pickle/game/settings.h"
@@ -249,7 +253,8 @@ void ADinkMatch::BeginPlay()
 	FParse::Value(Cmd, TEXT("dinkshotat="), ShotAt);
 	FParse::Value(Cmd, TEXT("dinkquit="), QuitAt);
 	FParse::Value(Cmd, TEXT("dinkclose="), CloseCam);
-	bDoubles = FParse::Param(Cmd, TEXT("dinkdoubles"));
+	if (!bAuto && !bBot) LoadSettings();
+	if (FParse::Param(Cmd, TEXT("dinkdoubles"))) bDoubles = true;
 	if (FParse::Param(Cmd, TEXT("dinkbo3"))) BestOf = 3;
 	int32 D = -1; if (FParse::Value(Cmd, TEXT("dinkdiff="), D)) DiffIndex = FMath::Clamp(D, 0, 3);
 
@@ -265,6 +270,7 @@ void ADinkMatch::BeginPlay()
 	FX->SetTeamColor(0, FLinearColor::FromSRGBColor(FColor::FromHex(FDinkLook::Player().Shirt)));
 	FX->SetTeamColor(1, FLinearColor::FromSRGBColor(FColor::FromHex(FDinkLook::Computer().Shirt)));
 	FX->SetMap(MapId);
+	FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f);
 	FX->StartMusic();
 	CamDir = MakeShared<FDinkCam>();
 	// a match is set up behind the title screen so the players stand on court
@@ -305,6 +311,102 @@ float ADinkMatch::ChargeLevel() const
 	return float(FMath::Max(0.0, Sim.t - Charge.T0) / (Charge.bServe ? 1.2 : 0.7));   // SERVE_FILL / CHARGE_T (main.js)
 }
 
+const TCHAR* ADinkMatch::GraphicsName(int32 I)
+{
+	static const TCHAR* N[3] = {TEXT("High - sharpest"), TEXT("Medium"), TEXT("Low - fastest")};
+	return N[FMath::Clamp(I, 0, 2)];
+}
+const TCHAR* ADinkMatch::SoundName(int32 I)
+{
+	static const TCHAR* N[3] = {TEXT("On"), TEXT("Quiet"), TEXT("Off")};
+	return N[FMath::Clamp(I, 0, 2)];
+}
+FString ADinkMatch::CourtName(const FString& Id)   // settings.js OPTS.court
+{
+	if (Id == TEXT("redgray")) return TEXT("Red / gray");
+	if (Id == TEXT("greentan")) return TEXT("Green / tan");
+	if (Id == TEXT("purpleblack")) return TEXT("Purple / black");
+	return TEXT("Blue / green");
+}
+
+void ADinkMatch::TitleAction(int32 A)
+{
+	if (A == DinkAct::None) return;
+	if (A >= DinkAct::Diff0 && A <= DinkAct::Diff3) DiffIndex = A - DinkAct::Diff0;
+	else if (A == DinkAct::Map)
+	{
+		TArray<FString> Ids = MapIds(); Ids.Insert(TEXT("random"), 0);
+		MapChoice = Ids[(Ids.IndexOfByKey(MapChoice) + 1) % Ids.Num()];
+		LoadMap(MapChoice);
+	}
+	else if (A == DinkAct::Court)
+	{
+		static const TCHAR* Th[4] = {TEXT("bluegreen"), TEXT("redgray"), TEXT("greentan"), TEXT("purpleblack")};
+		int32 K = 0; for (int32 I = 0; I < 4; I++) if (CourtTheme == Th[I]) K = I;
+		CourtTheme = Th[(K + 1) % 4]; bMapStyled = false; if (!MapLevel) StyleMap();
+	}
+	else if (A == DinkAct::Format) { bDoubles = !bDoubles; SetupPlayers(); Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); simInit(C, SimLooks(), std::vector<std::string>(Looks.Num(), "ai")); }
+	else if (A == DinkAct::Match) BestOf = BestOf == 1 ? 3 : 1;
+	else if (A == DinkAct::Graphics) Graphics = (Graphics + 1) % 3;
+	else if (A == DinkAct::Sound) { SoundLevel = (SoundLevel + 1) % 3; if (FX) FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f); }
+	else if (A == DinkAct::Play) { SaveSettings(); StartMatch(); return; }
+	else if (A == DinkAct::Quit) { SaveSettings(); UKismetSystemLibrary::QuitGame(GetWorld(), GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false); return; }
+	SaveSettings();
+}
+
+static FString SettingsPath() { return FPaths::ProjectSavedDir() / TEXT("DinkSettings.txt"); }
+
+void ADinkMatch::SaveSettings() const
+{
+	if (bAuto || bBot) return;   // test runs never touch the player's choices
+	const FString Txt = FString::Printf(TEXT("diff=%d\nmap=%s\ncourt=%s\ndoubles=%d\nbestof=%d\ngraphics=%d\nsound=%d\n"),
+		DiffIndex, *MapChoice, *CourtTheme, bDoubles ? 1 : 0, BestOf, Graphics, SoundLevel);
+	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
+}
+
+void ADinkMatch::LoadSettings()
+{
+	FString Txt;
+	if (!FFileHelper::LoadFileToString(Txt, *SettingsPath())) return;
+	TArray<FString> Lines; Txt.ParseIntoArrayLines(Lines);
+	const TArray<FString> Maps = MapIds();
+	for (const FString& L : Lines)
+	{
+		FString K, V; if (!L.Split(TEXT("="), &K, &V)) continue;
+		if (K == TEXT("diff")) DiffIndex = FMath::Clamp(FCString::Atoi(*V), 0, 3);
+		else if (K == TEXT("map") && (V == TEXT("random") || Maps.Contains(V))) MapChoice = V;
+		else if (K == TEXT("court") && CourtName(V) != TEXT("Blue / green")) CourtTheme = V;
+		else if (K == TEXT("doubles")) bDoubles = FCString::Atoi(*V) != 0;
+		else if (K == TEXT("bestof")) BestOf = FCString::Atoi(*V) == 3 ? 3 : 1;
+		else if (K == TEXT("graphics")) Graphics = FMath::Clamp(FCString::Atoi(*V), 0, 2);
+		else if (K == TEXT("sound")) SoundLevel = FMath::Clamp(FCString::Atoi(*V), 0, 2);
+	}
+}
+
+// The render resolution. High draws every pixel of the window (Retina included: bAllowHighDPIInGameMode in
+// DefaultEngine.ini - without it the Mac drew the game at half resolution and stretched it, which looked blurry);
+// Medium / Low cap the pixels drawn and let TSR upscale them.
+void ADinkMatch::ApplyGraphics()
+{
+	UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (!VC || !VC->Viewport) return;
+	const FIntPoint Sz = VC->Viewport->GetSizeXY();
+	if (Sz.X <= 0 || (Sz == GfxFor && Graphics == GfxLevelFor)) return;
+	GfxFor = Sz; GfxLevelFor = Graphics;
+	const double Px = double(Sz.X) * Sz.Y, Cap = Graphics == 0 ? 1e12 : Graphics == 1 ? 2.2e6 : 1.1e6;
+	const float Pct = float(FMath::Clamp(100.0 * FMath::Sqrt(Cap / Px), 50.0, 100.0));
+	// the engine's default picks the percentage from the display's resolution (r.ScreenPercentage.Default.Desktop.Mode 1:
+	// lower on big / Retina screens); the game sets it itself
+	auto Cv = [](const TCHAR* N, float V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(N)) C->Set(V, ECVF_SetByCode); };
+	Cv(TEXT("r.ScreenPercentage.Default.Desktop.Mode"), 0);
+	Cv(TEXT("r.ScreenPercentage.Default"), Pct);
+	Cv(TEXT("r.ScreenPercentage"), Pct);
+	UE_LOG(LogTemp, Display, TEXT("DINK graphics %s: window %dx%d, screen percentage %.0f"), GraphicsName(Graphics), Sz.X, Sz.Y, Pct);
+	for (const TCHAR* N : {TEXT("r.ScreenPercentage.Default.Desktop.Mode"), TEXT("r.ScreenPercentage.Mode"), TEXT("r.AntiAliasingMethod"),
+		TEXT("r.DynamicGlobalIlluminationMethod"), TEXT("r.ReflectionMethod"), TEXT("r.Shadow.Virtual.Enable"), TEXT("sg.ResolutionQuality")})
+		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(N)) UE_LOG(LogTemp, Display, TEXT("DINK cvar %s = %s"), N, *V->GetString());
+}
+
 void ADinkMatch::ReadInput(APlayerController* PC)
 {
 	if (!PC) return;
@@ -315,23 +417,21 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	if (Phase != EDinkPhase::Playing)
 	{
 		const FKey Nums[4] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
-		for (int I = 0; I < 4; I++) if (Hit(Nums[I])) DiffIndex = I;
-		if (Hit(EKeys::M))
+		for (int I = 0; I < 4; I++) if (Hit(Nums[I])) TitleAction(DinkAct::Diff0 + I);
+		if (Hit(EKeys::M)) TitleAction(DinkAct::Map);
+		if (Hit(EKeys::C)) TitleAction(DinkAct::Court);
+		if (Hit(EKeys::F)) TitleAction(DinkAct::Format);
+		if (Hit(EKeys::B)) TitleAction(DinkAct::Match);
+		if (Hit(EKeys::G)) TitleAction(DinkAct::Graphics);
+		if (Hit(EKeys::V)) TitleAction(DinkAct::Sound);
+		if (Hit(EKeys::LeftMouseButton) && !bBot)
 		{
-			TArray<FString> Ids = MapIds(); Ids.Insert(TEXT("random"), 0);
-			MapChoice = Ids[(Ids.IndexOfByKey(MapChoice) + 1) % Ids.Num()];
-			LoadMap(MapChoice);
+			// a click on one of the menu's buttons (DinkHUD draws them and remembers where)
+			float X = 0, Y = 0;
+			if (ADinkHUD* H = Cast<ADinkHUD>(PC->GetHUD())) if (PC->GetMousePosition(X, Y)) TitleAction(H->ButtonAt(FVector2D(X, Y)));
 		}
-		if (Hit(EKeys::C))
-		{
-			static const TCHAR* Th[4] = {TEXT("bluegreen"), TEXT("redgray"), TEXT("greentan"), TEXT("purpleblack")};
-			int32 K = 0; for (int32 I = 0; I < 4; I++) if (CourtTheme == Th[I]) K = I;
-			CourtTheme = Th[(K + 1) % 4]; bMapStyled = false; if (!MapLevel) StyleMap();
-		}
-		if (Hit(EKeys::F)) { bDoubles = !bDoubles; SetupPlayers(); Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); simInit(C, SimLooks(), std::vector<std::string>(Looks.Num(), "ai")); }
-		if (Hit(EKeys::B)) BestOf = BestOf == 1 ? 3 : 1;
-		if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar) || Hit(EKeys::LeftMouseButton)) StartMatch();
-		else if (Hit(EKeys::Escape)) UKismetSystemLibrary::QuitGame(GetWorld(), PC, EQuitPreference::Quit, false);
+		if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar)) TitleAction(DinkAct::Play);
+		else if (Hit(EKeys::Escape)) TitleAction(DinkAct::Quit);
 		return;
 	}
 	if (Hit(EKeys::Escape)) { Phase = EDinkPhase::Title; Charge = FCharge(); return; }
@@ -534,6 +634,7 @@ void ADinkMatch::Tick(float Dt)
 	Super::Tick(Dt);
 	RealT += Dt;
 	if (bBot) BotStep();
+	ApplyGraphics();
 	ReadInput(GetWorld()->GetFirstPlayerController());
 
 	double Alpha = 1;

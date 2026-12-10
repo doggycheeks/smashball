@@ -9,7 +9,7 @@ public class DinkUE : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		bUseUnity = false;   // PickleCore's sources have file-local helpers with the same names
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "RenderCore" });
 		PublicIncludePaths.Add(Path.Combine(ModuleDirectory, "..", "..", "..", "PickleCore", "include"));
 		PublicIncludePaths.Add(Path.Combine(ModuleDirectory, "..", "..", "..", "PickleGame", "include"));   // the rest of the game's logic (sound cues, camera director, ...)
 		CppCompileWarningSettings.ShadowVariableWarningLevel = WarningLevel.Off;

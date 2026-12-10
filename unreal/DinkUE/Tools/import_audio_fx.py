@@ -1,7 +1,9 @@
 # Imports the game's sounds (unreal/assets/ue/audio/*.wav -> /Game/Dink/Audio; music_* / amb_* loop) and makes the
 # two effect materials the match draws with: M_Glow (unlit, additive: Color x Glow - the ball trail, hit sparks,
 # confetti), M_Ring (unlit, translucent: the landing marker's ring + dot on the 1 m basic plane, Color / Opacity) and
-# M_Crowd (the crowd fans: vertex colour R = the body part, coloured per instance from its custom data, like maps.js).
+# M_Crowd (the crowd fans: vertex colour R = the body part, coloured per instance from its custom data, like maps.js)
+# and M_Net (the net cords as a cut-out, like the browser's NetCord: alphaTest 0.35, two-sided; the glTF import's
+# translucent material drew the net as a solid dark panel).
 # Run headless from unreal/DinkUE (import_assets.py runs it too):
 #   "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd" "$PWD/DinkUE.uproject" \
 #     -run=pythonscript -script="$PWD/Tools/import_audio_fx.py" -unattended -nosplash -nullrhi -nosound
@@ -163,9 +165,30 @@ def crowd():
     log('M_Crowd')
 
 
+def net():
+    m = fresh('M_Net')
+    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property('two_sided', True)
+    m.set_editor_property('opacity_mask_clip_value', 0.35)
+    tex = unreal.load_asset('/Game/Dink/Court/court/Textures/net_c')
+    t = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -500, 0, parameter_name='Tex')
+    if tex:
+        # no mip maps: the thin cords averaged below the cut-off in the smaller mips and the net vanished far away
+        tex.set_editor_property('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+        EAL.save_loaded_asset(tex)
+        t.set_editor_property('texture', tex)
+    MEL.connect_material_property(t, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(t, 'A', unreal.MaterialProperty.MP_OPACITY_MASK)
+    r = node(m, unreal.MaterialExpressionConstant, -300, 250, r=0.8)
+    MEL.connect_material_property(r, '', unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m)
+    log('M_Net (net_c %s)' % ('found' if tex else 'MISSING'))
+
+
 def run():
     only = [x for x in os.environ.get('DINK_FX_ONLY', '').split(',') if x]
-    for f in (audio, glow, ring, crowd):
+    for f in (audio, glow, ring, crowd, net):
         if only and f.__name__ not in only:
             continue
         try:
