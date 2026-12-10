@@ -64,8 +64,9 @@ for m in MAPS:
 unreal.EditorAssetLibrary.save_directory('/Game/Dink')
 import sys
 sys.path.insert(0, HERE)
-import export_rig, import_athlete, import_audio_fx   # athlete / paddles / ball, the rig's skeleton + clips, sounds + fx materials
+import export_rig, export_crowd, import_athlete, import_audio_fx   # athlete / paddles / ball, rig + crowd seat text, sounds + fx materials
 log('rig: ' + export_rig.run())
+log('crowd: ' + export_crowd.run())
 if not ONLY:
     import_athlete.run()
     import_audio_fx.run()

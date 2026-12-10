@@ -9,47 +9,13 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "DinkColor.h"
 
 namespace
 {
+using namespace DinkColor;
 const TCHAR* const ATH = TEXT("/Game/Dink/Chars/Athlete/athlete/SkeletalMeshes/");
 const TCHAR* const PAD = TEXT("/Game/Dink/Props/Paddles/paddles/StaticMeshes/");
-
-// three.js Color maths on linear values (the game's colours are sRGB hex, three works in linear sRGB)
-FLinearColor Lin(const FString& Hex) { return FLinearColor::FromSRGBColor(FColor::FromHex(Hex)); }
-FLinearColor LerpC(const FLinearColor& A, const FLinearColor& B, float T) { return A + (B - A) * T; }
-void ToHSL(const FLinearColor& C, float& H, float& S, float& L)
-{
-	const float Mx = FMath::Max3(C.R, C.G, C.B), Mn = FMath::Min3(C.R, C.G, C.B);
-	L = (Mn + Mx) / 2; H = S = 0;
-	if (Mn == Mx) return;
-	const float D = Mx - Mn;
-	S = L <= 0.5f ? D / (Mx + Mn) : D / (2 - Mx - Mn);
-	if (Mx == C.R) H = (C.G - C.B) / D + (C.G < C.B ? 6 : 0);
-	else if (Mx == C.G) H = (C.B - C.R) / D + 2;
-	else H = (C.R - C.G) / D + 4;
-	H /= 6;
-}
-float Hue2(float P, float Q, float T)
-{
-	if (T < 0) T += 1; if (T > 1) T -= 1;
-	if (T < 1.f / 6) return P + (Q - P) * 6 * T;
-	if (T < 0.5f) return Q;
-	if (T < 2.f / 3) return P + (Q - P) * 6 * (2.f / 3 - T);
-	return P;
-}
-FLinearColor FromHSL(float H, float S, float L)
-{
-	H = H - FMath::FloorToFloat(H); S = FMath::Clamp(S, 0.f, 1.f); L = FMath::Clamp(L, 0.f, 1.f);
-	if (S == 0) return FLinearColor(L, L, L);
-	const float P = L <= 0.5f ? L * (1 + S) : L + S - L * S, Q = 2 * L - P;
-	return FLinearColor(Hue2(Q, P, H + 1.f / 3), Hue2(Q, P, H), Hue2(Q, P, H - 1.f / 3));
-}
-FLinearColor TrimColor(const FString& Hex)   // models.js trimColor
-{
-	const FLinearColor C = Lin(Hex); float H, S, L; ToHSL(C, H, S, L);
-	return L > 0.62f ? FromHSL(H, S + 0.05f, L - 0.42f) : LerpC(C, FLinearColor::White, 0.86f);
-}
 
 // rig (three) column-major matrix -> Unreal row-vector FMatrix
 FMatrix ToF(const rig::M4& M) { FMatrix R; for (int I = 0; I < 4; I++) for (int J = 0; J < 4; J++) R.M[I][J] = M.e[I * 4 + J]; return R; }
@@ -118,6 +84,24 @@ FDinkLook FDinkLook::Computer()
 	L.Hair = TEXT("buzz"); L.HairColor = TEXT("#1a1410"); L.Top = TEXT("tee"); L.Bottom = TEXT("shorts"); L.ShoeColor = TEXT("#202020");
 	L.PaddleColor = TEXT("#1d4ed8"); L.PaddleShape = TEXT("elongated"); L.GripColor = TEXT("#111111"); L.Height = 1.02;
 	return L;
+}
+
+FDinkLook FDinkLook::FromJson(const FDinkJsonRef& R)
+{
+	const pickle::Json& J = R.J;
+	FDinkLook L = Computer();
+	auto Str = [&](const char* K, FString& Out) { if (J[K].isStr() && !J[K].s().empty()) Out = UTF8_TO_TCHAR(J[K].s().c_str()); };
+	Str("shirt", L.Shirt); Str("shorts", L.Shorts); Str("skin", L.Skin); Str("headwear", L.Headwear); Str("headColor", L.HeadColor);
+	Str("hair", L.Hair); Str("hairColor", L.HairColor); Str("top", L.Top); Str("bottom", L.Bottom); Str("shoeColor", L.ShoeColor);
+	Str("paddleColor", L.PaddleColor); Str("paddleShape", L.PaddleShape); Str("gripColor", L.GripColor);
+	if (!J["height"].isNullish()) L.Height = J["height"].toNumber();
+	return L;
+}
+
+void FDinkAthlete::Destroy()
+{
+	for (UActorComponent* C : Made) if (C) C->DestroyComponent();
+	Made.Reset(); Wear.Reset(); Body = nullptr; Paddle = nullptr; Rig.Reset();
 }
 
 pickle::Look FDinkLook::Sim() const
@@ -208,7 +192,7 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 	Body->SetBoundsScale(2.f);   // lunges / dives reach past the bind-pose bounds
 	Body->RegisterComponent();
 	Body->AttachToComponent(Parent, FAttachmentTransformRules::KeepWorldTransform);
-	Owner->AddInstanceComponent(Body);
+	Owner->AddInstanceComponent(Body); Made.Add(Body);
 	Tint(Body, Colors, SlotsOf(BodyMesh), Owner);
 
 	// the outfit (models.js OUTFIT_MESHES; the chain and the other off-by-default extras stay off)
@@ -219,9 +203,10 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 	Pick(Look.Bottom, {{TEXT("shorts"), TEXT("Shorts")}, {TEXT("skort"), TEXT("Skort")}, {TEXT("bball"), TEXT("Shorts_bball")},
 		{TEXT("sweats"), TEXT("Sweatpants")}, {TEXT("joggers"), TEXT("Joggers")}});
 	Pick(Look.Hair, {{TEXT("short"), TEXT("Hair_short")}, {TEXT("buzz"), TEXT("Hair_buzz")}, {TEXT("ponytail"), TEXT("Hair_ponytail")},
-		{TEXT("bun"), TEXT("Hair_bun")}, {TEXT("long"), TEXT("Hair_long")}});
+		{TEXT("bun"), TEXT("Hair_bun")}, {TEXT("long"), TEXT("Hair_long")},
+		{TEXT("afro"), TEXT("Hair_buzz")}, {TEXT("curls"), TEXT("Hair_buzz")}, {TEXT("mohawk"), TEXT("Hair_buzz")}, {TEXT("spiky"), TEXT("Hair_short")}});
 	Pick(Look.Headwear, {{TEXT("hat"), TEXT("Hat")}, {TEXT("headband"), TEXT("Headband")}, {TEXT("visor"), TEXT("Visor")},
-		{TEXT("beanie"), TEXT("Beanie")}, {TEXT("bucket"), TEXT("Bucket")}, {TEXT("skimask"), TEXT("SkiMask")}});
+		{TEXT("beanie"), TEXT("Beanie")}, {TEXT("bucket"), TEXT("Bucket")}, {TEXT("skimask"), TEXT("SkiMask")}, {TEXT("backcap"), TEXT("Hat")}});
 	Parts.Add(TEXT("Shoes"));
 	for (const FString& Name : Parts)
 	{
@@ -235,7 +220,7 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 		C->RegisterComponent();
 		C->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 		C->SetLeaderPoseComponent(Body);
-		Owner->AddInstanceComponent(C);
+		Owner->AddInstanceComponent(C); Made.Add(C);
 		Tint(C, Colors, SlotsOf(M), Owner);
 		Wear.Add(C);
 	}
@@ -245,7 +230,7 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 	Paddle->SetMobility(EComponentMobility::Movable);
 	Paddle->RegisterComponent();
 	Paddle->AttachToComponent(Parent, FAttachmentTransformRules::KeepWorldTransform);
-	Owner->AddInstanceComponent(Paddle);
+	Owner->AddInstanceComponent(Paddle); Made.Add(Paddle);
 	TMap<FString, FLinearColor> PadCol;
 	PadCol.Add(TEXT("PaddleFace"), Lin(Look.PaddleColor));
 	PadCol.Add(TEXT("PaddleGrip"), Lin(Look.GripColor));
@@ -261,7 +246,7 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->RegisterComponent();
 		C->AttachToComponent(Paddle, FAttachmentTransformRules::SnapToTargetIncludingScale);
-		Owner->AddInstanceComponent(C);
+		Owner->AddInstanceComponent(C); Made.Add(C);
 		TArray<FName> Slots; for (const FStaticMaterial& S : M->GetStaticMaterials()) Slots.Add(S.MaterialSlotName);
 		// (Tint keys on the part before '_': the paddle's material names have none, so map them whole)
 		for (int32 I = 0; I < Slots.Num(); I++)

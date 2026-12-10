@@ -10,6 +10,9 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include <vector>
+#include "pickle/swing.h"
+#include "DinkLook.h"
 #include "DinkMatch.generated.h"
 
 class UStaticMeshComponent;
@@ -24,6 +27,7 @@ class UPostProcessComponent;
 class ULevelStreamingDynamic;
 class FDinkAthlete;
 class FDinkFX;
+class FDinkCrowd;
 
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
@@ -70,6 +74,7 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> MCyl;
 	struct FPlayerVis { UStaticMeshComponent *Body = nullptr, *Head = nullptr, *Face = nullptr, *Handle = nullptr; };
 	TArray<FPlayerVis> PlayerVis;
+	TSharedPtr<FDinkCrowd> Crowd;                 // the fans in the stands (DinkCrowd.h)
 	TSharedPtr<FDinkFX> FX;                       // effects + sound (DinkFX.h)
 	TSharedPtr<struct FDinkCam> CamDir;           // the browser's camera director state (PickleGame camera.h)
 	double Shake = 0;
@@ -93,6 +98,11 @@ public:
 	FString MapId;        // park / beach / rooftop / gym / stadium / wimbledon (grey = the grey box)
 	FString MapChoice = TEXT("random");
 	FString CourtTheme = TEXT("bluegreen");
+	bool bDoubles = false;   // F on the title screen / -dinkdoubles: you + a computer partner vs two computers
+	int32 BestOf = 1;        // B / -dinkbo3: one game or best of 3
+	TArray<FString> Names;   // per player: 'You', 'Computer' or the computer players' names (doubles)
+	TArray<FDinkLook> Looks;
+	FString TeamName(int Side) const;
 	static TArray<FString> MapIds();
 	static FString MapName(const FString& Id);
 
@@ -101,6 +111,8 @@ public:
 	void BuildCourt();
 	void BuildLights();
 	void BuildPlayers();
+	void SetupPlayers();   // the looks + names for this format, the athletes rebuilt
+	std::vector<pickle::Look> SimLooks() const;
 	void StartMatch();
 	void ReadInput(class APlayerController* PC);
 	void HandleEvents();

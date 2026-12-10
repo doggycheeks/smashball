@@ -18,7 +18,8 @@ It makes one level per map (`Content/Dink/Levels/L_<map>`: the court + the map's
 It also runs `Tools/import_athlete.py` (every garment / hair / shoe of athlete.glb as its own skeletal mesh, the clips,
 the paddles, the ball, under `Content/Dink/Chars` / `Content/Dink/Props`) and `Tools/export_rig.py` (the skeleton and
 clips as text, `Content/DinkRaw/athlete_rig.txt`, read by the C++ rig at start-up) and `Tools/import_audio_fx.py` (the
-game's sounds -> `Content/Dink/Audio`, and the effect materials `M_Glow` / `M_Ring`).
+game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` / `M_Ring` and the crowd's `M_Crowd`), and
+`Tools/export_crowd.py` (the stadium / Wimbledon seats -> `Content/DinkRaw/crowd_<map>.txt`).
 `Content/` is generated: not committed. Without it the game falls back to the grey-box court.
 
 ## Play it
@@ -36,7 +37,7 @@ game's sounds -> `Content/Dink/Audio`, and the effect materials `M_Glow` / `M_Ri
   bar fills over 1.2 s; let go in the green zone for a perfect serve.
 - Right button: power shot. Q / E: curve. Esc: back to the title screen (Esc there quits).
 - Title and result screens: keys 1-4 pick the computer (Rookie, Amateur, Pro, Legend), M the map (Random = a new map
-  each match, like the browser game), C the court colours; click or Enter plays.
+  each match, like the browser game), C the court colours, F singles / doubles, B one game / best of 3; click or Enter plays.
 
 ## How it's put together
 - `Source/DinkUE/Private/Core/Pickle_*.cpp` compile PickleCore's sources into the game module (one copy of its globals
@@ -61,6 +62,11 @@ game's sounds -> `Content/Dink/Audio`, and the effect materials `M_Glow` / `M_Ri
 - `DinkFX.cpp`: the sounds (spatial ones placed in the world, the browser's default volumes, menu / match music,
   each map's ambience loop), the ball trail (fx.js fxTrailStep), hit sparks, point-win confetti in the winner's
   colours and the landing marker (main.js: the next bounce of the ball in flight). Pooled basic shapes, no Niagara.
+- `DinkCrowd.cpp`: the stadium / Wimbledon fans (maps.js buildCrowd): crowd.glb's four fan styles as instanced
+  meshes on the map's seats, each coloured from its seat number with the browser's hash (`M_Crowd` reads the colours
+  from per-instance custom data). They don't stand up to cheer yet.
+- Doubles (F on the title screen): you + a computer partner in your colours vs two computer players whose looks come
+  from PickleGame's aiLookFor (names from AI_NAMES); B = best of 3 games. Both use PickleCore's own rules.
 - Coordinates: game metres (x right, y up, you at +z looking toward -z) -> Unreal centimetres: (x, y, z) -> (-z, x, y) x 100.
 - The game starts on the engine's empty `/Engine/Maps/Entry` (Config/DefaultEngine.ini) and streams the chosen map's
   level in (`LoadMap`, turned 90 deg: Interchange puts glTF (x, y, z) at Unreal (x, z, y)). `DinkMaps.cpp` = the
@@ -70,7 +76,7 @@ game's sounds -> `Content/Dink/Audio`, and the effect materials `M_Glow` / `M_Ri
 ## Test switches (command line)
 `-dinkauto` (the computer plays both sides), `-dinkbot` (a test bot presses your keys: serves with a ~0.75 s hold,
 swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..3`, `-dinkshot=<png>`,
-`-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player). The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
+`-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player), `-dinkdoubles`, `-dinkbo3`. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```
 "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/DinkUE.uproject" \

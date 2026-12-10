@@ -70,6 +70,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   bones to ~1e-8 m), the default looks' outfits and colours, the real paddles and ball.
 - Dec 9 2026: sound (every game sound through PickleGame's audio cues, footsteps, music, ambience), the browser's
   camera director (PickleGame camera.h), ball trail, hit sparks, point-win confetti, landing marker.
+- Dec 9 2026: doubles (you + a computer partner), best of 3, varied computer looks (aiLookFor), the stadium /
+  Wimbledon crowd (instanced Blender fans coloured like the browser's).
 - Next: menus / Customize / Shop / progress, the cosmetic effects (trails / win effects / auras per look), online.
 
 ## How the port maps the JavaScript
@@ -94,7 +96,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [x] Dives, lunges, turn-and-run, auto-move (magnet), landing marker (Dec 9 2026)
 - [ ] Curves, power drives, kitchen rules and faults, body hits, net cords
 - [ ] Signature moves (Super Strike laser, Freeze, Feather, Thunder, Moon, Banana) and the signature meter
-- [ ] Doubles (4 players, rulebook rotation), best of 3
+- [x] Doubles (4 players, rulebook rotation), best of 3 (Dec 9 2026: you + a computer partner)
 - [ ] Game modes: King of the Court, Survival, Mini, rally scoring, Target Practice, free / rally practice
 - [ ] Weather that changes the ball (wind, rain) and the looks that go with it
 - [ ] Tutorial
@@ -135,7 +137,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       (40/s petals swirling, pinks / white), Ice (star crystals, cold mist, a frost ring now and then), Pixel (square
       chips in the shirt colour rising). Paddle patterns Topo (contour lines) / Aurora (green-violet bands) and ball
       designs Checker / Lava (emissive cracks) are shaders / canvas paintings in src/render/models.js.
-- [ ] Crowd: assets/models/crowd.glb (blender/build_crowd.py, v2.24.2): seated fans, 4 hair styles x full / Lo detail,
+- [x] (Dec 9 2026, seated; cheering still to do) Crowd: assets/models/crowd.glb (blender/build_crowd.py, v2.24.2): seated fans, 4 hair styles x full / Lo detail,
       vertex colour R = body part (colour per fan in the material, e.g. per-instance custom data on an instanced static
       mesh), shape key `cheer` = stand up + arms up (a static mesh drops morphs: bake the delta into a UV channel and play
       it with World Position Offset, like the browser's shader). Tutorial ball machine: assets/models/ballmachine.glb.

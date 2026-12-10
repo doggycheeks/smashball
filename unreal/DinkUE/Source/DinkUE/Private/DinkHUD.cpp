@@ -40,13 +40,16 @@ void ADinkHUD::DrawHUD()
 		if (M->Phase == EDinkPhase::Title)
 		{
 			Text(TEXT("DINK! Pickleball"), SW / 2, Y, 3.2f * K, Lime, true, true); Y += 110 * K;
-			Text(TEXT("Unreal preview - first playable (grey-box)"), SW / 2, Y, 1.6f * K, Dim, true); Y += 90 * K;
+			Text(TEXT("Unreal preview"), SW / 2, Y, 1.6f * K, Dim, true); Y += 90 * K;
 		}
 		else
 		{
 			const bool Won = M->Winner == 0;
 			Text(Won ? TEXT("YOU WIN!") : TEXT("YOU LOSE"), SW / 2, Y, 3.4f * K, Won ? Lime : FLinearColor(1.f, 0.45f, 0.45f), true, true); Y += 120 * K;
-			Text(FString::Printf(TEXT("You %d - %d Computer (%s)"), Match.score[0], Match.score[1], ADinkMatch::DiffName(M->DiffIndex)), SW / 2, Y, 1.8f * K, White, true); Y += 90 * K;
+			Text(Match.bestOf > 1
+				? FString::Printf(TEXT("%s %d - %d %s (games, %s)"), *M->TeamName(0), Match.games[0], Match.games[1], *M->TeamName(1), ADinkMatch::DiffName(M->DiffIndex))
+				: FString::Printf(TEXT("%s %d - %d %s (%s)"), *M->TeamName(0), Match.score[0], Match.score[1], *M->TeamName(1), ADinkMatch::DiffName(M->DiffIndex)),
+				SW / 2, Y, 1.8f * K, White, true); Y += 90 * K;
 		}
 		Text(TEXT("Computer level (keys 1-4):"), SW / 2, Y, 1.5f * K, Dim, true); Y += 50 * K;
 		const float CW = 250 * K, X0 = SW / 2 - CW * 2;
@@ -61,6 +64,9 @@ void ADinkHUD::DrawHUD()
 		Text(FString::Printf(TEXT("M  map: %s%s      C  court colours: %s"), *ADinkMatch::MapName(M->MapChoice),
 			M->MapChoice == TEXT("random") ? *FString::Printf(TEXT(" (now %s)"), *ADinkMatch::MapName(M->MapId)) : TEXT(""), *M->CourtTheme),
 			SW / 2, Y, 1.4f * K, White, true);
+		Y += 50 * K;
+		Text(FString::Printf(TEXT("F  format: %s      B  match: %s"), M->bDoubles ? TEXT("Doubles (you + a computer partner)") : TEXT("Singles"),
+			M->BestOf > 1 ? TEXT("best of 3 games") : TEXT("one game")), SW / 2, Y, 1.4f * K, White, true);
 		Y += 70 * K;
 		Text(M->Phase == EDinkPhase::Title ? TEXT("Click or press Enter to play") : TEXT("Click or press Enter to play again"), SW / 2, Y, 2.0f * K, Lime, true); Y += 80 * K;
 		Text(TEXT("WASD move  -  mouse aims  -  hold and release click or Space to hit (longer = harder)"), SW / 2, Y, 1.3f * K, Dim, true); Y += 40 * K;
@@ -69,16 +75,18 @@ void ADinkHUD::DrawHUD()
 	}
 
 	// scoreboard (singles: your score, the computer's, who serves)
-	const float BX = 30 * K, BY = 30 * K, BW = 380 * K, RH = 52 * K;
+	const float BX = 30 * K, BY = 30 * K, BW = 520 * K, RH = 52 * K;
 	Box(BX, BY, BW, RH * 2 + 10 * K, FLinearColor(0.03f, 0.05f, 0.12f, 0.8f));
 	for (int S = 0; S < 2; S++)
 	{
 		const float Y = BY + 5 * K + S * RH;
 		if (Match.server == S) Box(BX + 14 * K, Y + RH / 2 - 7 * K, 14 * K, 14 * K, Lime);
-		Text(S == 0 ? TEXT("YOU") : FString::Printf(TEXT("COMPUTER - %s"), ADinkMatch::DiffName(M->DiffIndex)), BX + 42 * K, Y + 10 * K, 1.4f * K, White);
+		Text(S == 0 ? M->TeamName(0).ToUpper() : FString::Printf(TEXT("%s - %s"), *M->TeamName(1).ToUpper(), ADinkMatch::DiffName(M->DiffIndex)), BX + 42 * K, Y + 10 * K, 1.4f * K, White);
+		if (Match.bestOf > 1) Text(FString::FromInt(Match.games[S]), BX + BW - 100 * K, Y + 12 * K, 1.3f * K, Dim, false);
 		Text(FString::FromInt(Match.score[S]), BX + BW - 50 * K, Y + 4 * K, 1.9f * K, S == 0 ? Lime : White, false, true);
 	}
-	Text(FString::Printf(TEXT("Game to %d"), Match.target), BX, BY + RH * 2 + 20 * K, 1.1f * K, Dim);
+	Text(Match.bestOf > 1 ? FString::Printf(TEXT("Game %d - to %d - best of %d (games in grey)"), Match.games[0] + Match.games[1] + 1, Match.target, Match.bestOf)
+		: FString::Printf(TEXT("Game to %d"), Match.target), BX, BY + RH * 2 + 20 * K, 1.1f * K, Dim);
 
 	// callout
 	if (M->RealT < M->Msg.Until)

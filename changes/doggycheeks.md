@@ -1,6 +1,17 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-09 · (no game version: Unreal only) · Unreal: doubles, best of 3, varied computer looks, crowd
+What: owner: "add more". Title screen F = singles / doubles (you + a computer partner in your colours vs two computer
+players, looks from PickleGame aiLookFor, names from AI_NAMES), B = one game / best of 3 (game / match point calls,
+games on the scoreboard). The stadium / Wimbledon crowd: `DinkCrowd.cpp` puts crowd.glb's fans on the maps' seats
+(`Tools/export_crowd.py` -> Content/DinkRaw/crowd_<map>.txt) as instanced meshes, coloured per seat with the browser's
+hash through `M_Crowd` (made by import_audio_fx.py). Colour helpers shared in `DinkColor.h`; the look struct moved to
+`Public/DinkLook.h`.
+Files: unreal/DinkUE/Source (DinkMatch, DinkHUD, DinkAthlete, DinkCrowd, DinkColor, DinkLook, DinkFX), Tools
+(export_crowd.py, import_audio_fx.py, import_assets.py), README, unreal/ROADMAP.md. Browser game untouched.
+Don't undo: the crowd's colours follow maps.js's per-seat hash exactly (same fans in the same seats as the browser).
+
 ## 2026-12-09 · (no game version: Unreal only) · Unreal: sound, camera director, trail / sparks / confetti / landing marker
 What: owner: "add some more stuff" to the Unreal version. `unreal/PickleGame` is now compiled into the Unreal module
 (`Private/Game/PickleGame_*.cpp` wrappers), and `DinkFX.cpp` uses it: every game sound through PickleGame's
