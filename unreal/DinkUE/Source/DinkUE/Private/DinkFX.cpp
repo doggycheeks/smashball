@@ -24,6 +24,7 @@ FLinearColor Hex(const TCHAR* H) { return FLinearColor::FromSRGBColor(FColor::Fr
 // the browser's default volumes (settings.js: volMaster 0.8, volSfx 0.9, volAmb 0.7, volMusic 0.5; music x0.7 in a match)
 constexpr float MASTER = 0.8f, SFX = 0.9f, AMB = 0.9f * 0.7f;
 float MusicVol(bool bInGame) { return 0.5f * (bInGame ? 0.7f : 1.f) * 0.9f; }
+float AmbGain(const FString& Name) { return Name == TEXT("amb_crowd") ? 0.55f : 1.f; }   // the bed is louder than the browser's murmur
 constexpr double FX_G = 9.8;
 }
 
@@ -90,25 +91,41 @@ USoundWave* FDinkFX::Sound(const FString& Name)
 
 void FDinkFX::Play(const SoundCue& C)
 {
-	USoundWave* S = Sound(UTF8_TO_TCHAR(C.name.c_str()));
-	if (!S || !Owner) return;
-	const float Vol = float(C.gain) * MASTER * (C.bus == "amb" ? AMB : SFX);
-	if (C.spatial) UGameplayStatics::PlaySoundAtLocation(Owner, S, U(C.pos), Vol, float(C.rate), 0.f, Atten);
-	else UGameplayStatics::PlaySound2D(Owner, S, Vol, float(C.rate));
+	if (Vol <= 0 || !Owner) return;
+	// the crowd's reactions are applause only: crowd_cheer / crowd_aww are made of synthetic voices
+	FString Name = UTF8_TO_TCHAR(C.name.c_str());
+	double Gain = C.gain;
+	if (Name == TEXT("crowd_cheer")) { Name = TEXT("crowd_clap"); Gain *= 1.3; }
+	else if (Name == TEXT("crowd_aww")) { Name = TEXT("crowd_clap"); Gain *= 0.4; }
+	USoundWave* S = Sound(Name);
+	if (!S) return;
+	const float V = float(Gain) * MASTER * (C.bus == "amb" ? AMB : SFX) * Vol;
+	if (C.spatial) UGameplayStatics::PlaySoundAtLocation(Owner, S, U(C.pos), V, float(C.rate), 0.f, Atten);
+	else UGameplayStatics::PlaySound2D(Owner, S, V, float(C.rate));
 }
 
 void FDinkFX::SetMap(const FString& MapId)
 {
 	Map = MapId == TEXT("grey") ? FString(TEXT("stadium")) : MapId;
-	if (Amb) { Amb->Stop(); Amb = nullptr; }
-	if (USoundWave* S = Sound(UTF8_TO_TCHAR(ambienceName(TCHAR_TO_UTF8(*Map)).c_str())))
-		Amb = UGameplayStatics::SpawnSound2D(Owner, S, MASTER * AMB, 1.f, 0.f, nullptr, false, false);
+	const FString Want = Map == TEXT("stadium") || Map == TEXT("wimbledon") ? FString(TEXT("amb_crowd"))
+		: FString(UTF8_TO_TCHAR(ambienceName(TCHAR_TO_UTF8(*Map)).c_str()));
+	if (Want == AmbName) return;
+	AmbName = Want;
+	if (Amb) { Amb->FadeOut(0.6f, 0.f); Amb = nullptr; }
+	bAmbOn = false;   // Update starts the new loop when a match is on
+}
+
+void FDinkFX::SetVolume(float V)
+{
+	Vol = FMath::Clamp(V, 0.f, 1.f);
+	if (Music) Music->SetVolumeMultiplier(MASTER * MusicVol(MusicCur == TEXT("music_drive")) * Vol);
+	if (Amb) Amb->SetVolumeMultiplier(MASTER * AMB * AmbGain(AmbName) * Vol);
 }
 
 void FDinkFX::StartMusic()
 {
 	if (Music) return;
-	if (USoundWave* S = Sound(TEXT("music_main"))) Music = UGameplayStatics::SpawnSound2D(Owner, S, MASTER * MusicVol(false), 1.f, 0.f, nullptr, false, false);
+	if (USoundWave* S = Sound(TEXT("music_main"))) Music = UGameplayStatics::SpawnSound2D(Owner, S, MASTER * MusicVol(false) * Vol, 1.f, 0.f, nullptr, false, false);
 }
 
 void FDinkFX::OnEvent(const Event& E)
@@ -169,9 +186,21 @@ void FDinkFX::Update(float Dt, const V3& BallG, bool bInGame)
 			if (USoundWave* S = Sound(Want))
 			{
 				Music->FadeOut(1.0f, 0.f);
-				Music = UGameplayStatics::SpawnSound2D(Owner, S, MASTER * MusicVol(bInGame), 1.f, 0.f, nullptr, false, false);
-				if (Music) Music->FadeIn(1.0f, MASTER * MusicVol(bInGame));
+				Music = UGameplayStatics::SpawnSound2D(Owner, S, MASTER * MusicVol(bInGame) * Vol, 1.f, 0.f, nullptr, false, false);
+				if (Music) Music->FadeIn(1.0f, 1.f);   // the fade level multiplies the spawn volume
 				MusicCur = Want;
+			}
+	}
+	// the map's ambience: in a match only (the title screen has just the music)
+	if (bInGame != bAmbOn)
+	{
+		bAmbOn = bInGame;
+		if (Amb) { Amb->FadeOut(0.8f, 0.f); Amb = nullptr; }
+		if (bInGame && !AmbName.IsEmpty())
+			if (USoundWave* S = Sound(AmbName))
+			{
+				Amb = UGameplayStatics::SpawnSound2D(Owner, S, MASTER * AMB * AmbGain(AmbName) * Vol, 1.f, 0.f, nullptr, false, false);
+				if (Amb) Amb->FadeIn(1.2f, 1.f);
 			}
 	}
 	// footsteps + squeaks

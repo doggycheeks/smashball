@@ -1,6 +1,21 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-09 · (no game version: Unreal only) · Unreal: readable title screen, no creepy crowd voices, sharp picture, real net
+What: owner: "the ui is very bugged, the audio sounds horrendous, random noises that sound like talking but aren't",
+"the resolution is really low / blurry", "the net is solid". Causes + fixes: (1) the stadium ambience (and cheer / aww)
+is the browser's synthetic voice-syllable murmur, played in Unreal even on the title screen -> the port uses its own
+voice-free bed `amb_crowd` (unreal/tools/make_ue_audio.py, pure Python, run by export_assets.py), cheers / aww play the
+applause, ambience only in a match; a fade-in also squared the music volume (FadeIn level x spawn volume). (2) Retina
+Macs drew the game at half resolution (bAllowHighDPIInGameMode off) and the engine's screen percentage dropped on big
+screens -> HighDPI on, TSR, `ApplyGraphics` picks the percentage (G: High / Medium / Low). (3) The menu was scaled bitmap
+fonts over the 3D court -> a solid left panel, Roboto through the Slate font cache at real size, clickable rows.
+(4) The glTF net's translucent material drew a dark panel -> `M_Net` (masked 0.35, two-sided, no mips) in StyleMap.
+Title choices are saved to Saved/DinkSettings.txt (not by test runs). V = sound on / quiet / off.
+Files: unreal/DinkUE/Source (DinkHUD, DinkMatch, DinkFX, DinkMaps, Build.cs), Config/DefaultEngine.ini, Tools/import_audio_fx.py,
+unreal/tools/make_ue_audio.py + export_assets.py, README, unreal/ROADMAP.md. Browser game untouched.
+Don't undo: the voice-free crowd in Unreal (owner found the synthetic voices creepy); bAllowHighDPIInGameMode.
+
 ## 2026-12-09 · (no game version: Unreal only) · Unreal: doubles, best of 3, varied computer looks, crowd
 What: owner: "add more". Title screen F = singles / doubles (you + a computer partner in your colours vs two computer
 players, looks from PickleGame aiLookFor, names from AI_NAMES), B = one game / best of 3 (game / match point calls,

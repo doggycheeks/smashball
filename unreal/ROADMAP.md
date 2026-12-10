@@ -153,7 +153,10 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (logic done in PickleGame; screens to build)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions
 - [x] Audio: the existing music and sounds, crowd / ambience per map (Dec 9 2026: DinkFX + PickleGame audio cues;
-      no settings sliders yet - the browser's default volumes)
+      no settings sliders yet - the browser's default volumes; Dec 9: voice-free crowd bed, applause for cheers, ambience
+      only in matches, Sound on / quiet / off on the title screen)
+- [x] (Dec 9 2026) Title screen readable: a side panel with crisp text and clickable buttons, settings kept between
+      launches, full Retina resolution (Graphics High / Medium / Low), the net drawn as a see-through net (M_Net)
 
 ### Online
 - [ ] Accounts (Supabase sign-in over HTTPS)

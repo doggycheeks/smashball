@@ -36,8 +36,11 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` / `M_Ring` 
 - Hold and release the left button or Space: hit. The longer you hold, the harder (full at 0.7 s). On your serve the
   bar fills over 1.2 s; let go in the green zone for a perfect serve.
 - Right button: power shot. Q / E: curve. Esc: back to the title screen (Esc there quits).
-- Title and result screens: keys 1-4 pick the computer (Rookie, Amateur, Pro, Legend), M the map (Random = a new map
-  each match, like the browser game), C the court colours, F singles / doubles, B one game / best of 3; click or Enter plays.
+- Title and result screens (a panel on the left; click a button or press its key): 1-4 the computer (Rookie, Amateur,
+  Pro, Legend), M the map (Random = a new map each match, like the browser game), C the court colours, F singles /
+  doubles, B one game / best of 3, G graphics (High = every pixel of the window, Medium / Low draw fewer and TSR
+  upscales), V sound (on / quiet / off); Play or Enter starts. The choices are kept between launches
+  (`Saved/DinkSettings.txt`; test runs with -dinkauto / -dinkbot neither read nor write it).
 
 ## How it's put together
 - `Source/DinkUE/Private/Core/Pickle_*.cpp` compile PickleCore's sources into the game module (one copy of its globals
@@ -47,7 +50,13 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` / `M_Ring` 
   then the events, then drawing interpolated between ticks (`bodyAt`, `paddlePose` at the render time). It builds the
   court, net, the players, ball + blob shadow, aim disc, lights (sun, sky atmosphere, sky
   light, fog, fixed exposure) and the broadcast camera. `ADinkHUD` draws the scoreboard, callouts, the charge / serve
-  bar and the title / result screens with the Canvas (no UI assets).
+  bar and the title / result screens with the Canvas (no UI assets): text through Slate's font cache with the engine's
+  Roboto at the real pixel size (scaling the old bitmap fonts was blurry). `DefaultEngine.ini` turns on
+  `bAllowHighDPIInGameMode` (without it a Retina Mac drew the game at half resolution and stretched it) and TSR;
+  `ApplyGraphics` sets the screen percentage itself (the engine's default lowered it on big screens).
+- Sound (`DinkFX.cpp`): the browser's cues and volumes, but the crowd never uses the browser's synthetic voices (owner:
+  "random noises that sound like talking"): the stadium / Wimbledon bed is `amb_crowd` (`unreal/tools/make_ue_audio.py`,
+  run by export_assets.py), cheers / aww play the applause, and the map's ambience only plays in a match.
 - The athletes (`DinkAthlete.cpp`): `Rig/AthleteRig.cpp` is the browser game's AthleteRig (models.js) in plain C++
   (clip blending like THREE.AnimationMixer, the arm IK, the paddle in the hand, lunges, dives, turn-and-run,
   reactions), checked against the JavaScript by `Tools/rigtest/run.sh` (records a match in headless Chrome and

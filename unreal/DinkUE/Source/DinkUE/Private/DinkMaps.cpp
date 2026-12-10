@@ -166,6 +166,7 @@ void ADinkMatch::StyleMap()
 	if (MapId == TEXT("beach")) Outer = Srgb(TEXT("#d9c29a"));
 	UMaterialInterface* CourtM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_CourtSurface.M_CourtSurface"));
 	UMaterialInterface* TintM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_Tinted.M_Tinted"));
+	UMaterialInterface* NetM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_Net.M_Net"));   // the net as a cut-out
 	ULevel* Lv = MapLevel ? MapLevel->GetLoadedLevel() : nullptr;
 	if (!Lv) return;
 	int32 NCourt = 0;
@@ -188,6 +189,12 @@ void ADinkMatch::StyleMap()
 				MI->SetVectorParameterValue(TEXT("Line"), Srgb(0xd9d9d3));
 				C->SetMaterial(0, MI);
 				NCourt++;
+			}
+			else if (Nm.StartsWith(TEXT("NetCord")) && NetM)
+			{
+				for (int32 S = 0; S < C->GetNumMaterials(); S++)
+					if (UMaterialInterface* Mi = C->GetMaterial(S)) if (Mi->GetName().StartsWith(TEXT("NetCord"))) C->SetMaterial(S, NetM);
+				C->SetCastShadow(true);
 			}
 			else if (Nm.StartsWith(TEXT("Apron")))
 			{
