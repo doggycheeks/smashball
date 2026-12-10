@@ -177,7 +177,7 @@ void FDinkFX::Update(float Dt, const V3& BallG, bool bInGame)
 	// footsteps + squeaks
 	{
 		AudioCtx Ctx; Ctx.map = TCHAR_TO_UTF8(*Map); Ctx.mode = "single";
-		for (const SoundCue& C : Feet.step(Dt, {true, true}, Ctx, Rnd)) Play(C);
+		for (const SoundCue& C : Feet.step(Dt, std::vector<bool>(Sim.players.size(), true), Ctx, Rnd)) Play(C);
 	}
 
 	// trail (fx.js fxTrailStep: a point every 1/60 s of time, the head follows the ball every frame)

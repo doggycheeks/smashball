@@ -1,8 +1,11 @@
 #include "DinkMatch.h"
 #include "DinkAthlete.h"
 #include "DinkFX.h"
+#include "DinkCrowd.h"
 #include "Engine/GameViewportClient.h"
 #include "pickle/game/camera.h"
+#include "pickle/game/settings.h"
+#include "pickle/game/setup.h"
 
 struct FDinkCam { pickle::CamState St; };
 
@@ -127,6 +130,8 @@ bool ADinkMatch::LoadMap(const FString& Choice)
 	if (MapLevel) { MapLevel->SetShouldBeLoaded(false); MapLevel->SetShouldBeVisible(false); MapLevel->SetIsRequestingUnloadAndRemoval(true); MapLevel = nullptr; }
 	MapId = Id; bMapStyled = false;
 	if (FX) FX->SetMap(Id);
+	if (!Crowd) Crowd = MakeShared<FDinkCrowd>();
+	Crowd->Build(this, Root, Id);   // stadium / Wimbledon only (the maps with seats)
 	for (UStaticMeshComponent* C : GreyCourt) C->SetVisibility(Id == TEXT("grey"));
 	if (Id == TEXT("grey")) { StyleMap(); return true; }
 	bool bOk = false;
@@ -189,29 +194,50 @@ void ADinkMatch::BuildPlayers()
 	}
 	BallMesh = Piece(MSphere, COL_BALL, true);
 	BallScale = BALL_R * 2 * 1.4;   // the grey-box ball: the 1 m basic sphere drawn 1.4x so it reads from the broadcast camera
-	const FDinkLook Looks[2] = {FDinkLook::Player(), FDinkLook::Computer()};
-	for (int I = 0; I < 2; I++)
+	// the game's ball model (radius BALL_R) in the default ball colour (settings.js ballColor)
+	if (UStaticMesh* BM = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dink/Props/Ball/ball/StaticMeshes/ball.ball")))
 	{
-		TSharedPtr<FDinkAthlete> At = MakeShared<FDinkAthlete>();
-		if (!At->Build(this, Root, Looks[I])) { Athletes.Reset(); break; }
-		Athletes.Add(At);
-	}
-	if (Athletes.Num() == 2)
-	{
-		for (FPlayerVis& V : PlayerVis) for (UStaticMeshComponent* C : {V.Body, V.Head, V.Face, V.Handle}) C->SetVisibility(false);
-		// the game's ball model (radius BALL_R) in the default ball colour (settings.js ballColor)
-		if (UStaticMesh* BM = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dink/Props/Ball/ball/StaticMeshes/ball.ball")))
-		{
-			BallMesh->SetStaticMesh(BM);
-			UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(BM->GetMaterial(0), this);
-			MI->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#f4d35e"))));
-			BallMesh->SetMaterial(0, MI);
-			BallScale = 1;   // the model is already ball-sized, like the browser's
-		}
+		BallMesh->SetStaticMesh(BM);
+		UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(BM->GetMaterial(0), this);
+		MI->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#f4d35e"))));
+		BallMesh->SetMaterial(0, MI);
+		BallScale = 1;   // the model is already ball-sized, like the browser's
 	}
 	Shadow = Piece(MCyl, COL_SHADOW, false);
 	AimMark = Piece(MCyl, COL_AIM, false);
 }
+
+// main.js startMatch's looks: singles = you vs AI_LOOK; doubles = you + a computer partner (in your colours) vs two
+// computer players (aiLookFor: each name always gives the same look), names from AI_NAMES
+void ADinkMatch::SetupPlayers()
+{
+	TArray<FString> Pool; for (const std::string& N : AI_NAMES) Pool.Add(UTF8_TO_TCHAR(N.c_str()));
+	for (int32 I = Pool.Num() - 1; I > 0; I--) Pool.Swap(I, FMath::RandRange(0, I));
+	const FDinkLook Me = FDinkLook::Player(), Ai = FDinkLook::Computer();
+	Looks.Reset(); Names.Reset();
+	if (!bDoubles) { Looks = {Me, Ai}; Names = {TEXT("You"), TEXT("Computer")}; }
+	else
+	{
+		auto LookOf = [](const FString& N, const FString& Shirt, const FString& Shorts)
+		{
+			const Json J = aiLookFor(TCHAR_TO_UTF8(*N), TCHAR_TO_UTF8(*Shirt), TCHAR_TO_UTF8(*Shorts));
+			return FDinkLook::FromJson(FDinkJsonRef{J});
+		};
+		Looks = {Me, LookOf(Pool[0], Ai.Shirt, Ai.Shorts), LookOf(Pool[2], Me.Shirt, Me.Shorts), LookOf(Pool[1], Ai.Shirt, Ai.Shorts)};
+		Names = {TEXT("You"), Pool[0], Pool[2], Pool[1]};
+	}
+	for (TSharedPtr<FDinkAthlete>& A : Athletes) A->Destroy();
+	Athletes.Reset();
+	for (const FDinkLook& L : Looks)
+	{
+		TSharedPtr<FDinkAthlete> At = MakeShared<FDinkAthlete>();
+		if (!At->Build(this, Root, L)) { At->Destroy(); for (TSharedPtr<FDinkAthlete>& A : Athletes) A->Destroy(); Athletes.Reset(); break; }
+		Athletes.Add(At);
+	}
+	for (FPlayerVis& V : PlayerVis) for (UStaticMeshComponent* C : {V.Body, V.Head, V.Face, V.Handle}) C->SetVisibility(Athletes.IsEmpty());
+}
+
+std::vector<Look> ADinkMatch::SimLooks() const { std::vector<Look> L; for (const FDinkLook& X : Looks) L.push_back(X.Sim()); return L; }
 
 void ADinkMatch::BeginPlay()
 {
@@ -223,6 +249,8 @@ void ADinkMatch::BeginPlay()
 	FParse::Value(Cmd, TEXT("dinkshotat="), ShotAt);
 	FParse::Value(Cmd, TEXT("dinkquit="), QuitAt);
 	FParse::Value(Cmd, TEXT("dinkclose="), CloseCam);
+	bDoubles = FParse::Param(Cmd, TEXT("dinkdoubles"));
+	if (FParse::Param(Cmd, TEXT("dinkbo3"))) BestOf = 3;
 	int32 D = -1; if (FParse::Value(Cmd, TEXT("dinkdiff="), D)) DiffIndex = FMath::Clamp(D, 0, 3);
 
 	BuildLights();
@@ -241,7 +269,8 @@ void ADinkMatch::BeginPlay()
 	CamDir = MakeShared<FDinkCam>();
 	// a match is set up behind the title screen so the players stand on court
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]);
-	simInit(C, {FDinkLook::Player().Sim(), FDinkLook::Computer().Sim()}, {"ai", "ai"});
+	SetupPlayers();
+	simInit(C, SimLooks(), std::vector<std::string>(Looks.Num(), "ai"));
 	if (bAuto || bBot) StartMatch();
 }
 
@@ -249,12 +278,20 @@ void ADinkMatch::StartMatch()
 {
 	if (MapChoice == TEXT("random") && Phase != EDinkPhase::Title) LoadMap(MapChoice);
 	rng().seed(uint32(FPlatformTime::Cycles64() & 0xffffffffu) | 1u);
-	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); C.target = 11; C.bestOf = 1;
-	simInit(C, {FDinkLook::Player().Sim(), FDinkLook::Computer().Sim()}, {bAuto ? "ai" : "human", "ai"});
+	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); C.target = 11; C.bestOf = BestOf;
+	SetupPlayers();
+	std::vector<std::string> Ctrl(Looks.Num(), "ai"); if (!bAuto) Ctrl[0] = "human";
+	simInit(C, SimLooks(), Ctrl);
 	Sim.inputs[0].assist = true;   // auto-move on (the browser game's default)
 	Acc = 0; Winner = -1; Charge = FCharge(); Msg = FDinkMsg();
 	Phase = EDinkPhase::Playing;
 	HandleEvents();   // the first serveSetup
+}
+
+FString ADinkMatch::TeamName(int Side) const
+{
+	if (!bDoubles || Names.Num() < 4) return Side == 0 ? FString(TEXT("You")) : FString(TEXT("Computer"));
+	return Side == 0 ? TEXT("You & ") + Names[2] : Names[1] + TEXT(" & ") + Names[3];
 }
 
 void ADinkMatch::Say(const FString& Title, const FString& Sub, FLinearColor Col, double Secs)
@@ -291,6 +328,8 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 			int32 K = 0; for (int32 I = 0; I < 4; I++) if (CourtTheme == Th[I]) K = I;
 			CourtTheme = Th[(K + 1) % 4]; bMapStyled = false; if (!MapLevel) StyleMap();
 		}
+		if (Hit(EKeys::F)) { bDoubles = !bDoubles; SetupPlayers(); Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); simInit(C, SimLooks(), std::vector<std::string>(Looks.Num(), "ai")); }
+		if (Hit(EKeys::B)) BestOf = BestOf == 1 ? 3 : 1;
 		if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar) || Hit(EKeys::LeftMouseButton)) StartMatch();
 		else if (Hit(EKeys::Escape)) UKismetSystemLibrary::QuitGame(GetWorld(), PC, EQuitPreference::Quit, false);
 		return;
@@ -340,26 +379,28 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 
 void ADinkMatch::HandleEvents()
 {
-	auto Name = [](int Side) { return Side == 0 ? FString(TEXT("You")) : FString(TEXT("Computer")); };
+	auto Name = [this](int Side) { return Side == 0 ? FString(TEXT("You")) : TeamName(1); };
 	for (const Event& E : Sim.events)
 	{
 		if (FX) FX->OnEvent(E);
 		if (E.type == "hit" && Sim.lastContact)
 			Shake = shakeOnHit(Shake, Sim.lastContact->shot.power, Sim.lastContact->shot.type == Stroke::Overhead);
 		// the athletes' reactions (main.js: the other side's split step on a hit; celebrate / disappoint on a point)
-		if (Athletes.Num() == 2)
 		{
+			const int NA = FMath::Min(Athletes.Num(), (int)Sim.players.size());
 			if (E.type == "hit")
-				for (int I = 0; I < 2; I++) { if (Sim.players[I].side != E.num("side", 0)) Athletes[I]->SplitStep(); }
+				for (int I = 0; I < NA; I++) { if (Sim.players[I].side != E.num("side", 0)) Athletes[I]->SplitStep(); }
 			else if (E.type == "rallyEnd")
-				for (int I = 0; I < 2; I++) Athletes[I]->React(Sim.players[I].side == E.num("winner", 0) ? TEXT("celebrate") : TEXT("disappoint"));
+				for (int I = 0; I < NA; I++) Athletes[I]->React(Sim.players[I].side == E.num("winner", 0) ? TEXT("celebrate") : TEXT("disappoint"));
 		}
 		if (E.type == "serveSetup")
 		{
 			const int Sv = E.num("server", 0), Svi = E.num("serverIdx", Sv);
 			const bool Mine = Svi == 0 && !bAuto;
 			const bool Mp = Match.score[Sv] >= Match.target - 1 && Match.score[Sv] - Match.score[1 - Sv] >= 1;
-			Say(Mp ? TEXT("MATCH POINT") : Mine ? TEXT("YOUR SERVE") : TEXT("COMPUTER TO SERVE"),
+			const bool LastGame = Match.games[Sv] + 1 >= (Match.bestOf + 1) / 2;
+			const FString Who = Names.IsValidIndex(Svi) ? Names[Svi].ToUpper() : FString(TEXT("COMPUTER"));
+			Say(Mp ? (LastGame ? TEXT("MATCH POINT") : TEXT("GAME POINT")) : Mine ? FString(TEXT("YOUR SERVE")) : (Svi == 2 ? TEXT("PARTNER ") : TEXT("")) + Who + TEXT(" TO SERVE"),
 				Mine ? TEXT("Aim at the box with the mouse - hold and release click (or Space) to serve") : TEXT(""),
 				FLinearColor(1.f, 0.85f, 0.25f));
 		}
@@ -371,6 +412,9 @@ void ADinkMatch::HandleEvents()
 			FString Line = Sub != E.s.end() && !Sub->second.empty() ? FString(UTF8_TO_TCHAR(Sub->second.c_str())) + TEXT(" - ") : FString();
 			Line += E.num("sideOut", 0) ? TEXT("Side out - ") + Name(W) + (W == 0 ? TEXT(" serve") : TEXT(" serves")) : TEXT("Point to ") + Name(W);
 			Say(Reason, Line, W == 0 ? FLinearColor(0.45f, 1.f, 0.45f) : FLinearColor(1.f, 0.4f, 0.4f));
+			if (E.num("gameWon", -1) >= 0 && !E.num("final", 0))
+				Say(FString::Printf(TEXT("GAME %d - %s"), Match.games[0] + Match.games[1], *Name(E.num("gameWon", 0)).ToUpper()),
+					FString::Printf(TEXT("Games %d-%d - best of %d"), Match.games[0], Match.games[1], Match.bestOf), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
 			if (E.num("final", 0)) Say(TEXT("GAME!"), Name(W) + (W == 0 ? TEXT(" win the match") : TEXT(" wins the match")), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
 			UE_LOG(LogTemp, Display, TEXT("DINK rallyEnd winner=%d reason=%s score %d-%d"), W, *Reason, Match.score[0], Match.score[1]);
 		}
@@ -393,10 +437,10 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	Clock.tickStart = Sim.t - TICK; Clock.span = 0;
 	const Ball& B0 = Sim.prevBall; const Ball& B1 = Sim.ball;
 	const V3 Bp{FMath::Lerp(B0.p.x, B1.p.x, Alpha), FMath::Lerp(B0.p.y, B1.p.y, Alpha), FMath::Lerp(B0.p.z, B1.p.z, Alpha)};
-	if (Athletes.Num() == 2)
+	if (!Athletes.IsEmpty())
 	{
 		rig::Ctx Ctx; Ctx.state = stateName(Match.state); Ctx.live = Match.state == MState::Rally; Ctx.server = Match.serverIdx;
-		for (int I = 0; I < 2 && I < (int)Sim.players.size(); I++) Athletes[I]->Pose(Sim.players[I], Tr, Bp, Dt, Ctx);
+		for (int I = 0; I < Athletes.Num() && I < (int)Sim.players.size(); I++) Athletes[I]->Pose(Sim.players[I], Tr, Bp, Dt, Ctx);
 	}
 	else
 	for (int I = 0; I < Sim.players.size() && I < PlayerVis.Num(); I++)

@@ -1,6 +1,7 @@
 # Imports the game's sounds (unreal/assets/ue/audio/*.wav -> /Game/Dink/Audio; music_* / amb_* loop) and makes the
 # two effect materials the match draws with: M_Glow (unlit, additive: Color x Glow - the ball trail, hit sparks,
-# confetti) and M_Ring (unlit, translucent: the landing marker's ring + dot on the 1 m basic plane, Color / Opacity).
+# confetti), M_Ring (unlit, translucent: the landing marker's ring + dot on the 1 m basic plane, Color / Opacity) and
+# M_Crowd (the crowd fans: vertex colour R = the body part, coloured per instance from its custom data, like maps.js).
 # Run headless from unreal/DinkUE (import_assets.py runs it too):
 #   "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd" "$PWD/DinkUE.uproject" \
 #     -run=pythonscript -script="$PWD/Tools/import_audio_fx.py" -unattended -nosplash -nullrhi -nosound
@@ -126,8 +127,47 @@ def ring():
     log('M_Ring')
 
 
+def crowd():
+    # per-instance custom data (DinkCrowd.cpp): 0-2 shirt, 3-5 skin, 6-8 hair, 9-11 trousers, 12 bare legs, 13-15 cap,
+    # 16 shoe grey - all linear colours
+    m = fresh('M_Crowd')
+    m.set_editor_property('used_with_instanced_static_meshes', True)
+    vc = node(m, unreal.MaterialExpressionVertexColor, -900, -200)
+    names = [('Shirt', 0), ('Skin', 3), ('Hair', 6), ('Pants', 9), ('Acc', 13)]
+    ins = {}
+    for i, (nm, idx) in enumerate(names):
+        ins[nm] = node(m, unreal.MaterialExpressionPerInstanceCustomData3Vector, -900, i * 110, data_index=idx)
+    ins['Bare'] = node(m, unreal.MaterialExpressionPerInstanceCustomData, -900, 600, data_index=12)
+    ins['Shoe'] = node(m, unreal.MaterialExpressionPerInstanceCustomData, -900, 700, data_index=16)
+    c = node(m, unreal.MaterialExpressionCustom, -400, 0)
+    c.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    c.set_editor_property('code', 'float p = floor(Part * 8.0); float3 c = Shirt;\n'
+                                  'if (p > 0.5) c = Skin; if (p > 1.5) c = Hair; if (p > 2.5) c = Pants;\n'
+                                  'if (p > 3.5) c = float3(Shoe, Shoe, Shoe); if (p > 4.5) c = Acc; if (p > 5.5) c = lerp(Pants, Skin, Bare);\n'
+                                  'return c;')
+    order = ['Part', 'Shirt', 'Skin', 'Hair', 'Pants', 'Acc', 'Bare', 'Shoe']
+    cins = []
+    for n in order:
+        ci = unreal.CustomInput()
+        ci.set_editor_property('input_name', n)
+        cins.append(ci)
+    c.set_editor_property('inputs', cins)
+    MEL.connect_material_expressions(vc, 'R', c, 'Part')
+    for n in order[1:]:
+        MEL.connect_material_expressions(ins[n], '', c, n)
+    MEL.connect_material_property(c, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    r = node(m, unreal.MaterialExpressionConstant, -400, 300, r=0.85)
+    MEL.connect_material_property(r, '', unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m)
+    log('M_Crowd')
+
+
 def run():
-    for f in (audio, glow, ring):
+    only = [x for x in os.environ.get('DINK_FX_ONLY', '').split(',') if x]
+    for f in (audio, glow, ring, crowd):
+        if only and f.__name__ not in only:
+            continue
         try:
             f()
         except Exception:

@@ -8,6 +8,11 @@
 #include <memory>
 #include "pickle/swing.h"
 #include "Rig/AthleteRig.h"
+#include "DinkLook.h"
+#include "pickle/game/json.h"
+
+struct FDinkJsonRef { const pickle::Json& J; };
+class UActorComponent;
 
 class AActor;
 class USceneComponent;
@@ -16,15 +21,6 @@ class USkeletalMeshComponent;
 class UStaticMeshComponent;
 class UMaterialInterface;
 
-// the parts of the browser game's look (src/settings.js LOOK_DEF / AI_LOOK) the Unreal athlete uses
-struct FDinkLook
-{
-	FString Shirt, Shorts, Skin, Headwear, HeadColor, Hair, HairColor, Top, Bottom, ShoeColor, PaddleColor, PaddleShape, GripColor;
-	double Height = 1;
-	static FDinkLook Player();     // LOOK_DEF
-	static FDinkLook Computer();   // AI_LOOK
-	pickle::Look Sim() const;      // what the rules / physics need (paddle shape, height)
-};
 
 class FDinkAthlete
 {
@@ -36,11 +32,13 @@ public:
 	void React(const FString& Kind) { if (Rig) Rig->react(TCHAR_TO_UTF8(*Kind)); }
 	void SplitStep() { if (Rig) Rig->splitStep(); }
 	bool IsValid() const { return Rig.IsValid() && Body != nullptr; }
+	void Destroy();   // removes every component it made
 
 private:
 	TUniquePtr<rig::AthleteRig> Rig;
 	UPoseableMeshComponent* Body = nullptr;
 	TArray<USkeletalMeshComponent*> Wear;
+	TArray<UActorComponent*> Made;   // everything Build created (Destroy)
 	USceneComponent* Paddle = nullptr;
 	TArray<int32> RigOf;           // per Unreal bone: the rig node, or -1
 	TArray<FMatrix> RefCS;         // the Unreal reference pose, component space
