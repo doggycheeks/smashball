@@ -68,7 +68,9 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
   (the browser game's AthleteRig in plain C++: clip blending, arm IK, the paddle in the hand, lunges, dives,
   turn-and-run, reactions; `DinkUE/Tools/rigtest/run.sh` replays a headless-Chrome match and matches the JavaScript's
   bones to ~1e-8 m), the default looks' outfits and colours, the real paddles and ball.
-- Next: effects (trails, hit sparks, point-win), menus / Customize / Shop / progress, sound, online (see Later).
+- Dec 9 2026: sound (every game sound through PickleGame's audio cues, footsteps, music, ambience), the browser's
+  camera director (PickleGame camera.h), ball trail, hit sparks, point-win confetti, landing marker.
+- Next: menus / Customize / Shop / progress, the cosmetic effects (trails / win effects / auras per look), online.
 
 ## How the port maps the JavaScript
 - One header + source per JavaScript file, same function names (`ballSubstep`, `predictPath`, `solveShot`, ...), so a
@@ -89,7 +91,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 ## Later (in rough order)
 ### Gameplay
 - [ ] All four AI levels (Rookie / Amateur / Pro / Legend) and the AI's personality (smart shots, dives, mishits)
-- [ ] Dives, lunges, turn-and-run, auto-move (magnet), landing marker
+- [x] Dives, lunges, turn-and-run, auto-move (magnet), landing marker (Dec 9 2026)
 - [ ] Curves, power drives, kitchen rules and faults, body hits, net cords
 - [ ] Signature moves (Super Strike laser, Freeze, Feather, Thunder, Moon, Banana) and the signature meter
 - [ ] Doubles (4 players, rulebook rotation), best of 3
@@ -110,7 +112,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       canopy 'WimCeilingGlass' shouldn't block the sun and is unlit, the lawn overlays WimGrassStripes / WimGrassWear
       are blended decals over the court),
       Poly Haven props / trees / skies, Lumen lighting, real shadows, Nanite foliage
-- [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd
+- [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd (done:
+      the default trail, hit sparks, point-win confetti)
       (particle atlas: src/render/particles.js, 4 x 3 cells since v2.25: glow, spark, star, confetti, smoke, flame, ring,
       ember, heart, coin, bubble, petal; sizes below are sprite sizes in metres, rates per second, lifetimes in seconds)
 - [ ] Auras (v2.25, look field `aura`, src/render/aura.js; the height rule is ported: PickleGame `aura`): one flat ground
@@ -136,7 +139,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       vertex colour R = body part (colour per fan in the material, e.g. per-instance custom data on an instanced static
       mesh), shape key `cheer` = stand up + arms up (a static mesh drops morphs: bake the delta into a UV channel and play
       it with World Position Offset, like the browser's shader). Tutorial ball machine: assets/models/ballmachine.glb.
-- [ ] Cameras: rally camera, finale / cinematic, replays
+- [ ] Cameras: rally camera, finale / cinematic (done Dec 9 2026, PickleGame directCamera), replays
 - [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
 
 ### Menus and progress
@@ -147,7 +150,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Career (5 tours), XP / levels, titles, career stats (logic done in PickleGame; screens to build)
 - [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (logic done in PickleGame; screens to build)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions
-- [ ] Audio: the existing music and sounds, crowd / ambience per map (WAVs ready: unreal/tools/export_assets.py)
+- [x] Audio: the existing music and sounds, crowd / ambience per map (Dec 9 2026: DinkFX + PickleGame audio cues;
+      no settings sliders yet - the browser's default volumes)
 
 ### Online
 - [ ] Accounts (Supabase sign-in over HTTPS)

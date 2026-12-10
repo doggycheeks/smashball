@@ -1,5 +1,10 @@
 #include "DinkMatch.h"
 #include "DinkAthlete.h"
+#include "DinkFX.h"
+#include "Engine/GameViewportClient.h"
+#include "pickle/game/camera.h"
+
+struct FDinkCam { pickle::CamState St; };
 
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -121,6 +126,7 @@ bool ADinkMatch::LoadMap(const FString& Choice)
 	if (Id == TEXT("random")) { const TArray<FString> Ids = MapIds(); Id = Ids[FMath::RandRange(0, Ids.Num() - 1)]; }
 	if (MapLevel) { MapLevel->SetShouldBeLoaded(false); MapLevel->SetShouldBeVisible(false); MapLevel->SetIsRequestingUnloadAndRemoval(true); MapLevel = nullptr; }
 	MapId = Id; bMapStyled = false;
+	if (FX) FX->SetMap(Id);
 	for (UStaticMeshComponent* C : GreyCourt) C->SetVisibility(Id == TEXT("grey"));
 	if (Id == TEXT("grey")) { StyleMap(); return true; }
 	bool bOk = false;
@@ -226,6 +232,13 @@ void ADinkMatch::BeginPlay()
 	FParse::Value(Cmd, TEXT("dinkmap="), MapChoice);
 	LoadMap(MapChoice);
 	BuildPlayers();
+	FX = MakeShared<FDinkFX>();
+	FX->Build(this, Root);
+	FX->SetTeamColor(0, FLinearColor::FromSRGBColor(FColor::FromHex(FDinkLook::Player().Shirt)));
+	FX->SetTeamColor(1, FLinearColor::FromSRGBColor(FColor::FromHex(FDinkLook::Computer().Shirt)));
+	FX->SetMap(MapId);
+	FX->StartMusic();
+	CamDir = MakeShared<FDinkCam>();
 	// a match is set up behind the title screen so the players stand on court
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]);
 	simInit(C, {FDinkLook::Player().Sim(), FDinkLook::Computer().Sim()}, {"ai", "ai"});
@@ -330,6 +343,9 @@ void ADinkMatch::HandleEvents()
 	auto Name = [](int Side) { return Side == 0 ? FString(TEXT("You")) : FString(TEXT("Computer")); };
 	for (const Event& E : Sim.events)
 	{
+		if (FX) FX->OnEvent(E);
+		if (E.type == "hit" && Sim.lastContact)
+			Shake = shakeOnHit(Shake, Sim.lastContact->shot.power, Sim.lastContact->shot.type == Stroke::Overhead);
 		// the athletes' reactions (main.js: the other side's split step on a hit; celebrate / disappoint on a point)
 		if (Athletes.Num() == 2)
 		{
@@ -420,12 +436,26 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 		AimMark->SetWorldScale3D(FVector(0.34, 0.34, 0.001));
 	}
 
-	// broadcast camera behind you (main.js directCamera, simplified): high, follows your x a little
-	const Athlete& Me = Sim.players[0];
-	CamX = FMath::FInterpTo(CamX, float(bodyAt(Me, Tr).x * 0.35), Dt, 3.f);
-	const V3 Eye{CamX, 4.0, HL + 5.3}, Tgt{CamX * 0.4, 0.2, -1.6};
-	Cam->SetWorldLocation(U(Eye));
-	Cam->SetWorldRotation((U(Tgt) - U(Eye)).Rotation());
+	if (FX) FX->Update(Dt, Bp, Phase == EDinkPhase::Playing);
+
+	// the browser's camera director (fx.js directCamera via PickleGame): follows your side, livelier in long rallies,
+	// shakes on hard hits, orbits the winner at the end
+	{
+		CamInput In;
+		for (const Athlete& A : Sim.players) { CamPlayer P; P.x = A.pos.x; P.z = A.pos.z; P.alt = A.alt; P.side = A.side; P.facing = A.facing; In.players.push_back(P); }
+		In.side = 0; In.idxs = {0}; In.localIdxs = {0};
+		In.finale = Phase == EDinkPhase::Over && Winner >= 0; In.finaleWinner = FMath::Max(0, Winner);
+		In.rally = Match.state == MState::Rally; In.shots = Match.shots;
+		Shake = shakeDecay(Shake, Dt); In.shake = Shake;
+		const CamShot Sh = directCamera(CamDir->St, In, Dt, [] { return double(FMath::FRand()); });
+		Cam->SetWorldLocation(U(Sh.pos));
+		Cam->SetWorldRotation((U(Sh.look) - U(Sh.pos)).Rotation());
+		// three's fov is vertical, Unreal's horizontal
+		FVector2D Vp(16, 9);
+		if (GetWorld()->GetGameViewport()) GetWorld()->GetGameViewport()->GetViewportSize(Vp);
+		const double Aspect = Vp.Y > 0 ? Vp.X / Vp.Y : 16.0 / 9;
+		Cam->SetFieldOfView(float(FMath::RadiansToDegrees(2 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(Sh.fov) / 2) * Aspect))));
+	}
 	if (CloseCam >= 0 && CloseCam < (int)Sim.players.size())   // -dinkclose=<player>: a test close-up from the side
 	{
 		const V3 P = bodyAt(Sim.players[CloseCam], Tr);

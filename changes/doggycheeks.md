@@ -1,6 +1,18 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-09 · (no game version: Unreal only) · Unreal: sound, camera director, trail / sparks / confetti / landing marker
+What: owner: "add some more stuff" to the Unreal version. `unreal/PickleGame` is now compiled into the Unreal module
+(`Private/Game/PickleGame_*.cpp` wrappers), and `DinkFX.cpp` uses it: every game sound through PickleGame's
+audioOnEvent (hit / bounce / net / crowd / point sounds, spatial), footsteps + squeaks, menu / match music, the map's
+ambience loop; the browser's camera director (directCamera: rally camera, shake, the winner's orbit); the default ball
+trail (fxTrailStep), hit sparks, point-win confetti, the landing marker. Sounds + `M_Glow` / `M_Ring` come from the new
+`Tools/import_audio_fx.py` (run by import_assets.py).
+Files: unreal/DinkUE/Source (DinkFX, DinkMatch, Game/, Build.cs), unreal/DinkUE/Tools/import_audio_fx.py,
+import_assets.py, README, unreal/ROADMAP.md. Browser game untouched (no version bump, no schema change).
+Don't undo: Unreal reuses PickleGame's logic instead of re-writing it - change the logic in PickleGame (and its JS
+check), not in DinkFX.
+
 ## 2026-12-09 · (no game version: Unreal only) · branch doggycheeks/unreal-m1 · Unreal first playable: maps + real athletes
 What: owner asked for the full Unreal version in stages (maps, athlete, effects, menus, sound, online) and said missing
 features are fine if time runs out. Done: Milestone 1 (grey-box first playable, you vs the AI), the six real maps

@@ -17,7 +17,8 @@ It makes one level per map (`Content/Dink/Levels/L_<map>`: the court + the map's
 `Tools/make_materials.py` (the court shader `M_CourtSurface`, the sky dome `M_SkyDome`, `M_Tinted`, the sky cubemaps).
 It also runs `Tools/import_athlete.py` (every garment / hair / shoe of athlete.glb as its own skeletal mesh, the clips,
 the paddles, the ball, under `Content/Dink/Chars` / `Content/Dink/Props`) and `Tools/export_rig.py` (the skeleton and
-clips as text, `Content/DinkRaw/athlete_rig.txt`, read by the C++ rig at start-up).
+clips as text, `Content/DinkRaw/athlete_rig.txt`, read by the C++ rig at start-up) and `Tools/import_audio_fx.py` (the
+game's sounds -> `Content/Dink/Audio`, and the effect materials `M_Glow` / `M_Ring`).
 `Content/` is generated: not committed. Without it the game falls back to the grey-box court.
 
 ## Play it
@@ -53,6 +54,13 @@ clips as text, `Content/DinkRaw/athlete_rig.txt`, read by the C++ rig at start-u
   outfit follows it (leader pose). The paddle is drawn from the hand like world.js's applyPose. The looks are the
   browser's defaults (LOOK_DEF for you, AI_LOOK for the computer). Not yet: body-type morphs, hats flattening hair,
   cosmetics, the extra bottoms / shoes, paddle patterns.
+- `Source/DinkUE/Private/Game/PickleGame_*.cpp` compile `unreal/PickleGame` (the rest of the browser game's logic in
+  C++) into the module the same way. Used so far: the sound cues (audio.js: which sound, gain, pitch, where), footsteps,
+  music / ambience choice, and the camera director (fx.js directCamera: follow camera, long-rally camera, screen
+  shake, the winner's orbit at the end).
+- `DinkFX.cpp`: the sounds (spatial ones placed in the world, the browser's default volumes, menu / match music,
+  each map's ambience loop), the ball trail (fx.js fxTrailStep), hit sparks, point-win confetti in the winner's
+  colours and the landing marker (main.js: the next bounce of the ball in flight). Pooled basic shapes, no Niagara.
 - Coordinates: game metres (x right, y up, you at +z looking toward -z) -> Unreal centimetres: (x, y, z) -> (-z, x, y) x 100.
 - The game starts on the engine's empty `/Engine/Maps/Entry` (Config/DefaultEngine.ini) and streams the chosen map's
   level in (`LoadMap`, turned 90 deg: Interchange puts glTF (x, y, z) at Unreal (x, z, y)). `DinkMaps.cpp` = the

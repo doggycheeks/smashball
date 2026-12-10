@@ -11,6 +11,7 @@ public class DinkUE : ModuleRules
 		bUseUnity = false;   // PickleCore's sources have file-local helpers with the same names
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
 		PublicIncludePaths.Add(Path.Combine(ModuleDirectory, "..", "..", "..", "PickleCore", "include"));
+		PublicIncludePaths.Add(Path.Combine(ModuleDirectory, "..", "..", "..", "PickleGame", "include"));   // the rest of the game's logic (sound cues, camera director, ...)
 		CppCompileWarningSettings.ShadowVariableWarningLevel = WarningLevel.Off;
 		CppCompileWarningSettings.UndefinedIdentifierWarningLevel = WarningLevel.Off;
 	}
