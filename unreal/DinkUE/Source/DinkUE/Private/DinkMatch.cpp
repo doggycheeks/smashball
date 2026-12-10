@@ -1,0 +1,481 @@
+#include "DinkMatch.h"
+#include "DinkAthlete.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/LevelStreamingDynamic.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UObject/ConstructorHelpers.h"
+#include "UnrealClient.h"
+
+#include "pickle/sim.h"
+
+using namespace pickle;
+
+namespace
+{
+const TCHAR* const DIFF_IDS[4] = {TEXT("easy"), TEXT("medium"), TEXT("hard"), TEXT("legend")};
+const TCHAR* const DIFF_NAMES[4] = {TEXT("Rookie"), TEXT("Amateur"), TEXT("Pro"), TEXT("Legend")};
+
+// game metres (x right, y up, z toward you) -> Unreal centimetres (X forward, Y right, Z up)
+FVector U(const V3& P) { return FVector(-P.z * 100.0, P.x * 100.0, P.y * 100.0); }
+FVector UDir(const V3& D) { return FVector(-D.z, D.x, D.y); }
+FLinearColor Hex(uint32 C) { return FLinearColor(FColor((C >> 16) & 255, (C >> 8) & 255, C & 255)); }
+
+const FLinearColor COL_GRASS = Hex(0x2d5a33), COL_APRON = Hex(0x2f7a4c), COL_COURT = Hex(0x2b5f9e),
+	COL_KITCHEN = Hex(0x3474b8), COL_LINE = Hex(0xe8e8e2), COL_NET = Hex(0x15171c), COL_POST = Hex(0x30343c),
+	COL_BALL = Hex(0xe6f23a), COL_SHADOW = Hex(0x08100c), COL_AIM = Hex(0xffd23a);
+const FLinearColor COL_SHIRT[2] = {Hex(0xff7a2a), Hex(0x8b5cf6)};
+const FLinearColor COL_SKIN = Hex(0xd9a27a), COL_FACE[2] = {Hex(0x1e1e24), Hex(0x1e1e24)};
+}
+
+const TCHAR* ADinkMatch::DiffName(int32 I) { return DIFF_NAMES[FMath::Clamp(I, 0, 3)]; }
+
+ADinkMatch::ADinkMatch()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+	Cam = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Cam->SetupAttachment(Root);
+	Cam->SetFieldOfView(78.f);   // three's vertical 50 deg at 16:9
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> FCube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> FSphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> FCyl(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> FMat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	MCube = FCube.Object; MSphere = FSphere.Object; MCyl = FCyl.Object; BaseMat = FMat.Object;
+}
+
+UStaticMeshComponent* ADinkMatch::Piece(UStaticMesh* Mesh, FLinearColor Col, bool bShadow)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetStaticMesh(Mesh);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCastShadow(bShadow);
+	C->RegisterComponent();
+	C->AttachToComponent(Root, FAttachmentTransformRules::KeepWorldTransform);
+	AddInstanceComponent(C);
+	UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(BaseMat, this);
+	MI->SetVectorParameterValue(TEXT("Color"), Col);
+	C->SetMaterial(0, MI);
+	Pieces.Add(C);
+	return C;
+}
+
+// A box by its centre and size in game metres (sx across, sy up, sz along the court). The basic cube is 1 m.
+void ADinkMatch::BoxAt(double CX, double CY, double CZ, double SX, double SY, double SZ, FLinearColor Col, bool bShadow)
+{
+	UStaticMeshComponent* C = Piece(MCube, Col, bShadow);
+	C->SetWorldLocation(U({CX, CY, CZ}));
+	C->SetWorldScale3D(FVector(SZ, SX, SY));
+}
+
+void ADinkMatch::BuildCourt()
+{
+	BoxAt(0, -0.05, 0, 90, 0.1, 90, COL_GRASS);                                      // ground (top at 0)
+	BoxAt(0, -0.0, 0, 2 * (HW + 3.2), 0.004, 2 * (HL + 4.2), COL_APRON);              // run-off (top 0.002)
+	BoxAt(0, 0.002, 0, 2 * HW, 0.004, 2 * HL, COL_COURT);                             // court (top 0.004)
+	for (int s : {-1, 1}) BoxAt(0, 0.0025, s * KITCHEN / 2, 2 * HW, 0.004, KITCHEN, COL_KITCHEN);   // kitchens (top 0.0045)
+	const double LY = 0.003, LH = 0.004;                                              // lines (top 0.005)
+	for (int s : {-1, 1})
+	{
+		BoxAt(s * (HW - LINE_W / 2), LY, 0, LINE_W, LH, 2 * HL, COL_LINE);           // sidelines
+		BoxAt(0, LY, s * (HL - LINE_W / 2), 2 * HW, LH, LINE_W, COL_LINE);           // baselines
+		BoxAt(0, LY, s * (KITCHEN - LINE_W / 2), 2 * HW, LH, LINE_W, COL_LINE);      // kitchen lines
+		BoxAt(0, LY, s * (KITCHEN + HL) / 2, LINE_W, LH, HL - KITCHEN, COL_LINE);    // centre lines
+	}
+	// net: posts, the mesh (a dark panel) and the white tape
+	for (int s : {-1, 1})
+	{
+		UStaticMeshComponent* P = Piece(MCyl, COL_POST);
+		P->SetWorldLocation(U({s * NET_POST_X, NET_H_POST / 2, 0}));
+		P->SetWorldScale3D(FVector(POST_R * 2, POST_R * 2, NET_H_POST));
+	}
+	BoxAt(0, (NET_H_CENTER - 0.05) / 2 + 0.03, 0, 2 * NET_POST_X, NET_H_CENTER - 0.08, 0.012, COL_NET, true);
+	BoxAt(0, NET_H_CENTER - 0.025, 0, 2 * NET_POST_X, 0.05, 0.02, COL_LINE, true);
+	// a low back / side wall so the court doesn't float in an endless field
+	const FLinearColor Wall = Hex(0x1d3c5a);
+	for (int s : {-1, 1})
+	{
+		BoxAt(0, 0.6, s * (HL + 4.6), 2 * (HW + 3.6), 1.2, 0.15, Wall, true);
+		BoxAt(s * (HW + 3.6), 0.6, 0, 0.15, 1.2, 2 * (HL + 4.6), Wall, true);
+	}
+}
+
+// A map = the level made by Tools/import_assets.py (the court + the map's glTF scene), streamed in at the origin.
+bool ADinkMatch::LoadMap(const FString& Choice)
+{
+	FString Id = Choice;
+	if (Id == TEXT("random")) { const TArray<FString> Ids = MapIds(); Id = Ids[FMath::RandRange(0, Ids.Num() - 1)]; }
+	if (MapLevel) { MapLevel->SetShouldBeLoaded(false); MapLevel->SetShouldBeVisible(false); MapLevel->SetIsRequestingUnloadAndRemoval(true); MapLevel = nullptr; }
+	MapId = Id; bMapStyled = false;
+	for (UStaticMeshComponent* C : GreyCourt) C->SetVisibility(Id == TEXT("grey"));
+	if (Id == TEXT("grey")) { StyleMap(); return true; }
+	bool bOk = false;
+	MapLevel = ULevelStreamingDynamic::LoadLevelInstance(GetWorld(), TEXT("/Game/Dink/Levels/L_") + Id, FVector::ZeroVector, FRotator(0, 90, 0), bOk);
+	if (!bOk) for (UStaticMeshComponent* C : GreyCourt) C->SetVisibility(true);
+	// (Interchange puts glTF (x, y, z) at Unreal (x, z, y); this game's code uses (-z, x, y): a 90 deg yaw, no mirror)
+	UE_LOG(LogTemp, Display, TEXT("DINK map %s %s"), *Id, bOk ? TEXT("loaded") : TEXT("missing (run Tools/import_assets.py)"));
+	return bOk;
+}
+
+void ADinkMatch::BuildLights()
+{
+	Sun = NewObject<UDirectionalLightComponent>(this);
+	Sun->SetMobility(EComponentMobility::Movable);
+	Sun->SetIntensity(6.f);
+	Sun->SetAtmosphereSunLight(true);
+	Sun->RegisterComponent();
+	Sun->AttachToComponent(Root, FAttachmentTransformRules::KeepWorldTransform);
+	Sun->SetWorldRotation(FRotator(-48.f, 35.f, 0.f));
+	AddInstanceComponent(Sun);
+
+	Atmosphere = NewObject<USkyAtmosphereComponent>(this);
+	Atmosphere->RegisterComponent();
+	AddInstanceComponent(Atmosphere);
+
+	SkyLight = NewObject<USkyLightComponent>(this);
+	SkyLight->SetMobility(EComponentMobility::Movable);
+	SkyLight->bRealTimeCapture = true;
+	SkyLight->SetIntensity(1.2f);
+	SkyLight->RegisterComponent();
+	AddInstanceComponent(SkyLight);
+
+	Fog = NewObject<UExponentialHeightFogComponent>(this);
+	Fog->SetFogDensity(0.004f);
+	Fog->RegisterComponent();
+	AddInstanceComponent(Fog);
+
+	// fixed exposure (no eye adaptation pumping as the camera moves)
+	PostFX = NewObject<UPostProcessComponent>(this);
+	PostFX->bUnbound = true;
+	FPostProcessSettings& S = PostFX->Settings;
+	S.bOverride_AutoExposureMethod = true; S.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
+	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true; S.AutoExposureApplyPhysicalCameraExposure = false;
+	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = 1.0f;
+	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.f;
+	PostFX->RegisterComponent();
+	AddInstanceComponent(PostFX);
+}
+
+void ADinkMatch::BuildPlayers()
+{
+	PlayerVis.SetNum(2);
+	for (int I = 0; I < 2; I++)
+	{
+		FPlayerVis& V = PlayerVis[I];
+		V.Body = Piece(MCyl, COL_SHIRT[I], true);
+		V.Head = Piece(MSphere, COL_SKIN, true);
+		V.Face = Piece(MCube, COL_FACE[I], true);
+		V.Handle = Piece(MCube, Hex(0x2a2a2a), true);
+	}
+	BallMesh = Piece(MSphere, COL_BALL, true);
+	BallScale = BALL_R * 2 * 1.4;   // the grey-box ball: the 1 m basic sphere drawn 1.4x so it reads from the broadcast camera
+	const FDinkLook Looks[2] = {FDinkLook::Player(), FDinkLook::Computer()};
+	for (int I = 0; I < 2; I++)
+	{
+		TSharedPtr<FDinkAthlete> At = MakeShared<FDinkAthlete>();
+		if (!At->Build(this, Root, Looks[I])) { Athletes.Reset(); break; }
+		Athletes.Add(At);
+	}
+	if (Athletes.Num() == 2)
+	{
+		for (FPlayerVis& V : PlayerVis) for (UStaticMeshComponent* C : {V.Body, V.Head, V.Face, V.Handle}) C->SetVisibility(false);
+		// the game's ball model (radius BALL_R) in the default ball colour (settings.js ballColor)
+		if (UStaticMesh* BM = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dink/Props/Ball/ball/StaticMeshes/ball.ball")))
+		{
+			BallMesh->SetStaticMesh(BM);
+			UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(BM->GetMaterial(0), this);
+			MI->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#f4d35e"))));
+			BallMesh->SetMaterial(0, MI);
+			BallScale = 1;   // the model is already ball-sized, like the browser's
+		}
+	}
+	Shadow = Piece(MCyl, COL_SHADOW, false);
+	AimMark = Piece(MCyl, COL_AIM, false);
+}
+
+void ADinkMatch::BeginPlay()
+{
+	Super::BeginPlay();
+	const TCHAR* Cmd = FCommandLine::Get();
+	bAuto = FParse::Param(Cmd, TEXT("dinkauto"));
+	bBot = FParse::Param(Cmd, TEXT("dinkbot"));
+	FParse::Value(Cmd, TEXT("dinkshot="), ShotPath);
+	FParse::Value(Cmd, TEXT("dinkshotat="), ShotAt);
+	FParse::Value(Cmd, TEXT("dinkquit="), QuitAt);
+	FParse::Value(Cmd, TEXT("dinkclose="), CloseCam);
+	int32 D = -1; if (FParse::Value(Cmd, TEXT("dinkdiff="), D)) DiffIndex = FMath::Clamp(D, 0, 3);
+
+	BuildLights();
+	const int32 N0 = Pieces.Num();
+	BuildCourt();
+	for (int32 I = N0; I < Pieces.Num(); I++) GreyCourt.Add(Pieces[I]);
+	FParse::Value(Cmd, TEXT("dinkmap="), MapChoice);
+	LoadMap(MapChoice);
+	BuildPlayers();
+	// a match is set up behind the title screen so the players stand on court
+	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]);
+	simInit(C, {FDinkLook::Player().Sim(), FDinkLook::Computer().Sim()}, {"ai", "ai"});
+	if (bAuto || bBot) StartMatch();
+}
+
+void ADinkMatch::StartMatch()
+{
+	if (MapChoice == TEXT("random") && Phase != EDinkPhase::Title) LoadMap(MapChoice);
+	rng().seed(uint32(FPlatformTime::Cycles64() & 0xffffffffu) | 1u);
+	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); C.target = 11; C.bestOf = 1;
+	simInit(C, {FDinkLook::Player().Sim(), FDinkLook::Computer().Sim()}, {bAuto ? "ai" : "human", "ai"});
+	Sim.inputs[0].assist = true;   // auto-move on (the browser game's default)
+	Acc = 0; Winner = -1; Charge = FCharge(); Msg = FDinkMsg();
+	Phase = EDinkPhase::Playing;
+	HandleEvents();   // the first serveSetup
+}
+
+void ADinkMatch::Say(const FString& Title, const FString& Sub, FLinearColor Col, double Secs)
+{
+	Msg.Title = Title; Msg.Sub = Sub; Msg.Color = Col; Msg.Until = RealT + Secs;
+}
+
+float ADinkMatch::ChargeLevel() const
+{
+	if (!Charge.bOn) return 0.f;
+	return float(FMath::Max(0.0, Sim.t - Charge.T0) / (Charge.bServe ? 1.2 : 0.7));   // SERVE_FILL / CHARGE_T (main.js)
+}
+
+void ADinkMatch::ReadInput(APlayerController* PC)
+{
+	if (!PC) return;
+	auto Down = [this, PC](const FKey& K) { return bBot ? BotKeys.Contains(K) : PC->IsInputKeyDown(K); };
+	auto Hit = [this, PC](const FKey& K) { return bBot ? BotKeys.Contains(K) && !BotPrev.Contains(K) : PC->WasInputKeyJustPressed(K); };
+	auto Up = [this, PC](const FKey& K) { return bBot ? !BotKeys.Contains(K) && BotPrev.Contains(K) : PC->WasInputKeyJustReleased(K); };
+
+	if (Phase != EDinkPhase::Playing)
+	{
+		const FKey Nums[4] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
+		for (int I = 0; I < 4; I++) if (Hit(Nums[I])) DiffIndex = I;
+		if (Hit(EKeys::M))
+		{
+			TArray<FString> Ids = MapIds(); Ids.Insert(TEXT("random"), 0);
+			MapChoice = Ids[(Ids.IndexOfByKey(MapChoice) + 1) % Ids.Num()];
+			LoadMap(MapChoice);
+		}
+		if (Hit(EKeys::C))
+		{
+			static const TCHAR* Th[4] = {TEXT("bluegreen"), TEXT("redgray"), TEXT("greentan"), TEXT("purpleblack")};
+			int32 K = 0; for (int32 I = 0; I < 4; I++) if (CourtTheme == Th[I]) K = I;
+			CourtTheme = Th[(K + 1) % 4]; bMapStyled = false; if (!MapLevel) StyleMap();
+		}
+		if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar) || Hit(EKeys::LeftMouseButton)) StartMatch();
+		else if (Hit(EKeys::Escape)) UKismetSystemLibrary::QuitGame(GetWorld(), PC, EQuitPreference::Quit, false);
+		return;
+	}
+	if (Hit(EKeys::Escape)) { Phase = EDinkPhase::Title; Charge = FCharge(); return; }
+	if (bAuto) return;
+
+	Athlete& Me = Sim.players[0];
+	Input& In = Sim.inputs[0];
+	// move: screen directions -> world (you look toward -z: right = +x, forward = -z)
+	const double R = (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0);
+	const double F = (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0);
+	In.mx = R; In.mz = -F;
+
+	// aim: the mouse ray onto the court (main.js mouseAim), then the rules' clamp (aimFor)
+	FVector O, Dir; XZ Aim{0, -HL / 2};
+	if (!bBot && PC->DeprojectMousePositionToWorld(O, Dir) && Dir.Z < -1e-4)
+	{
+		const FVector Hit3 = O + Dir * (-O.Z / Dir.Z);
+		const double X = Hit3.Y / 100.0, Z = -Hit3.X / 100.0;
+		Aim = {FMath::Clamp(X, -HW - 1, HW + 1), -FMath::Clamp(-Z, 0.3, HL + 1)};
+	}
+	const bool bServing = (Match.state == MState::Serve || Match.state == MState::Serving) && Match.serverIdx == 0;
+	In.aim = clampAim(Me, Aim, bServing, Match.serverX);
+
+	// hold to charge, release to swing (main.js chargeStart / chargeRelease / swingPressed)
+	if (!Charge.bOn)
+	{
+		for (const FKey& K : {EKeys::LeftMouseButton, EKeys::SpaceBar, EKeys::RightMouseButton})
+			if (Hit(K))
+			{
+				Charge.bOn = true; Charge.T0 = Sim.t; Charge.Key = K; Charge.bPower = K == EKeys::RightMouseButton;
+				Charge.bServe = Match.state == MState::Serve && Match.serverIdx == 0;
+				break;
+			}
+	}
+	else if (Up(Charge.Key) || !Down(Charge.Key))
+	{
+		Mods M;
+		M.power = Charge.bPower || Down(EKeys::RightMouseButton);
+		M.curve = (Down(EKeys::E) ? 1 : 0) - (Down(EKeys::Q) ? 1 : 0);
+		M.charge = FMath::Clamp<double>(ChargeLevel(), 0, 1);
+		In.swing = true; In.swingMods = M;
+		Charge = FCharge();
+	}
+}
+
+void ADinkMatch::HandleEvents()
+{
+	auto Name = [](int Side) { return Side == 0 ? FString(TEXT("You")) : FString(TEXT("Computer")); };
+	for (const Event& E : Sim.events)
+	{
+		// the athletes' reactions (main.js: the other side's split step on a hit; celebrate / disappoint on a point)
+		if (Athletes.Num() == 2)
+		{
+			if (E.type == "hit")
+				for (int I = 0; I < 2; I++) { if (Sim.players[I].side != E.num("side", 0)) Athletes[I]->SplitStep(); }
+			else if (E.type == "rallyEnd")
+				for (int I = 0; I < 2; I++) Athletes[I]->React(Sim.players[I].side == E.num("winner", 0) ? TEXT("celebrate") : TEXT("disappoint"));
+		}
+		if (E.type == "serveSetup")
+		{
+			const int Sv = E.num("server", 0), Svi = E.num("serverIdx", Sv);
+			const bool Mine = Svi == 0 && !bAuto;
+			const bool Mp = Match.score[Sv] >= Match.target - 1 && Match.score[Sv] - Match.score[1 - Sv] >= 1;
+			Say(Mp ? TEXT("MATCH POINT") : Mine ? TEXT("YOUR SERVE") : TEXT("COMPUTER TO SERVE"),
+				Mine ? TEXT("Aim at the box with the mouse - hold and release click (or Space) to serve") : TEXT(""),
+				FLinearColor(1.f, 0.85f, 0.25f));
+		}
+		else if (E.type == "rallyEnd")
+		{
+			const int W = E.num("winner", 0);
+			auto S = E.s.find("reason"), Sub = E.s.find("sub");
+			FString Reason = S != E.s.end() ? UTF8_TO_TCHAR(S->second.c_str()) : TEXT("POINT");
+			FString Line = Sub != E.s.end() && !Sub->second.empty() ? FString(UTF8_TO_TCHAR(Sub->second.c_str())) + TEXT(" - ") : FString();
+			Line += E.num("sideOut", 0) ? TEXT("Side out - ") + Name(W) + (W == 0 ? TEXT(" serve") : TEXT(" serves")) : TEXT("Point to ") + Name(W);
+			Say(Reason, Line, W == 0 ? FLinearColor(0.45f, 1.f, 0.45f) : FLinearColor(1.f, 0.4f, 0.4f));
+			if (E.num("final", 0)) Say(TEXT("GAME!"), Name(W) + (W == 0 ? TEXT(" win the match") : TEXT(" wins the match")), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
+			UE_LOG(LogTemp, Display, TEXT("DINK rallyEnd winner=%d reason=%s score %d-%d"), W, *Reason, Match.score[0], Match.score[1]);
+		}
+		else if (E.type == "hit" && E.num("idx", E.num("side")) == 0 && !bAuto) { HumanHits++; UE_LOG(LogTemp, Display, TEXT("DINK human hit %d"), HumanHits); }
+		else if (E.type == "netcord") Say(TEXT("NET CORD"), TEXT("still in play"), FLinearColor::White, 1.2);
+		else if (E.type == "gameOver")
+		{
+			Winner = E.num("winner", 0);
+			Phase = EDinkPhase::Over; Charge = FCharge();
+			UE_LOG(LogTemp, Display, TEXT("DINK gameOver winner=%d score %d-%d"), Winner, Match.score[0], Match.score[1]);
+		}
+	}
+	Sim.events.clear();
+}
+
+void ADinkMatch::Draw(double Alpha, float Dt)
+{
+	// main.js render(): draw between the last two ticks; poses are evaluated at that time
+	const double Tr = Sim.t - TICK + Alpha * TICK;
+	Clock.tickStart = Sim.t - TICK; Clock.span = 0;
+	const Ball& B0 = Sim.prevBall; const Ball& B1 = Sim.ball;
+	const V3 Bp{FMath::Lerp(B0.p.x, B1.p.x, Alpha), FMath::Lerp(B0.p.y, B1.p.y, Alpha), FMath::Lerp(B0.p.z, B1.p.z, Alpha)};
+	if (Athletes.Num() == 2)
+	{
+		rig::Ctx Ctx; Ctx.state = stateName(Match.state); Ctx.live = Match.state == MState::Rally; Ctx.server = Match.serverIdx;
+		for (int I = 0; I < 2 && I < (int)Sim.players.size(); I++) Athletes[I]->Pose(Sim.players[I], Tr, Bp, Dt, Ctx);
+	}
+	else
+	for (int I = 0; I < Sim.players.size() && I < PlayerVis.Num(); I++)
+	{
+		const Athlete& A = Sim.players[I];
+		FPlayerVis& V = PlayerVis[I];
+		const V3 B = bodyAt(A, Tr);
+		const double H = 1.62 * A.look.height;   // ~ the athlete's height (BODY_S 0.92 x 1.75 m)
+		V.Body->SetWorldLocation(U({B.x, B.y + H * 0.42, B.z}));
+		V.Body->SetWorldScale3D(FVector(0.4, 0.46, H * 0.84));
+		V.Head->SetWorldLocation(U({B.x, B.y + H * 0.92, B.z}));
+		V.Head->SetWorldScale3D(FVector(0.24));
+		const Frame Fr = paddlePose(A, Tr);
+		const FMatrix M = FRotationMatrix::MakeFromXZ(UDir(Fr.n), UDir(Fr.tip));
+		const FRotator Rot = M.Rotator();
+		V.Face->SetWorldLocationAndRotation(U(Fr.P), Rot);
+		V.Face->SetWorldScale3D(FVector(FMath::Max(0.012, A.dims.ht * 2), A.dims.a * 2, A.dims.b * 2));
+		const V3 Hc = vsub(Fr.P, vscale(Fr.tip, A.dims.b + A.dims.handle * 0.5));
+		V.Handle->SetWorldLocationAndRotation(U(Hc), Rot);
+		V.Handle->SetWorldScale3D(FVector(0.025, 0.032, A.dims.handle));
+	}
+	Clock.tickStart = Sim.t;
+
+	BallMesh->SetWorldLocation(U(Bp));
+	BallMesh->SetWorldScale3D(FVector(BallScale));
+	const double Sr = BALL_R * 2.6 / (1 + FMath::Max(0.0, Bp.y) * 0.5);
+	Shadow->SetWorldLocation(U({Bp.x, 0.0062, Bp.z}));
+	Shadow->SetWorldScale3D(FVector(Sr, Sr, 0.001));
+
+	const bool bShowAim = Phase == EDinkPhase::Playing && !bAuto &&
+		((Match.state == MState::Serve && Match.serverIdx == 0) || Match.state == MState::Rally || Match.state == MState::Serving);
+	AimMark->SetVisibility(bShowAim);
+	if (bShowAim)
+	{
+		const XZ& Am = Sim.inputs[0].aim;
+		AimMark->SetWorldLocation(U({Am.x, 0.0065, Am.z}));
+		AimMark->SetWorldScale3D(FVector(0.34, 0.34, 0.001));
+	}
+
+	// broadcast camera behind you (main.js directCamera, simplified): high, follows your x a little
+	const Athlete& Me = Sim.players[0];
+	CamX = FMath::FInterpTo(CamX, float(bodyAt(Me, Tr).x * 0.35), Dt, 3.f);
+	const V3 Eye{CamX, 4.0, HL + 5.3}, Tgt{CamX * 0.4, 0.2, -1.6};
+	Cam->SetWorldLocation(U(Eye));
+	Cam->SetWorldRotation((U(Tgt) - U(Eye)).Rotation());
+	if (CloseCam >= 0 && CloseCam < (int)Sim.players.size())   // -dinkclose=<player>: a test close-up from the side
+	{
+		const V3 P = bodyAt(Sim.players[CloseCam], Tr);
+		const V3 E2{P.x + 2.2, 1.3, P.z + (Sim.players[CloseCam].side == 0 ? -1.6 : 1.6)}, T2{P.x, 1.0, P.z};
+		Cam->SetWorldLocation(U(E2));
+		Cam->SetWorldRotation((U(T2) - U(E2)).Rotation());
+	}
+}
+
+// Test bot (-dinkbot): holds Space like a player would - a ~0.75 s hold on its serve (the green zone), a short charge
+// when the ball comes within reach. It only presses keys; everything after that is the normal input path.
+void ADinkMatch::BotStep()
+{
+	BotPrev = BotKeys;
+	if (Phase != EDinkPhase::Playing || Sim.players.empty()) { BotKeys.Reset(); return; }
+	const Athlete& Me = Sim.players[0]; const pickle::Ball& B = Sim.ball;
+	const bool MyServe = Match.state == MState::Serve && Match.serverIdx == 0;
+	const bool Coming = (Match.state == MState::Rally || Match.state == MState::Serving) && B.v.z > 0 && B.p.z > -0.5 &&
+		FMath::Sqrt(FMath::Square(B.p.x - Me.pos.x) + FMath::Square(B.p.z - Me.pos.z)) < 3.2;
+	if (BotKeys.Contains(EKeys::SpaceBar))
+	{
+		if (Sim.t - BotHold >= (Charge.bServe ? 0.75 : 0.22)) BotKeys.Remove(EKeys::SpaceBar);
+	}
+	else if (MyServe || Coming)
+	{
+		if (!Charge.bOn && Me.swingCd <= 0 && !swingActive(Me.swing, Sim.t)) { BotKeys.Add(EKeys::SpaceBar); BotHold = Sim.t; }
+	}
+}
+
+void ADinkMatch::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	RealT += Dt;
+	if (bBot) BotStep();
+	ReadInput(GetWorld()->GetFirstPlayerController());
+
+	double Alpha = 1;
+	if (Phase == EDinkPhase::Playing && Match.state != MState::Over)
+	{
+		Acc += FMath::Min(Dt, 0.1f);
+		int N = 0;
+		while (Acc >= TICK && N < 15) { simTick(); Acc -= TICK; N++; }
+		if (N == 15) Acc = 0;   // way behind: drop time rather than spiral
+		Alpha = Acc / TICK;
+	}
+	if (!bMapStyled && MapLevel && MapLevel->IsLevelVisible()) StyleMap();
+	HandleEvents();
+	Draw(Alpha, Dt);
+
+	// tests: -dinkshot=<file> [-dinkshotat=<s>] [-dinkquit=<s>]
+	if (!ShotPath.IsEmpty() && !bShotDone && RealT >= ShotAt) { FScreenshotRequest::RequestScreenshot(ShotPath, true, false); bShotDone = true; }
+	if (QuitAt > 0 && RealT >= QuitAt) { QuitAt = -1; FGenericPlatformMisc::RequestExit(false); }
+}
