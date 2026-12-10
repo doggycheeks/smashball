@@ -23,6 +23,7 @@ class UExponentialHeightFogComponent;
 class UPostProcessComponent;
 class ULevelStreamingDynamic;
 class FDinkAthlete;
+class FDinkFX;
 
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
@@ -69,6 +70,9 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> MCyl;
 	struct FPlayerVis { UStaticMeshComponent *Body = nullptr, *Head = nullptr, *Face = nullptr, *Handle = nullptr; };
 	TArray<FPlayerVis> PlayerVis;
+	TSharedPtr<FDinkFX> FX;                       // effects + sound (DinkFX.h)
+	TSharedPtr<struct FDinkCam> CamDir;           // the browser's camera director state (PickleGame camera.h)
+	double Shake = 0;
 	TArray<TSharedPtr<FDinkAthlete>> Athletes;   // the real athletes (DinkAthlete.h); the capsules stay as a fallback
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BallMesh;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shadow;
