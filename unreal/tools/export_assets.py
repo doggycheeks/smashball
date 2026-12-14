@@ -88,6 +88,74 @@ def convert_glb(src, dst):
     return conv
 
 
+# ---------------------------------------------------------------- fitted cosmetics
+FIT_RE = re.compile(r'^(hair_\w+|over)$')
+
+
+def accessor_floats(j, binc, i):
+    """An accessor's VEC3 float32 values as a flat list (dense or sparse)."""
+    a = j['accessors'][i]
+    assert a['componentType'] == 5126 and a['type'] == 'VEC3', a
+    n = a['count'] * 3
+    if 'bufferView' in a:
+        v = j['bufferViews'][a['bufferView']]
+        off = v.get('byteOffset', 0) + a.get('byteOffset', 0)
+        stride = v.get('byteStride', 12)
+        out = []
+        for k in range(a['count']): out += struct.unpack_from('<3f', binc, off + k * stride)
+    else:
+        out = [0.0] * n
+    sp = a.get('sparse')
+    if sp:
+        iv, vv = sp['indices'], sp['values']
+        fmt = {5121: 'B', 5123: 'H', 5125: 'I'}[iv['componentType']]
+        ib = j['bufferViews'][iv['bufferView']]; vb = j['bufferViews'][vv['bufferView']]
+        idx = struct.unpack_from('<%d%s' % (sp['count'], fmt), binc, ib.get('byteOffset', 0) + iv.get('byteOffset', 0))
+        vals = struct.unpack_from('<%df' % (sp['count'] * 3), binc, vb.get('byteOffset', 0) + vv.get('byteOffset', 0))
+        for k, x in enumerate(idx): out[x * 3:x * 3 + 3] = vals[k * 3:k * 3 + 3]
+    return out
+
+
+def make_cos_fit(src, dst):
+    """cosmetics_fit.glb: every cosmetic whose shape keys fit it over a hair style / a long sleeve (build_cosmetics.py:
+    hair_<style> on fun headwear and the crown, 'over' on watches) baked into its own mesh '<name>__<key>' at weight 1,
+    with no morph targets. The browser sets those weights at runtime; Unreal can't on our leader-pose parts (a follower
+    takes its morphs from the leader, and position-only glTF morphs import without usable normals)."""
+    j, binc = read_glb(src)
+    binc = bytearray(binc)
+    arm = next(n for n in j['nodes'] if n.get('name') == 'Armature')
+    keep, made = [], 0
+    for c in arm['children']:
+        node = j['nodes'][c]
+        if 'mesh' not in node: keep.append(c); continue
+        mesh = j['meshes'][node['mesh']]
+        names = (mesh.get('extras') or {}).get('targetNames', [])
+        for ti, tn in enumerate(names):
+            if not FIT_RE.match(tn): continue
+            prims = []
+            for p in mesh['primitives']:
+                base = accessor_floats(j, binc, p['attributes']['POSITION'])
+                d = accessor_floats(j, binc, p['targets'][ti]['POSITION'])
+                pos = [x + y for x, y in zip(base, d)]
+                binc += b'\x00' * (-len(binc) % 4)
+                j['bufferViews'].append({'buffer': 0, 'byteOffset': len(binc), 'byteLength': len(pos) * 4, 'target': 34962})
+                binc += struct.pack('<%df' % len(pos), *pos)
+                xs, ys, zs = pos[0::3], pos[1::3], pos[2::3]
+                j['accessors'].append({'bufferView': len(j['bufferViews']) - 1, 'componentType': 5126, 'count': len(pos) // 3, 'type': 'VEC3',
+                                       'min': [min(xs), min(ys), min(zs)], 'max': [max(xs), max(ys), max(zs)]})
+                q = {k: v for k, v in p.items() if k != 'targets'}
+                q['attributes'] = dict(p['attributes'], POSITION=len(j['accessors']) - 1)
+                prims.append(q)
+            j['meshes'].append({'name': '%s__%s' % (mesh.get('name', node['name']), tn), 'primitives': prims})
+            nn = {k: v for k, v in node.items() if k != 'weights'}
+            nn['name'] = '%s__%s' % (node['name'], tn); nn['mesh'] = len(j['meshes']) - 1
+            j['nodes'].append(nn); keep.append(len(j['nodes']) - 1); made += 1
+    arm['children'] = keep
+    j['buffers'][0]['byteLength'] = len(binc)
+    write_glb(dst, j, binc)
+    return made
+
+
 # ---------------------------------------------------------------- audio
 def read_wav_f32(path):
     """(channels, rate, interleaved float32 samples) of a little-endian float32 WAV (afconvert -d LEF32)."""
@@ -162,6 +230,9 @@ def main():
             n = convert_glb(os.path.join(SRC, 'models', f), os.path.join(OUT, 'models', f))
             man['models'][f] = {'webpToPng': n}
             print('model  %-20s %2d textures -> PNG' % (f, n))
+    n = make_cos_fit(os.path.join(OUT, 'models', 'cosmetics.glb'), os.path.join(OUT, 'models', 'cosmetics_fit.glb'))
+    man['models']['cosmetics_fit.glb'] = {'from': 'cosmetics.glb', 'fitted': n}
+    print('model  cosmetics_fit.glb    %d fitted cosmetics' % n)
 
     loops = audio_loops()
     for f in sorted(os.listdir(os.path.join(SRC, 'audio'))):

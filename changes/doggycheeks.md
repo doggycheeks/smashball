@@ -1,6 +1,24 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 · Unreal only (no version bump) · Customize accessories, fun hair / headwear, locked items
+- **What:** the Unreal app's Customize got an Accessories tab (glasses, necklaces, earrings, watches, wristbands,
+  compression sleeve, knee sleeves) and the website's extra hair styles (afro, curls, mohawk, spiky) and fun headwear
+  (party hat, headphones, cat ears, devil horns, viking helmet, halo), drawn from cosmetics.glb / athlete.glb like
+  cosmetics.js cosApply (fun hair hides under hat-like headwear, necklaces per top, silver = the gold chain tinted).
+  Items the website sells / gives from packs (not in packs.js FREE_ITEMS) show a padlock; a click tries them on, nothing
+  is saved (ready for the Shop: owned items are `prog.items` in DinkSettings.txt). Online looks carry the new fields.
+- **Why the extra file:** a leader-pose follower can't take shape keys of its own (and position-only glTF morphs import
+  without usable normals: the party hat went grey), so `unreal/tools/export_assets.py` writes `cosmetics_fit.glb` with
+  each fitted piece baked ('CosHead_partyhat__hair_afro', 36 meshes; checked by check_assets.py) and import_athlete.py
+  imports it (`DINK_ONLY=cosmetics_fit` imports only that). Test switch `-dinklook=key:value+...`; test runs with
+  `-dinklook` / `-dinkpick` no longer write DinkSettings.txt.
+- **Files:** unreal/DinkUE/Source/DinkUE (DinkLook.h, DinkAthlete.cpp, DinkMatch.h/.cpp, DinkHUD.h/.cpp),
+  unreal/DinkUE/Tools/import_athlete.py, unreal/tools/export_assets.py, unreal/tools/check_assets.py, README / ROADMAP.
+- **Browser game untouched** (cosmetics.glb itself unchanged), no schema change, nothing to do in Supabase.
+- **Don't undo:** the baked cosmetics_fit meshes (runtime SetMorphTarget on the followers does nothing; writing the
+  weights by hand rendered the pieces dark).
+
 ## 2026-12-14 - Unreal: local 2 players (no version bump, Unreal only)
 - Multiplayer has a third card, Local 2 players (index.html #sLocal): format (singles P1 vs P2 / doubles P1 + P2 vs the
   computer), the computer team's level, both players' keys, Start. ModeId 'local' (main.js Game.mode 'local').

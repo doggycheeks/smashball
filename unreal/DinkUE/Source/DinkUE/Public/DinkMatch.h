@@ -130,6 +130,11 @@ public:
 	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StageMat;
 	FDinkLook MyLook = FDinkLook::Player();   // Customize: your athlete (saved in DinkSettings.txt)
 	int32 CustCategory = 0;
+	TSet<FString> Items;                       // S.prof.items: shop / pack items you own (packs.js ids)
+	bool Owns(int32 F, const FString& V) const { const FString Id = DinkCust::ItemId(F, V); return DinkCust::IsFree(Id) || Items.Contains(Id); }
+	// try-on (menu.js tryOn): a locked item is shown on the stage athlete only; nothing is saved
+	bool bTrying = false; int32 TryF = -1; FString TryV;
+	bool bTestNoSave = false;   // -dinkpick / -dinklook test runs: nothing is written to DinkSettings.txt
 	int32 TestPick = -1;
 	// game modes (src/ui/modes.js): '' = a normal match, 'rally' = rally scoring, 'survival' = the Survival ladder
 	FString ModeId; int32 SurvRound = 1, SurvPlayed = 1, SurvBest = 0;

@@ -67,7 +67,8 @@ Json LookToJson(const FDinkLook& L)
 	return Json::obj({{"skin", S(L.Skin)}, {"height", L.Height}, {"hair", S(L.Hair)}, {"hairColor", S(L.HairColor)},
 		{"headwear", S(L.Headwear)}, {"headColor", S(L.HeadColor)}, {"top", S(L.Top)}, {"shirt", S(L.Shirt)}, {"bottom", S(L.Bottom)},
 		{"shorts", S(L.Shorts)}, {"shoeColor", S(L.ShoeColor)}, {"paddleShape", S(L.PaddleShape)}, {"paddleColor", S(L.PaddleColor)},
-		{"gripColor", S(L.GripColor)}, {"sig", S(L.Sig)}});
+		{"gripColor", S(L.GripColor)}, {"sig", S(L.Sig)}, {"glasses", S(L.Glasses)}, {"chain", S(L.Chain)}, {"ears", S(L.Ears)},
+		{"watch", S(L.Watch)}, {"wristbands", S(L.Wristbands)}, {"sleeve", S(L.Sleeve)}, {"knees", S(L.Knees)}});
 }
 
 double FRnd() { return double(FMath::FRand()); }
@@ -348,8 +349,15 @@ void ADinkMatch::BeginPlay()
 			Screen = Scr == TEXT("customize") ? EDinkScreen::Customize : Scr == TEXT("play") ? EDinkScreen::Play : Scr == TEXT("quick") ? EDinkScreen::Quick
 				: Scr == TEXT("settings") ? EDinkScreen::Settings : Scr == TEXT("modes") ? EDinkScreen::Modes : Scr == TEXT("career") ? EDinkScreen::Career : Scr == TEXT("practice") ? EDinkScreen::Practice : Scr == TEXT("stats") ? EDinkScreen::Stats
 				: Scr == TEXT("ranked") ? EDinkScreen::Ranked : Scr == TEXT("multi") ? EDinkScreen::Multi : Scr == TEXT("local") ? EDinkScreen::Local : EDinkScreen::Home;
-		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, 6);
+		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, DinkCust::Categories().Num() - 1);
 		FParse::Value(FCommandLine::Get(), TEXT("dinkpick="), TestPick);   // ... and makes this click 3 s in
+		bTestNoSave = TestPick >= 0 || FString(FCommandLine::Get()).Contains(TEXT("-dinklook="));
+		FString TL;   // -dinklook=glasses:star+chain:pearls dresses your athlete (look keys; not saved)
+		if (FParse::Value(FCommandLine::Get(), TEXT("dinklook="), TL))
+		{
+			TArray<FString> Pairs; TL.ParseIntoArray(Pairs, TEXT("+"));
+			for (const FString& P : Pairs) { FString K, V; if (P.Split(TEXT(":"), &K, &V)) for (int32 F = 0; F < DinkCust::NumFields; F++) if (K == DinkCust::Key(F)) DinkCust::Set(MyLook, F, V); }
+		}
 	}
 	if (FParse::Param(Cmd, TEXT("dinkdoubles"))) bDoubles = bLocalDoubles = true;
 	if (FParse::Param(Cmd, TEXT("dinkbo3"))) BestOf = 3;
@@ -579,9 +587,20 @@ void ADinkMatch::TitleAction(int32 A)
 	else if (A >= DinkAct::CustSet)
 	{
 		const int32 F = (A - DinkAct::CustSet) / 100, I = (A - DinkAct::CustSet) % 100;
-		if (F < DinkCust::NumFields && DinkCust::Values(F).IsValidIndex(I)) { DinkCust::Set(MyLook, F, DinkCust::Values(F)[I]); RebuildPreview(); }
+		if (F < DinkCust::NumFields && DinkCust::Values(F).IsValidIndex(I))
+		{
+			const FString V = DinkCust::Values(F)[I];
+			if (!Owns(F, V))
+			{
+				// locked: try it on (the stage athlete wears it; your saved look doesn't change)
+				bTrying = true; TryF = F; TryV = V; RebuildPreview();
+				Toast(TEXT("Preview only: get it from the Shop or ranked packs"));
+				return;
+			}
+			bTrying = false; DinkCust::Set(MyLook, F, V); RebuildPreview();
+		}
 	}
-	else if (A >= DinkAct::CustCat && A < DinkAct::CustCat + 7) { CustCategory = A - DinkAct::CustCat; return; }
+	else if (A >= DinkAct::CustCat && A < DinkAct::CustCat + DinkCust::Categories().Num()) { CustCategory = A - DinkAct::CustCat; return; }
 	else if (A == DinkAct::Tab + 2) { Screen = EDinkScreen::Customize; return; }
 	else if (A == DinkAct::Tab + 1) { Screen = EDinkScreen::Practice; return; }
 	else if (A == DinkAct::Tab + 0) { Screen = EDinkScreen::Multi; return; }
@@ -637,13 +656,14 @@ static FString SettingsPath() { return FPaths::ProjectSavedDir() / TEXT("DinkSet
 
 void ADinkMatch::SaveSettings() const
 {
-	if (bAuto || bBot) return;   // test runs never touch the player's choices
+	if (bAuto || bBot || bTestNoSave) return;   // test runs never touch the player's choices
 	FString Txt = FString::Printf(TEXT("diff=%d\nmap=%s\ncourt=%s\ndoubles=%d\nbestof=%d\ngraphics=%d\nsound=%d\n"),
 		DiffIndex, *MapChoice, *CourtTheme, (ModeSetsFormat() ? bPrevDoubles : bDoubles) ? 1 : 0, BestOf, Graphics, SoundLevel);
 	Txt += TEXT("career.done=") + FString::Join(CareerDone, TEXT(",")) + TEXT("\ncareer.trophies=") + FString::Join(Trophies, TEXT(",")) + TEXT("\n");
 	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\nprog.kocBest=%d\nprog.targetBest=%d\nprog.ranked=%s\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest, KocBest, TargetBest, *RankedJson);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	Txt += FString::Printf(TEXT("localDoubles=%d\n"), bLocalDoubles ? 1 : 0);
+	Txt += TEXT("prog.items=") + FString::Join(Items.Array(), TEXT(",")) + TEXT("\n");
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
 }
 
@@ -674,6 +694,7 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("prog.kocBest")) KocBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.ranked")) RankedJson = V;
 		else if (K == TEXT("localDoubles")) bLocalDoubles = FCString::Atoi(*V) != 0;
+		else if (K == TEXT("prog.items")) { TArray<FString> A; V.ParseIntoArray(A, TEXT(",")); Items = TSet<FString>(A); }
 		else if (K == TEXT("prog.targetBest")) TargetBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K.StartsWith(TEXT("look.")))
 			for (int32 F = 0; F < DinkCust::NumFields; F++) if (K.Mid(5) == DinkCust::Key(F)) DinkCust::Set(MyLook, F, V);
@@ -743,7 +764,9 @@ void ADinkMatch::RebuildPreview()
 	if (!StageCap) return;
 	if (Preview) Preview->Destroy();
 	Preview = MakeShared<FDinkAthlete>();
-	if (!Preview->Build(this, Root, MyLook)) { Preview.Reset(); return; }
+	FDinkLook L = MyLook;
+	if (bTrying) DinkCust::Set(L, TryF, TryV);
+	if (!Preview->Build(this, Root, L)) { Preview.Reset(); return; }
 	StageCap->ClearShowOnlyComponents();
 	TArray<UPrimitiveComponent*> Parts; Preview->Parts(Parts);
 	for (UPrimitiveComponent* P : Parts) StageCap->ShowOnlyComponent(P);
@@ -1242,6 +1265,7 @@ void ADinkMatch::Tick(float Dt)
 	Super::Tick(Dt);
 	RealT += Dt;
 	if (bBot) { BotStep(); BotStep2(); }
+	if (bTrying && (Phase != EDinkPhase::Title || Screen != EDinkScreen::Customize)) { bTrying = false; RebuildPreview(); }   // try-on ends on leaving
 	{   // local 2 players: split the screen while a singles match is played (one full view for the results / a replay)
 		APlayerController* P2 = SecondPC();
 		const bool bWant = IsLocal() && !bDoubles && Phase == EDinkPhase::Playing && !RepOn() && P2 != nullptr;

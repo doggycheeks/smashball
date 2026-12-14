@@ -16,6 +16,8 @@ namespace
 {
 using namespace DinkColor;
 const TCHAR* const ATH = TEXT("/Game/Dink/Chars/Athlete/athlete/SkeletalMeshes/");
+const TCHAR* const COS = TEXT("/Game/Dink/Chars/Cosmetics/cosmetics/SkeletalMeshes/");
+const TCHAR* const COSFIT = TEXT("/Game/Dink/Chars/CosmeticsFit/cosmetics_fit/SkeletalMeshes/");
 const TCHAR* const PAD = TEXT("/Game/Dink/Props/Paddles/paddles/StaticMeshes/");
 
 // rig (three) column-major matrix -> Unreal row-vector FMatrix
@@ -106,6 +108,8 @@ FDinkLook FDinkLook::FromJson(const FDinkJsonRef& R)
 	Str("paddleColor", L.PaddleColor); Str("paddleShape", L.PaddleShape); Str("gripColor", L.GripColor);
 	if (!J["height"].isNullish()) L.Height = J["height"].toNumber();
 	Str("sig", L.Sig);
+	Str("glasses", L.Glasses); Str("chain", L.Chain); Str("ears", L.Ears); Str("watch", L.Watch);
+	Str("wristbands", L.Wristbands); Str("sleeve", L.Sleeve); Str("knees", L.Knees);
 	return L;
 }
 
@@ -229,10 +233,13 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 	Pick(Look.Headwear, {{TEXT("hat"), TEXT("Hat")}, {TEXT("headband"), TEXT("Headband")}, {TEXT("visor"), TEXT("Visor")},
 		{TEXT("beanie"), TEXT("Beanie")}, {TEXT("bucket"), TEXT("Bucket")}, {TEXT("skimask"), TEXT("SkiMask")}, {TEXT("backcap"), TEXT("Hat")}});
 	Parts.Add(TEXT("Shoes"));
-	for (const FString& Name : Parts)
+	// athlete.glb extras (models.js OUTFIT_MESHES glasses / wristbands / sleeve / knees)
+	if (Look.Glasses == TEXT("on")) Parts.Add(TEXT("Sunglasses"));
+	if (Look.Wristbands == TEXT("on")) Parts.Add(TEXT("Wristbands"));
+	if (Look.Sleeve == TEXT("on")) Parts.Add(TEXT("Sleeve"));
+	if (Look.Knees == TEXT("on")) Parts.Add(TEXT("KneeSleeves"));
+	auto AddPart = [&](USkeletalMesh* M) -> USkeletalMeshComponent*
 	{
-		USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, *(FString(ATH) + Name + TEXT(".") + Name));
-		if (!M) { UE_LOG(LogTemp, Warning, TEXT("DINK athlete: no mesh %s"), *Name); continue; }
 		USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(Owner);
 		C->SetSkinnedAssetAndUpdate(M);
 		C->SetMobility(EComponentMobility::Movable);
@@ -244,6 +251,62 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 		Owner->AddInstanceComponent(C); Made.Add(C);
 		Tint(C, Colors, SlotsOf(M), Owner);
 		Wear.Add(C);
+		return C;
+	};
+	for (const FString& Name : Parts)
+	{
+		USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, *(FString(ATH) + Name + TEXT(".") + Name));
+		if (!M) { UE_LOG(LogTemp, Warning, TEXT("DINK athlete: no mesh %s"), *Name); continue; }
+		USkeletalMeshComponent* C = AddPart(M);
+		if (Name == TEXT("Sunglasses")) C->SetCastShadow(false);
+	}
+
+	// cosmetics.glb (cosmetics.js cosApply): fun hair / headwear, glasses, necklaces (one mesh per top), earrings, watches.
+	// The pieces are skinned to the same skeleton. The shape keys the browser sets (hair_<style> on fun headwear: it sits on
+	// that hair; 'over' on watches: over a long sleeve) come baked as their own meshes, '<name>__<key>' in cosmetics_fit
+	// (unreal/tools/export_assets.py): a follower of the body can't take morphs of its own.
+	static const TArray<FString> ProcHair = {TEXT("afro"), TEXT("curls"), TEXT("mohawk"), TEXT("spiky")};
+	static const TSet<FString> HatLike = {TEXT("hat"), TEXT("backcap"), TEXT("beanie"), TEXT("bucket"), TEXT("visor"), TEXT("skimask"), TEXT("viking")};
+	static const TSet<FString> ProcHead = {TEXT("halo"), TEXT("catears"), TEXT("horns"), TEXT("partyhat"), TEXT("viking"), TEXT("headphones")};
+	struct FCos { FString Name; FString Fit; bool bShadow = true; bool bSilver = false; };
+	TArray<FCos> Cos;
+	if (ProcHair.Contains(Look.Hair) && !HatLike.Contains(Look.Headwear)) Cos.Add({TEXT("CosHair_") + Look.Hair});
+	if (ProcHead.Contains(Look.Headwear)) Cos.Add({TEXT("CosHead_") + Look.Headwear, ProcHair.Contains(Look.Hair) ? TEXT("hair_") + Look.Hair : FString()});
+	if (Look.Glasses != TEXT("off") && Look.Glasses != TEXT("on") && !Look.Glasses.IsEmpty()) Cos.Add({TEXT("CosGlasses_") + Look.Glasses, FString(), false});
+	if (Look.Chain != TEXT("off") && !Look.Chain.IsEmpty())
+	{
+		const FString St = Look.Chain == TEXT("on") || Look.Chain == TEXT("silver") ? FString(TEXT("gold")) : Look.Chain;
+		Cos.Add({TEXT("CosNeck_") + St + TEXT("_") + Look.Top, FString(), true, Look.Chain == TEXT("silver")});
+	}
+	if (!Look.Ears.IsEmpty()) Cos.Add({TEXT("CosEars_") + Look.Ears});
+	if (!Look.Watch.IsEmpty())
+		Cos.Add({TEXT("CosWatch_") + Look.Watch, Look.Top == TEXT("long") || Look.Top == TEXT("hoodie") || Look.Top == TEXT("sweater") ? FString(TEXT("over")) : FString()});
+	TMap<FString, FLinearColor> CosCol;
+	CosCol.Add(TEXT("Cos_Hair"), Lin(Look.HairColor));
+	CosCol.Add(TEXT("Cos_HeadColor"), Lin(Look.HeadColor));
+	CosCol.Add(TEXT("Cos_Shell"), Lin(Look.HeadColor));
+	CosCol.Add(TEXT("Cos_Party"), Lin(Look.HeadColor));
+	for (const FCos& P : Cos)
+	{
+		USkeletalMesh* M = nullptr;
+		if (!P.Fit.IsEmpty()) { const FString N = P.Name + TEXT("__") + P.Fit; M = LoadObject<USkeletalMesh>(nullptr, *(FString(COSFIT) + N + TEXT(".") + N)); }
+		if (!M) M = LoadObject<USkeletalMesh>(nullptr, *(FString(COS) + P.Name + TEXT(".") + P.Name));
+		if (!M) { UE_LOG(LogTemp, Warning, TEXT("DINK athlete: no cosmetic %s"), *P.Name); continue; }
+		USkeletalMeshComponent* C = AddPart(M);
+		C->SetCastShadow(P.bShadow);
+		const TArray<FName> Slots = SlotsOf(M);
+		for (int32 I = 0; I < Slots.Num(); I++)
+		{
+			const FString Slot = Slots[I].ToString();
+			const bool Silver = P.bSilver && Slot == TEXT("Cos_Gold");
+			const FLinearColor* Col = CosCol.Find(Slot);
+			if (!Col && !Silver) continue;
+			UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(C->GetMaterial(I), Owner);
+			if (!MI) continue;
+			MI->SetVectorParameterValue(TEXT("BaseColorFactor"), Silver ? Lin(TEXT("#dfe3e8")) : *Col);
+			if (Silver) MI->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.22f);
+			C->SetMaterial(I, MI);
+		}
 	}
 
 	// the paddle (models.js makePaddleModel: no decal, accent only on the collar)
@@ -328,11 +391,13 @@ static const TArray<FDef>& Defs()
 	static const TArray<FDef> D = {
 		{TEXT("Skin tone"), TEXT("skin"), {TEXT("#f5d0b0"), TEXT("#e8b48a"), TEXT("#c68642"), TEXT("#a0673a"), TEXT("#8d5524"), TEXT("#5c3a1e")}, {}},
 		{TEXT("Height"), TEXT("height"), {TEXT("0.94"), TEXT("1"), TEXT("1.06")}, {TEXT("Short"), TEXT("Medium"), TEXT("Tall")}},
-		{TEXT("Hair style"), TEXT("hair"), {TEXT("short"), TEXT("buzz"), TEXT("ponytail"), TEXT("bun"), TEXT("long"), TEXT("none")},
-			{TEXT("Short"), TEXT("Buzz"), TEXT("Ponytail"), TEXT("Bun"), TEXT("Long"), TEXT("Bald")}},
+		{TEXT("Hair style"), TEXT("hair"), {TEXT("short"), TEXT("buzz"), TEXT("ponytail"), TEXT("bun"), TEXT("long"), TEXT("none"), TEXT("afro"), TEXT("curls"), TEXT("mohawk"), TEXT("spiky")},
+			{TEXT("Short"), TEXT("Buzz"), TEXT("Ponytail"), TEXT("Bun"), TEXT("Long"), TEXT("Bald"), TEXT("Afro"), TEXT("Curls"), TEXT("Mohawk"), TEXT("Spiky")}},
 		{TEXT("Hair colour"), TEXT("hairColor"), {TEXT("#1a1410"), TEXT("#3b2a1d"), TEXT("#6b4423"), TEXT("#b5651d"), TEXT("#e0c068"), TEXT("#d9d9d9"), TEXT("#c0392b"), TEXT("#6c5ce7")}, {}},
-		{TEXT("Headwear"), TEXT("headwear"), {TEXT("none"), TEXT("hat"), TEXT("backcap"), TEXT("visor"), TEXT("headband"), TEXT("beanie"), TEXT("bucket")},
-			{TEXT("None"), TEXT("Cap"), TEXT("Backwards cap"), TEXT("Visor"), TEXT("Headband"), TEXT("Beanie"), TEXT("Bucket hat")}},
+		{TEXT("Headwear"), TEXT("headwear"), {TEXT("none"), TEXT("hat"), TEXT("backcap"), TEXT("visor"), TEXT("headband"), TEXT("beanie"), TEXT("bucket"),
+			TEXT("partyhat"), TEXT("headphones"), TEXT("catears"), TEXT("horns"), TEXT("viking"), TEXT("halo")},
+			{TEXT("None"), TEXT("Cap"), TEXT("Backwards cap"), TEXT("Visor"), TEXT("Headband"), TEXT("Beanie"), TEXT("Bucket hat"),
+			TEXT("Party hat"), TEXT("Headphones"), TEXT("Cat ears"), TEXT("Devil horns"), TEXT("Viking helmet"), TEXT("Halo")}},
 		{TEXT("Headwear colour"), TEXT("headColor"), CLOTH, {}},
 		{TEXT("Top"), TEXT("top"), {TEXT("tee"), TEXT("polo"), TEXT("tank"), TEXT("long"), TEXT("hoodie"), TEXT("sweater"), TEXT("jersey"), TEXT("dress")},
 			{TEXT("Tee"), TEXT("Polo"), TEXT("Tank"), TEXT("Long sleeve"), TEXT("Hoodie"), TEXT("Sweater"), TEXT("Jersey"), TEXT("Dress")}},
@@ -345,12 +410,22 @@ static const TArray<FDef>& Defs()
 		{TEXT("Paddle colour"), TEXT("paddleColor"), CLOTH, {}},
 		{TEXT("Grip colour"), TEXT("gripColor"), CLOTH, {}},
 		{TEXT("Signature move"), TEXT("sig"), {TEXT("super"), TEXT("freeze"), TEXT("feather"), TEXT("thunder"), TEXT("moon"), TEXT("banana")},
-			{TEXT("Super Strike"), TEXT("Freeze"), TEXT("Feather Drop"), TEXT("Thunder Smash"), TEXT("Moonball"), TEXT("Banana Drive")}}};
+			{TEXT("Super Strike"), TEXT("Freeze"), TEXT("Feather Drop"), TEXT("Thunder Smash"), TEXT("Moonball"), TEXT("Banana Drive")}},
+		// accessories (packs.js COS_LISTS)
+		{TEXT("Glasses"), TEXT("glasses"), {TEXT("off"), TEXT("on"), TEXT("round"), TEXT("aviator"), TEXT("heart"), TEXT("star"), TEXT("shield")},
+			{TEXT("None"), TEXT("Sunglasses"), TEXT("Round"), TEXT("Aviators"), TEXT("Heart"), TEXT("Star"), TEXT("Shield shades")}},
+		{TEXT("Necklace"), TEXT("chain"), {TEXT("off"), TEXT("on"), TEXT("silver"), TEXT("pearls"), TEXT("cuban"), TEXT("medallion")},
+			{TEXT("None"), TEXT("Gold chain"), TEXT("Silver chain"), TEXT("Pearls"), TEXT("Cuban link"), TEXT("Medallion")}},
+		{TEXT("Earrings"), TEXT("ears"), {TEXT(""), TEXT("studs"), TEXT("hoops"), TEXT("diamonds")}, {TEXT("None"), TEXT("Studs"), TEXT("Hoops"), TEXT("Diamonds")}},
+		{TEXT("Watch"), TEXT("watch"), {TEXT(""), TEXT("sport"), TEXT("smart"), TEXT("gold")}, {TEXT("None"), TEXT("Sport"), TEXT("Smart"), TEXT("Gold")}},
+		{TEXT("Wristbands"), TEXT("wristbands"), {TEXT("off"), TEXT("on")}, {TEXT("Off"), TEXT("On")}},
+		{TEXT("Compression sleeve"), TEXT("sleeve"), {TEXT("off"), TEXT("on")}, {TEXT("Off"), TEXT("On")}},
+		{TEXT("Knee sleeves"), TEXT("knees"), {TEXT("off"), TEXT("on")}, {TEXT("Off"), TEXT("On")}}};
 	return D;
 }
 const TArray<FString>& Categories()
 {
-	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Paddle"), TEXT("Signature")};
+	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Accessories"), TEXT("Paddle"), TEXT("Signature")};
 	return C;
 }
 TArray<int32> FieldsOf(int32 C)
@@ -362,7 +437,8 @@ TArray<int32> FieldsOf(int32 C)
 	case 2: return {Headwear, HeadColor};
 	case 3: return {Top, Shirt, Bottom, Shorts};
 	case 4: return {Shoes};
-	case 5: return {PaddleShape, PaddleColor, Grip};
+	case 5: return {Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees};
+	case 6: return {PaddleShape, PaddleColor, Grip};
 	default: return {Signature};
 	}
 }
@@ -371,6 +447,29 @@ bool IsColor(int32 F) { return Defs()[F].Labels.Num() == 0; }
 const TArray<FString>& Values(int32 F) { return Defs()[F].Vals; }
 FString Label(int32 F, int32 I) { return Defs()[F].Labels.IsValidIndex(I) ? Defs()[F].Labels[I] : Defs()[F].Vals[I]; }
 const TCHAR* Key(int32 F) { return Defs()[F].Key; }
+int32 SigCategory() { return Categories().Num() - 1; }
+FString ItemId(int32 F, const FString& V)
+{
+	static const TSet<FString> FunHair = {TEXT("afro"), TEXT("curls"), TEXT("mohawk"), TEXT("spiky")};
+	static const TSet<FString> FunHead = {TEXT("partyhat"), TEXT("headphones"), TEXT("catears"), TEXT("horns"), TEXT("viking"), TEXT("halo")};
+	switch (F)
+	{
+	case Hair: return FunHair.Contains(V) ? TEXT("hair:") + V : FString();
+	case Headwear: return FunHead.Contains(V) ? TEXT("head:") + V : FString();
+	case Glasses: return TEXT("glasses:") + V;
+	case Chain: return TEXT("neck:") + V;
+	case Ears: return TEXT("ears:") + V;
+	case Watch: return TEXT("watch:") + V;
+	default: return FString();
+	}
+}
+bool IsFree(const FString& Id)
+{
+	static const TSet<FString> Free = {TEXT("hair:curls"), TEXT("hair:spiky"), TEXT("head:partyhat"), TEXT("head:headphones"), TEXT("glasses:off"),
+		TEXT("glasses:on"), TEXT("glasses:round"), TEXT("neck:off"), TEXT("neck:on"), TEXT("neck:silver"), TEXT("ears:"), TEXT("ears:studs"),
+		TEXT("watch:"), TEXT("watch:sport")};
+	return Id.IsEmpty() || Free.Contains(Id);
+}
 FString SigName(const FString& Id) { const int32 I = Values(Signature).IndexOfByKey(Id); return Label(Signature, FMath::Max(0, I)); }
 FString SigAbout(const FString& Id)   // constants.js SIGS[].desc
 {
@@ -388,7 +487,9 @@ static FString* Field(FDinkLook& L, int32 F)
 	case Skin: return &L.Skin; case Hair: return &L.Hair; case HairColor: return &L.HairColor; case Headwear: return &L.Headwear;
 	case HeadColor: return &L.HeadColor; case Top: return &L.Top; case Shirt: return &L.Shirt; case Bottom: return &L.Bottom;
 	case Shorts: return &L.Shorts; case Shoes: return &L.ShoeColor; case PaddleShape: return &L.PaddleShape; case PaddleColor: return &L.PaddleColor;
-	case Grip: return &L.GripColor; case Signature: return &L.Sig; default: return nullptr;
+	case Grip: return &L.GripColor; case Signature: return &L.Sig;
+	case Glasses: return &L.Glasses; case Chain: return &L.Chain; case Ears: return &L.Ears; case Watch: return &L.Watch;
+	case Wristbands: return &L.Wristbands; case Sleeve: return &L.Sleeve; case Knees: return &L.Knees; default: return nullptr;
 	}
 }
 FString Get(const FDinkLook& L, int32 F)
