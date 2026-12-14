@@ -130,6 +130,7 @@ public:
 	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StageMat;
 	FDinkLook MyLook = FDinkLook::Player();   // Customize: your athlete (saved in DinkSettings.txt)
 	int32 CustCategory = 0;
+	float PageScroll = 0, PageScrollMax = 0;   // Customize / Shop scrolled down by (1600 x 900 layout px; DinkHUD ScrollPage)
 	TSet<FString> Items;                       // S.prof.items: shop / pack items you own (packs.js ids)
 	bool Owns(int32 F, const FString& V) const { const FString Id = DinkCust::ItemId(F, V); return DinkCust::IsFree(Id) || Items.Contains(Id); }
 	// try-on (menu.js tryOn): a locked item is shown on the stage athlete only; nothing is saved
@@ -246,6 +247,10 @@ public:
 	bool bPreviewShown = true;
 	void BuildStage();
 	void UpdateStage(float Dt);
+	void StageShowOnly();    // the capture's show-only list: the stage athlete + the effects + the showcase ball
+	void FxLooks();          // the players' trail / point-win / aura cosmetics -> FDinkFX
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> StageBall;   // the showcase ball circling the stage athlete (trails)
+	bool bCosStage = false; double ShowT = 0, ShowWin = 0; int32 ShowKind = -1;
 	void LoadSettings();     // the title screen's choices, kept between launches (Saved/DinkSettings.txt)
 	void SaveSettings() const;
 };

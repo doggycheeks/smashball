@@ -12,6 +12,7 @@
 
 #include "pickle/game/matchflow.h"
 #include "pickle/physics.h"
+#include "pickle/game/aura.h"
 
 using namespace pickle;
 
@@ -40,24 +41,12 @@ void FDinkFX::Build(AActor* InOwner, USceneComponent* Parent)
 
 	UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_Glow.M_Glow"));
 	UMaterialInterface* Ring = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_Ring.M_Ring"));
-	UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (!Glow || !Ring) UE_LOG(LogTemp, Warning, TEXT("DINK fx: M_Glow / M_Ring missing (run Tools/import_audio_fx.py)"));
+	Cos.Build(Owner, Parent);
 	if (Glow)
 	{
-		for (int I = 0; I < TRAIL_N; I++)
-		{
-			UMaterialInstanceDynamic* M = nullptr;
-			TrailC.Add(Shape(Parent, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), Glow, M));
-			M->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.95f, 0.7f));
-			TrailM.Add(M);
-		}
 		Sparks.SetNum(48);
 		for (FPart& P : Sparks) P.C = Shape(Parent, TEXT("/Engine/BasicShapes/Sphere.Sphere"), Glow, P.M);
-	}
-	if (Lit)
-	{
-		Confetti.SetNum(90);
-		for (FPart& P : Confetti) P.C = Shape(Parent, TEXT("/Engine/BasicShapes/Cube.Cube"), Lit, P.M);
 	}
 	if (Ring) Land = Shape(Parent, TEXT("/Engine/BasicShapes/Plane.Plane"), Ring, LandM);
 	if (LandM) LandM->SetVectorParameterValue(TEXT("Color"), Hex(TEXT("#ff9a3d")));
@@ -122,6 +111,12 @@ void FDinkFX::SetVolume(float V)
 	if (Amb) Amb->SetVolumeMultiplier(MASTER * AMB * AmbGain(AmbName) * Vol);
 }
 
+void FDinkFX::SetLooks(const TArray<FString>& Trails, const TArray<FString>& WinFxs, const TArray<FString>& AuraIds)
+{
+	TrailOf = Trails; WinOf = WinFxs; AuraOf = AuraIds; TrailStyle.Reset();
+	for (double& H : AuraH) H = AURA_HIGH;
+}
+
 void FDinkFX::StartMusic()
 {
 	if (Music) return;
@@ -133,6 +128,11 @@ void FDinkFX::OnEvent(const Event& E)
 	AudioCtx Ctx; Ctx.map = TCHAR_TO_UTF8(*Map); Ctx.mode = "single"; Ctx.localSide = 0;
 	for (const SoundCue& C : audioOnEvent(eventJson(E), Ctx, Rnd)) Play(C);
 
+	if (E.type == "hit")   // (main.js: the hitter's trail cosmetic)
+	{
+		const int Idx = E.num("idx", E.num("side", 0));
+		TrailStyle = TrailOf.IsValidIndex(Idx) ? TrailOf[Idx] : FString();
+	}
 	if (E.type == "hit" && Sim.lastContact)
 	{
 		const double Pw = Sim.lastContact->shot.power;
@@ -140,8 +140,10 @@ void FDinkFX::OnEvent(const Event& E)
 	}
 	else if (E.type == "rallyEnd")
 	{
+		// main.js: every player of the winning team with a point-win effect plays it where they stand
 		const int W = E.num("winner", 0);
-		for (const Athlete& A : Sim.players) if (A.side == W) { ConfettiAt(UV(A.pos.x, 1.9, A.pos.z), W); break; }
+		for (int I = 0; I < (int)Sim.players.size() && bGame; I++)
+			if (Sim.players[I].side == W && WinOf.IsValidIndex(I) && !WinOf[I].IsEmpty()) Cos.WinFx(Sim.players[I].pos.x, Sim.players[I].pos.z, WinOf[I]);
 	}
 }
 
@@ -155,23 +157,6 @@ void FDinkFX::Burst(const FVector& At, int N, double Speed, const FLinearColor& 
 		P.P = At; P.V = (Dir * Speed * (0.5 + Rnd() * 0.7) + FVector(0, 0, 1.2)) * 100.0;   // cm/s
 		P.Max = P.Life = 0.22 + Rnd() * 0.2; P.Size = 0.022 + Rnd() * 0.016; P.Col = Col;
 		P.M->SetVectorParameterValue(TEXT("Color"), Col);
-		P.C->SetVisibility(true);
-	}
-}
-
-void FDinkFX::ConfettiAt(const FVector& At, int Side)
-{
-	if (Confetti.IsEmpty()) return;
-	const FLinearColor Cols[4] = {TeamCol[Side & 1], FLinearColor::White, Hex(TEXT("#ffd23a")), TeamCol[Side & 1] * 0.6f};
-	for (int K = 0; K < 60; K++)
-	{
-		FPart& P = Confetti[NextConf]; NextConf = (NextConf + 1) % Confetti.Num();
-		const double A = Rnd() * 2 * PI, H = 0.6 + Rnd() * 2.2;
-		P.P = At; P.V = FVector(FMath::Cos(A) * H, FMath::Sin(A) * H, 3.5 + Rnd() * 3.5) * 100.0;
-		P.Spin = FVector(Rnd() - 0.5, Rnd() - 0.5, Rnd() - 0.5) * 1400.0; P.R = FRotator(Rnd() * 360, Rnd() * 360, Rnd() * 360);
-		P.Max = P.Life = 1.8 + Rnd() * 0.8; P.Size = 1;
-		P.M->SetVectorParameterValue(TEXT("Color"), Cols[K % 4]);
-		P.C->SetWorldScale3D(FVector(0.05, 0.03, 0.004));
 		P.C->SetVisibility(true);
 	}
 }
@@ -209,38 +194,26 @@ void FDinkFX::Update(float Dt, const V3& BallG, bool bInGame)
 		for (const SoundCue& C : Feet.step(Dt, std::vector<bool>(Sim.players.size(), true), Ctx, Rnd)) Play(C);
 	}
 
-	// trail (fx.js fxTrailStep: a point every 1/60 s of time, the head follows the ball every frame)
+	// trail (fx.js fxTrailStep, DinkCosFX) + auras (aura.js auraUpdate: the height limit eases low while the ball is in play)
 	const FVector BallU = U(BallG);
 	const double Speed = bHaveBall && Dt > 0 ? (BallU - LastBall).Size() / 100.0 / Dt : 0;
-	if (!bHaveBall || (BallU - LastBall).Size() > 300) Trail.Reset();   // a new serve: no streak across the court
+	if (!bHaveBall || (BallU - LastBall).Size() > 300) Cos.TrailReset();   // a new serve: no streak across the court
 	LastBall = BallU; bHaveBall = true;
-	if (Trail.IsEmpty()) { Trail.Add(BallU); TrailAcc = 0; }
-	else
+	Cos.Update(Dt);
+	bGame = bInGame;
+	if (bInGame)
 	{
-		TrailAcc += FMath::Max(0.f, Dt);
-		int N = int(TrailAcc / (1.0 / 60));
-		if (N > 0)
+		Cos.SetOffset(FVector::ZeroVector);
+		Cos.TrailStep(Dt, FVector3d(BallG.x, BallG.y, BallG.z), Speed, TrailStyle, Match.state == MState::Rally);
+		const std::string St = Match.state == MState::Rally ? "rally" : Match.state == MState::Serving ? "serving" : "";
+		for (int I = 0; I < 4; I++)
 		{
-			TrailAcc -= N / 60.0; N = FMath::Min(N, TRAIL_N);
-			const FVector From = Trail[0];
-			for (int K = 1; K <= N; K++) Trail.Insert(FMath::Lerp(From, BallU, double(K) / N), 0);
+			if (I >= (int)Sim.players.size() || !AuraOf.IsValidIndex(I) || !FDinkCosFX::HasAura(AuraOf[I])) { Cos.AuraHide(I); continue; }
+			AuraH[I] = auraStep(AuraH[I], St, Dt);
+			Cos.AuraAt(I, AuraOf[I], Sim.players[I].pos.x, Sim.players[I].pos.z, AuraH[I], Dt, bLowQ);
 		}
-		else Trail[0] = BallU;
-		if (Trail.Num() > TRAIL_N + 1) Trail.SetNum(TRAIL_N + 1);
 	}
-	const bool bRally = Match.state == MState::Rally;
-	const double Show = FMath::Clamp((Speed - 7) / 8, 0.0, 1.0) * (bRally ? 1 : 0.4);
-	for (int I = 0; I < TrailC.Num(); I++)
-	{
-		const bool bOn = Show > 0.01 && I + 1 < Trail.Num() && (Trail[I] - Trail[I + 1]).Size() > 0.5;
-		TrailC[I]->SetVisibility(bOn);
-		if (!bOn) continue;
-		const double K = 1 - double(I) / TRAIL_N, Dia = BALL_R * 2 * 0.9 * K;
-		const FVector A = Trail[I], B = Trail[I + 1], D = A - B;
-		TrailC[I]->SetWorldLocationAndRotation((A + B) * 0.5, FRotationMatrix::MakeFromZ(D.GetSafeNormal()).Rotator());
-		TrailC[I]->SetWorldScale3D(FVector(Dia, Dia, D.Size() / 100.0));
-		TrailM[I]->SetScalarParameterValue(TEXT("Glow"), float(Show * 0.55 * FMath::Pow(K, 1.5) * 0.35));
-	}
+	else for (int I = 0; I < 4; I++) Cos.AuraHide(I);
 
 	// sparks
 	for (FPart& P : Sparks)
@@ -254,20 +227,6 @@ void FDinkFX::Update(float Dt, const V3& BallG, bool bInGame)
 		P.C->SetWorldScale3D(FVector(P.Size * (0.4 + 0.6 * K)));
 		P.M->SetScalarParameterValue(TEXT("Glow"), float(6 * K));
 	}
-	// confetti: falls with air drag, flutters, spins
-	for (FPart& P : Confetti)
-	{
-		if (P.Life <= 0) continue;
-		P.Life -= Dt;
-		if (P.Life <= 0 || P.P.Z < 0) { P.Life = 0; P.C->SetVisibility(false); continue; }
-		P.V.Z -= FX_G * 100 * Dt; P.V *= FMath::Exp(-2.2 * Dt);
-		P.V.X += FMath::Sin(P.Life * 9 + P.Spin.X) * 60 * Dt;
-		P.P += P.V * Dt; P.R += FRotator(P.Spin.X, P.Spin.Y, P.Spin.Z) * Dt;
-		P.C->SetWorldLocationAndRotation(P.P, P.R);
-		const double S = FMath::Min(1.0, P.Life / 0.4);
-		P.C->SetWorldScale3D(FVector(0.05, 0.03, 0.004) * S);
-	}
-
 	// landing marker (main.js: the first bounce of the ball in flight, re-predicted every few frames)
 	if (Land)
 	{

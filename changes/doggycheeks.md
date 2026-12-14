@@ -1,6 +1,23 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 · Unreal only (no version bump) · trails, point-win / walkout effects, auras; Customize / Shop scroll
+- **What:** the Unreal app draws the website's cosmetic effects: every ball trail (the last hitter's), point-win effect
+  (the winning team's players who wear one; like the website, the old default confetti is gone) and aura (all six, in
+  matches, kept low in rallies by PickleGame aura.h), plus the walkout effects on the lobby stage (the app has no walkout
+  intro in matches yet). A small particle engine (DinkParticles: instanced camera-facing quads) uses the website's own
+  particle atlas / ring textures, exported by `unreal/tools/make_fx_textures.py` (headless Chrome runs particles.js /
+  fx.js / aura.js's canvas painters; export_assets.py calls it). Customize got an Effects tab, the Shop an Effects
+  category (buying / try-on as before); trying an effect on plays it on the stage (a ball circling the athlete shows the
+  trail). Customize and the Shop now scroll (wheel / trackpad / Page Up-Down): the long lists ran off the window.
+  `M_Stage` composites the stage capture premultiplied so glowing effects show over the backdrop.
+- **Files:** unreal/DinkUE/Source/DinkUE (DinkParticles.h/.cpp and DinkCosFX.h/.cpp new; DinkFX, DinkMatch, DinkHUD,
+  DinkAthlete, DinkLook.h), DinkUE/Tools/import_audio_fx.py + import_ui.py, unreal/tools/make_fx_textures.py (new),
+  export_assets.py, check_assets.py, README / ROADMAP.
+- **Browser game untouched**, no schema change, nothing to do in Supabase.
+- **Don't undo:** the in-cell V flip in M_Particle's HLSL (without it flames / hearts / petals draw upside down) and the
+  premultiplied M_Stage (a translucent one hides every additive effect on the stage).
+
 ## 2026-12-14 · Unreal only (no version bump) · sharp Retina picture, Play button no longer cut off
 - **What (owner: the lobby looked VERY pixelated and the Play button was cut off at the bottom):** the packaged app's
   Info.plist had `NSHighResolutionCapable = false` (the engine's template), so macOS drew it at half resolution and

@@ -86,15 +86,25 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   nothing is saved; owned items are `prog.items` in DinkSettings.txt.
 - The Shop (`ADinkHUD::ShopScreen`, `ADinkMatch::ShopDeals / ShopSelect / ShopBuyPress`): src/ui/shop.js with PickleGame's
   shop.h rules (prices by rarity, 25% off deals, buyItem). It sells only items the app can draw (`ShopShows`: hair,
-  headwear, glasses, necklaces, earrings, watches); its daily deals are dailyDeals() over those (the others count as
+  headwear, glasses, necklaces, earrings, watches, ball trails, point-win / walkout effects, auras); its daily deals are dailyDeals() over those (the others count as
   owned), so they differ from the website's. Deals / purchases are saved as prog.dealsDay / dealIds / bought.
 - `Source/DinkUE/Private/Game/PickleGame_*.cpp` compile `unreal/PickleGame` (the rest of the browser game's logic in
   C++) into the module the same way. Used so far: the sound cues (audio.js: which sound, gain, pitch, where), footsteps,
   music / ambience choice, and the camera director (fx.js directCamera: follow camera, long-rally camera, screen
   shake, the winner's orbit at the end).
 - `DinkFX.cpp`: the sounds (spatial ones placed in the world, the browser's default volumes, menu / match music,
-  each map's ambience loop), the ball trail (fx.js fxTrailStep), hit sparks, point-win confetti in the winner's
-  colours and the landing marker (main.js: the next bounce of the ball in flight). Pooled basic shapes, no Niagara.
+  each map's ambience loop), hit sparks and the landing marker (main.js: the next bounce of the ball in flight), and
+  the players' cosmetic effects through `DinkCosFX.cpp`: the last hitter's ball trail, the winners' point-win effects
+  (like the website, a player without one plays nothing), auras (the height limit from PickleGame aura.h).
+- `DinkParticles.cpp` = src/render/particles.js: camera-facing quads on two instanced meshes (`M_Particle` additive,
+  `M_ParticleAlpha` normal; per-instance custom data = atlas cell + colour + alpha), billboarded on the CPU each frame
+  for the camera that films them (the match camera; split screen: P1's). `DinkCosFX.cpp` = fx.js's trails / point-win /
+  walkout effects + aura.js on top of it, plus soft rings (`M_FxRing`) and lightning tubes (`M_GlowInst`). The atlas /
+  ring textures are the website's own canvases, drawn in headless Chrome by `unreal/tools/make_fx_textures.py` (run by
+  export_assets.py) and imported by `Tools/import_audio_fx.py`. The lobby stage shows them too (the capture's
+  show-only list holds the effect components): the aura always; on Customize -> Effects, or trying an effect on in the
+  Shop, a ball circling the athlete with the trail, the point-win effect every 3 s and the walkout effect at the feet.
+  `M_Stage` composites the capture premultiplied, so glowing (additive) effects show over the lobby backdrop.
 - `DinkCrowd.cpp`: the stadium / Wimbledon fans (maps.js buildCrowd): crowd.glb's four fan styles as instanced
   meshes on the map's seats, each coloured from its seat number with the browser's hash (`M_Crowd` reads the colours
   from per-instance custom data). They don't stand up to cheer yet.
@@ -112,7 +122,8 @@ swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..
 `-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player), `-dinkdoubles`, `-dinkbo3`, `-dinkhost=<CODE>` / `-dinkjoin=<CODE>` (host / join a friend code at once),
 `-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. `-dinkwx=rain|night|wind|...` forces the weather, `-dinkreplayat=<s>` opens the replay of the last rally at that many seconds. `-dinkpick=899` starts local 2 players (with `-dinkbot` the bot plays both P1 and P2; `-dinkdoubles` for doubles), `-dinkscreen=local` opens its screen. `-dinklook=glasses:star+chain:pearls+hair:afro` dresses your athlete (look keys; a
 run with `-dinklook` or `-dinkpick` saves nothing), `-dinkcat=5` opens Customize -> Accessories. `-dinkscreen=shop` opens the Shop; `-dinkpicks=4029+3950+3950` makes several clicks a second
-apart (ShopItem + the item's index in packItems(), then Buy, Confirm); `-dinkcoins=<n>` sets the coins for a test run (not saved). The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
+apart (ShopItem + the item's index in packItems(), then Buy, Confirm); `-dinkcoins=<n>` sets the coins for a test run (not saved); `-dinkscroll=<px>` opens Customize / the Shop scrolled down; `-dinkcat=7` opens Customize -> Effects
+(`-dinklook=aura:ember+ballTrail:fire+winFx:fireworks+walkFx:flames` shows them on the stage). The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```
 "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/DinkUE.uproject" \

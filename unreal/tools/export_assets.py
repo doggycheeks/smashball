@@ -259,6 +259,10 @@ def main():
     import make_ue_audio
     make_ue_audio.main()
     man['audio']['amb_crowd.wav'] = {'from': 'make_ue_audio.py', 'loop': True}
+    # the effect textures (make_fx_textures.py: the browser game's canvas painters run in headless Chrome)
+    import make_fx_textures
+    make_fx_textures.main()
+    man['fx'] = ['fx/pfx_atlas.png', 'fx/fx_ring.png', 'fx/aura_ring.png']
 
     man['core'] = [out_name(r) for r in maps['core']]
     for mid, m in maps['maps'].items():

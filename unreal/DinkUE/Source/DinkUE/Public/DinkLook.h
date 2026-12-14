@@ -12,6 +12,8 @@ struct FDinkLook
 	FString Shirt, Shorts, Skin, Headwear, HeadColor, Hair, HairColor, Top, Bottom, ShoeColor, PaddleColor, PaddleShape, GripColor;
 	// accessories (settings.js LOOK_DEF: glasses / chain / wristbands / sleeve / knees 'off', ears / watch '')
 	FString Glasses = TEXT("off"), Chain = TEXT("off"), Ears, Watch, Wristbands = TEXT("off"), Sleeve = TEXT("off"), Knees = TEXT("off");
+	// effects (LOOK_DEF ballTrail / winFx / walkFx / aura, all '' = none / the standard trail; DinkCosFX.cpp draws them)
+	FString BallTrail, WinFx, WalkFx, Aura;
 	double Height = 1;
 	static FDinkLook Player();     // LOOK_DEF
 	static FDinkLook Computer();   // AI_LOOK
@@ -24,8 +26,9 @@ struct FDinkLook
 namespace DinkCust
 {
 	enum EField : int32 { Skin, Height, Hair, HairColor, Headwear, HeadColor, Top, Shirt, Bottom, Shorts, Shoes, PaddleShape, PaddleColor, Grip, Signature,
-		Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees, NumFields };
-	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Accessories, Paddle, Signature
+		Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees, BallTrail, WinFx, WalkFx, Aura, NumFields };
+	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Accessories, Paddle, Effects, Signature
+	DINKUE_API int32 FxCategory();                                  // the Effects tab's index
 	DINKUE_API TArray<int32> FieldsOf(int32 Category);
 	DINKUE_API FString FieldName(int32 F);
 	DINKUE_API bool IsColor(int32 F);

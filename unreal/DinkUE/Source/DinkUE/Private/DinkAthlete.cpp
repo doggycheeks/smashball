@@ -109,6 +109,7 @@ FDinkLook FDinkLook::FromJson(const FDinkJsonRef& R)
 	if (!J["height"].isNullish()) L.Height = J["height"].toNumber();
 	Str("sig", L.Sig);
 	Str("glasses", L.Glasses); Str("chain", L.Chain); Str("ears", L.Ears); Str("watch", L.Watch);
+	Str("ballTrail", L.BallTrail); Str("winFx", L.WinFx); Str("walkFx", L.WalkFx); Str("aura", L.Aura);
 	Str("wristbands", L.Wristbands); Str("sleeve", L.Sleeve); Str("knees", L.Knees);
 	return L;
 }
@@ -420,12 +421,23 @@ static const TArray<FDef>& Defs()
 		{TEXT("Watch"), TEXT("watch"), {TEXT(""), TEXT("sport"), TEXT("smart"), TEXT("gold")}, {TEXT("None"), TEXT("Sport"), TEXT("Smart"), TEXT("Gold")}},
 		{TEXT("Wristbands"), TEXT("wristbands"), {TEXT("off"), TEXT("on")}, {TEXT("Off"), TEXT("On")}},
 		{TEXT("Compression sleeve"), TEXT("sleeve"), {TEXT("off"), TEXT("on")}, {TEXT("Off"), TEXT("On")}},
-		{TEXT("Knee sleeves"), TEXT("knees"), {TEXT("off"), TEXT("on")}, {TEXT("Off"), TEXT("On")}}};
+		{TEXT("Knee sleeves"), TEXT("knees"), {TEXT("off"), TEXT("on")}, {TEXT("Off"), TEXT("On")}},
+		// effects (packs.js COS_LISTS trail / winfx / walkfx / aura)
+		{TEXT("Ball trail"), TEXT("ballTrail"), {TEXT(""), TEXT("ice"), TEXT("fire"), TEXT("gold"), TEXT("rainbow"), TEXT("electric"), TEXT("smoke"), TEXT("hearts"), TEXT("comet")},
+			{TEXT("Standard"), TEXT("Ice"), TEXT("Fire"), TEXT("Gold"), TEXT("Rainbow"), TEXT("Electric"), TEXT("Smoke"), TEXT("Hearts"), TEXT("Comet")}},
+		{TEXT("Point-win effect"), TEXT("winFx"), {TEXT(""), TEXT("confetti"), TEXT("sparks"), TEXT("stars"), TEXT("fireworks"), TEXT("lightning"), TEXT("royal"),
+			TEXT("bubbles"), TEXT("coins"), TEXT("shockwave")},
+			{TEXT("None"), TEXT("Confetti"), TEXT("Sparks"), TEXT("Star burst"), TEXT("Fireworks"), TEXT("Lightning strike"), TEXT("Royal shower"),
+			TEXT("Bubbles"), TEXT("Coin rain"), TEXT("Shockwave")}},
+		{TEXT("Walkout effect"), TEXT("walkFx"), {TEXT(""), TEXT("smoke"), TEXT("sparkles"), TEXT("flames"), TEXT("aura"), TEXT("storm"), TEXT("petals"), TEXT("ice"), TEXT("pixel")},
+			{TEXT("None"), TEXT("Smoke"), TEXT("Sparkles"), TEXT("Flames"), TEXT("Aura"), TEXT("Storm"), TEXT("Petals"), TEXT("Ice"), TEXT("Pixel")}},
+		{TEXT("Aura"), TEXT("aura"), {TEXT(""), TEXT("golddust"), TEXT("frost"), TEXT("shadow"), TEXT("electric"), TEXT("rainbow"), TEXT("ember")},
+			{TEXT("None"), TEXT("Gold Dust"), TEXT("Frost"), TEXT("Shadow"), TEXT("Electric"), TEXT("Rainbow"), TEXT("Ember")}}};
 	return D;
 }
 const TArray<FString>& Categories()
 {
-	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Accessories"), TEXT("Paddle"), TEXT("Signature")};
+	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Accessories"), TEXT("Paddle"), TEXT("Effects"), TEXT("Signature")};
 	return C;
 }
 TArray<int32> FieldsOf(int32 C)
@@ -439,6 +451,7 @@ TArray<int32> FieldsOf(int32 C)
 	case 4: return {Shoes};
 	case 5: return {Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees};
 	case 6: return {PaddleShape, PaddleColor, Grip};
+	case 7: return {BallTrail, WinFx, WalkFx, Aura};
 	default: return {Signature};
 	}
 }
@@ -448,6 +461,7 @@ const TArray<FString>& Values(int32 F) { return Defs()[F].Vals; }
 FString Label(int32 F, int32 I) { return Defs()[F].Labels.IsValidIndex(I) ? Defs()[F].Labels[I] : Defs()[F].Vals[I]; }
 const TCHAR* Key(int32 F) { return Defs()[F].Key; }
 int32 SigCategory() { return Categories().Num() - 1; }
+int32 FxCategory() { return 7; }
 FString ItemId(int32 F, const FString& V)
 {
 	static const TSet<FString> FunHair = {TEXT("afro"), TEXT("curls"), TEXT("mohawk"), TEXT("spiky")};
@@ -460,6 +474,10 @@ FString ItemId(int32 F, const FString& V)
 	case Chain: return TEXT("neck:") + V;
 	case Ears: return TEXT("ears:") + V;
 	case Watch: return TEXT("watch:") + V;
+	case BallTrail: return TEXT("trail:") + V;
+	case WinFx: return TEXT("winfx:") + V;
+	case WalkFx: return TEXT("walkfx:") + V;
+	case Aura: return TEXT("aura:") + V;
 	default: return FString();
 	}
 }
@@ -467,7 +485,8 @@ bool IsFree(const FString& Id)
 {
 	static const TSet<FString> Free = {TEXT("hair:curls"), TEXT("hair:spiky"), TEXT("head:partyhat"), TEXT("head:headphones"), TEXT("glasses:off"),
 		TEXT("glasses:on"), TEXT("glasses:round"), TEXT("neck:off"), TEXT("neck:on"), TEXT("neck:silver"), TEXT("ears:"), TEXT("ears:studs"),
-		TEXT("watch:"), TEXT("watch:sport")};
+		TEXT("watch:"), TEXT("watch:sport"), TEXT("trail:"), TEXT("trail:ice"), TEXT("winfx:"), TEXT("winfx:confetti"), TEXT("winfx:sparks"),
+		TEXT("walkfx:"), TEXT("walkfx:smoke"), TEXT("aura:")};
 	return Id.IsEmpty() || Free.Contains(Id);
 }
 FString SigName(const FString& Id) { const int32 I = Values(Signature).IndexOfByKey(Id); return Label(Signature, FMath::Max(0, I)); }
@@ -489,7 +508,8 @@ static FString* Field(FDinkLook& L, int32 F)
 	case Shorts: return &L.Shorts; case Shoes: return &L.ShoeColor; case PaddleShape: return &L.PaddleShape; case PaddleColor: return &L.PaddleColor;
 	case Grip: return &L.GripColor; case Signature: return &L.Sig;
 	case Glasses: return &L.Glasses; case Chain: return &L.Chain; case Ears: return &L.Ears; case Watch: return &L.Watch;
-	case Wristbands: return &L.Wristbands; case Sleeve: return &L.Sleeve; case Knees: return &L.Knees; default: return nullptr;
+	case Wristbands: return &L.Wristbands; case Sleeve: return &L.Sleeve; case Knees: return &L.Knees;
+	case BallTrail: return &L.BallTrail; case WinFx: return &L.WinFx; case WalkFx: return &L.WalkFx; case Aura: return &L.Aura; default: return nullptr;
 	}
 }
 FString Get(const FDinkLook& L, int32 F)

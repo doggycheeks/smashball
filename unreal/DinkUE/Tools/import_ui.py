@@ -36,13 +36,14 @@ def fonts():
 
 def stage():
     """M_Stage: draws the lobby's athlete capture on the HUD. The scene capture's alpha is 1 - coverage, so
-    the material flips it (opacity = 1 - A)."""
+    the material flips it (opacity = 1 - A). Premultiplied (alpha composite: colour + backdrop x (1 - opacity)): the
+    capture's colour is already over black, and glowing effects (additive, they leave the alpha alone) still show."""
     path = '/Game/Dink/Materials/M_Stage'
     if EAL.does_asset_exist(path):
         EAL.delete_asset(path)
     m = unreal.AssetToolsHelpers.get_asset_tools().create_asset('M_Stage', '/Game/Dink/Materials', unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property('material_domain', unreal.MaterialDomain.MD_UI)
-    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
     t = MEL.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -500, 0)
     t.set_editor_property('parameter_name', 'Tex')
     t.set_editor_property('sampler_type', unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)

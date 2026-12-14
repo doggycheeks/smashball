@@ -117,10 +117,13 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       are blended decals over the court),
       Poly Haven props / trees / skies, Lumen lighting, real shadows, Nanite foliage
 - [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd (done:
-      the default trail, hit sparks, point-win confetti)
+      hit sparks; Dec 14 2026: every ball trail, point-win effect and walkout effect of the browser game on a particle
+      engine of instanced camera-facing quads (DinkUE DinkParticles / DinkCosFX, the website's atlas exported by
+      unreal/tools/make_fx_textures.py), shown on the lobby stage's showcase; to do: walkout intros in a match, rank
+      smoke and sparkles, bounce effects)
       (particle atlas: src/render/particles.js, 4 x 3 cells since v2.25: glow, spark, star, confetti, smoke, flame, ring,
       ember, heart, coin, bubble, petal; sizes below are sprite sizes in metres, rates per second, lifetimes in seconds)
-- [ ] Auras (v2.25, look field `aura`, src/render/aura.js; the height rule is ported: PickleGame `aura`): one flat ground
+- [x] (Dec 14 2026: all six, in matches and on the lobby stage) Auras (v2.25, look field `aura`, src/render/aura.js; the height rule is ported: PickleGame `aura`): one flat ground
       ring per player (radius AURA_R 0.6 m, quad 1.32 m, slowly turning, +-6% pulse) + particles + a soft haze; the
       particles' height limit H eases between 1.0 m (rally / serve in the air) and 1.9 m (otherwise) over 0.4 s, and
       every spawn is clamped so it can't rise above H. Low quality = the ring only. Haze (every aura): 9/s smoke puffs,
@@ -131,7 +134,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       Electric: ring #7fb4ff a0.36; an arc every 0.35-0.6 s round the legs (blue #6fa8ff, 0.45 s) + 10/s sparks 0.06-0.09,
       life 0.18-0.32. Rainbow: hue-cycling ring (0.25 turns of hue a second) + 10/s glow motes 0.12-0.18.
       Ember: ring #ff7a2a a0.4; 30/s embers 0.07-0.11, life 0.6-1.0, rising 0.7-1.6 x H m/s.
-- [ ] New effects (v2.25, src/render/fx.js): trails Smoke (grey ribbon x1.3 width, smoke puffs 0.1-0.14 -> 0.32),
+- [ ] (Dec 14 2026: the trails, point-win and walkout effects done; paddle / ball designs to do) New effects (v2.25, src/render/fx.js): trails Smoke (grey ribbon x1.3 width, smoke puffs 0.1-0.14 -> 0.32),
       Hearts (pink ribbon, heart sprites 0.13-0.19, 45% of frames), Comet (white-blue ribbon x2.6 width, slower fade,
       a glow 0.38 at the ball + 2 sparks a frame); point-win Bubbles (150/s bubbles 0.1-0.24 for 0.8 s, rising, popping
       rings at 0.7-1.6 s), Coin rain (gold flash 1.8 m, 160/s spinning coins for 0.9 s from 3 m, bouncing), Shockwave
@@ -150,8 +153,9 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Menus (drawn on the HUD canvas, not UMG): home lobby, Play, Quick match, Settings, Customize, Game modes, Career, Practice (rally practice), Career stats, Multiplayer (friend codes) done (Dec 13 2026), Ranked, the tutorial / practice panel, Shop (Dec 14 2026)
 - [x] Shop (Dec 14 2026): coins pill, daily coin claim on the home screen, 4 daily deals (25% off, from the items the app
       can draw) + every item by category, try-on on the stage athlete, Buy -> Confirm -> Equip (PickleGame `shop` rules).
-      Sells hair / headwear / accessories so far; still to do: the other categories (designs, shoes, paddle / ball designs,
-      trails, point-win / walkout effects, auras) as the app learns to draw them, and item pictures (src/ui/itempics.js)
+      Sells hair / headwear / accessories and (Dec 14 2026) effects: trails, point-win / walkout effects, auras; still
+      to do: the other categories (designs, shoes, paddle / ball designs) as the app learns to draw them, and item
+      pictures (src/ui/itempics.js). Customize and the Shop scroll (wheel / trackpad / Page Up-Down) when taller than the window
 - [ ] Career (5 tours), XP / levels, titles, career stats (Dec 13 2026: the 5 tours with their rivals / venues / doubles partner, trophies, XP / levels, coins, a Career stats page; titles and the reward colours to do)
 - [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (Dec 14 2026: Ranked screen + ranked vs the computer with ELO / placement / shields / seasons results; packs, rank rewards, online ranked to do)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions
