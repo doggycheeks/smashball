@@ -145,11 +145,11 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
 
 ### Menus and progress
-- [ ] Menus (drawn on the HUD canvas, not UMG): home lobby, Play, Quick match, Settings, Customize, Game modes done (Dec 13 2026); Practice, Shop, Career stats, Multiplayer to do
+- [ ] Menus (drawn on the HUD canvas, not UMG): home lobby, Play, Quick match, Settings, Customize, Game modes, Career, Practice (rally practice), Career stats done (Dec 13 2026); Shop, Multiplayer, tutorial / drills to do
 - [ ] Shop (v2.25, logic done in PickleGame `shop`; screen to build): coins pill, daily coin claim on the home screen,
       4 daily deals (25% off) + every item by category, try-on in the preview, Buy -> Confirm -> Equip; item pictures are
       the item rendered on the player's own character (src/ui/itempics.js)
-- [ ] Career (5 tours), XP / levels, titles, career stats (logic done in PickleGame; screens to build)
+- [ ] Career (5 tours), XP / levels, titles, career stats (Dec 13 2026: the 5 tours with their rivals / venues / doubles partner, trophies, XP / levels, coins, a Career stats page; titles and the reward colours to do)
 - [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (logic done in PickleGame; screens to build)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions
 - [x] Audio: the existing music and sounds, crowd / ambience per map (Dec 9 2026: DinkFX + PickleGame audio cues;
