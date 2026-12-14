@@ -1,6 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-13 - Unreal: Career, Practice, Career stats (no version bump, Unreal only)
+- Career (Play -> Career, the home card): the five tours from PickleGame `TOURS` (careerOpts: rivals, looks, venue, level,
+  best of 3, doubles partner; careerMatchEnd records wins / trophies; a loss replays the match; tours unlock in order).
+  Saved as career.done / career.trophies in DinkSettings.txt. A career match keeps your quick-match singles / doubles
+  choice aside (bPrevDoubles) and goes back to your chosen venue afterwards. Practice tab: rally practice (cfg.practice);
+  the tutorial / ball machine drills are marked SOON. Career stats tab: played / won / win rate / level / coins /
+  trophies / best Survival round. The scoreboard + results show the match's own level (Sim.cfg.diff).
+- Files: unreal/DinkUE/Source/DinkUE/{Public/DinkMatch.h, Public/DinkHUD.h, Private/DinkMatch.cpp, Private/DinkHUD.cpp},
+  unreal/ROADMAP.md. Browser game untouched, no schema change, nothing to do in Supabase.
+
 ## 2026-12-13 - Unreal: signature moves, Survival + rally scoring, weather, XP / level / coins (no version bump, Unreal only)
 - Signature moves: F arms / uses (Sim.inputs.arm), the meter under the scoreboard, the move picked in Customize -> Signature
   (FDinkLook.Sig -> pickle::Look.sig). Game modes screen (Play -> Game modes): Rally scoring (to 15, win by 2) and

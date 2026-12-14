@@ -30,6 +30,9 @@ private:
 	void Settings(ADinkMatch* M);
 	void Customize(class ADinkMatch* M);
 	void Modes(class ADinkMatch* M);
+	void CareerScreen(class ADinkMatch* M);
+	void PracticeScreen(class ADinkMatch* M);
+	void StatsScreen(class ADinkMatch* M);
 	void Stage(class ADinkMatch* M);
 	void Soon(ADinkMatch* M);
 	void Results(ADinkMatch* M);

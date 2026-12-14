@@ -32,13 +32,13 @@ class FDinkCrowd;
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
 // the lobby's screens (index.html: sHome = the lobby, sPlay, sQuick, the gear = Settings, the other top-bar tabs)
-enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes };
+enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats };
 
 // the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
 // MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
+	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
 
@@ -134,6 +134,11 @@ public:
 	// progress (S.prof: xp, coins, played, won; the daily coin claim)
 	double Xp = 0; int32 Coins = 250, Played = 0, Won = 0, LastXp = 0, LastCoins = 0, LevelUp = 0; FString CoinDay;
 	static FString Today();
+	// career (src/ui/career.js; PickleGame career): progress = the won 'tour:match' keys + the trophies (tour ids)
+	TArray<FString> CareerDone, Trophies;
+	int32 CareerT = -1, CareerI = 0, PlayedT = -1, PlayedI = 0; FString CareerTeam, CareerMsg; bool bPrevDoubles = false, bCareerNext = false;
+	TArray<FString> CareerNames; TArray<FDinkLook> CareerLooks;   // the match's computer players (careerOpts)
+	void CareerGo(int32 T);
 	pickle::Athlete StagePA;
 	void RebuildPreview();   // M_Stage: the capture with its alpha flipped
 	FBox2D StageRect = FBox2D(FVector2D(0, 0), FVector2D(0, 0));

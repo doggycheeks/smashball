@@ -15,6 +15,7 @@
 #include "pickle/game/profile.h"
 #include "pickle/game/shop.h"
 #include "pickle/game/survival.h"
+#include "pickle/game/career.h"
 
 struct FDinkCam { pickle::CamState St; };
 
@@ -225,7 +226,12 @@ void ADinkMatch::SetupPlayers()
 	for (int32 I = Pool.Num() - 1; I > 0; I--) Pool.Swap(I, FMath::RandRange(0, I));
 	const FDinkLook Me = MyLook, Ai = FDinkLook::Computer();
 	Looks.Reset(); Names.Reset();
-	if (!bDoubles) { Looks = {Me, Ai}; Names = {TEXT("You"), TEXT("Computer")}; }
+	if (ModeId == TEXT("career") && CareerLooks.Num() == (bDoubles ? 3 : 1))
+	{   // careerOpts: the named rival(s) and, on a doubles tour, your partner
+		if (!bDoubles) { Looks = {Me, CareerLooks[0]}; Names = {TEXT("You"), CareerNames[0]}; }
+		else { Looks = {Me, CareerLooks[0], CareerLooks[2], CareerLooks[1]}; Names = {TEXT("You"), CareerNames[0], CareerNames[2], CareerNames[1]}; }
+	}
+	else if (!bDoubles) { Looks = {Me, Ai}; Names = {TEXT("You"), TEXT("Computer")}; }
 	else
 	{
 		auto LookOf = [](const FString& N, const FString& Shirt, const FString& Shorts)
@@ -264,7 +270,7 @@ void ADinkMatch::BeginPlay()
 		FString Scr; int32 Cat = 0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkscreen="), Scr))
 			Screen = Scr == TEXT("customize") ? EDinkScreen::Customize : Scr == TEXT("play") ? EDinkScreen::Play : Scr == TEXT("quick") ? EDinkScreen::Quick
-				: Scr == TEXT("settings") ? EDinkScreen::Settings : Scr == TEXT("modes") ? EDinkScreen::Modes : EDinkScreen::Home;
+				: Scr == TEXT("settings") ? EDinkScreen::Settings : Scr == TEXT("modes") ? EDinkScreen::Modes : Scr == TEXT("career") ? EDinkScreen::Career : Scr == TEXT("practice") ? EDinkScreen::Practice : Scr == TEXT("stats") ? EDinkScreen::Stats : EDinkScreen::Home;
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, 6);
 		FParse::Value(FCommandLine::Get(), TEXT("dinkpick="), TestPick);   // ... and makes this click 3 s in
 	}
@@ -301,6 +307,24 @@ void ADinkMatch::StartMatch()
 	rng().seed(uint32(FPlatformTime::Cycles64() & 0xffffffffu) | 1u);
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); C.target = 11; C.bestOf = BestOf;
 	if (ModeId == TEXT("rally")) { C.rally = true; C.target = 15; C.winBy = 2; }
+	else if (ModeId == TEXT("practice")) C.practice = true;   // rally practice: no score, the serve alternates
+	else if (ModeId == TEXT("career") && CareerT >= 0)
+	{
+		const Json O = careerOpts(CareerT, CareerI, TCHAR_TO_UTF8(*MyLook.Shirt), TCHAR_TO_UTF8(*MyLook.Shorts));
+		C.diff = O["diff"].toString(); C.bestOf = O["bestOf"].toInt32(); bDoubles = O["format"].toString() == "doubles";
+		CareerTeam = UTF8_TO_TCHAR(O["teamName"].toString().c_str());
+		CareerNames.Reset(); CareerLooks.Reset();
+		for (size_t I = 0; I < O["oppNames"].size(); I++)
+		{
+			CareerNames.Add(UTF8_TO_TCHAR(O["oppNames"][I].toString().c_str()));
+			CareerLooks.Add(FDinkLook::FromJson(FDinkJsonRef{O["oppLooks"][I]}));
+		}
+		if (O["partnerName"].truthy()) { CareerNames.Add(UTF8_TO_TCHAR(O["partnerName"].toString().c_str())); CareerLooks.Add(FDinkLook::FromJson(FDinkJsonRef{O["partnerLook"]})); }
+		const FString Venue = UTF8_TO_TCHAR(O["map"].toString().c_str());
+		if (Venue != MapId) LoadMap(Venue);
+		PlayedT = CareerT; PlayedI = CareerI;
+	}
+	if (ModeId != TEXT("career") && MapChoice != TEXT("random") && MapChoice != MapId) LoadMap(MapChoice);   // back from a career venue
 	else if (ModeId == TEXT("survival"))   // modes.js: rally scoring to SURV.target, win by 1, the ladder's level
 		{ C.rally = true; C.winBy = 1; C.target = SURV.target; C.bestOf = 1; C.diff = survivalDiff(SurvRound); SurvPlayed = SurvRound; }
 	// weather.js weatherPick: rolled for normal matches (not modes / tests); gym is always clear
@@ -324,6 +348,7 @@ void ADinkMatch::StartMatch()
 
 FString ADinkMatch::TeamName(int Side) const
 {
+	if (Side == 1 && ModeId == TEXT("career") && !CareerTeam.IsEmpty()) return CareerTeam;
 	if (!bDoubles || Names.Num() < 4) return Side == 0 ? FString(TEXT("You")) : FString(TEXT("Computer"));
 	return Side == 0 ? TEXT("You & ") + Names[2] : Names[1] + TEXT(" & ") + Names[3];
 }
@@ -388,6 +413,8 @@ void ADinkMatch::TitleAction(int32 A)
 		if (ModeId == TEXT("survival")) SurvRound = 1;
 		SaveSettings(); StartMatch(); return;
 	}
+	else if (A >= DinkAct::CareerGo && A < DinkAct::CareerGo + 5) { CareerGo(A - DinkAct::CareerGo); return; }
+	else if (A == DinkAct::PracGo) { ModeId = TEXT("practice"); SaveSettings(); StartMatch(); return; }
 	else if (A == DinkAct::Daily)
 	{
 		if (CoinDay == Today()) { Toast(TEXT("Already claimed today - come back tomorrow")); return; }
@@ -400,6 +427,8 @@ void ADinkMatch::TitleAction(int32 A)
 	}
 	else if (A >= DinkAct::CustCat && A < DinkAct::CustCat + 7) { CustCategory = A - DinkAct::CustCat; return; }
 	else if (A == DinkAct::Tab + 2) { Screen = EDinkScreen::Customize; return; }
+	else if (A == DinkAct::Tab + 1) { Screen = EDinkScreen::Practice; return; }
+	else if (A == DinkAct::Tab + 4) { Screen = EDinkScreen::Stats; return; }
 	else if (A >= DinkAct::Tab && A < DinkAct::Tab + 5) { Screen = EDinkScreen::Soon; SoonTab = A - DinkAct::Tab; return; }
 	else if (A >= DinkAct::Soon) { Toast(TEXT("Coming to the Unreal version soon - Quick match is ready to play")); return; }
 	else if (A == DinkAct::Back)
@@ -407,8 +436,10 @@ void ADinkMatch::TitleAction(int32 A)
 		Screen = Screen == EDinkScreen::Quick ? EDinkScreen::Play : EDinkScreen::Home;
 		return;
 	}
+	else if (A == DinkAct::Rematch && ModeId == TEXT("career") && Winner == 0 && !bCareerNext)
+		{ TitleAction(DinkAct::Lobby); Screen = EDinkScreen::Career; return; }   // the tour is won: back to the tours
 	else if (A == DinkAct::Start || A == DinkAct::Rematch) { if (A == DinkAct::Start) ModeId.Empty(); SaveSettings(); StartMatch(); return; }
-	else if (A == DinkAct::Lobby) { WxId = TEXT("clear"); ApplyWeather(); Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
+	else if (A == DinkAct::Lobby) { WxId = TEXT("clear"); ApplyWeather(); if (ModeId == TEXT("career")) { bDoubles = bPrevDoubles; ModeId.Empty(); CareerT = -1; } Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
 	else if (A == DinkAct::Quit) { SaveSettings(); UKismetSystemLibrary::QuitGame(GetWorld(), GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false); return; }
 	SaveSettings();
 }
@@ -419,7 +450,8 @@ void ADinkMatch::SaveSettings() const
 {
 	if (bAuto || bBot) return;   // test runs never touch the player's choices
 	FString Txt = FString::Printf(TEXT("diff=%d\nmap=%s\ncourt=%s\ndoubles=%d\nbestof=%d\ngraphics=%d\nsound=%d\n"),
-		DiffIndex, *MapChoice, *CourtTheme, bDoubles ? 1 : 0, BestOf, Graphics, SoundLevel);
+		DiffIndex, *MapChoice, *CourtTheme, (ModeId == TEXT("career") ? bPrevDoubles : bDoubles) ? 1 : 0, BestOf, Graphics, SoundLevel);
+	Txt += TEXT("career.done=") + FString::Join(CareerDone, TEXT(",")) + TEXT("\ncareer.trophies=") + FString::Join(Trophies, TEXT(",")) + TEXT("\n");
 	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
@@ -446,6 +478,8 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("prog.played")) Played = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.won")) Won = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.coinDay")) CoinDay = V;
+		else if (K == TEXT("career.done")) V.ParseIntoArray(CareerDone, TEXT(","));
+		else if (K == TEXT("career.trophies")) V.ParseIntoArray(Trophies, TEXT(","));
 		else if (K == TEXT("prog.survBest")) SurvBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K.StartsWith(TEXT("look.")))
 			for (int32 F = 0; F < DinkCust::NumFields; F++) if (K.Mid(5) == DinkCust::Key(F)) DinkCust::Set(MyLook, F, V);
@@ -692,6 +726,20 @@ void ADinkMatch::HandleEvents()
 				Xp += LastXp; Played++; if (bWon) Won++;
 				LevelUp = levelOf(Xp).level - Before;
 				LastCoins = bWon ? coinWin(D.rfind("surv", 0) == 0 ? "legend" : D) : 0; Coins += LastCoins;
+				if (ModeId == TEXT("career") && PlayedT >= 0)
+				{
+					Json Car = Json::obj({{"done", Json::array()}, {"trophies", Json::array()}});
+					for (const FString& D2 : CareerDone) Car["done"].push(Json(std::string(TCHAR_TO_UTF8(*D2))));
+					for (const FString& T2 : Trophies) Car["trophies"].push(Json(std::string(TCHAR_TO_UTF8(*T2))));
+					const Json Out = careerMatchEnd(Car, Json::obj({{"t", PlayedT}, {"i", PlayedI}}), bWon);
+					CareerDone.Reset(); Trophies.Reset();
+					for (size_t I = 0; I < Car["done"].size(); I++) CareerDone.Add(UTF8_TO_TCHAR(Car["done"][I].toString().c_str()));
+					for (size_t I = 0; I < Car["trophies"].size(); I++) Trophies.Add(UTF8_TO_TCHAR(Car["trophies"][I].toString().c_str()));
+					CareerMsg = UTF8_TO_TCHAR(Out["msg"].toString().c_str());
+					const int32 Next = tourNext(Car, PlayedT);
+					bCareerNext = bWon && Next >= 0;
+					if (bWon && Next >= 0) CareerI = Next;   // lost: the same match again
+				}
 				if (ModeId == TEXT("survival")) { if (bWon) { SurvBest = FMath::Max(SurvBest, SurvRound); SurvRound++; } else SurvRound = 1; }
 				SaveSettings();
 			}
@@ -854,4 +902,16 @@ void ADinkMatch::ApplyWeather()
 	Sun->SetIntensity(WxBase.SunI * SunK); Sun->SetLightColor(SunC);
 	SkyLight->SetIntensity(WxBase.SkyI * SkyK);
 	Fog->SetVisibility(bFog); Fog->SetFogDensity(Dens); Fog->SetStartDistance(Start); Fog->SetFogInscatteringColor(FogC);
+}
+
+// Career -> a tour card: its first match not won yet (a finished tour replays its final)
+void ADinkMatch::CareerGo(int32 T)
+{
+	Json Car = Json::obj({{"done", Json::array()}, {"trophies", Json::array()}});
+	for (const FString& D : CareerDone) Car["done"].push(Json(std::string(TCHAR_TO_UTF8(*D))));
+	if (T < 0 || T >= int32(TOURS.size()) || !tourOpen(Car, T)) { Toast(TEXT("Win the tour before it to unlock this one")); return; }
+	const int32 Next = tourNext(Car, T);
+	if (ModeId != TEXT("career")) bPrevDoubles = bDoubles;
+	ModeId = TEXT("career"); CareerT = T; CareerI = Next >= 0 ? Next : int32(TOURS[T].matches.size()) - 1; CareerMsg.Empty();
+	SaveSettings(); StartMatch();
 }
