@@ -62,6 +62,10 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   Roboto at the real pixel size (scaling the old bitmap fonts was blurry). `DefaultEngine.ini` turns on
   `bAllowHighDPIInGameMode` (without it a Retina Mac drew the game at half resolution and stretched it) and TSR;
   `ApplyGraphics` sets the screen percentage itself (the engine's default lowered it on big screens).
+  The packaged app also needs `NSHighResolutionCapable` in its Info.plist (the engine's template says false: the whole
+  app was drawn at half resolution, very pixelated): `package.sh` sets it in `Build/Mac/Resources/Info.Template.plist`.
+  Full screen on a Mac put the window under the menu bar with the whole screen's height, so its bottom hung off the
+  screen (the lobby's Play button was cut off): `ApplyGraphics` shrinks it to the visible height (log line `DINK window`).
 - Sound (`DinkFX.cpp`): the browser's cues and volumes, but the crowd never uses the browser's synthetic voices (owner:
   "random noises that sound like talking"): the stadium / Wimbledon bed is `amb_crowd` (`unreal/tools/make_ue_audio.py`,
   run by export_assets.py), cheers / aww play the applause, and the map's ambience only plays in a match.

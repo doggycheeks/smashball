@@ -9,6 +9,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Engine/GameViewportClient.h"
+#include "Widgets/SWindow.h"
+#include "GenericPlatform/GenericApplication.h"
 #include "pickle/game/camera.h"
 #include "pickle/game/settings.h"
 #include "pickle/game/setup.h"
@@ -726,6 +728,29 @@ void ADinkMatch::ApplyGraphics()
 {
 	UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
 	if (!VC || !VC->Viewport) return;
+#if PLATFORM_MAC
+	// full screen on a Mac: the engine puts the window under the menu bar (33 points down) but keeps the whole screen's
+	// height, so its bottom hung off the screen (the Play button was cut off). Fit it to the visible area.
+	if (RealT >= NextWinFit)
+		if (TSharedPtr<SWindow> Win = VC->GetWindow())
+		{
+			NextWinFit = RealT + 0.5;
+			if (Win->GetWindowMode() != EWindowMode::Windowed)
+			{
+				FDisplayMetrics DM; FDisplayMetrics::RebuildDisplayMetrics(DM);
+				const FPlatformRect& WA = DM.PrimaryDisplayWorkAreaRect;
+				const FVector2D P = Win->GetPositionInScreen(), S = Win->GetSizeInScreen();
+				// (only the height is compared: the work area's top comes in points, the window's in pixels; macOS keeps the
+				// window below the menu bar wherever it's asked to go)
+				if (WA.Bottom > WA.Top && S.Y > WA.Bottom - WA.Top + 1)
+				{
+					const FVector2D NP = P, NS(S.X, WA.Bottom - WA.Top);
+					UE_LOG(LogTemp, Display, TEXT("DINK window fit: %.0f,%.0f %.0fx%.0f -> %.0f,%.0f %.0fx%.0f"), P.X, P.Y, S.X, S.Y, NP.X, NP.Y, NS.X, NS.Y);
+					Win->ReshapeWindow(NP, NS);
+				}
+			}
+		}
+#endif
 	const FIntPoint Sz = VC->Viewport->GetSizeXY();
 	if (Sz.X <= 0 || (Sz == GfxFor && Graphics == GfxLevelFor)) return;
 	GfxFor = Sz; GfxLevelFor = Graphics;
@@ -738,6 +763,14 @@ void ADinkMatch::ApplyGraphics()
 	Cv(TEXT("r.ScreenPercentage.Default"), Pct);
 	Cv(TEXT("r.ScreenPercentage"), Pct);
 	UE_LOG(LogTemp, Display, TEXT("DINK graphics %s: window %dx%d, screen percentage %.0f"), GraphicsName(Graphics), Sz.X, Sz.Y, Pct);
+	if (TSharedPtr<SWindow> Win = VC->GetWindow())
+	{
+		FDisplayMetrics DM; FDisplayMetrics::RebuildDisplayMetrics(DM);
+		const FVector2D P = Win->GetPositionInScreen(), S = Win->GetSizeInScreen();
+		UE_LOG(LogTemp, Display, TEXT("DINK window mode %d at %.0f,%.0f size %.0fx%.0f dpi %.2f; display %dx%d, work area %d,%d - %d,%d"),
+			int(Win->GetWindowMode()), P.X, P.Y, S.X, S.Y, Win->GetDPIScaleFactor(), DM.PrimaryDisplayWidth, DM.PrimaryDisplayHeight,
+			DM.PrimaryDisplayWorkAreaRect.Left, DM.PrimaryDisplayWorkAreaRect.Top, DM.PrimaryDisplayWorkAreaRect.Right, DM.PrimaryDisplayWorkAreaRect.Bottom);
+	}
 	for (const TCHAR* N : {TEXT("r.ScreenPercentage.Default.Desktop.Mode"), TEXT("r.ScreenPercentage.Mode"), TEXT("r.AntiAliasingMethod"),
 		TEXT("r.DynamicGlobalIlluminationMethod"), TEXT("r.ReflectionMethod"), TEXT("r.Shadow.Virtual.Enable"), TEXT("sg.ResolutionQuality")})
 		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(N)) UE_LOG(LogTemp, Display, TEXT("DINK cvar %s = %s"), N, *V->GetString());
@@ -803,8 +836,9 @@ void ADinkMatch::UpdateStage(float Dt)
 	const float W = FMath::Min(Sz.X * 0.42f, Sz.Y * 0.72f);
 	const float CX = Screen == EDinkScreen::Customize || Screen == EDinkScreen::Shop ? Sz.X * 0.78f : Sz.X / 2.f;
 	StageRect = FBox2D(FVector2D(CX - W / 2, 0), FVector2D(CX + W / 2, Sz.Y));
-	// 1.25x the drawn size (the capture has no TSR history: a little supersampling smooths its edges)
-	const float SS = FMath::Min(1.25f, 1600.f / Sz.Y);
+	// 1.25x the drawn size (the capture has no TSR history: a little supersampling smooths its edges), never below
+	// the drawn size (a Retina window is ~1850 px tall: a cap of 1600 rows stretched the athlete, slightly soft)
+	const float SS = FMath::Clamp(2000.f / Sz.Y, 1.f, 1.25f);
 	const int32 RW = FMath::Max(64, FMath::RoundToInt(W * SS)), RH = FMath::Max(64, FMath::RoundToInt(Sz.Y * SS));
 	if (StageRT->SizeX != RW || StageRT->SizeY != RH) StageRT->ResizeTarget(RW, RH);
 	const double TanV = FMath::Tan(FMath::DegreesToRadians(STAGE_VFOV / 2));

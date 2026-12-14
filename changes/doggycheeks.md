@@ -1,6 +1,17 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 · Unreal only (no version bump) · sharp Retina picture, Play button no longer cut off
+- **What (owner: the lobby looked VERY pixelated and the Play button was cut off at the bottom):** the packaged app's
+  Info.plist had `NSHighResolutionCapable = false` (the engine's template), so macOS drew it at half resolution and
+  stretched it; `package.sh` now sets it to true before packaging (it now draws 2940 x 1846 on a 14" MacBook). Full screen
+  put the window 33 points down (under the menu bar) but kept the screen's full height, so the bottom 33 points were off
+  screen; `ApplyGraphics` (Mac only) shrinks the window to the visible height. The lobby athlete's capture is never
+  smaller than drawn. The editor runs never showed either (the editor's plist is Retina, test runs use -windowed).
+- **Files:** unreal/DinkUE/package.sh, Source/DinkUE (DinkMatch.h/.cpp, DinkUE.Build.cs: ApplicationCore), README.
+- **Browser game untouched**, no schema change, nothing to do in Supabase.
+- **Don't undo:** the plist step in package.sh and the window fit (both checked on the packaged app).
+
 ## 2026-12-14 · Unreal only (no version bump) · the Shop
 - **What:** the Unreal app's Shop tab works (it was a "coming soon" page): today's 4 deals at 25% off (new ones at local
   midnight), every item by category, a click tries the item on the stage athlete, Buy -> Confirm (3 s) -> Equip, the coin
