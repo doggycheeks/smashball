@@ -23,11 +23,13 @@
 #include "pickle/game/ranking.h"
 #include "pickle/game/tutorial.h"
 #include "pickle/game/replay.h"
+#include "pickle/game/input.h"
 #include "DinkNet.h"
 
 struct FDinkCam { pickle::CamState St; };
 
 #include "Camera/CameraComponent.h"
+#include "Camera/CameraActor.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -265,6 +267,8 @@ void ADinkMatch::BuildPlayers()
 	}
 	Shadow = Piece(MCyl, COL_SHADOW, false);
 	AimMark = Piece(MCyl, COL_AIM, false);
+	AimMark2 = Piece(MCyl, Hex(0xff5aa0), false);   // P2's ring (the lobby's pink)
+	AimMark2->SetVisibility(false);
 }
 
 // main.js startMatch's looks: singles = you vs AI_LOOK; doubles = you + a computer partner (in your colours) vs two
@@ -279,6 +283,16 @@ void ADinkMatch::SetupPlayers()
 	{   // you + your friend (the host is player 0)
 		if (MyIdx == 0) { Looks = {Me, PeerLook}; Names = {TEXT("You"), PeerName}; }
 		else { Looks = {PeerLook, Me}; Names = {PeerName, TEXT("You")}; }
+	}
+	else if (IsLocal())
+	{   // main.js startMatch('local'): P1 = your look, P2 = Customize's Player 2 (P2_DEF); doubles: the two of you vs two computers
+		if (!bDoubles) { Looks = {Me, P2Look}; Names = {TEXT("P1"), TEXT("P2")}; }
+		else
+		{
+			auto LookOf = [](const FString& N, const FString& Shirt, const FString& Shorts) { const Json J = aiLookFor(TCHAR_TO_UTF8(*N), TCHAR_TO_UTF8(*Shirt), TCHAR_TO_UTF8(*Shorts)); return FDinkLook::FromJson(FDinkJsonRef{J}); };
+			Looks = {Me, LookOf(Pool[0], Ai.Shirt, Ai.Shorts), P2Look, LookOf(Pool[1], Ai.Shirt, Ai.Shorts)};
+			Names = {TEXT("P1"), Pool[0], TEXT("P2"), Pool[1]};
+		}
 	}
 	else if (ModeId == TEXT("career") && CareerLooks.Num() == (bDoubles ? 3 : 1))
 	{   // careerOpts: the named rival(s) and, on a doubles tour, your partner
@@ -333,11 +347,11 @@ void ADinkMatch::BeginPlay()
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkscreen="), Scr))
 			Screen = Scr == TEXT("customize") ? EDinkScreen::Customize : Scr == TEXT("play") ? EDinkScreen::Play : Scr == TEXT("quick") ? EDinkScreen::Quick
 				: Scr == TEXT("settings") ? EDinkScreen::Settings : Scr == TEXT("modes") ? EDinkScreen::Modes : Scr == TEXT("career") ? EDinkScreen::Career : Scr == TEXT("practice") ? EDinkScreen::Practice : Scr == TEXT("stats") ? EDinkScreen::Stats
-				: Scr == TEXT("ranked") ? EDinkScreen::Ranked : Scr == TEXT("multi") ? EDinkScreen::Multi : EDinkScreen::Home;
+				: Scr == TEXT("ranked") ? EDinkScreen::Ranked : Scr == TEXT("multi") ? EDinkScreen::Multi : Scr == TEXT("local") ? EDinkScreen::Local : EDinkScreen::Home;
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, 6);
 		FParse::Value(FCommandLine::Get(), TEXT("dinkpick="), TestPick);   // ... and makes this click 3 s in
 	}
-	if (FParse::Param(Cmd, TEXT("dinkdoubles"))) bDoubles = true;
+	if (FParse::Param(Cmd, TEXT("dinkdoubles"))) bDoubles = bLocalDoubles = true;
 	if (FParse::Param(Cmd, TEXT("dinkbo3"))) BestOf = 3;
 	int32 D = -1; if (FParse::Value(Cmd, TEXT("dinkdiff="), D)) DiffIndex = FMath::Clamp(D, 0, 3);
 
@@ -356,7 +370,7 @@ void ADinkMatch::BeginPlay()
 	FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f);
 	FX->StartMusic();
 	BuildStage();
-	CamDir = MakeShared<FDinkCam>();
+	CamDir = MakeShared<FDinkCam>(); CamDir2 = MakeShared<FDinkCam>();
 	// a match is set up behind the title screen so the players stand on court
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]);
 	SetupPlayers();
@@ -406,7 +420,7 @@ void ADinkMatch::StartMatch()
 		{ C.rally = true; C.winBy = 1; C.target = SURV.target; C.bestOf = 1; C.diff = survivalDiff(SurvRound); SurvPlayed = SurvRound; }
 	// weather.js weatherPick: rolled for normal matches (not modes / tests); gym is always clear
 	WxId = TEXT("clear"); WxX = WxZ = WxWet = 0;
-	if ((ModeId.IsEmpty() || IsOnline() || ModeId == TEXT("koc") || ModeId == TEXT("mini")) && !bAuto && !bBot)
+	if ((ModeId.IsEmpty() || IsOnline() || IsLocal() || ModeId == TEXT("koc") || ModeId == TEXT("mini")) && !bAuto && !bBot)
 	{
 		const Json W = weatherPick(TCHAR_TO_UTF8(*MapId), [] { return double(FMath::FRand()); });
 		WxId = UTF8_TO_TCHAR(W["id"].toString().c_str()); WxX = W["wx"].toNumber(); WxZ = W["wz"].toNumber(); WxWet = W["wet"].toNumber();
@@ -418,13 +432,16 @@ void ADinkMatch::StartMatch()
 	std::vector<std::string> Ctrl(Looks.Num(), "ai"); if (!bAuto) Ctrl[0] = "human";
 	if (IsOnline()) Ctrl[1] = "remote";
 	if (ModeId == TEXT("tutorial")) Ctrl = {"human", "machine"};
+	if (IsLocal() && !bAuto) Ctrl[SlotIdx(1)] = "human";   // P2: you + P2 (singles), or P2 as your partner (doubles)
 	simInit(C, SimLooks(), Ctrl);
 	Sim.inputs[0].assist = true;   // auto-move on (the browser game's default)
+	if (IsLocal()) Sim.inputs[SlotIdx(1)].assist = true;
+	LocalView(IsLocal());
 	SpeedMul = Sim.cfg.mini ? float(MINI.speed) : 1.f;
 	{ int32 T = 0; if (FParse::Value(FCommandLine::Get(), TEXT("dinktarget="), T) && T > 0) Match.target = Sim.cfg.target = T; }   // test switch: shorter games
 	RankedLines.Reset();
 	if (!Rep) Rep = MakeShared<Replays>(); else { Rep->stop(); Rep->reset(); }
-	Acc = 0; Winner = -1; Charge = FCharge(); Msg = FDinkMsg();
+	Acc = 0; Winner = -1; Charge = FCharge(); Charge2 = FCharge(); Msg = FDinkMsg();
 	Phase = EDinkPhase::Playing;
 	if (IsOnline())
 	{   // main.js startMatch('host'): the guest builds the same match from this
@@ -451,6 +468,7 @@ void ADinkMatch::StartMatch()
 FString ADinkMatch::TeamName(int Side) const
 {
 	if (IsOnline()) return Side == MySide() ? FString(TEXT("You")) : PeerName;
+	if (IsLocal()) return !bDoubles || Names.Num() < 4 ? FString(Side == 0 ? TEXT("P1") : TEXT("P2")) : Side == 0 ? FString(TEXT("P1 + P2")) : Names[1] + TEXT(" & ") + Names[3];
 	if (ModeId == TEXT("koc") && Names.IsValidIndex(Side)) return Names[Side];   // the challenger's name
 	if (Side == 1 && ModeId == TEXT("career") && !CareerTeam.IsEmpty()) return CareerTeam;
 	if (!bDoubles || Names.Num() < 4) return Side == 0 ? FString(TEXT("You")) : FString(TEXT("Computer"));
@@ -462,10 +480,11 @@ void ADinkMatch::Say(const FString& Title, const FString& Sub, FLinearColor Col,
 	Msg.Title = Title; Msg.Sub = Sub; Msg.Color = Col; Msg.Until = RealT + Secs;
 }
 
-float ADinkMatch::ChargeLevel() const
+float ADinkMatch::ChargeLevel(int32 Slot) const
 {
-	if (!Charge.bOn) return 0.f;
-	return float(FMath::Max(0.0, Sim.t - Charge.T0) / (Charge.bServe ? 1.2 : 0.7));   // SERVE_FILL / CHARGE_T (main.js)
+	const FCharge& Ch = Slot ? Charge2 : Charge;
+	if (!Ch.bOn) return 0.f;
+	return float(FMath::Max(0.0, Sim.t - Ch.T0) / (Ch.bServe ? 1.2 : 0.7));   // SERVE_FILL / CHARGE_T (main.js)
 }
 
 const TCHAR* ADinkMatch::GraphicsName(int32 I)
@@ -543,6 +562,14 @@ void ADinkMatch::TitleAction(int32 A)
 	else if (A == DinkAct::NetHostA) { NetHost(); return; }
 	else if (A == DinkAct::NetJoinA) { NetJoin(); return; }
 	else if (A == DinkAct::NetCancel) { NetStop(TEXT("")); return; }
+	else if (A == DinkAct::LocalOpen) { Screen = EDinkScreen::Local; return; }
+	else if (A == DinkAct::LocalFmt || A == DinkAct::LocalFmt + 1) { bLocalDoubles = A == DinkAct::LocalFmt + 1; SaveSettings(); return; }
+	else if (A == DinkAct::LocalGo)
+	{   // index.html #localBtn: the format picked on the Local 2 players screen (your Quick match format comes back after)
+		if (!ModeSetsFormat()) bPrevDoubles = bDoubles;
+		ModeId = TEXT("local"); bDoubles = bLocalDoubles;
+		SaveSettings(); StartMatch(); return;
+	}
 	else if (A == DinkAct::PracGo) { ModeId = TEXT("practice"); SaveSettings(); StartMatch(); return; }
 	else if (A == DinkAct::Daily)
 	{
@@ -582,7 +609,7 @@ void ADinkMatch::TitleAction(int32 A)
 	else if (A == DinkAct::Back)
 	{
 		if (Screen == EDinkScreen::Multi && Net) NetStop(TEXT(""));   // leaving stops hosting / joining
-		Screen = Screen == EDinkScreen::Quick || Screen == EDinkScreen::Ranked ? EDinkScreen::Play : EDinkScreen::Home;
+		Screen = Screen == EDinkScreen::Quick || Screen == EDinkScreen::Ranked ? EDinkScreen::Play : Screen == EDinkScreen::Local ? EDinkScreen::Multi : EDinkScreen::Home;
 		return;
 	}
 	else if (A == DinkAct::Rematch && ModeId == TEXT("career") && Winner == 0 && !bCareerNext)
@@ -596,10 +623,10 @@ void ADinkMatch::TitleAction(int32 A)
 	else if (A == DinkAct::Lobby)
 	{
 		if (IsOnline()) { NetStop(TEXT("")); return; }
-		const bool bWasTut = ModeId == TEXT("tutorial");   // practice goes back to its own screen
-		TutEnd();
+		const bool bWasTut = ModeId == TEXT("tutorial"), bWasLocal = IsLocal();   // practice / local go back to their own screen
+		TutEnd(); LocalView(false);
 		WxId = TEXT("clear"); ApplyWeather(); if (ModeSetsFormat()) bDoubles = bPrevDoubles; if (ModeId == TEXT("career")) CareerT = -1; ModeId.Empty();
-		Phase = EDinkPhase::Title; Screen = bWasTut ? (TutKind == 2 ? EDinkScreen::Modes : EDinkScreen::Practice) : EDinkScreen::Home; Charge = FCharge();
+		Phase = EDinkPhase::Title; Screen = bWasTut ? (TutKind == 2 ? EDinkScreen::Modes : EDinkScreen::Practice) : bWasLocal ? EDinkScreen::Local : EDinkScreen::Home; Charge = FCharge(); Charge2 = FCharge();
 		return;
 	}
 	else if (A == DinkAct::Quit) { SaveSettings(); UKismetSystemLibrary::QuitGame(GetWorld(), GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false); return; }
@@ -616,6 +643,7 @@ void ADinkMatch::SaveSettings() const
 	Txt += TEXT("career.done=") + FString::Join(CareerDone, TEXT(",")) + TEXT("\ncareer.trophies=") + FString::Join(Trophies, TEXT(",")) + TEXT("\n");
 	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\nprog.kocBest=%d\nprog.targetBest=%d\nprog.ranked=%s\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest, KocBest, TargetBest, *RankedJson);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
+	Txt += FString::Printf(TEXT("localDoubles=%d\n"), bLocalDoubles ? 1 : 0);
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
 }
 
@@ -645,6 +673,7 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("prog.survBest")) SurvBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.kocBest")) KocBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.ranked")) RankedJson = V;
+		else if (K == TEXT("localDoubles")) bLocalDoubles = FCString::Atoi(*V) != 0;
 		else if (K == TEXT("prog.targetBest")) TargetBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K.StartsWith(TEXT("look.")))
 			for (int32 F = 0; F < DinkCust::NumFields; F++) if (K.Mid(5) == DinkCust::Key(F)) DinkCust::Set(MyLook, F, V);
@@ -814,6 +843,55 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	if (Hit(EKeys::Escape)) { TitleAction(DinkAct::Lobby); return; }
 	if (Hit(EKeys::T) && RepCan()) { TitleAction(DinkAct::Replay); return; }   // T between points: the last rally again
 	if (bAuto) return;
+	if (IsLocal())
+	{   // main.js readInputs (Game.mode 'local'): each slot its own keys (KEY_DEF p1 / p2) and pad k, keyboard aim (keyAim)
+		struct FSlotKeys { FKey Up, Dn, Lf, Rt, Swing, Power, CurveL, CurveR, Sig; };
+		static const FSlotKeys KS[2] = {
+			{EKeys::W, EKeys::S, EKeys::A, EKeys::D, EKeys::SpaceBar, EKeys::LeftShift, EKeys::Q, EKeys::E, EKeys::F},
+			{EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right, EKeys::Enter, EKeys::RightShift, EKeys::Comma, EKeys::Period, EKeys::Apostrophe}};
+		APlayerController* Pads[2] = {bBot ? nullptr : PC, bBot ? nullptr : SecondPC()};   // pad 1 reaches P1's controller, pad 2 the second local player's
+		for (int32 Slot = 0; Slot < 2; Slot++)
+		{
+			const int32 Idx = SlotIdx(Slot);
+			if (Idx >= (int32)Sim.players.size()) continue;
+			const FSlotKeys& Kk = KS[Slot]; APlayerController* Pad = Pads[Slot]; FCharge& Ch = Slot ? Charge2 : Charge;
+			auto PDown = [Pad](const FKey& K) { return Pad && Pad->IsInputKeyDown(K); };
+			auto PHit = [Pad](const FKey& K) { return Pad && Pad->WasInputKeyJustPressed(K); };
+			double R = (Down(Kk.Rt) ? 1 : 0) - (Down(Kk.Lf) ? 1 : 0), F = (Down(Kk.Up) ? 1 : 0) - (Down(Kk.Dn) ? 1 : 0);
+			if (Pad && R == 0 && F == 0)
+			{
+				const double LX = Pad->GetInputAnalogKeyState(EKeys::Gamepad_LeftX), LY = Pad->GetInputAnalogKeyState(EKeys::Gamepad_LeftY);
+				if (FMath::Sqrt(LX * LX + LY * LY) > 0.22) { R = FMath::Clamp(LX, -1.0, 1.0); F = FMath::Clamp(LY, -1.0, 1.0); }
+				if (PDown(EKeys::Gamepad_DPad_Up)) F = 1; if (PDown(EKeys::Gamepad_DPad_Down)) F = -1;
+				if (PDown(EKeys::Gamepad_DPad_Left)) R = -1; if (PDown(EKeys::Gamepad_DPad_Right)) R = 1;
+			}
+			const Athlete& Pl = Sim.players[Idx]; Input& Ip = Sim.inputs[Idx];
+			const auto Wd = toWorld(Pl.side, R, F);
+			Ip.mx = Wd.mx; Ip.mz = Wd.mz; Ip.aim = aimFor(Idx, keyAim(Pl.side, R, F)); Ip.assist = true;
+			const bool bPadPower = PDown(EKeys::Gamepad_FaceButton_Left) || PDown(EKeys::Gamepad_RightTrigger);
+			if (Hit(Kk.Sig) || PHit(EKeys::Gamepad_FaceButton_Top)) Ip.arm = true;
+			if (!Ch.bOn)
+			{
+				const bool bKey = Hit(Kk.Swing), bPad = !bKey && PHit(EKeys::Gamepad_FaceButton_Bottom);
+				if (bKey || bPad)
+				{
+					Ch.bOn = true; Ch.T0 = Sim.t; Ch.Key = bKey ? Kk.Swing : EKeys::Gamepad_FaceButton_Bottom; Ch.Src = bPad ? Pad : nullptr;
+					Ch.bPower = bPad && bPadPower; Ch.bServe = Match.state == MState::Serve && Match.serverIdx == Idx;
+				}
+			}
+			else if (Ch.Src ? !Ch.Src->IsInputKeyDown(Ch.Key) || Ch.Src->WasInputKeyJustReleased(Ch.Key) : Up(Ch.Key) || !Down(Ch.Key))
+			{
+				Mods Md;
+				Md.power = Ch.bPower || Down(Kk.Power) || bPadPower;
+				Md.curve = (Down(Kk.CurveR) ? 1 : 0) - (Down(Kk.CurveL) ? 1 : 0);
+				if (Md.curve == 0) Md.curve = (PDown(EKeys::Gamepad_RightShoulder) ? 1 : 0) - (PDown(EKeys::Gamepad_LeftShoulder) ? 1 : 0);
+				Md.charge = FMath::Clamp<double>(ChargeLevel(Slot), 0, 1);
+				Ip.swing = true; Ip.swingMods = Md;
+				Ch = FCharge();
+			}
+		}
+		return;
+	}
 
 	Athlete& Me = Sim.players[MyIdx];
 	Input& In = Sim.inputs[MyIdx];
@@ -881,7 +959,8 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 void ADinkMatch::HandleEvents()
 {
 	const std::vector<std::string> RN = Rep && !IsOnline() && !Sim.events.empty() ? RepNames() : std::vector<std::string>();
-	auto Name = [this](int Side) { return Side == MySide() ? FString(TEXT("You")) : TeamName(Side); };
+	auto Name = [this](int Side) { return Side == MySide() && !IsLocal() ? FString(TEXT("You")) : TeamName(Side); };
+	auto Plural = [this](int Side) { return IsLocal() ? bDoubles && Side == 0 : Side == MySide(); };   // "You serve", "P1 + P2 serve", "P2 serves"
 	for (const Event& E : Sim.events)
 	{
 		if (IsTut())
@@ -909,12 +988,14 @@ void ADinkMatch::HandleEvents()
 		if (E.type == "serveSetup")
 		{
 			const int Sv = E.num("server", 0), Svi = E.num("serverIdx", Sv);
-			const bool Mine = Svi == MyIdx && !bAuto;
+			const bool Mine = Svi == MyIdx && !bAuto && !IsLocal();
+			const bool LocalSv = IsLocal() && !bAuto && (Svi == 0 || Svi == SlotIdx(1));   // main.js: P1 / P2's serve hint
 			const bool Mp = Match.score[Sv] >= Match.target - 1 && Match.score[Sv] - Match.score[1 - Sv] >= 1;
 			const bool LastGame = Match.games[Sv] + 1 >= (Match.bestOf + 1) / 2;
 			const FString Who = Names.IsValidIndex(Svi) ? Names[Svi].ToUpper() : FString(TEXT("COMPUTER"));
 			Say(Mp ? (LastGame ? TEXT("MATCH POINT") : TEXT("GAME POINT")) : Mine ? FString(TEXT("YOUR SERVE")) : (Svi == 2 ? TEXT("PARTNER ") : TEXT("")) + Who + TEXT(" TO SERVE"),
-				Mine ? TEXT("Aim at the box with the mouse - hold and release click (or Space) to serve") : TEXT(""),
+				Mine ? TEXT("Aim at the box with the mouse - hold and release click (or Space) to serve") : !LocalSv ? TEXT("")
+					: Svi == 0 ? TEXT("P1: aim with W A S D \u00b7 Space to serve") : TEXT("P2: aim with the arrows \u00b7 Enter to serve"),
 				FLinearColor(1.f, 0.85f, 0.25f));
 		}
 		else if (E.type == "rallyEnd")
@@ -923,18 +1004,18 @@ void ADinkMatch::HandleEvents()
 			auto S = E.s.find("reason"), Sub = E.s.find("sub");
 			FString Reason = S != E.s.end() ? UTF8_TO_TCHAR(S->second.c_str()) : TEXT("POINT");
 			FString Line = Sub != E.s.end() && !Sub->second.empty() ? FString(UTF8_TO_TCHAR(Sub->second.c_str())) + TEXT(" - ") : FString();
-			Line += E.num("sideOut", 0) ? TEXT("Side out - ") + Name(W) + (W == MySide() ? TEXT(" serve") : TEXT(" serves")) : TEXT("Point to ") + Name(W);
+			Line += E.num("sideOut", 0) ? TEXT("Side out - ") + Name(W) + (Plural(W) ? TEXT(" serve") : TEXT(" serves")) : TEXT("Point to ") + Name(W);
 			if (Sim.cfg.koc)
 			{   // King of the Court: a crown for the king, or the court changes hands
-				if (E.num("crown", 0)) { Reason = TEXT("CROWN!"); Line = Name(W) + (W == MySide() ? TEXT(" keep the court") : TEXT(" keeps the court")); }
-				else if (E.num("dethroned", 0)) { Reason = TEXT("NEW KING"); Line = Name(W) + (W == MySide() ? TEXT(" take the court") : TEXT(" takes the court")); }
+				if (E.num("crown", 0)) { Reason = TEXT("CROWN!"); Line = Name(W) + (Plural(W) ? TEXT(" keep the court") : TEXT(" keeps the court")); }
+				else if (E.num("dethroned", 0)) { Reason = TEXT("NEW KING"); Line = Name(W) + (Plural(W) ? TEXT(" take the court") : TEXT(" takes the court")); }
 				if (W == 0 && !E.num("final", 0)) bKocSwap = true;   // the beaten challenger leaves; the next one walks on
 			}
-			Say(Reason, Line, W == MySide() ? FLinearColor(0.45f, 1.f, 0.45f) : FLinearColor(1.f, 0.4f, 0.4f));
+			Say(Reason, Line, IsLocal() && !bDoubles ? FLinearColor(1.f, 0.85f, 0.25f) : W == MySide() ? FLinearColor(0.45f, 1.f, 0.45f) : FLinearColor(1.f, 0.4f, 0.4f));
 			if (E.num("gameWon", -1) >= 0 && !E.num("final", 0))
 				Say(FString::Printf(TEXT("GAME %d - %s"), Match.games[0] + Match.games[1], *Name(E.num("gameWon", 0)).ToUpper()),
 					FString::Printf(TEXT("Games %d-%d - best of %d"), Match.games[0], Match.games[1], Match.bestOf), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
-			if (E.num("final", 0)) Say(TEXT("GAME!"), Name(W) + (W == MySide() ? TEXT(" win the match") : TEXT(" wins the match")), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
+			if (E.num("final", 0)) Say(TEXT("GAME!"), Name(W) + (Plural(W) ? TEXT(" win the match") : TEXT(" wins the match")), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
 			UE_LOG(LogTemp, Display, TEXT("DINK rallyEnd winner=%d reason=%s score %d-%d"), W, *Reason, Match.score[0], Match.score[1]);
 		}
 		else if (E.type == "hit" && E.num("idx", E.num("side")) == MyIdx && !bAuto) { HumanHits++; UE_LOG(LogTemp, Display, TEXT("DINK human hit %d"), HumanHits); }
@@ -943,8 +1024,8 @@ void ADinkMatch::HandleEvents()
 		else if (E.type == "gameOver")
 		{
 			Winner = E.num("winner", 0);
-			Phase = EDinkPhase::Over; Charge = FCharge();
-			if ((!bAuto && !bBot) || FParse::Param(FCommandLine::Get(), TEXT("dinkprog")))   // (-dinkprog: a test run fills the results card too; SaveSettings still skips it)
+			Phase = EDinkPhase::Over; Charge = FCharge(); Charge2 = FCharge();
+			if (((!bAuto && !bBot) || FParse::Param(FCommandLine::Get(), TEXT("dinkprog"))) && !IsLocal())   // (local 2 players: no XP / coins, like profileMatchEnd)   // (-dinkprog: a test run fills the results card too; SaveSettings still skips it)
 			{
 				// profile.js profileMatchEnd (XP) + shop.js coinsForMatch (coins for a win: more for a harder computer)
 				const bool bWon = Winner == MySide(); const std::string D = Sim.cfg.diff;
@@ -1032,43 +1113,92 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	Shadow->SetWorldLocation(U({Bp.x, 0.0062, Bp.z}));
 	Shadow->SetWorldScale3D(FVector(Sr, Sr, 0.001));
 
-	const bool bShowAim = Phase == EDinkPhase::Playing && !bAuto && !RepOn() &&
-		((Match.state == MState::Serve && Match.serverIdx == MyIdx) || Match.state == MState::Rally || Match.state == MState::Serving);
-	AimMark->SetVisibility(bShowAim);
-	if (bShowAim)
+	// the aim rings of the players on this machine (main.js markers[k]): you, and P2 in local 2 players
+	for (int32 Slot = 0; Slot < 2; Slot++)
 	{
-		const XZ& Am = Sim.inputs[MyIdx].aim;
-		AimMark->SetWorldLocation(U({Am.x, 0.0065, Am.z}));
-		AimMark->SetWorldScale3D(FVector(0.34, 0.34, 0.001));
+		UStaticMeshComponent* Mk = Slot ? AimMark2.Get() : AimMark.Get();
+		const int32 Idx = Slot ? SlotIdx(1) : MyIdx;
+		const bool bShowAim = (Slot == 0 || IsLocal()) && Idx < (int32)Sim.players.size() && Phase == EDinkPhase::Playing && !bAuto && !RepOn() &&
+			((Match.state == MState::Serve && Match.serverIdx == Idx) || Match.state == MState::Rally || Match.state == MState::Serving);
+		if (!Mk) continue;
+		Mk->SetVisibility(bShowAim);
+		if (!bShowAim) continue;
+		const XZ& Am = Sim.inputs[Idx].aim;
+		Mk->SetWorldLocation(U({Am.x, 0.0065 + Slot * 0.0005, Am.z}));
+		Mk->SetWorldScale3D(FVector(0.34, 0.34, 0.001));
 	}
 
 	if (FX) FX->Update(Dt, Bp, Phase == EDinkPhase::Playing);
 
 	// the browser's camera director (fx.js directCamera via PickleGame): follows your side, livelier in long rallies,
-	// shakes on hard hits, orbits the winner at the end
-	{
-		CamInput In;
-		for (const Athlete& A : Sim.players) { CamPlayer P; P.x = A.pos.x; P.z = A.pos.z; P.alt = A.alt; P.side = A.side; P.facing = A.facing; In.players.push_back(P); }
-		In.side = MySide(); In.idxs = {MyIdx}; In.localIdxs = {MyIdx};
-		In.finale = Phase == EDinkPhase::Over && Winner >= 0 && !RepOn(); In.finaleWinner = FMath::Max(0, Winner);
-		In.replay = RepOn(); In.replayT = RepT; In.ball = Sim.ball.p;
-		In.rally = Match.state == MState::Rally; In.shots = Match.shots;
-		Shake = shakeDecay(Shake, Dt); In.shake = Shake;
-		const CamShot Sh = directCamera(CamDir->St, In, Dt, [] { return double(FMath::FRand()); });
-		Cam->SetWorldLocation(U(Sh.pos));
-		Cam->SetWorldRotation((U(Sh.look) - U(Sh.pos)).Rotation());
-		// three's fov is vertical, Unreal's horizontal
-		FVector2D Vp(16, 9);
-		if (GetWorld()->GetGameViewport()) GetWorld()->GetGameViewport()->GetViewportSize(Vp);
-		const double Aspect = Vp.Y > 0 ? Vp.X / Vp.Y : 16.0 / 9;
-		Cam->SetFieldOfView(float(FMath::RadiansToDegrees(2 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(Sh.fov) / 2) * Aspect))));
-	}
+	// shakes on hard hits, orbits the winner at the end. Local 2 players: a camera per half (split screen singles), or
+	// one camera framing P1 + P2 (doubles).
+	Shake = shakeDecay(Shake, Dt);
+	if (bSplit && Cam2 && CamDir2) { AimCamera(Cam, *CamDir, 0, {0}, true, Dt); AimCamera(Cam2->GetCameraComponent(), *CamDir2, Sim.players.size() > 1 ? Sim.players[1].side : 1, {1}, true, Dt); }
+	else AimCamera(Cam, *CamDir, MySide(), IsLocal() && bDoubles ? std::vector<int>{0, 2} : std::vector<int>{MyIdx}, false, Dt);
 	if (CloseCam >= 0 && CloseCam < (int)Sim.players.size())   // -dinkclose=<player>: a test close-up from the side
 	{
 		const V3 P = bodyAt(Sim.players[CloseCam], Tr);
 		const V3 E2{P.x + 2.2, 1.3, P.z + (Sim.players[CloseCam].side == 0 ? -1.6 : 1.6)}, T2{P.x, 1.0, P.z};
 		Cam->SetWorldLocation(U(E2));
 		Cam->SetWorldRotation((U(T2) - U(E2)).Rotation());
+	}
+}
+
+void ADinkMatch::AimCamera(UCameraComponent* C, FDinkCam& D, int32 Side, const std::vector<int>& Idxs, bool bSplitView, float Dt)
+{
+	CamInput In;
+	for (const Athlete& A : Sim.players) { CamPlayer P; P.x = A.pos.x; P.z = A.pos.z; P.alt = A.alt; P.side = A.side; P.facing = A.facing; In.players.push_back(P); }
+	In.side = Side; In.idxs = Idxs;
+	In.localIdxs = IsLocal() ? (bDoubles ? std::vector<int>{0, 2} : std::vector<int>{0, 1}) : std::vector<int>{MyIdx};
+	In.splitScreen = bSplitView;
+	In.finale = Phase == EDinkPhase::Over && Winner >= 0 && !RepOn(); In.finaleWinner = FMath::Max(0, Winner);
+	In.replay = RepOn(); In.replayT = RepT; In.ball = Sim.ball.p;
+	In.rally = Match.state == MState::Rally; In.shots = Match.shots;
+	In.shake = Shake;
+	const CamShot Sh = directCamera(D.St, In, Dt, [] { return double(FMath::FRand()); });
+	C->SetWorldLocation(U(Sh.pos));
+	C->SetWorldRotation((U(Sh.look) - U(Sh.pos)).Rotation());
+	// three's fov is vertical, Unreal's horizontal. The engine keeps the VERTICAL fov (BaseEngine.ini:
+	// AspectRatioAxisConstraint=MaintainYFOV), worked out from this fov and the camera's own aspect (16:9), so the
+	// conversion uses that aspect - a half-width split view then shows the same height, cropped at the sides like three.
+	const double Aspect = C->AspectRatio > 0 ? C->AspectRatio : 16.0 / 9;
+	C->SetFieldOfView(float(FMath::RadiansToDegrees(2 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(Sh.fov) / 2) * Aspect))));
+}
+
+APlayerController* ADinkMatch::SecondPC() const
+{
+	const APlayerController* First = GetWorld()->GetFirstPlayerController();
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		if (APlayerController* P = It->Get()) if (P != First && P->IsLocalController()) return P;
+	return nullptr;
+}
+
+// local 2 players: a second local player (UE gives it its own view, HUD and the second gamepad). Singles split the
+// screen left / right (Config: TwoPlayerSplitscreenLayout=Vertical); doubles and the results card keep one full view.
+void ADinkMatch::LocalView(bool bOn)
+{
+	UGameViewportClient* VC = GetWorld()->GetGameViewport();
+	APlayerController* P2 = SecondPC();
+	if (bOn && !P2)
+	{
+		if (VC) VC->SetForceDisableSplitscreen(true);
+		bSplit = false;
+		P2 = UGameplayStatics::CreatePlayer(this, 1, true);
+		if (!Cam2)
+		{
+			FActorSpawnParameters SP; SP.Name = TEXT("DinkCamP2");
+			Cam2 = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), FTransform::Identity, SP);
+			if (Cam2) Cam2->GetCameraComponent()->SetConstraintAspectRatio(false);
+		}
+		UE_LOG(LogTemp, Display, TEXT("DINK local player 2 %s"), P2 ? TEXT("joined") : TEXT("failed"));
+	}
+	if (bOn && P2 && Cam2) P2->SetViewTarget(Cam2);
+	if (!bOn && P2)
+	{
+		UGameplayStatics::RemovePlayer(P2, true);
+		bSplit = false;
+		if (VC) VC->SetForceDisableSplitscreen(false);
 	}
 }
 
@@ -1093,11 +1223,31 @@ void ADinkMatch::BotStep()
 	}
 }
 
+// the test bot for P2 in local 2 players (-dinkbot): the same, on P2's Enter key
+void ADinkMatch::BotStep2()
+{
+	if (Phase != EDinkPhase::Playing || !IsLocal() || SlotIdx(1) >= (int32)Sim.players.size()) return;
+	const int32 Idx = SlotIdx(1);
+	const Athlete& Pl = Sim.players[Idx]; const pickle::Ball& B = Sim.ball;
+	const double Sg = Pl.side == 0 ? 1 : -1;
+	const bool Serve = Match.state == MState::Serve && Match.serverIdx == Idx;
+	const bool Coming = (Match.state == MState::Rally || Match.state == MState::Serving) && B.v.z * Sg > 0 && B.p.z * Sg > -0.5 &&
+		FMath::Sqrt(FMath::Square(B.p.x - Pl.pos.x) + FMath::Square(B.p.z - Pl.pos.z)) < 3.2;
+	if (BotKeys.Contains(EKeys::Enter)) { if (RealT - BotHold2 >= (Charge2.bServe ? 0.75 : 0.22)) BotKeys.Remove(EKeys::Enter); }
+	else if (Serve || Coming) { if (!Charge2.bOn && Pl.swingCd <= 0 && !swingActive(Pl.swing, Sim.t)) { BotKeys.Add(EKeys::Enter); BotHold2 = RealT; } }
+}
+
 void ADinkMatch::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	RealT += Dt;
-	if (bBot) BotStep();
+	if (bBot) { BotStep(); BotStep2(); }
+	{   // local 2 players: split the screen while a singles match is played (one full view for the results / a replay)
+		APlayerController* P2 = SecondPC();
+		const bool bWant = IsLocal() && !bDoubles && Phase == EDinkPhase::Playing && !RepOn() && P2 != nullptr;
+		if (bWant != bSplit) { bSplit = bWant; if (UGameViewportClient* VC = GetWorld()->GetGameViewport()) VC->SetForceDisableSplitscreen(!bSplit); }
+		if (P2 && Cam2 && P2->GetViewTarget() != Cam2) P2->SetViewTarget(Cam2);
+	}
 	ApplyGraphics();
 	// the lobby draws no 3D world (the HUD covers the screen with the backdrop; the stage capture films the athlete)
 	if (UGameViewportClient* VC = GetWorld()->GetGameViewport()) VC->bDisableWorldRendering = Phase == EDinkPhase::Title && !bAuto && !bBot;

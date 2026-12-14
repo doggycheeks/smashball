@@ -40,6 +40,10 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   Space / Enter changes the speed, the arrows skip, T / Esc closes it.
 - Gamepad: left stick or d-pad moves, A holds / releases to hit, X or RT power, LB / RB curve, Y signature; in the
   menus A = Enter and B = back.
+- Local 2 players (Multiplayer -> Local 2 players): singles = P1 vs P2 on a split screen (left / right, a camera and HUD
+  each), doubles = P1 + P2 against two computers on one camera. P1: WASD, Space, Left Shift power, Q / E curve, F
+  signature; P2: the arrows, Enter, Right Shift, , / . curve, ' signature; you aim with your movement keys. The first
+  gamepad plays P1, the second P2 (Unreal's second local player). Local matches give no XP or coins.
 - Title and result screens (a panel on the left; click a button or press its key): 1-4 the computer (Rookie, Amateur,
   Pro, Legend), M the map (Random = a new map each match, like the browser game), C the court colours, F singles /
   doubles, B one game / best of 3, G graphics (High = every pixel of the window, Medium / Low draw fewer and TSR
@@ -90,7 +94,7 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
 `-dinkauto` (the computer plays both sides), `-dinkbot` (a test bot presses your keys: serves with a ~0.75 s hold,
 swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..3`, `-dinkshot=<png>`,
 `-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player), `-dinkdoubles`, `-dinkbo3`, `-dinkhost=<CODE>` / `-dinkjoin=<CODE>` (host / join a friend code at once),
-`-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. `-dinkwx=rain|night|wind|...` forces the weather, `-dinkreplayat=<s>` opens the replay of the last rally at that many seconds. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
+`-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. `-dinkwx=rain|night|wind|...` forces the weather, `-dinkreplayat=<s>` opens the replay of the last rally at that many seconds. `-dinkpick=899` starts local 2 players (with `-dinkbot` the bot plays both P1 and P2; `-dinkdoubles` for doubles), `-dinkscreen=local` opens its screen. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```
 "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/DinkUE.uproject" \

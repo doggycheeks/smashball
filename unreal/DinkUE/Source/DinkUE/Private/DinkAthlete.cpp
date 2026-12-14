@@ -78,6 +78,15 @@ FDinkLook FDinkLook::Player()
 	return L;
 }
 
+// settings.js P2_DEF: LOOK_DEF with P2's own colours, hair and outfit (local 2 players)
+FDinkLook FDinkLook::Player2()
+{
+	FDinkLook L = Player();
+	L.Shirt = TEXT("#e11d48"); L.Shorts = TEXT("#1f2937"); L.PaddleColor = TEXT("#f59e0b"); L.PaddleShape = TEXT("wide"); L.Hair = TEXT("ponytail");
+	L.Skin = TEXT("#e0ac69"); L.Headwear = TEXT("visor"); L.Top = TEXT("tank"); L.Bottom = TEXT("skort"); L.HairColor = TEXT("#1d140e");
+	return L;
+}
+
 FDinkLook FDinkLook::Computer()
 {
 	FDinkLook L;

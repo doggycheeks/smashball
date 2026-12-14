@@ -13,6 +13,7 @@ struct FDinkLook
 	double Height = 1;
 	static FDinkLook Player();     // LOOK_DEF
 	static FDinkLook Computer();   // AI_LOOK
+	static FDinkLook Player2();    // P2_DEF (local 2 players)
 	static FDinkLook FromJson(const struct FDinkJsonRef& J);   // a look object from PickleGame (aiLookFor)
 	pickle::Look Sim() const;      // what the rules / physics need (paddle shape, height)
 };

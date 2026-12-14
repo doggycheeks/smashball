@@ -102,7 +102,7 @@ void ADinkHUD::TopBar(ADinkMatch* M)
 	struct FTab { FString Label; int32 Act; bool On; };
 	TArray<FTab> Tabs;
 	Tabs.Add({TEXT("LOBBY"), DinkAct::Go + int32(EDinkScreen::Home), Lobby && M->Screen == EDinkScreen::Home});
-	for (int32 I = 0; I < 5; I++) Tabs.Add({Up(TABS[I]), DinkAct::Tab + I, Lobby && (I == 0 ? M->Screen == EDinkScreen::Multi : I == 2 ? M->Screen == EDinkScreen::Customize : I == 1 ? M->Screen == EDinkScreen::Practice : I == 4 ? M->Screen == EDinkScreen::Stats : M->Screen == EDinkScreen::Soon && M->SoonTab == I)});
+	for (int32 I = 0; I < 5; I++) Tabs.Add({Up(TABS[I]), DinkAct::Tab + I, Lobby && (I == 0 ? (M->Screen == EDinkScreen::Multi || M->Screen == EDinkScreen::Local) : I == 2 ? M->Screen == EDinkScreen::Customize : I == 1 ? M->Screen == EDinkScreen::Practice : I == 4 ? M->Screen == EDinkScreen::Stats : M->Screen == EDinkScreen::Soon && M->SoonTab == I)});
 	const float Px = 20 * K, PadX = 18 * K, TH = 40 * K, TY = 14 * K;
 	for (const FTab& Tb : Tabs)
 	{
@@ -582,7 +582,7 @@ void ADinkHUD::StatsScreen(ADinkMatch* M)
 void ADinkHUD::MultiScreen(ADinkMatch* M)
 {
 	const float Y = PageHead(TEXT("Multiplayer"), DinkAct::Back);
-	const float X0 = 72 * K, Gap = 20 * K, TW = FMath::Min(400 * K, (SW - 2 * X0 - Gap) / 2), TH = 300 * K;
+	const float X0 = 72 * K, Gap = 20 * K, TW = FMath::Min(400 * K, (SW - 2 * X0 - 2 * Gap) / 3), TH = 300 * K;
 	const bool Hosting = M->Net.IsValid() && M->NetRole == TEXT("host"), Joining = M->Net.IsValid() && M->NetRole == TEXT("guest");
 	auto Card = [&](float X, uint32 G0, uint32 G1)
 	{
@@ -617,10 +617,48 @@ void ADinkHUD::MultiScreen(ADinkMatch* M)
 		if (Joining) BigButton(X + 26 * K, Y + TH - 76 * K, 170 * K, 46 * K, TEXT("Cancel"), DinkAct::NetCancel, 22 * K);
 		else BigButton(X + 26 * K, Y + TH - 76 * K, 170 * K, 46 * K, TEXT("Join"), DinkAct::NetJoinA, 22 * K);
 	}
+	// local: two players on this computer (index.html's Local 2 players button)
+	{
+		const float X = X0 + 2 * (TW + Gap);
+		Card(X, 0xff5aa0, 0xb0216a);
+		Text(Canvas, TEXT("LOCAL 2 PLAYERS"), X + 26 * K, Y + 24 * K, EF::HeadBlack, 40 * K, White, 0, 0, 3 * K);
+		const TArray<FString> Ls = WrapText(TEXT("One keyboard (or two gamepads): split-screen singles, or doubles as a team against the computer"), EF::BodySemi, 15 * K, TW - 52 * K);
+		for (int32 I = 0; I < Ls.Num(); I++) Text(Canvas, Ls[I], X + 26 * K, Y + 74 * K + I * 21 * K, EF::BodySemi, 15 * K, WithA(White, 0.92f));
+		BigButton(X + 26 * K, Y + TH - 76 * K, 170 * K, 46 * K, TEXT("Set up"), DinkAct::LocalOpen, 22 * K);
+	}
 	float TY = Y + TH + 26 * K;
 	if (!M->NetStatus.IsEmpty()) { Text(Canvas, M->NetStatus, X0, TY, EF::BodyBold, 18 * K, Accent); TY += 32 * K; }
 	Text(Canvas, TEXT("Plays with the website too: the same codes work at dink-pickelball.onrender.com (Multiplayer, signed in)."), X0, TY, EF::Body, 15 * K, Dim);
 	Text(Canvas, TEXT("The host's settings are used: map, difficulty name, best of 1 or 3, weather."), X0, TY + 22 * K, EF::Body, 15 * K, Dim);
+}
+
+// ------------------------------------------------------------------ Local 2 players (index.html #sLocal)
+void ADinkHUD::LocalScreen(ADinkMatch* M)
+{
+	float Y = PageHead(TEXT("Local 2 players"), DinkAct::Back);
+	const float X = 72 * K;
+	Section(TEXT("Format"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {TEXT("Singles: P1 vs P2"), TEXT("Doubles: P1 + P2 vs the computer")}, M->bLocalDoubles ? 1 : 0, DinkAct::LocalFmt) + 20 * K;
+	Section(TEXT("Computer team (doubles)"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {ADinkMatch::DiffName(0), ADinkMatch::DiffName(1), ADinkMatch::DiffName(2), ADinkMatch::DiffName(3)}, M->DiffIndex, DinkAct::Diff0) + 26 * K;
+	// the two players' keys (index.html .keys)
+	const float CW = FMath::Min(560 * K, (SW - 2 * X - 20 * K) / 2), CH = 150 * K;
+	const TCHAR* Who[2] = {TEXT("PLAYER 1"), TEXT("PLAYER 2")};
+	const TCHAR* Ln[2][3] = {{TEXT("Move: W A S D  \u00b7  Hit: hold / release Space"), TEXT("Power: Left Shift  \u00b7  Curve: Q / E  \u00b7  Signature: F"), TEXT("Or the first gamepad")},
+		{TEXT("Move: the arrows  \u00b7  Hit: hold / release Enter"), TEXT("Power: Right Shift  \u00b7  Curve: , / .  \u00b7  Signature: '"), TEXT("Or the second gamepad")}};
+	for (int32 P = 0; P < 2; P++)
+	{
+		const float CX = X + P * (CW + 20 * K);
+		Round(Canvas, CX, Y, CW, CH, 14 * K, Well);
+		Text(Canvas, Who[P], CX + 20 * K, Y + 16 * K, EF::HeadX, 22 * K, P ? Pop : Accent, 0, 1 * K);
+		for (int32 I = 0; I < 3; I++) Text(Canvas, Ln[P][I], CX + 20 * K, Y + 52 * K + I * 28 * K, I == 2 ? EF::Body : EF::BodySemi, 16 * K, I == 2 ? Dim : White);
+	}
+	Y += CH + 18 * K;
+	Text(Canvas, TEXT("Singles: split screen, one against the other. Doubles: you two are a team against two computer players."), X, Y, EF::Body, 16 * K, Dim);
+	Text(Canvas, FString::Printf(TEXT("Venue and length: your Quick match choices (%s, %s). You aim with your movement keys: left / right steer, up = deep, down = short."),
+		*VenueName(M->MapChoice), M->BestOf > 1 ? TEXT("best of 3") : TEXT("one game to 11")), X, Y + 24 * K, EF::Body, 16 * K, Dim);
+	Y += 64 * K;
+	BigButton(X, FMath::Min(Y, SH - 80 * K), 260 * K, 58 * K, TEXT("Start"), DinkAct::LocalGo, 30 * K);
 }
 
 // ------------------------------------------------------------------ Ranked (index.html #sRanked, src/ui/ranked.js)
@@ -693,7 +731,7 @@ void ADinkHUD::Soon(ADinkMatch* M)
 void ADinkHUD::Results(ADinkMatch* M)
 {
 	DinkUI::Rect(Canvas, 0, 0, SW, SH, Hex(0x0a0432, 0.55f));
-	const bool Won = M->Winner == M->MySide();
+	const bool Won = M->Winner == M->MySide() || M->IsLocal();   // (local: someone here won - the happy banner, main.js)
 	const int32 NL = M->ModeId == TEXT("ranked") ? FMath::Min(M->RankedLines.Num() - 1, 5) : M->ModeId == TEXT("koc") ? 1 : 0;
 	const float W = FMath::Min(620 * K, SW * 0.94f), H = (410 + 22 * FMath::Max(NL, 0)) * K, X = SW / 2 - W / 2, Y = SH / 2 - H / 2;
 	Round(Canvas, X, Y + 8 * K, W, H, 18 * K, Hex(0x0c043c, 0.35f));
@@ -715,20 +753,22 @@ void ADinkHUD::Results(ADinkMatch* M)
 		: M->ModeId == TEXT("survival") ? FString::Printf(TEXT("SURVIVAL \u00b7 ROUND %d"), M->SurvPlayed) : M->ModeId == TEXT("rally") ? FString(TEXT("RALLY SCORING"))
 		: M->ModeId == TEXT("koc") ? FString(TEXT("KING OF THE COURT")) : M->ModeId == TEXT("mini") ? FString(TEXT("MINI PICKLEBALL"))
 		: M->ModeId == TEXT("ranked") ? FString::Printf(TEXT("RANKED 1V1 \u00b7 VS %s"), *MatchDiff().ToUpper())
+		: M->IsLocal() ? FString(TEXT("LOCAL 2 PLAYERS \u00b7 GREAT GAME!"))
 		: pickle::Match.bestOf > 1 ? FString(TEXT("MATCH OVER \u00b7 BEST OF 3")) : FString(TEXT("MATCH OVER")), SW / 2, TY, EF::HeadX, 15 * K, Accent2, 1, 1.5f * K);
 	TY += 26 * K;
-	const FString Title = Won ? FString(TEXT("YOU WIN!")) : M->TeamName(1 - M->MySide()).ToUpper() + (M->bDoubles ? TEXT(" WIN") : TEXT(" WINS"));
+	const FString Title = M->IsLocal() ? M->TeamName(M->Winner).ToUpper() + (M->bDoubles ? TEXT(" WIN!") : TEXT(" WINS!")) : Won ? FString(TEXT("YOU WIN!")) : M->TeamName(1 - M->MySide()).ToUpper() + (M->bDoubles ? TEXT(" WIN") : TEXT(" WINS"));
 	Text(Canvas, Title, SW / 2, TY, EF::HeadBlack, 74 * K, Won ? Hex(0xf0ffc0) : Hex(0xffd0e2), 1, 0, 5 * K);
 	TY += 94 * K;
 	const FString Score = pickle::Match.bestOf > 1 ? FString::Printf(TEXT("Games %d - %d"), pickle::Match.games[0], pickle::Match.games[1]) : FString::Printf(TEXT("%d - %d"), pickle::Match.score[0], pickle::Match.score[1]);
 	Round(Canvas, X + 26 * K, TY, W - 52 * K, 64 * K, 14 * K, Well);
 	Text(Canvas, Score, SW / 2, TY + 8 * K, EF::HeadBlack, 40 * K, White, 1);
-	Text(Canvas, FString::Printf(TEXT("%s vs %s (%s)"), *M->TeamName(0), *M->TeamName(1), M->IsOnline() ? TEXT("online") : *MatchDiff()), SW / 2, TY + 74 * K, EF::BodySemi, 15 * K, Dim, 1);
+	Text(Canvas, FString::Printf(TEXT("%s vs %s (%s)"), *M->TeamName(0), *M->TeamName(1), M->IsOnline() ? TEXT("online") : M->IsLocal() && !M->bDoubles ? TEXT("local") : *MatchDiff()), SW / 2, TY + 74 * K, EF::BodySemi, 15 * K, Dim, 1);
 	TY += 100 * K;
 	FString Rw = FString::Printf(TEXT("+%d XP"), M->LastXp);
 	if (M->LastCoins > 0) Rw += FString::Printf(TEXT("   +%d coins"), M->LastCoins);
 	if (M->LevelUp > 0) Rw += FString::Printf(TEXT("   LEVEL UP! Level %d"), pickle::levelOf(M->Xp).level);
 	if (M->ModeId == TEXT("career") && !M->CareerMsg.IsEmpty()) { Text(Canvas, M->CareerMsg.Replace(TEXT("\U0001F3C6 "), TEXT("")), SW / 2, TY - 22 * K, EF::BodyBold, 15 * K, Hex(0xffd23d), 1); TY += 4 * K; }
+	if (M->IsLocal()) Rw = TEXT("Local matches don't count toward XP or coins");
 	Text(Canvas, Rw, SW / 2, TY, EF::HeadX, 20 * K, Accent, 1, 0.5f * K);
 	TY += 34 * K;
 	if (M->ModeId == TEXT("ranked"))   // ranked.js: ELO before -> after, placement, promotion, shields, first win
@@ -755,10 +795,14 @@ void ADinkHUD::Results(ADinkMatch* M)
 // ------------------------------------------------------------------ in a match: broadcast scoreboard, callout, bars
 void ADinkHUD::InMatch(ADinkMatch* M)
 {
+	// whose bars / meters this view shows: you; local 2 players: this half's player (split) or P1 and P2 (doubles)
+	TArray<int32> Slots;
+	if (M->bSplit) Slots.Add(ViewSlot); else { Slots.Add(0); if (M->IsLocal() && M->bDoubles) Slots.Add(1); }
 	if (M->IsTut()) TutPanel(M);
 	else
 	{
 	const float BX = 28 * K, BY = 24 * K, BW = 430 * K, RH = 44 * K;
+	const int32 Hi = M->bSplit ? ViewSlot : M->IsLocal() ? 0 : M->MySide();   // the highlighted row: this view's side
 	Skew(Canvas, BX, BY + 5 * K, BW, RH * 2 + 8 * K, 8, Shade, Shade, 8 * K);
 	Skew(Canvas, BX, BY, BW, RH * 2 + 8 * K, 8, Hex(0x2a1f9e, 0.92f), Hex(0x160f5a, 0.94f), 8 * K);
 	for (int S = 0; S < 2; S++)
@@ -771,11 +815,11 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 			Round(Canvas, KX, Y + 9 * K, KW, RH - 18 * K, 5 * K, Hex(0xffd23d));
 			Text(Canvas, TEXT("KING"), KX + KW / 2, Y + 12 * K, EF::HeadBlack, 15 * K, Ink, 1, 1 * K);
 		}
-		Text(Canvas, (S == 0 ? M->TeamName(0) : M->IsOnline() ? M->TeamName(1) : FString::Printf(TEXT("%s \u00b7 %s"), *M->TeamName(1), *MatchDiff())).ToUpper(),
+		Text(Canvas, (S == 0 ? M->TeamName(0) : M->IsOnline() || (M->IsLocal() && !M->bDoubles) ? M->TeamName(1) : FString::Printf(TEXT("%s \u00b7 %s"), *M->TeamName(1), *MatchDiff())).ToUpper(),
 			Sx + 40 * K, Y + 10 * K, EF::HeadX, 22 * K, White, 0, 0.5f * K);
 		if (pickle::Match.bestOf > 1) Text(Canvas, FString::FromInt(pickle::Match.games[S]), BX + BW - 92 * K, Y + 12 * K, EF::HeadX, 20 * K, Dim, 1);
-		Skew(Canvas, BX + BW - 62 * K, Y + 4 * K, 50 * K, RH - 8 * K, 8, S == M->MySide() ? Accent : WithA(White, 0.14f), S == M->MySide() ? Accent : WithA(White, 0.14f), 5 * K);
-		Text(Canvas, FString::FromInt(pickle::Match.score[S]), BX + BW - 37 * K, Y + 5 * K, EF::HeadBlack, 30 * K, S == M->MySide() ? Ink : White, 1);
+		Skew(Canvas, BX + BW - 62 * K, Y + 4 * K, 50 * K, RH - 8 * K, 8, S == Hi ? Accent : WithA(White, 0.14f), S == Hi ? Accent : WithA(White, 0.14f), 5 * K);
+		Text(Canvas, FString::FromInt(pickle::Match.score[S]), BX + BW - 37 * K, Y + 5 * K, EF::HeadBlack, 30 * K, S == Hi ? Ink : White, 1);
 	}
 	if (M->ModeId == TEXT("survival")) Text(Canvas, FString::Printf(TEXT("SURVIVAL \u00b7 ROUND %d \u00b7 RALLY SCORING TO %d"), M->SurvPlayed, pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("career") && M->PlayedT >= 0) Text(Canvas, FString::Printf(TEXT("%s \u00b7 %s"), *FString(UTF8_TO_TCHAR(pickle::TOURS[M->PlayedT].name)).ToUpper(), *FString(UTF8_TO_TCHAR(pickle::TOURS[M->PlayedT].matches[M->PlayedI].round)).ToUpper()), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
@@ -783,17 +827,23 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 	else if (M->ModeId == TEXT("mini")) Text(Canvas, FString::Printf(TEXT("MINI PICKLEBALL \u00b7 RALLY SCORING TO %d"), pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("ranked")) Text(Canvas, TEXT("RANKED 1V1 \u00b7 ELO RATED"), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->IsOnline()) Text(Canvas, FString::Printf(TEXT("ONLINE \u00b7 CODE %s%s"), *M->NetCode, M->NetRole == TEXT("host") && !M->bPeerReady && M->RealT < M->PeerReadyBy ? TEXT(" \u00b7 WAITING FOR YOUR FRIEND TO LOAD IN") : TEXT("")), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
+	else if (M->IsLocal()) Text(Canvas, FString::Printf(TEXT("LOCAL 2 PLAYERS \u00b7 %s \u00b7 TO %d"), M->bDoubles ? TEXT("DOUBLES VS THE COMPUTER") : TEXT("SINGLES"), pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("practice")) Text(Canvas, TEXT("RALLY PRACTICE \u00b7 NO SCORE \u00b7 ESC TO STOP"), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("rally")) Text(Canvas, FString::Printf(TEXT("RALLY SCORING \u00b7 TO %d"), pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else Text(Canvas, pickle::Match.bestOf > 1 ? FString::Printf(TEXT("GAME %d \u00b7 TO %d \u00b7 BEST OF %d"), pickle::Match.games[0] + pickle::Match.games[1] + 1, pickle::Match.target, pickle::Match.bestOf)
 		: FString::Printf(TEXT("GAME TO %d"), pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 
-	// signature meter (sim.js a.sig 0..1): fills from good hits and won points; F when full
+	// signature meter (sim.js a.sig 0..1): fills from good hits and won points; F when full. Local 2 players: P1's and
+	// P2's (split screen: this half's player)
+	for (int32 N = 0; N < Slots.Num(); N++)
 	{
-		const pickle::Athlete& Me = pickle::Sim.players[M->MyIdx];
-		const float X = BX + 6 * K, Y = BY + RH * 2 + 44 * K, W = 260 * K, H = 12 * K, Fill = float(FMath::Clamp(Me.sig, 0.0, 1.0));
+		const int32 Sl = Slots[N], Idx = Sl ? M->SlotIdx(1) : M->MyIdx;
+		if (Idx >= (int32)pickle::Sim.players.size()) continue;
+		const pickle::Athlete& Me = pickle::Sim.players[Idx];
+		const float X = BX + 6 * K, Y = BY + RH * 2 + 44 * K + N * 48 * K, W = 260 * K, H = 12 * K, Fill = float(FMath::Clamp(Me.sig, 0.0, 1.0));
 		const bool Full = Fill >= 0.999f;
-		Text(Canvas, DinkCust::SigName(M->MyLook.Sig).ToUpper() + (Me.sigArmed ? TEXT(" \u00b7 ARMED: NEXT HIT") : Full ? TEXT(" \u00b7 PRESS F") : TEXT("")),
+		const FString Who = M->IsLocal() ? (Sl ? TEXT("P2 \u00b7 ") : TEXT("P1 \u00b7 ")) : TEXT("");
+		Text(Canvas, Who + DinkCust::SigName(Sl ? M->P2Look.Sig : M->MyLook.Sig).ToUpper() + (Me.sigArmed ? TEXT(" \u00b7 ARMED: NEXT HIT") : Full ? (Sl ? TEXT(" \u00b7 PRESS '") : TEXT(" \u00b7 PRESS F")) : TEXT("")),
 			X, Y, EF::HeadX, 15 * K, Full || Me.sigArmed ? Accent : WithA(White, 0.85f), 0, 1 * K, 2 * K);
 		Round(Canvas, X, Y + 22 * K, W, H, H / 2, Hex(0x0a0432, 0.6f));
 		const float Pulse = Full ? 0.75f + 0.25f * FMath::Sin(Time * 8) : 1.f;
@@ -828,26 +878,38 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 		if (!M->Msg.Sub.IsEmpty()) Text(Canvas, M->Msg.Sub, SW / 2, CY + 86 * K, EF::BodySemi, 20 * K, White, 1, 0, 2 * K);
 	}
 
-	// charge bar (rally) / serve bar with its green zone (SERVE_ZONE 0.55-0.7 of the fill)
-	if (M->Charging())
+	// charge bar (rally) / serve bar with its green zone (SERVE_ZONE 0.55-0.7 of the fill); local doubles: P1's on the
+	// left, P2's on the right of the shared view
+	for (int32 N = 0; N < Slots.Num(); N++)
 	{
-		const float W = 380 * K, H = 18 * K, X = SW / 2 - W / 2, Y = SH * 0.84f;
-		const float L = FMath::Clamp(M->ChargeLevel(), 0.f, 1.f);
+		const int32 Sl = Slots[N];
+		if (!M->Charging(Sl)) continue;
+		const bool Two = Slots.Num() > 1;
+		const float W = (Two ? 300 : 380) * K, H = 18 * K, CX = Two ? SW * (N ? 0.72f : 0.28f) : SW / 2, X = CX - W / 2, Y = SH * 0.84f;
+		const FString Who = M->IsLocal() ? (Sl ? TEXT("P2 \u00b7 ") : TEXT("P1 \u00b7 ")) : TEXT("");
+		const float L = FMath::Clamp(M->ChargeLevel(Sl), 0.f, 1.f);
 		Round(Canvas, X - 4 * K, Y - 4 * K, W + 8 * K, H + 8 * K, 9 * K, Hex(0x0a0432, 0.7f));
-		if (M->ChargeServe())
+		if (M->ChargeServe(Sl))
 		{
 			DinkUI::Rect(Canvas, X + W * float(pickle::SERVE_ZONE[0]), Y, W * float(pickle::SERVE_ZONE[1] - pickle::SERVE_ZONE[0]), H, WithA(Good, 0.55f));
 			Round(Canvas, X, Y, FMath::Max(H, W * L), H, H / 2, L >= pickle::SERVE_ZONE[0] && L <= pickle::SERVE_ZONE[1] ? Good : Accent2);
-			Text(Canvas, TEXT("SERVE \u00b7 LET GO IN THE GREEN"), SW / 2, Y - 30 * K, EF::HeadX, 20 * K, White, 1, 1 * K, 2 * K);
+			Text(Canvas, Who + TEXT("SERVE \u00b7 LET GO IN THE GREEN"), CX, Y - 30 * K, EF::HeadX, 20 * K, White, 1, 1 * K, 2 * K);
 		}
 		else
 		{
 			Round(Canvas, X, Y, FMath::Max(H, W * L), H, H / 2, Accent2, FMath::Lerp(Accent2, Accent, L), FMath::Lerp(Accent2, Accent, L), Accent2);
-			Text(Canvas, L >= 1 ? TEXT("FULL POWER") : TEXT("CHARGE"), SW / 2, Y - 30 * K, EF::HeadX, 20 * K, White, 1, 1 * K, 2 * K);
+			Text(Canvas, Who + (L >= 1 ? TEXT("FULL POWER") : TEXT("CHARGE")), CX, Y - 30 * K, EF::HeadX, 20 * K, White, 1, 1 * K, 2 * K);
 		}
 	}
 	if (M->RepCan()) Text(Canvas, TEXT("T \u00b7 WATCH THAT RALLY AGAIN"), SW / 2, SH - 62 * K, EF::HeadX, 16 * K, Accent, 1, 1 * K, 2 * K);
-	Text(Canvas, TEXT("WASD move \u00b7 mouse aim \u00b7 hold / release click or Space to hit \u00b7 right-click power \u00b7 Q / E curve \u00b7 F signature \u00b7 Esc lobby"),
+	if (M->IsLocal())
+	{   // each player's keys (the split view's own; both in doubles)
+		static const TCHAR* KL[2] = {TEXT("P1: W A S D move + aim \u00b7 Space hit \u00b7 L-Shift power \u00b7 Q / E curve \u00b7 F signature"),
+			TEXT("P2: arrows move + aim \u00b7 Enter hit \u00b7 R-Shift power \u00b7 , / . curve \u00b7 ' signature")};
+		for (int32 N = 0; N < Slots.Num(); N++)
+			Text(Canvas, KL[Slots[N]], SW / 2, SH - (34 + 22 * (Slots.Num() - 1 - N)) * K, EF::BodySemi, 14 * K, WithA(White, 0.8f), 1, 0, 1.5f * K);
+	}
+	else Text(Canvas, TEXT("WASD move \u00b7 mouse aim \u00b7 hold / release click or Space to hit \u00b7 right-click power \u00b7 Q / E curve \u00b7 F signature \u00b7 Esc lobby"),
 		SW / 2, SH - 34 * K, EF::BodySemi, 15 * K, WithA(White, 0.8f), 1, 0, 1.5f * K);
 }
 
@@ -859,7 +921,11 @@ void ADinkHUD::DrawHUD()
 		{ TActorIterator<ADinkMatch> It(GetWorld()); if (It) MatchActor = *It; }
 	ADinkMatch* M = MatchActor.Get();
 	if (!M || !Canvas) return;
+	// split-screen local 2 players: the second local player's HUD draws P2's half (only while the screen is split)
+	ViewSlot = PlayerOwner && PlayerOwner != GetWorld()->GetFirstPlayerController() ? 1 : 0;
+	if (ViewSlot == 1 && !(M->bSplit && M->Phase == EDinkPhase::Playing && !M->RepOn())) return;
 	SW = Canvas->ClipX; SH = Canvas->ClipY; K = FMath::Min(SH / 900.f, SW / 1600.f);   // laid out on the browser's 1600 x 900 reference
+	if (M->bSplit && M->Phase == EDinkPhase::Playing) K = FMath::Min(SH / 900.f, SW / 1000.f);   // a half: laid out for a 1000 x 900 view
 	Time = float(M->RealT);
 	{ float MX = -1, MY = -1; if (PlayerOwner && PlayerOwner->GetMousePosition(MX, MY)) Mouse = FVector2D(MX, MY); }
 
@@ -881,6 +947,7 @@ void ADinkHUD::DrawHUD()
 	case EDinkScreen::Practice: PracticeScreen(M); break;
 	case EDinkScreen::Stats: StatsScreen(M); break;
 	case EDinkScreen::Multi: MultiScreen(M); break;
+	case EDinkScreen::Local: LocalScreen(M); break;
 	case EDinkScreen::Ranked: RankedScreen(M); break;
 	default: Soon(M); break;
 	}
