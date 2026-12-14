@@ -119,7 +119,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd (done:
       hit sparks; Dec 14 2026: every ball trail, point-win effect and walkout effect of the browser game on a particle
       engine of instanced camera-facing quads (DinkUE DinkParticles / DinkCosFX, the website's atlas exported by
-      unreal/tools/make_fx_textures.py), shown on the lobby stage's showcase; to do: walkout intros in a match, rank
+      unreal/tools/make_fx_textures.py), shown on the lobby stage's showcase; Dec 14 2026: the walkout intro before every
+      match (each player's close-up, card, celebration and walkout effect; Space / click skips); to do: rank
       smoke and sparkles, bounce effects)
       (particle atlas: src/render/particles.js, 4 x 3 cells since v2.25: glow, spark, star, confetti, smoke, flame, ring,
       ember, heart, coin, bubble, petal; sizes below are sprite sizes in metres, rates per second, lifetimes in seconds)

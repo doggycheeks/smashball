@@ -42,6 +42,7 @@ private:
 	void Soon(ADinkMatch* M);
 	void Results(ADinkMatch* M);
 	void InMatch(ADinkMatch* M);
+	void IntroCard(ADinkMatch* M);   // index.html #intro: the walkout intro's player card
 	void TutPanel(ADinkMatch* M);
 	void ReplayHud(ADinkMatch* M);   // replay.js: the REPLAY tag + the bar (how the point ended, speed, progress)   // the tutorial / practice panel (index.html #tutPanel)
 	float Chip(float X, float Y, const FString& Label, int32 Act, bool bOn, float Px);   // a small button; returns its width

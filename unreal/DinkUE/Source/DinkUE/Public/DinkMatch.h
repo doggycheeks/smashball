@@ -188,7 +188,7 @@ public:
 	// same room and speak the same messages. Host = runs the match (player 0); guest = draws the host's snapshots (player 1).
 	TSharedPtr<class FDinkNet> Net; TSharedPtr<pickle::NetLink> Link;
 	FString NetRole, NetCode, NetStatus, JoinText, PeerName; FDinkLook PeerLook;
-	int32 MyIdx = 0, HostTickN = 0; bool bNetOpen = false, bPeerReady = false, bGuestDrawn = false, bOnlineDoubles = false;
+	int32 MyIdx = 0, HostTickN = 0; bool bNetOpen = false, bPeerReady = false, bGuestDrawn = false, bOnlineDoubles = false; bool bGuestReadySent = false;
 	double NetPingAt = 0, NetRejoinAt = 0, PeerReadyBy = 0, GAcc = 0, GRt = 0, GTickStart = 0, GSpan = 0; long GTicks = 0;
 	int32 MySide() const { return MyIdx % 2; }
 	bool IsOnline() const { return ModeId == TEXT("online"); }
@@ -245,6 +245,14 @@ public:
 	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> StageCap;
 	TSharedPtr<FDinkAthlete> Preview;   // the lobby's athlete (posed in the 'menu' idle, far above the court)
 	bool bPreviewShown = true;
+	// walkout intros (main.js introStart / introShow / introUpdate / introEnd): each player in turn for 1.9 s (doubles
+	// 0, 2, 1, 3), a close-up swinging round them (camera.h intro), their celebration, their walkout effect and their
+	// card (PickleGame MatchFlow::introCard). The match waits; Space / Enter / Esc / a click skips it.
+	TArray<int32> IntroList; int32 IntroI = -1; double IntroT = 0, IntroShownAt = 0;
+	FString IntroKick, IntroName, IntroTitle, IntroMeta, IntroPhrase; bool bIntroDev = false;
+	bool IntroOn() const { return IntroI >= 0 && IntroList.IsValidIndex(IntroI); }
+	int32 IntroIdx() const { return IntroOn() ? IntroList[IntroI] : -1; }
+	void IntroStart(); void IntroShow(); void IntroEnd(); void IntroStep(float Dt);
 	void BuildStage();
 	void UpdateStage(float Dt);
 	void StageShowOnly();    // the capture's show-only list: the stage athlete + the effects + the showcase ball

@@ -1,6 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 · Unreal only (no version bump) · walkout intros before matches
+- **What:** like the website (main.js introStart), every match except the tutorial / practice now opens with the walkout
+  intro: each player in turn for 1.9 s (doubles: you, your partner, then the opponents), a close-up swinging round them
+  (PickleGame camera.h), their celebration, their walkout effect at the feet and their card (who / name / title / level,
+  rank, ELO; PickleGame MatchFlow::introCard). The match waits meanwhile; Space / Enter / Esc / a click skips. The serve
+  callout waits until the intro is over. An online guest now sends 'ready' when its intro ends (the website guest does
+  the same). Test runs skip it unless -dinkintro.
+- **Files:** unreal/DinkUE/Source/DinkUE (DinkMatch.h/.cpp, DinkHUD.h/.cpp), README / ROADMAP.
+- **Browser game untouched**, no schema change, nothing to do in Supabase.
+
 ## 2026-12-14 · Unreal only (no version bump) · trails, point-win / walkout effects, auras; Customize / Shop scroll
 - **What:** the Unreal app draws the website's cosmetic effects: every ball trail (the last hitter's), point-win effect
   (the winning team's players who wear one; like the website, the old default confetti is gone) and aura (all six, in
