@@ -1,6 +1,17 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 - Unreal: the tutorial, free practice with the ball machine, Target Practice (no version bump, Unreal only)
+- Roadmap batch: Practice now has Tutorial / Free practice / Rally practice; Game modes has a Target Practice tile. All run
+  on PickleGame's `Tutorial` (the browser's tutorial.js + modes.js target game): cfg.tutorial, ctrl {human, machine}, the
+  machine's athlete hidden, sim events go to `Tutorial::onEvent` instead of the match callouts (no rally-end confetti, like
+  main.js), `update` every frame, the quiz answers / feed picks / Skip / Exit from the panel (a click on the panel isn't a swing).
+- Drawn: the ball machine model (ballmachine.glb, posed like the crowd's glTF meshes), the green box as an outline, the
+  step ring and the targets as flat strips on the court; DinkHUD `TutPanel` = the browser's #tutPanel (step, text, dots,
+  feedback, quiz, feeds, Target Practice points / seconds / streak / best). Best target score saved (`prog.targetBest`).
+- Files: unreal/DinkUE/Source/DinkUE/{Public,Private}/DinkMatch.*, DinkHUD.*, Private/DinkFX.h, README, ROADMAP.
+- Browser game untouched, no schema change.
+
 ## 2026-12-14 - Unreal: Ranked vs the computer, King of the Court, Mini Pickleball (no version bump, Unreal only)
 - Roadmap batch. Play -> Ranked opens a Ranked screen (rank badge, ELO or placement count, progress to the next rank,
   shield, the 7-rank ladder) with "Play ranked vs computer": the CPU is picked by `rankedCpuStart`, the result goes through

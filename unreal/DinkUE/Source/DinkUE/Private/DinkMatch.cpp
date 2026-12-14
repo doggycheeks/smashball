@@ -21,6 +21,7 @@
 #include "pickle/game/modes_flow.h"
 #include "pickle/game/ranked_flow.h"
 #include "pickle/game/ranking.h"
+#include "pickle/game/tutorial.h"
 #include "DinkNet.h"
 
 struct FDinkCam { pickle::CamState St; };
@@ -59,6 +60,20 @@ Json LookToJson(const FDinkLook& L)
 		{"headwear", S(L.Headwear)}, {"headColor", S(L.HeadColor)}, {"top", S(L.Top)}, {"shirt", S(L.Shirt)}, {"bottom", S(L.Bottom)},
 		{"shorts", S(L.Shorts)}, {"shoeColor", S(L.ShoeColor)}, {"paddleShape", S(L.PaddleShape)}, {"paddleColor", S(L.PaddleColor)},
 		{"gripColor", S(L.GripColor)}, {"sig", S(L.Sig)}});
+}
+
+double FRnd() { return double(FMath::FRand()); }
+// the S the tutorial / Target Practice read and write (S.prof.targetBest)
+Json ProfS(int32 Best) { return Json::obj({{"prof", Json::obj({{"targetBest", Best}})}}); }
+
+// a three.js-style pose (position, turn about y) of a glTF prop -> the Unreal world (as DinkCrowd's SeatTransform)
+FTransform PropTransform(double X, double Y, double Z, double Yaw)
+{
+	const FMatrix MeshToGltf(FPlane(0.01, 0, 0, 0), FPlane(0, 0, 0.01, 0), FPlane(0, 0.01, 0, 0), FPlane(0, 0, 0, 1));
+	const double C = FMath::Cos(Yaw), Sn = FMath::Sin(Yaw);
+	const FMatrix Pose(FPlane(C, 0, -Sn, 0), FPlane(0, 1, 0, 0), FPlane(Sn, 0, C, 0), FPlane(X, Y, Z, 1));
+	const FMatrix GameToWorld(FPlane(0, 100, 0, 0), FPlane(0, 0, 100, 0), FPlane(-100, 0, 0, 0), FPlane(0, 0, 0, 1));
+	return FTransform(MeshToGltf * Pose * GameToWorld);
 }
 
 const TCHAR* const DIFF_IDS[4] = {TEXT("easy"), TEXT("medium"), TEXT("hard"), TEXT("legend")};
@@ -350,10 +365,12 @@ void ADinkMatch::BeginPlay()
 void ADinkMatch::StartMatch()
 {
 	if (MapChoice == TEXT("random") && Phase != EDinkPhase::Title) LoadMap(MapChoice);
+	TutEnd();
 	rng().seed(uint32(FPlatformTime::Cycles64() & 0xffffffffu) | 1u);
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); C.target = 11; C.bestOf = BestOf;
 	if (ModeId == TEXT("rally")) { C.rally = true; C.target = 15; C.winBy = 2; }
 	else if (ModeId == TEXT("practice")) C.practice = true;   // rally practice: no score, the serve alternates
+	else if (ModeId == TEXT("tutorial")) { C.tutorial = true; C.bestOf = 1; }   // the ball machine on the far side
 	else if (ModeId == TEXT("koc")) { C.koc = true; C.target = KOC_TARGET; C.bestOf = 1; }   // King of the Court: crowns to 7
 	else if (ModeId == TEXT("mini")) { C.mini = true; C.rally = true; C.target = MINI.target; C.bestOf = 1; }   // smaller court, rally scoring to 7
 	else if (ModeId == TEXT("ranked"))
@@ -394,6 +411,7 @@ void ADinkMatch::StartMatch()
 	SetupPlayers();
 	std::vector<std::string> Ctrl(Looks.Num(), "ai"); if (!bAuto) Ctrl[0] = "human";
 	if (IsOnline()) Ctrl[1] = "remote";
+	if (ModeId == TEXT("tutorial")) Ctrl = {"human", "machine"};
 	simInit(C, SimLooks(), Ctrl);
 	Sim.inputs[0].assist = true;   // auto-move on (the browser game's default)
 	SpeedMul = Sim.cfg.mini ? float(MINI.speed) : 1.f;
@@ -409,6 +427,16 @@ void ADinkMatch::StartMatch()
 		const Json Cf = Json::obj({{"diff", C.diff}, {"target", C.target}, {"bestOf", C.bestOf}, {"format", "singles"}, {"practice", false},
 			{"court", std::string(TCHAR_TO_UTF8(*CourtTheme))}, {"map", std::string(TCHAR_TO_UTF8(*MapId))}, {"tutorial", false}, {"weather", W}});
 		NetSend(Json::obj({{"k", "start"}, {"cfg", Cf}, {"look", LookToJson(MyLook)}, {"ball", "#f4d35e"}}));
+	}
+	if (ModeId == TEXT("tutorial"))
+	{   // main.js startMatch('tutorial'): no match messages, the tutorial takes over; the machine's player isn't drawn
+		Sim.events.clear();
+		Tut = MakeShared<Tutorial>(); QuizAt = -1;
+		Json S = ProfS(TargetBest);
+		if (TutKind == 0) Tut->start(S, FRnd); else Tut->startFree(TutKind == 2 ? "target" : "mixed", S, FRnd);
+		{ int32 St = 0; if (TutKind == 0 && FParse::Value(FCommandLine::Get(), TEXT("dinktutstep="), St)) Tut->enterStep(FMath::Clamp(St, 0, int32(tutSteps().size()) - 1), S, FRnd); }   // test switch
+		if (Athletes.IsValidIndex(1)) Athletes[1]->SetShown(false);
+		UE_LOG(LogTemp, Display, TEXT("DINK tutorial start kind=%d"), TutKind);
 	}
 	HandleEvents();   // the first serveSetup
 }
@@ -525,6 +553,19 @@ void ADinkMatch::TitleAction(int32 A)
 	else if (A == DinkAct::Tab + 0) { Screen = EDinkScreen::Multi; return; }
 	else if (A == DinkAct::Tab + 4) { Screen = EDinkScreen::Stats; return; }
 	else if (A >= DinkAct::Tab && A < DinkAct::Tab + 5) { Screen = EDinkScreen::Soon; SoonTab = A - DinkAct::Tab; return; }
+	else if (A >= DinkAct::Tut && A < DinkAct::Tut + 3) { TutStart(A - DinkAct::Tut); return; }
+	else if (A >= DinkAct::TutFeed && A < DinkAct::TutFeed + 7)
+		{ if (IsTut() && Tut->free) Tut->freePick(FREE_FEEDS[size_t(A - DinkAct::TutFeed)].first, FRnd); return; }
+	else if (A >= DinkAct::TutQuiz && A < DinkAct::TutQuiz + 4)
+	{   // a quiz answer: the next question after the feedback (quizAnswer's ms; 0 = the step is complete)
+		const size_t I = size_t(A - DinkAct::TutQuiz);
+		if (IsTut() && QuizAt < 0 && I < Tut->quiz.opts.size()) { const int Ms = Tut->quizAnswer(Tut->quiz.opts[I]); if (Ms > 0) QuizAt = RealT + Ms / 1000.0; }
+		return;
+	}
+	else if (A == DinkAct::TutSkip) { if (IsTut()) { Json S = ProfS(TargetBest); QuizAt = -1; Tut->skip(S, FRnd); } return; }
+	else if (A == DinkAct::TutExit) { TitleAction(DinkAct::Lobby); return; }
+	else if (A == DinkAct::TutPlay) { TitleAction(DinkAct::Lobby); TitleAction(DinkAct::Start); return; }   // the tutorial's last step: a match
+	else if (A == DinkAct::TutAgain) { if (IsTut() && Tut->free) Tut->freePick("target", FRnd); return; }
 	else if (A >= DinkAct::Soon) { Toast(TEXT("Coming to the Unreal version soon - Quick match is ready to play")); return; }
 	else if (A == DinkAct::Back)
 	{
@@ -540,7 +581,15 @@ void ADinkMatch::TitleAction(int32 A)
 		return;
 	}
 	else if (A == DinkAct::Start || A == DinkAct::Rematch) { if (A == DinkAct::Start) ModeId.Empty(); SaveSettings(); StartMatch(); return; }
-	else if (A == DinkAct::Lobby) { if (IsOnline()) { NetStop(TEXT("")); return; } WxId = TEXT("clear"); ApplyWeather(); if (ModeSetsFormat()) bDoubles = bPrevDoubles; if (ModeId == TEXT("career")) CareerT = -1; ModeId.Empty(); Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
+	else if (A == DinkAct::Lobby)
+	{
+		if (IsOnline()) { NetStop(TEXT("")); return; }
+		const bool bWasTut = ModeId == TEXT("tutorial");   // practice goes back to its own screen
+		TutEnd();
+		WxId = TEXT("clear"); ApplyWeather(); if (ModeSetsFormat()) bDoubles = bPrevDoubles; if (ModeId == TEXT("career")) CareerT = -1; ModeId.Empty();
+		Phase = EDinkPhase::Title; Screen = bWasTut ? (TutKind == 2 ? EDinkScreen::Modes : EDinkScreen::Practice) : EDinkScreen::Home; Charge = FCharge();
+		return;
+	}
 	else if (A == DinkAct::Quit) { SaveSettings(); UKismetSystemLibrary::QuitGame(GetWorld(), GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false); return; }
 	SaveSettings();
 }
@@ -553,7 +602,7 @@ void ADinkMatch::SaveSettings() const
 	FString Txt = FString::Printf(TEXT("diff=%d\nmap=%s\ncourt=%s\ndoubles=%d\nbestof=%d\ngraphics=%d\nsound=%d\n"),
 		DiffIndex, *MapChoice, *CourtTheme, (ModeSetsFormat() ? bPrevDoubles : bDoubles) ? 1 : 0, BestOf, Graphics, SoundLevel);
 	Txt += TEXT("career.done=") + FString::Join(CareerDone, TEXT(",")) + TEXT("\ncareer.trophies=") + FString::Join(Trophies, TEXT(",")) + TEXT("\n");
-	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\nprog.kocBest=%d\nprog.ranked=%s\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest, KocBest, *RankedJson);
+	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\nprog.kocBest=%d\nprog.targetBest=%d\nprog.ranked=%s\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest, KocBest, TargetBest, *RankedJson);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
 }
@@ -584,6 +633,7 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("prog.survBest")) SurvBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.kocBest")) KocBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.ranked")) RankedJson = V;
+		else if (K == TEXT("prog.targetBest")) TargetBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K.StartsWith(TEXT("look.")))
 			for (int32 F = 0; F < DinkCust::NumFields; F++) if (K.Mid(5) == DinkCust::Key(F)) DinkCust::Set(MyLook, F, V);
 	}
@@ -759,6 +809,16 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	const bool bServing = (Match.state == MState::Serve || Match.state == MState::Serving) && Match.serverIdx == MyIdx;
 	In.aim = clampAim(Me, Aim, bServing, Match.serverX);
 
+	// the tutorial panel's buttons (a click on one isn't a swing)
+	if (IsTut() && !bBot && !Charge.bOn && Hit(EKeys::LeftMouseButton))
+	{
+		float X = 0, Y = 0;
+		if (ADinkHUD* H = Cast<ADinkHUD>(PC->GetHUD())) if (PC->GetMousePosition(X, Y))
+		{
+			const int32 A = H->ButtonAt(FVector2D(X, Y));
+			if (A != DinkAct::None) { TitleAction(A); return; }
+		}
+	}
 	// hold to charge, release to swing (main.js chargeStart / chargeRelease / swingPressed)
 	if (!Charge.bOn)
 	{
@@ -778,7 +838,7 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 		M.curve = (Down(EKeys::E) ? 1 : 0) - (Down(EKeys::Q) ? 1 : 0);
 		M.charge = FMath::Clamp<double>(ChargeLevel(), 0, 1);
 		if (IsOnline() && MyIdx != 0 && Link) NetSend(guestSwingMsg(*Link, FPlatformTime::Seconds() * 1000.0, M));   // the host replays it
-		else { In.swing = true; In.swingMods = M; }
+		else { In.swing = true; In.swingMods = M; if (IsTut()) Tut->onSwing(0); }
 		Charge = FCharge();
 	}
 }
@@ -788,6 +848,13 @@ void ADinkMatch::HandleEvents()
 	auto Name = [this](int Side) { return Side == MySide() ? FString(TEXT("You")) : TeamName(Side); };
 	for (const Event& E : Sim.events)
 	{
+		if (IsTut())
+		{   // main.js: practice = the effects + the tutorial's own feedback, no match messages
+			if (FX && E.type != "rallyEnd") FX->OnEvent(E);   // (no point-won confetti: main.js skips tutorial rally ends)
+			Tut->onEvent(eventJson(E), FRnd);
+			if (E.type == "hit" && E.num("side", 0) == 0) { HumanHits++; UE_LOG(LogTemp, Display, TEXT("DINK human hit %d"), HumanHits); }
+			continue;
+		}
 		if (FX) FX->OnEvent(E);
 		if (E.type == "hit" && Sim.lastContact)
 			Shake = shakeOnHit(Shake, Sim.lastContact->shot.power, Sim.lastContact->shot.type == Stroke::Overhead);
@@ -1030,6 +1097,7 @@ void ADinkMatch::Tick(float Dt)
 	if (!bMapStyled && MapLevel && MapLevel->IsLevelVisible()) StyleMap();
 	if (bMapStyled && MapLevel && MapLevel->IsLevelVisible() && LastCourtS != COURT_S) ApplyCourtScale();   // Mini: shrink / restore the court
 	HandleEvents();
+	TutFrame(Dt);
 	Draw(Alpha, Dt);
 
 	// tests: -dinkshot=<file> [-dinkshotat=<s>] [-dinkquit=<s>]
@@ -1328,4 +1396,136 @@ void ADinkMatch::RankedRecord(int32& Elo, int32& Rank, int32& Games, bool& bPlac
 	Elo = R["elo"].toInt32(); Rank = FMath::Clamp(R["rank"].toInt32(), 0, RANK_COUNT - 1); Games = R["rankedGames"].toInt32();
 	bPlacement = Games < PLACEMENT_GAMES;
 	Shield = PlainText(UTF8_TO_TCHAR(shieldText(S, R, "1v1").c_str()));
+}
+
+// ------------------------------------------------------------------ the tutorial / ball machine / Target Practice
+void ADinkMatch::TutStart(int32 Kind)
+{
+	if (!ModeSetsFormat()) bPrevDoubles = bDoubles;
+	ModeId = TEXT("tutorial"); TutKind = FMath::Clamp(Kind, 0, 2); bDoubles = false;
+	SaveSettings(); StartMatch();
+}
+
+void ADinkMatch::TutEnd()
+{
+	if (Tut) Tut->stop();
+	Tut.Reset(); QuizAt = -1;
+	if (Machine) Machine->SetVisibility(false);
+	for (UStaticMeshComponent* C : TutMarks) if (C) C->SetVisibility(false);
+	if (Athletes.IsValidIndex(1)) Athletes[1]->SetShown(true);
+}
+
+// every frame after the events (main.js: tutorialUpdate after tutorialEvent)
+void ADinkMatch::TutFrame(float Dt)
+{
+	if (!IsTut() || Phase != EDinkPhase::Playing) return;
+	if (QuizAt > 0 && RealT >= QuizAt) { QuizAt = -1; Tut->quizNext(FRnd); }
+	Json S = ProfS(TargetBest);
+	const int32 Step = Tut->step; const std::string Fb = Tut->fb; const double Score = Tut->target.score; const bool WasOver = Tut->target.over;
+	Tut->update(FMath::Min(Dt, 0.1f) * SpeedMul, S, FRnd);
+	if (Tut->target.over && !WasOver)
+	{
+		TargetBest = FMath::Max(TargetBest, int32(S["prof"]["targetBest"].toNumber()));
+		UE_LOG(LogTemp, Display, TEXT("DINK target over score=%.0f hits=%d shots=%d best=%d"), Tut->target.score, Tut->target.hits, Tut->target.shots, TargetBest);
+		SaveSettings();
+	}
+	if (FX) for (const std::string& N : Tut->sounds) FX->Cue(UTF8_TO_TCHAR(N.c_str()));
+	Tut->sounds.clear();
+	if (Tut->step != Step) UE_LOG(LogTemp, Display, TEXT("DINK tut step %d"), Tut->step);
+	if (Tut->fb != Fb) UE_LOG(LogTemp, Display, TEXT("DINK tut fb: %s"), *HtmlText(UTF8_TO_TCHAR(Tut->fb.c_str())));
+	if (Tut->target.score != Score) UE_LOG(LogTemp, Display, TEXT("DINK target score %.0f"), Tut->target.score);
+	TutDraw();
+}
+
+// tutorial.js tutBuildProps / modes.js targetMake: the machine, the green box, the ring, the targets - flat pieces
+// laid on the court (rings are short boxes round a circle)
+void ADinkMatch::TutDraw()
+{
+	if (!Machine)
+	{
+		Machine = NewObject<UStaticMeshComponent>(this);
+		if (UStaticMesh* MM = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dink/Props/BallMachine/ballmachine/StaticMeshes/ballmachine.ballmachine"))) Machine->SetStaticMesh(MM);
+		else Machine->SetStaticMesh(MCube);
+		Machine->SetMobility(EComponentMobility::Movable);
+		Machine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Machine->RegisterComponent();
+		Machine->AttachToComponent(Root, FAttachmentTransformRules::KeepWorldTransform);
+		AddInstanceComponent(Machine);
+	}
+	Machine->SetVisibility(Tut->machineVisible);
+	if (Tut->machineVisible)
+	{
+		Machine->SetWorldTransform(PropTransform(Tut->machinePos.x, 0, Tut->machinePos.z, Tut->machineYaw));
+		if (Machine->GetStaticMesh() == MCube) Machine->SetWorldScale3D(FVector(0.6, 0.5, 0.9));
+	}
+	int32 N = 0;
+	auto Mark = [&](UStaticMesh* Mesh, const FLinearColor& Col) -> UStaticMeshComponent*
+	{
+		if (N >= TutMarks.Num()) TutMarks.Add(Piece(Mesh, Col, false));
+		UStaticMeshComponent* C = TutMarks[N++];
+		if (C->GetStaticMesh() != Mesh) C->SetStaticMesh(Mesh);
+		if (UMaterialInstanceDynamic* MI = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0))) MI->SetVectorParameterValue(TEXT("Color"), Col);
+		C->SetVisibility(true);
+		return C;
+	};
+	auto Bar = [&](double X0, double Z0, double X1, double Z1, double W, double Y, const FLinearColor& Col)
+	{   // a flat strip from (X0, Z0) to (X1, Z1), W wide
+		UStaticMeshComponent* C = Mark(MCube, Col);
+		const double L = FMath::Sqrt(FMath::Square(X1 - X0) + FMath::Square(Z1 - Z0));
+		C->SetWorldLocation(U({(X0 + X1) / 2, Y, (Z0 + Z1) / 2}));
+		C->SetWorldRotation(UDir({X1 - X0, 0, Z1 - Z0}).Rotation());
+		C->SetWorldScale3D(FVector(FMath::Max(L, 0.01), W, 0.004));
+	};
+	auto RingAt = [&](double X, double Z, double R0, double R1, const FLinearColor& Col, int32 Segs, double Y)
+	{
+		const double R = (R0 + R1) / 2;
+		for (int32 I = 0; I < Segs; I++)
+		{
+			const double A0 = 2 * UE_DOUBLE_PI * I / Segs, A1 = 2 * UE_DOUBLE_PI * (I + 1) / Segs, Ex = 0.04 / Segs;   // a hair longer: no gaps
+			Bar(X + R * FMath::Cos(A0 - Ex), Z + R * FMath::Sin(A0 - Ex), X + R * FMath::Cos(A1 + Ex), Z + R * FMath::Sin(A1 + Ex), R1 - R0, Y, Col);
+		}
+	};
+	auto Disc = [&](double X, double Z, double R, const FLinearColor& Col, double Y)
+	{
+		UStaticMeshComponent* C = Mark(MCyl, Col);
+		C->SetWorldLocation(U({X, Y, Z})); C->SetWorldRotation(FRotator::ZeroRotator); C->SetWorldScale3D(FVector(2 * R, 2 * R, 0.004));
+	};
+	const FLinearColor Green = Hex(0x5ee08a);
+	const float Pulse = 0.75f + 0.25f * FMath::Sin(float(RealT) * 5.5f);
+	if (Tut->zoneRect)
+	{   // the highlighted box: an outline (the browser's see-through green fill would hide the lines under it)
+		const ZoneRect& R = *Tut->zoneRect; const double W = 0.09, Y = 0.014;
+		const FLinearColor C = Green * Pulse;
+		Bar(R.x0, R.z0, R.x1, R.z0, W, Y, C); Bar(R.x0, R.z1, R.x1, R.z1, W, Y, C);
+		Bar(R.x0, R.z0, R.x0, R.z1, W, Y, C); Bar(R.x1, R.z0, R.x1, R.z1, W, Y, C);
+	}
+	if (Tut->ringVisible) RingAt(Tut->ringPos.x, Tut->ringPos.z, 0.37, 0.47, Green * Pulse, 28, 0.03);
+	if (Tut->target.on)
+	{
+		static const uint32 COLS[3] = {0xff4d6d, 0xffb020, 0x25e0a6};
+		for (size_t I = 0; I < Tut->target.list.size(); I++)
+		{
+			const Target& T = Tut->target.list[I];
+			const double R = T.r * (0.4 + 0.6 * FMath::Min(1.0, T.pop)), Y = 0.016;
+			const FLinearColor C = Hex(COLS[I % 3]);
+			RingAt(T.x, T.z, R * 0.82, R, C, 28, Y);
+			RingAt(T.x, T.z, R * 0.38, R * 0.5, FLinearColor::White, 20, Y);
+			Disc(T.x, T.z, R * 0.2, C, Y);
+		}
+	}
+	for (int32 I = N; I < TutMarks.Num(); I++) TutMarks[I]->SetVisibility(false);
+}
+
+FString ADinkMatch::HtmlText(const FString& H)
+{
+	FString Out; bool bTag = false;
+	for (int32 I = 0; I < H.Len(); I++)
+	{
+		const TCHAR Ch = H[I];
+		if (Ch == '<') { bTag = true; if (H.Mid(I, 4) == TEXT("<br>")) Out += TEXT(" "); continue; }
+		if (Ch == '>') { bTag = false; continue; }
+		if (!bTag) Out.AppendChar(Ch);
+	}
+	Out.ReplaceInline(TEXT("&amp;"), TEXT("&")); Out.ReplaceInline(TEXT("&lt;"), TEXT("<")); Out.ReplaceInline(TEXT("&gt;"), TEXT(">")); Out.ReplaceInline(TEXT("&#39;"), TEXT("'"));
+	return PlainText(Out);
 }

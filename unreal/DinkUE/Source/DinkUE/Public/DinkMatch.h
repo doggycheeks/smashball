@@ -13,7 +13,7 @@
 #include <vector>
 #include "pickle/swing.h"
 #include "DinkLook.h"
-namespace pickle { struct NetLink; class Json; }
+namespace pickle { struct NetLink; class Json; struct Tutorial; }
 #include "DinkMatch.generated.h"
 
 class UStaticMeshComponent;
@@ -39,7 +39,8 @@ enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, M
 // MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
+	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896,
+		Tut = 700, TutFeed = 710, TutQuiz = 720, TutSkip = 730, TutExit = 731, TutPlay = 732, TutAgain = 733, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
 
@@ -158,7 +159,16 @@ public:
 	int32 MySide() const { return MyIdx % 2; }
 	bool IsOnline() const { return ModeId == TEXT("online"); }
 	// modes that pick the format themselves (your singles / doubles choice comes back afterwards)
-	bool ModeSetsFormat() const { return ModeId == TEXT("career") || ModeId == TEXT("online") || ModeId == TEXT("koc") || ModeId == TEXT("ranked"); }
+	bool ModeSetsFormat() const { return ModeId == TEXT("career") || ModeId == TEXT("online") || ModeId == TEXT("koc") || ModeId == TEXT("ranked") || ModeId == TEXT("tutorial"); }
+	// the tutorial, free practice with the ball machine and Target Practice (src/ui/tutorial.js + modes.js, PickleGame
+	// tutorial): ModeId 'tutorial', TutKind 0 lessons / 1 free practice / 2 Target Practice. Drawn: the machine, the
+	// green box, the step ring and the targets (TutMarks: flat pieces on the court), the panel by DinkHUD.
+	TSharedPtr<pickle::Tutorial> Tut; int32 TutKind = 0, TargetBest = 0; double QuizAt = -1;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Machine;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> TutMarks;
+	bool IsTut() const { return ModeId == TEXT("tutorial") && Tut.IsValid(); }
+	void TutStart(int32 Kind); void TutEnd(); void TutFrame(float Dt); void TutDraw();
+	static FString HtmlText(const FString& H);   // the browser's panel HTML -> plain text
 	static FString PlainText(const FString& In);
 	double LastCourtS = 1;
 	void NetHost(); void NetJoin(); void NetStop(const FString& Why); void NetPoll(); void NetSend(const pickle::Json& M);

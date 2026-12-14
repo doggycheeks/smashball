@@ -15,6 +15,7 @@
 #include "pickle/game/survival.h"
 #include "pickle/game/career.h"
 #include "pickle/game/ranking.h"
+#include "pickle/game/tutorial.h"
 
 using namespace DinkUI;
 
@@ -40,6 +41,20 @@ FString VenueName(const FString& Id)
 	if (Id == TEXT("gym")) return TEXT("Indoor Gym");
 	if (Id == TEXT("wimbledon")) return TEXT("Wimbledon \u00b7 Grass");
 	return TEXT("Random");
+}
+
+// words onto lines no wider than MaxW
+TArray<FString> WrapText(const FString& S, EF F, float Px, float MaxW)
+{
+	TArray<FString> Words, Lines; S.ParseIntoArray(Words, TEXT(" "));
+	FString Cur;
+	for (const FString& W : Words)
+	{
+		const FString T = Cur.IsEmpty() ? W : Cur + TEXT(" ") + W;
+		if (!Cur.IsEmpty() && Measure(T, F, Px).X > MaxW) { Lines.Add(Cur); Cur = W; } else Cur = T;
+	}
+	if (!Cur.IsEmpty()) Lines.Add(Cur);
+	return Lines;
 }
 
 const TCHAR* TABS[5] = {TEXT("Multiplayer"), TEXT("Practice"), TEXT("Customize"), TEXT("Shop"), TEXT("Career stats")};
@@ -431,31 +446,32 @@ void ADinkHUD::Modes(ADinkMatch* M)
 {
 	const float Y = PageHead(TEXT("Game modes"), DinkAct::Back);
 	struct FTile { uint32 G0, G1; FString T1, T2, S1, S2; };
-	const FTile Tiles[4] = {
+	const FTile Tiles[5] = {
 		{0x17c4ff, 0x2563eb, TEXT("RALLY"), TEXT("SCORING"), TEXT("Every rally scores, to 15,"), FString::Printf(TEXT("win by 2 \u00b7 vs %s"), ADinkMatch::DiffName(M->DiffIndex))},
 		{0xff4f9a, 0x8b2cf0, TEXT(""), TEXT("SURVIVAL"), FString(TEXT("A tougher computer every round")),
 			M->SurvBest > 0 ? FString::Printf(TEXT("Lose once and it's over \u00b7 best %d"), M->SurvBest) : FString(TEXT("Lose once and it's over"))},
 		{0xffb020, 0xff4d5a, TEXT("KING OF"), TEXT("THE COURT"), TEXT("Take the court, win rallies as king"), M->KocBest > 0 ? FString::Printf(TEXT("for crowns \u00b7 best: %d beaten"), M->KocBest) : FString(TEXT("for crowns \u00b7 first to 7"))},
-		{0x25e0a6, 0x0e8fb8, TEXT(""), TEXT("MINI"), TEXT("A smaller court, a faster game,"), TEXT("rally scoring to 7")}};
-	const float Gap = 20 * K, TW = FMath::Min(280 * K, (SW - 144 * K - 3 * Gap) / 4), TH = FMath::Min(300 * K, SH - Y - 40 * K);
-	for (int32 I = 0; I < 4; I++)
+		{0x25e0a6, 0x0e8fb8, TEXT(""), TEXT("MINI"), TEXT("A smaller court, a faster game,"), TEXT("rally scoring to 7")},
+		{0x9b6bff, 0x2a52e8, TEXT("TARGET"), TEXT("PRACTICE"), TEXT("60 s of ball-machine feeds: land"), M->TargetBest > 0 ? FString::Printf(TEXT("shots in the targets \u00b7 best %d"), M->TargetBest) : FString(TEXT("your shots in the targets"))}};
+	const float Gap = 20 * K, TW = FMath::Min(280 * K, (SW - 144 * K - 4 * Gap) / 5), TH = FMath::Min(300 * K, SH - Y - 40 * K);
+	for (int32 I = 0; I < 5; I++)
 	{
 		const FTile& T = Tiles[I];
 		const float X = 72 * K + I * (TW + Gap);
-		const bool Hv = Button(X, Y, TW, TH, DinkAct::ModeGo + I);
+		const bool Hv = Button(X, Y, TW, TH, I == 4 ? DinkAct::Tut + 2 : DinkAct::ModeGo + I);
 		const float L = Hv ? -4 * K : 0;
 		Round(Canvas, X, Y + 6 * K, TW, TH, 18 * K, Shade);
 		const FLinearColor A = Hex(T.G0), B = Hex(T.G1), Mid = FMath::Lerp(A, B, 0.5f);
 		Round(Canvas, X, Y + L, TW, TH, 18 * K, A, Mid, B, Mid);
 		Circle(Canvas, X + TW - 95 * K, Y + L + 95 * K, 72 * K, WithA(White, 0.2f), WithA(White, 0.12f));
 		const float TY = Y + L + TH - 160 * K;
-		const float Px = T.T2.Len() > 8 ? 40 * K : 48 * K;
+		float Px = T.T2.Len() > 8 ? 40 * K : 48 * K;
+		Px = FMath::Min(Px, Px * (TW - 40 * K) / FMath::Max(1.f, float(Measure(T.T2, EF::HeadBlack, Px, 0).X)));   // fit the tile
 		if (!T.T1.IsEmpty()) Text(Canvas, T.T1, X + 22 * K, TY + 4 * K, EF::HeadBlack, Px, White, 0, 0, 3 * K);
 		Text(Canvas, T.T2, X + 22 * K, TY + 50 * K, EF::HeadBlack, Px, White, 0, 0, 3 * K);
 		Text(Canvas, T.S1, X + 22 * K, TY + 112 * K, EF::BodySemi, 14 * K, WithA(White, 0.92f));
 		Text(Canvas, T.S2, X + 22 * K, TY + 131 * K, EF::BodySemi, 14 * K, WithA(White, 0.92f));
 	}
-	Text(Canvas, TEXT("Target Practice is coming to the Unreal version (Practice tab)."), 72 * K, Y + TH + 26 * K, EF::Body, 15 * K, Dim);
 }
 
 // ------------------------------------------------------------------ Career (index.html #sCareer): the five tours
@@ -508,12 +524,14 @@ void ADinkHUD::CareerScreen(ADinkMatch* M)
 void ADinkHUD::PracticeScreen(ADinkMatch* M)
 {
 	const float Y = PageHead(TEXT("Practice"), DinkAct::Back);
-	const float TW = FMath::Min(330 * K, (SW - 144 * K - 20 * K) / 2), TH = FMath::Min(280 * K, SH - Y - 50 * K);
+	const float TW = FMath::Min(330 * K, (SW - 144 * K - 40 * K) / 3), TH = FMath::Min(280 * K, SH - Y - 50 * K);
 	struct FTile { uint32 G0, G1; FString T1, T2, S1, S2; int32 Act; bool bSoon; };
-	const FTile Tiles[2] = {
+	const FTile Tiles[3] = {
+		{0xffb020, 0xff4d5a, TEXT(""), TEXT("TUTORIAL"), TEXT("Move, hit, aim, serve, dink, volley,"), TEXT("drive, curve and score calls"), DinkAct::Tut + 0, false},
+		{0x17c4ff, 0x2563eb, TEXT("FREE"), TEXT("PRACTICE"), TEXT("The ball machine on repeat: mixed,"), TEXT("groundstrokes, dinks, volleys, serves"), DinkAct::Tut + 1, false},
 		{0x25e0a6, 0x0e8fb8, TEXT("RALLY"), TEXT("PRACTICE"), TEXT("A match with no score: the serve"), FString::Printf(TEXT("alternates \u00b7 vs %s \u00b7 Esc to stop"), ADinkMatch::DiffName(M->DiffIndex)), DinkAct::PracGo, false},
-		{0xffb020, 0xff4d5a, TEXT("TUTORIAL"), TEXT("& DRILLS"), TEXT("Lessons, the ball machine"), TEXT("and Target Practice"), DinkAct::Soon + 13, true}};
-	for (int32 I = 0; I < 2; I++)
+	};
+	for (int32 I = 0; I < 3; I++)
 	{
 		const FTile& T = Tiles[I];
 		const float X = 72 * K + I * (TW + 20 * K);
@@ -524,7 +542,7 @@ void ADinkHUD::PracticeScreen(ADinkMatch* M)
 		Round(Canvas, X, Y + L, TW, TH, 18 * K, A, Mid, B, Mid);
 		Circle(Canvas, X + TW - 95 * K, Y + L + 95 * K, 72 * K, WithA(White, 0.2f), WithA(White, 0.12f));
 		const float TY = Y + L + TH - 160 * K;
-		Text(Canvas, T.T1, X + 26 * K, TY, EF::HeadBlack, 52 * K, White, 0, 0, 3 * K);
+		if (!T.T1.IsEmpty()) Text(Canvas, T.T1, X + 26 * K, TY, EF::HeadBlack, 52 * K, White, 0, 0, 3 * K);
 		Text(Canvas, T.T2, X + 26 * K, TY + 50 * K, EF::HeadBlack, 52 * K, White, 0, 0, 3 * K);
 		Text(Canvas, T.S1, X + 26 * K, TY + 112 * K, EF::BodySemi, 15 * K, WithA(White, 0.92f));
 		Text(Canvas, T.S2, X + 26 * K, TY + 132 * K, EF::BodySemi, 15 * K, WithA(White, 0.92f));
@@ -731,6 +749,9 @@ void ADinkHUD::Results(ADinkMatch* M)
 // ------------------------------------------------------------------ in a match: broadcast scoreboard, callout, bars
 void ADinkHUD::InMatch(ADinkMatch* M)
 {
+	if (M->IsTut()) TutPanel(M);
+	else
+	{
 	const float BX = 28 * K, BY = 24 * K, BW = 430 * K, RH = 44 * K;
 	Skew(Canvas, BX, BY + 5 * K, BW, RH * 2 + 8 * K, 8, Shade, Shade, 8 * K);
 	Skew(Canvas, BX, BY, BW, RH * 2 + 8 * K, 8, Hex(0x2a1f9e, 0.92f), Hex(0x160f5a, 0.94f), 8 * K);
@@ -771,6 +792,7 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 		Round(Canvas, X, Y + 22 * K, W, H, H / 2, Hex(0x0a0432, 0.6f));
 		const float Pulse = Full ? 0.75f + 0.25f * FMath::Sin(Time * 8) : 1.f;
 		if (Fill > 0) Round(Canvas, X, Y + 22 * K, FMath::Max(H, W * Fill), H, H / 2, WithA(Pop, Pulse), WithA(Accent, Pulse), WithA(Accent, Pulse), WithA(Pop, Pulse));
+	}
 	}
 	// weather badge (weather.js #wxBadge): the sky and a wind arrow
 	if (M->WxId != TEXT("clear"))
@@ -862,4 +884,106 @@ void ADinkHUD::DrawHUD()
 		Round(Canvas, SW - 22 * K - TW, SH - 22 * K - TH, TW, TH, 12 * K, Hex(0x0a0432, 0.88f));
 		Text(Canvas, M->ToastText, SW - 22 * K - TW + 16 * K, SH - 22 * K - TH + 12 * K, EF::BodyBold, 15 * K, White);
 	}
+}
+
+float ADinkHUD::Chip(float X, float Y, const FString& Label, int32 Act, bool bOn, float Px)
+{
+	const float W = Measure(Up(Label), EF::HeadX, Px, 0.4f * K).X + 26 * K, H = Px * 1.9f;
+	const bool Hv = Button(X, Y, W, H, Act);
+	if (bOn) { Skew(Canvas, X, Y + 3 * K, W, H, 10, AccentD, AccentD, 6 * K); Skew(Canvas, X, Y, W, H, 10, Accent, Accent, 6 * K); }
+	else Skew(Canvas, X, Y, W, H, 10, WithA(White, Hv ? 0.22f : 0.12f), WithA(White, Hv ? 0.22f : 0.12f), 6 * K);
+	Text(Canvas, Up(Label), X + W / 2, Y + H * 0.2f, EF::HeadX, Px, bOn ? Ink : White, 1, 0.4f * K);
+	return W;
+}
+
+// index.html #tutPanel (tutorial.js tutRender / freeRender, modes.js targetPanel): the step, its text, progress dots,
+// feedback, the quiz's answers, the ball machine's feeds, Target Practice's score; Skip / Play / Exit
+void ADinkHUD::TutPanel(ADinkMatch* M)
+{
+	const pickle::Tutorial& T = *M->Tut;
+	const float X = 28 * K, Y0 = 24 * K, W = 500 * K, PadX = 24 * K, IW = W - 2 * PadX;
+	const bool bFree = T.free.has_value(), bTgt = bFree && T.free->kind == "target";
+	const FString Fb = UTF8_TO_TCHAR(T.fb.c_str());
+	const bool bQuiz = Fb.StartsWith(TEXT("<div class=\"quizQ\"")), bGood = Fb.Contains(TEXT("\"good\"")), bBad = Fb.Contains(TEXT("\"bad\""));
+	const TArray<FString> Body = bFree ? TArray<FString>() : WrapText(ADinkMatch::HtmlText(UTF8_TO_TCHAR(T.text.c_str())), EF::Body, 16 * K, IW);
+	const TArray<FString> FbL = WrapText(ADinkMatch::HtmlText(bQuiz ? FString(UTF8_TO_TCHAR(T.quiz.q.c_str())) : Fb), bQuiz ? EF::BodySemi : EF::BodyBold, 17 * K, IW);
+	const TArray<FString> Sub = bTgt ? WrapText(TEXT("Land your shots in the targets: small ones score more, the centre doubles it, two in a row starts a streak."), EF::Body, 15 * K, IW) : TArray<FString>();
+	// the feed chips' rows (free practice)
+	int32 ChipRows = 1;
+	if (bFree)
+	{
+		float Cx = 0;
+		for (const auto& F : pickle::FREE_FEEDS)
+		{
+			const float Wd = Measure(Up(UTF8_TO_TCHAR(F.second.c_str())), EF::HeadX, 15 * K, 0.4f * K).X + 26 * K;
+			if (Cx > 0 && Cx + Wd > IW) { Cx = 0; ChipRows++; }
+			Cx += Wd + 6 * K;
+		}
+	}
+	// the height first, then the card, then the contents
+	const int32 Need = bFree ? 0 : pickle::tutSteps()[size_t(T.step)].need;
+	float H = 20 * K + 22 * K + 48 * K + Body.Num() * 23 * K + (Need > 0 ? 26 * K : 0);
+	if (bFree) H += 4 * K + ChipRows * 40 * K + 6 * K + (bTgt ? 72 * K + Sub.Num() * 20 * K + 6 * K : 28 * K);
+	H += FbL.Num() * 24 * K + (FbL.Num() ? 8 * K : 0) + (bQuiz ? 46 * K : 0) + 4 * K + 30 * K + 20 * K;
+	Round(Canvas, X, Y0 + 5 * K, W, H, 18 * K, Shade);
+	Round(Canvas, X, Y0, W, H, 18 * K, Hex(0x2a1f9e, 0.93f), Hex(0x2a1f9e, 0.93f), Hex(0x160f5a, 0.95f), Hex(0x160f5a, 0.95f));
+	float Y = Y0 + 20 * K;
+	Text(Canvas, Up(UTF8_TO_TCHAR(T.stepLabel.c_str())), X + PadX, Y, EF::HeadX, 15 * K, Accent2, 0, 1.2f * K); Y += 22 * K;
+	Text(Canvas, Up(UTF8_TO_TCHAR(T.title.c_str())), X + PadX, Y, EF::HeadBlack, 36 * K, White, 0, 0.5f * K, 2 * K); Y += 48 * K;
+	for (const FString& L : Body) { Text(Canvas, L, X + PadX, Y, EF::Body, 16 * K, WithA(White, 0.92f)); Y += 23 * K; }
+	if (Need > 0)
+	{   // tutDots
+		for (int32 I = 0; I < Need; I++) Circle(Canvas, X + PadX + 8 * K + I * 24 * K, Y + 12 * K, 7 * K, I < T.count ? Accent : WithA(White, 0.25f), I < T.count ? Accent : WithA(White, 0.25f));
+		Y += 26 * K;
+	}
+	if (bFree)
+	{   // the machine's feeds (FREE_FEEDS)
+		float Cx = X + PadX; Y += 4 * K;
+		for (size_t I = 0; I < pickle::FREE_FEEDS.size(); I++)
+		{
+			const FString Lb = UTF8_TO_TCHAR(pickle::FREE_FEEDS[I].second.c_str());
+			const float Wd = Measure(Up(Lb), EF::HeadX, 15 * K, 0.4f * K).X + 26 * K;
+			if (Cx > X + PadX && Cx + Wd > X + PadX + IW) { Cx = X + PadX; Y += 40 * K; }
+			Cx += Chip(Cx, Y, Lb, DinkAct::TutFeed + int32(I), pickle::FREE_FEEDS[I].first == T.free->kind, 15 * K) + 6 * K;
+		}
+		Y += 46 * K;
+		if (bTgt)
+		{   // modes.js targetPanel: points, seconds, streak, best
+			const FString Val[4] = {FString::Printf(TEXT("%.0f"), T.target.score), FString::Printf(TEXT("%d"), int32(FMath::CeilToDouble(T.target.left))),
+				FString::Printf(TEXT("x%g"), T.target.streak()), FString::Printf(TEXT("%d"), M->TargetBest)};
+			const TCHAR* Lab[4] = {TEXT("POINTS"), TEXT("SECONDS"), TEXT("STREAK"), TEXT("BEST")};
+			const float BW = (IW - 3 * 8 * K) / 4;
+			for (int32 I = 0; I < 4; I++)
+			{
+				const float BX = X + PadX + I * (BW + 8 * K);
+				Round(Canvas, BX, Y, BW, 64 * K, 10 * K, Well);
+				Text(Canvas, Val[I], BX + BW / 2, Y + 4 * K, EF::HeadBlack, 30 * K, I == 0 ? Accent : White, 1);
+				Text(Canvas, Lab[I], BX + BW / 2, Y + 42 * K, EF::HeadX, 12 * K, Dim, 1, 1 * K);
+			}
+			Y += 72 * K;
+			for (const FString& L : Sub) { Text(Canvas, L, X + PadX, Y, EF::Body, 15 * K, Dim); Y += 20 * K; }
+			Y += 6 * K;
+		}
+		else
+		{
+			const pickle::FreePractice& F = *T.free;
+			Text(Canvas, F.kind == "serve" ? FString::Printf(TEXT("Serves in: %d"), F.ins) : FString::Printf(TEXT("Hits: %d · in: %d · sweet spot: %d"), F.hits, F.ins, F.perfect),
+				X + PadX, Y, EF::BodyBold, 17 * K, White);
+			Y += 28 * K;
+		}
+	}
+	for (const FString& L : FbL) { Text(Canvas, L, X + PadX, Y, bQuiz ? EF::BodySemi : EF::BodyBold, 17 * K, bQuiz ? White : bGood ? Good : bBad ? Bad : White); Y += 24 * K; }
+	if (FbL.Num()) Y += 8 * K;
+	if (bQuiz)
+	{
+		float Cx = X + PadX;
+		for (size_t I = 0; I < T.quiz.opts.size() && I < 4; I++) Cx += Chip(Cx, Y, UTF8_TO_TCHAR(T.quiz.opts[I].c_str()), DinkAct::TutQuiz + int32(I), false, 17 * K) + 8 * K;
+		Y += 46 * K;
+	}
+	// Skip / Play a match / Play again, Exit
+	float Cx = X + PadX; Y += 4 * K;
+	if (T.showSkip) Cx += Chip(Cx, Y, TEXT("Skip step"), DinkAct::TutSkip, false, 16 * K) + 8 * K;
+	if (T.showPlay) Cx += Chip(Cx, Y, TEXT("Play a match"), DinkAct::TutPlay, true, 16 * K) + 8 * K;
+	if (bTgt && T.target.over) Cx += Chip(Cx, Y, TEXT("Play again"), DinkAct::TutAgain, true, 16 * K) + 8 * K;
+	Chip(Cx, Y, UTF8_TO_TCHAR(T.exitLabel.c_str()), DinkAct::TutExit, false, 16 * K);
 }
