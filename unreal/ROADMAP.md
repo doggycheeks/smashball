@@ -98,9 +98,9 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [x] Signature moves (Super Strike laser, Freeze, Feather, Thunder, Moon, Banana) and the signature meter (Dec 13 2026: F, meter on the HUD, picked in Customize; no special effects yet)
 - [x] Doubles (4 players, rulebook rotation), best of 3 (Dec 9 2026: you + a computer partner)
 - [x] Game modes: King of the Court, Survival, Mini, rally scoring, Target Practice, free / rally practice (Dec 13 2026: Survival + rally scoring; Dec 14 2026: King of the Court, Mini, Target Practice, free practice with the ball machine)
-- [ ] Weather that changes the ball (wind, rain) and the looks that go with it (Dec 13 2026: rolled per match, the ball physics, light / fog moods, HUD badge with a wind arrow; rain streaks / floodlights / rain sound still to do)
+- [x] Weather that changes the ball (wind, rain) and the looks that go with it (Dec 13 2026: rolled per match, the ball physics, light / fog moods, HUD badge with a wind arrow; Dec 14 2026: rain streaks that lean with the wind, rain hiss, four floodlights + a dark sky at night)
 - [x] Tutorial (Dec 14 2026: the 10 lessons + the score-call quiz on PickleGame's tutorial, the ball machine model, the panel)
-- [ ] Local 2-player (split screen or shared camera), gamepads
+- [ ] Local 2-player (split screen or shared camera), gamepads (Dec 14 2026: gamepads done; local 2-player to do)
 
 ### Graphics (the reason to use Unreal)
 - [x] The real athlete: skeleton + clothes + shoes + hair from the glTF (Dec 9 2026; still to do: body-type morphs,
@@ -141,7 +141,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       vertex colour R = body part (colour per fan in the material, e.g. per-instance custom data on an instanced static
       mesh), shape key `cheer` = stand up + arms up (a static mesh drops morphs: bake the delta into a UV channel and play
       it with World Position Offset, like the browser's shader). Tutorial ball machine: assets/models/ballmachine.glb.
-- [ ] Cameras: rally camera, finale / cinematic (done Dec 9 2026, PickleGame directCamera), replays
+- [x] Cameras: rally camera, finale / cinematic (done Dec 9 2026, PickleGame directCamera), replays (Dec 14 2026: T between points + Watch replay on the results card, PickleGame replay.h)
 - [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
 
 ### Menus and progress

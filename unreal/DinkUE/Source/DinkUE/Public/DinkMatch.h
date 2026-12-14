@@ -13,7 +13,7 @@
 #include <vector>
 #include "pickle/swing.h"
 #include "DinkLook.h"
-namespace pickle { struct NetLink; class Json; struct Tutorial; }
+namespace pickle { struct NetLink; class Json; struct Tutorial; struct Replays; }
 #include "DinkMatch.generated.h"
 
 class UStaticMeshComponent;
@@ -39,7 +39,7 @@ enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, M
 // MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896,
+	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, Replay = 897,
 		Tut = 700, TutFeed = 710, TutQuiz = 720, TutSkip = 730, TutExit = 731, TutPlay = 732, TutAgain = 733, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
@@ -74,7 +74,7 @@ private:
 	double Acc = 0;
 	double BallScale = 1;
 	int32 CloseCam = -1;
-	FString ShotPath; double ShotAt = 6, QuitAt = -1; bool bShotDone = false;
+	FString ShotPath; double ShotAt = 6, QuitAt = -1, ReplayTestAt = -1; bool bShotDone = false;
 	FVector CamPos = FVector::ZeroVector; float CamX = 0;
 
 	UPROPERTY() TObjectPtr<USceneComponent> Root;
@@ -140,8 +140,20 @@ public:
 	void RankedRecord(int32& Elo, int32& Rank, int32& Games, bool& bPlacement, FString& Shield) const;
 	// weather (src/render/weather.js weatherPick): rolled per match, not in the tutorial / modes
 	FString WxId = TEXT("clear"); double WxX = 0, WxZ = 0, WxWet = 0;
-	struct FWxBase { float SunI = 0, SkyI = 0, FogDensity = 0, FogStart = 0; FLinearColor SunC, FogC; bool bFog = false, bOk = false; } WxBase;
+	struct FWxBase { float SunI = 0, SkyI = 0, FogDensity = 0, FogStart = 0, DomeI = 1; FLinearColor SunC, FogC; bool bFog = false, bOk = false; } WxBase;
 	void CaptureWxBase(); void ApplyWeather();
+	// weather.js: rain streaks (thin glowing boxes falling round the court, leaning with the wind), a rain hiss (noise
+	// made at runtime) and four floodlights at night
+	UPROPERTY() TObjectPtr<class UInstancedStaticMeshComponent> Rain;
+	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> Floods;
+	UPROPERTY() TObjectPtr<class UAudioComponent> Hiss;
+	struct FDrop { double X, Y, Z, V; }; TArray<FDrop> Drops;
+	void WxStep(float Dt);
+	// replays (src/render/replay.js, PickleGame replay): the last rally kept as snapshots; T between points or the
+	// results card's Watch replay plays it (slow motion, Space speed, arrows skip, T / Esc close)
+	TSharedPtr<pickle::Replays> Rep; double RepT = 0, RepTickStart = 0, RepSpan = 0;
+	bool RepOn() const; bool RepCan() const; bool RepHas() const;
+	std::vector<std::string> RepNames() const;
 	// progress (S.prof: xp, coins, played, won; the daily coin claim)
 	double Xp = 0; int32 Coins = 250, Played = 0, Won = 0, LastXp = 0, LastCoins = 0, LevelUp = 0; FString CoinDay;
 	static FString Today();

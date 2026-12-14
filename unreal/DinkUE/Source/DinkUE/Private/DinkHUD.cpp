@@ -16,6 +16,7 @@
 #include "pickle/game/career.h"
 #include "pickle/game/ranking.h"
 #include "pickle/game/tutorial.h"
+#include "pickle/game/replay.h"
 
 using namespace DinkUI;
 
@@ -744,6 +745,11 @@ void ADinkHUD::Results(ADinkMatch* M)
 	Skew(Canvas, SW / 2 + 10 * K, TY + 5 * K, BW, BH, 10, Shade, Shade, 9 * K);
 	Skew(Canvas, SW / 2 + 10 * K, TY, BW, BH, 10, WithA(White, Hv ? 0.26f : 0.16f), WithA(White, Hv ? 0.2f : 0.1f), 9 * K);
 	Text(Canvas, TEXT("LOBBY"), SW / 2 + 10 * K + BW / 2, TY + 12 * K, EF::HeadBlack, 26 * K, White, 1, 0.5f * K);
+	if (M->RepHas())
+	{   // replay.js: the results card's Watch replay (the last rally)
+		const float CW = Measure(TEXT("WATCH REPLAY"), EF::HeadX, 16 * K, 0.4f * K).X + 26 * K;
+		Chip(SW / 2 - CW / 2, TY + BH + 16 * K, TEXT("Watch replay"), DinkAct::Replay, false, 16 * K);
+	}
 }
 
 // ------------------------------------------------------------------ in a match: broadcast scoreboard, callout, bars
@@ -840,6 +846,7 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 			Text(Canvas, L >= 1 ? TEXT("FULL POWER") : TEXT("CHARGE"), SW / 2, Y - 30 * K, EF::HeadX, 20 * K, White, 1, 1 * K, 2 * K);
 		}
 	}
+	if (M->RepCan()) Text(Canvas, TEXT("T \u00b7 WATCH THAT RALLY AGAIN"), SW / 2, SH - 62 * K, EF::HeadX, 16 * K, Accent, 1, 1 * K, 2 * K);
 	Text(Canvas, TEXT("WASD move \u00b7 mouse aim \u00b7 hold / release click or Space to hit \u00b7 right-click power \u00b7 Q / E curve \u00b7 F signature \u00b7 Esc lobby"),
 		SW / 2, SH - 34 * K, EF::BodySemi, 15 * K, WithA(White, 0.8f), 1, 0, 1.5f * K);
 }
@@ -856,6 +863,7 @@ void ADinkHUD::DrawHUD()
 	Time = float(M->RealT);
 	{ float MX = -1, MY = -1; if (PlayerOwner && PlayerOwner->GetMousePosition(MX, MY)) Mouse = FVector2D(MX, MY); }
 
+	if (M->RepOn()) { ReplayHud(M); return; }
 	if (M->Phase == EDinkPhase::Playing) { InMatch(M); return; }
 	if (M->Phase == EDinkPhase::Over) { Results(M); return; }
 
@@ -986,4 +994,23 @@ void ADinkHUD::TutPanel(ADinkMatch* M)
 	if (T.showPlay) Cx += Chip(Cx, Y, TEXT("Play a match"), DinkAct::TutPlay, true, 16 * K) + 8 * K;
 	if (bTgt && T.target.over) Cx += Chip(Cx, Y, TEXT("Play again"), DinkAct::TutAgain, true, 16 * K) + 8 * K;
 	Chip(Cx, Y, UTF8_TO_TCHAR(T.exitLabel.c_str()), DinkAct::TutExit, false, 16 * K);
+}
+
+void ADinkHUD::ReplayHud(ADinkMatch* M)
+{
+	const pickle::ReplayBar B = M->Rep->bar();
+	const float Pulse = 0.8f + 0.2f * FMath::Sin(Time * 4);
+	Skew(Canvas, 28 * K, 29 * K, 200 * K, 52 * K, 10, Shade, Shade, 8 * K);
+	Skew(Canvas, 28 * K, 24 * K, 200 * K, 52 * K, 10, WithA(Pop, Pulse), WithA(Pop, Pulse), 8 * K);
+	Circle(Canvas, 54 * K, 50 * K, 8 * K, White, White);
+	Text(Canvas, TEXT("REPLAY"), 140 * K, 30 * K, EF::HeadBlack, 34 * K, White, 1, 1 * K);
+	const float W = FMath::Min(640 * K, SW * 0.8f), X = SW / 2 - W / 2, Y = SH - 104 * K;
+	Round(Canvas, X - 18 * K, Y - 52 * K, W + 36 * K, 100 * K, 14 * K, Hex(0x160f5a, 0.85f));
+	Text(Canvas, FString(UTF8_TO_TCHAR(B.why.c_str())).ToUpper(), X, Y - 42 * K, EF::HeadX, 18 * K, White, 0, 1 * K);
+	Text(Canvas, FString(UTF8_TO_TCHAR(B.speed.c_str())).ToUpper(), X + W, Y - 42 * K, EF::HeadX, 16 * K, Accent2, 2, 1 * K);
+	Round(Canvas, X, Y, W, 10 * K, 5 * K, Well);
+	Round(Canvas, X, Y, FMath::Max(10 * K, W * float(B.progress)), 10 * K, 5 * K, Accent);
+	Text(Canvas, TEXT("Space: speed · Left / Right: skip 1.5 s · T or Esc: close"), X, Y + 20 * K, EF::BodySemi, 14 * K, Dim);
+	const float CW = Measure(TEXT("CLOSE"), EF::HeadX, 14 * K, 0.4f * K).X + 26 * K;
+	Chip(X + W - CW, Y + 16 * K, TEXT("Close"), DinkAct::Replay, false, 14 * K);
 }

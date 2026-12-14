@@ -1,6 +1,19 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 - Unreal: weather looks, replays, gamepads (no version bump, Unreal only)
+- Weather: rain = 1800 additive streaks (700 on Low) in one instanced mesh that fall and lean with the wind, plus a rain
+  hiss (procedural pink noise, low-passed); night = four floodlight spot lights on poles round the court, a dark sky dome,
+  dark fog and a sky-light recapture (the dome stayed daylight-bright before). Dusk / fog / rain also dim the dome a little.
+- Replays (PickleGame `Replays`, the browser's replay.js): every offline rally is recorded; T between points or "Watch
+  replay" on the results card plays it from the replay camera with the REPLAY bar (why the point ended, speed, progress);
+  Space / Enter speed, arrows skip, T / Esc / a click on Close stops it. Test switch `-dinkreplayat=<s>`.
+- Gamepad: left stick / d-pad move, A hit (hold / release), X or RT power, LB / RB curve, Y signature; A / B in menus.
+- `Tools/import_audio_fx.py`: M_Glow now has "used with instanced static meshes" (without it the rain drew in the default
+  grey material). **On another machine re-run it** (`DINK_FX_ONLY=glow` is enough) to get the flag.
+- Files: unreal/DinkUE/Source/DinkUE/{Public,Private}/DinkMatch.*, DinkHUD.*, Tools/import_audio_fx.py, README, ROADMAP.
+- Don't undo: the M_Glow instanced-mesh flag (rain needs it).
+
 ## 2026-12-14 - Unreal: the tutorial, free practice with the ball machine, Target Practice (no version bump, Unreal only)
 - Roadmap batch: Practice now has Tutorial / Free practice / Rally practice; Game modes has a Target Practice tile. All run
   on PickleGame's `Tutorial` (the browser's tutorial.js + modes.js target game): cfg.tutorial, ctrl {human, machine}, the
