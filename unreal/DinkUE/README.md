@@ -18,7 +18,7 @@ It makes one level per map (`Content/Dink/Levels/L_<map>`: the court + the map's
 It also runs `Tools/import_athlete.py` (every garment / hair / shoe of athlete.glb as its own skeletal mesh, the clips,
 the paddles, the ball, under `Content/Dink/Chars` / `Content/Dink/Props`) and `Tools/export_rig.py` (the skeleton and
 clips as text, `Content/DinkRaw/athlete_rig.txt`, read by the C++ rig at start-up) and `Tools/import_audio_fx.py` (the
-game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` / `M_Ring` and the crowd's `M_Crowd`), and
+game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used by instanced meshes: the rain) / `M_Ring` and the crowd's `M_Crowd`), and
 `Tools/export_crowd.py` (the stadium / Wimbledon seats -> `Content/DinkRaw/crowd_<map>.txt`).
 `Content/` is generated: not committed. Without it the game falls back to the grey-box court.
 
@@ -36,6 +36,10 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` / `M_Ring` 
 - Hold and release the left button or Space: hit. The longer you hold, the harder (full at 0.7 s). On your serve the
   bar fills over 1.2 s; let go in the green zone for a perfect serve.
 - Right button: power shot. Q / E: curve. Esc: back to the title screen (Esc there quits).
+- T between points (or "Watch replay" on the results card): replay the last rally from the broadcast replay camera.
+  Space / Enter changes the speed, the arrows skip, T / Esc closes it.
+- Gamepad: left stick or d-pad moves, A holds / releases to hit, X or RT power, LB / RB curve, Y signature; in the
+  menus A = Enter and B = back.
 - Title and result screens (a panel on the left; click a button or press its key): 1-4 the computer (Rookie, Amateur,
   Pro, Legend), M the map (Random = a new map each match, like the browser game), C the court colours, F singles /
   doubles, B one game / best of 3, G graphics (High = every pixel of the window, Medium / Low draw fewer and TSR
@@ -86,7 +90,7 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` / `M_Ring` 
 `-dinkauto` (the computer plays both sides), `-dinkbot` (a test bot presses your keys: serves with a ~0.75 s hold,
 swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..3`, `-dinkshot=<png>`,
 `-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player), `-dinkdoubles`, `-dinkbo3`, `-dinkhost=<CODE>` / `-dinkjoin=<CODE>` (host / join a friend code at once),
-`-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
+`-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. `-dinkwx=rain|night|wind|...` forces the weather, `-dinkreplayat=<s>` opens the replay of the last rally at that many seconds. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```
 "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/DinkUE.uproject" \

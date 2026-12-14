@@ -1,6 +1,6 @@
 # Imports the game's sounds (unreal/assets/ue/audio/*.wav -> /Game/Dink/Audio; music_* / amb_* loop) and makes the
 # two effect materials the match draws with: M_Glow (unlit, additive: Color x Glow - the ball trail, hit sparks,
-# confetti), M_Ring (unlit, translucent: the landing marker's ring + dot on the 1 m basic plane, Color / Opacity) and
+# confetti, the rain streaks - also usable on instanced meshes), M_Ring (unlit, translucent: the landing marker's ring + dot on the 1 m basic plane, Color / Opacity) and
 # M_Crowd (the crowd fans: vertex colour R = the body part, coloured per instance from its custom data, like maps.js)
 # and M_Net (the net cords as a cut-out, like the browser's NetCord: alphaTest 0.35, two-sided; the glTF import's
 # translucent material drew the net as a solid dark panel).
@@ -70,6 +70,7 @@ def glow():
     m = fresh('M_Glow')
     m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_ADDITIVE)
     m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property('used_with_instanced_static_meshes', True)   # the rain streaks (one instanced mesh)
     c = node(m, unreal.MaterialExpressionVectorParameter, -500, 0, parameter_name='Color', default_value=unreal.LinearColor(1, 1, 1, 1))
     g = node(m, unreal.MaterialExpressionScalarParameter, -500, 200, parameter_name='Glow', default_value=1.0)
     mul = node(m, unreal.MaterialExpressionMultiply, -250, 0)

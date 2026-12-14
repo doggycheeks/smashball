@@ -22,6 +22,7 @@
 #include "pickle/game/ranked_flow.h"
 #include "pickle/game/ranking.h"
 #include "pickle/game/tutorial.h"
+#include "pickle/game/replay.h"
 #include "DinkNet.h"
 
 struct FDinkCam { pickle::CamState St; };
@@ -33,6 +34,11 @@ struct FDinkCam { pickle::CamState St; };
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "Kismet/GameplayStatics.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/StaticMesh.h"
@@ -417,6 +423,7 @@ void ADinkMatch::StartMatch()
 	SpeedMul = Sim.cfg.mini ? float(MINI.speed) : 1.f;
 	{ int32 T = 0; if (FParse::Value(FCommandLine::Get(), TEXT("dinktarget="), T) && T > 0) Match.target = Sim.cfg.target = T; }   // test switch: shorter games
 	RankedLines.Reset();
+	if (!Rep) Rep = MakeShared<Replays>(); else { Rep->stop(); Rep->reset(); }
 	Acc = 0; Winner = -1; Charge = FCharge(); Msg = FDinkMsg();
 	Phase = EDinkPhase::Playing;
 	if (IsOnline())
@@ -553,6 +560,11 @@ void ADinkMatch::TitleAction(int32 A)
 	else if (A == DinkAct::Tab + 0) { Screen = EDinkScreen::Multi; return; }
 	else if (A == DinkAct::Tab + 4) { Screen = EDinkScreen::Stats; return; }
 	else if (A >= DinkAct::Tab && A < DinkAct::Tab + 5) { Screen = EDinkScreen::Soon; SoonTab = A - DinkAct::Tab; return; }
+	else if (A == DinkAct::Replay)
+	{
+		if (RepHas() && Rep->start(Phase == EDinkPhase::Over, RepNames())) { Charge = FCharge(); UE_LOG(LogTemp, Display, TEXT("DINK replay start")); }
+		return;
+	}
 	else if (A >= DinkAct::Tut && A < DinkAct::Tut + 3) { TutStart(A - DinkAct::Tut); return; }
 	else if (A >= DinkAct::TutFeed && A < DinkAct::TutFeed + 7)
 		{ if (IsTut() && Tut->free) Tut->freePick(FREE_FEEDS[size_t(A - DinkAct::TutFeed)].first, FRnd); return; }
@@ -753,6 +765,19 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	auto Hit = [this, PC](const FKey& K) { return bBot ? BotKeys.Contains(K) && !BotPrev.Contains(K) : PC->WasInputKeyJustPressed(K); };
 	auto Up = [this, PC](const FKey& K) { return bBot ? !BotKeys.Contains(K) && BotPrev.Contains(K) : PC->WasInputKeyJustReleased(K); };
 
+	if (RepOn())
+	{   // replay.js keys while it plays: Space / Enter speed, arrows skip 1.5 s, T / Esc / P close (pad: A speed, B close)
+		const TPair<FKey, const char*> RK[] = {{EKeys::SpaceBar, "Space"}, {EKeys::Enter, "Enter"}, {EKeys::Gamepad_FaceButton_Bottom, "Space"},
+			{EKeys::Left, "ArrowLeft"}, {EKeys::Right, "ArrowRight"}, {EKeys::Gamepad_DPad_Left, "ArrowLeft"}, {EKeys::Gamepad_DPad_Right, "ArrowRight"},
+			{EKeys::T, "KeyT"}, {EKeys::Escape, "Escape"}, {EKeys::P, "KeyP"}, {EKeys::Gamepad_FaceButton_Right, "Escape"}};
+		for (const auto& R : RK) if (Hit(R.Key)) { if (Rep->key(R.Value)) { Charge = FCharge(); Sim.prevBall = Sim.ball; UE_LOG(LogTemp, Display, TEXT("DINK replay closed")); } break; }
+		if (Hit(EKeys::LeftMouseButton) && !bBot)
+		{   // the bar's Close chip
+			float X = 0, Y = 0;
+			if (ADinkHUD* H = Cast<ADinkHUD>(PC->GetHUD())) if (PC->GetMousePosition(X, Y) && H->ButtonAt(FVector2D(X, Y)) == DinkAct::Replay) { Rep->stop(); Charge = FCharge(); Sim.prevBall = Sim.ball; }
+		}
+		return;
+	}
 	if (Phase != EDinkPhase::Playing)
 	{
 		const FKey Nums[4] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
@@ -771,7 +796,7 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 			if (ADinkHUD* H = Cast<ADinkHUD>(PC->GetHUD())) if (PC->GetMousePosition(X, Y)) TitleAction(H->ButtonAt(FVector2D(X, Y)));
 		}
 		// Enter goes forward (lobby -> Play -> Quick match -> start; results -> rematch), Esc back
-		if (Hit(EKeys::Enter))
+		if (Hit(EKeys::Enter) || Hit(EKeys::Gamepad_FaceButton_Bottom))   // (a pad's A / B work like Enter / Esc)
 		{
 			if (Phase == EDinkPhase::Over) TitleAction(DinkAct::Rematch);
 			else if (Screen == EDinkScreen::Home) TitleAction(DinkAct::Go + int32(EDinkScreen::Play));
@@ -779,7 +804,7 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 			else if (Screen == EDinkScreen::Quick) TitleAction(DinkAct::Start);
 			else if (Screen == EDinkScreen::Multi && !Net) TitleAction(DinkAct::NetJoinA);
 		}
-		else if (Hit(EKeys::Escape))
+		else if (Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Right))
 		{
 			if (Phase == EDinkPhase::Over) TitleAction(DinkAct::Lobby);
 			else if (Screen != EDinkScreen::Home) TitleAction(DinkAct::Back);
@@ -787,16 +812,25 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 		return;
 	}
 	if (Hit(EKeys::Escape)) { TitleAction(DinkAct::Lobby); return; }
+	if (Hit(EKeys::T) && RepCan()) { TitleAction(DinkAct::Replay); return; }   // T between points: the last rally again
 	if (bAuto) return;
 
 	Athlete& Me = Sim.players[MyIdx];
 	Input& In = Sim.inputs[MyIdx];
 	const double Sg = MySide() == 0 ? 1 : -1;   // player 1 looks the other way down the court
 	// move: screen directions -> world (you look toward -z: right = +x, forward = -z)
-	const double R = (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0);
-	const double F = (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0);
+	double R = (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0);
+	double F = (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0);
+	if (!bBot && R == 0 && F == 0)
+	{   // a gamepad (main.js pollPads): the left stick past 0.22, or the d-pad
+		const double LX = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX), LY = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY);
+		if (FMath::Sqrt(LX * LX + LY * LY) > 0.22) { R = FMath::Clamp(LX, -1.0, 1.0); F = FMath::Clamp(LY, -1.0, 1.0); }
+		if (Down(EKeys::Gamepad_DPad_Up)) F = 1; if (Down(EKeys::Gamepad_DPad_Down)) F = -1;
+		if (Down(EKeys::Gamepad_DPad_Left)) R = -1; if (Down(EKeys::Gamepad_DPad_Right)) R = 1;
+	}
+	const bool bPadPower = Down(EKeys::Gamepad_FaceButton_Left) || Down(EKeys::Gamepad_RightTrigger);   // X / RT
 	In.mx = R * Sg; In.mz = -F * Sg;
-	if (Hit(EKeys::F)) { if (IsOnline() && MyIdx != 0) NetSend(Json::obj({{"k", "arm"}})); else In.arm = true; }   // signature move (sim.js sigUse: arms a full meter / Freeze stops the ball)
+	if (Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Top)) { if (IsOnline() && MyIdx != 0) NetSend(Json::obj({{"k", "arm"}})); else In.arm = true; }   // signature move (sim.js sigUse: arms a full meter / Freeze stops the ball)
 
 	// aim: the mouse ray onto the court (main.js mouseAim), then the rules' clamp (aimFor)
 	FVector O, Dir; XZ Aim{0, -HL / 2 * Sg};
@@ -822,10 +856,10 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	// hold to charge, release to swing (main.js chargeStart / chargeRelease / swingPressed)
 	if (!Charge.bOn)
 	{
-		for (const FKey& K : {EKeys::LeftMouseButton, EKeys::SpaceBar, EKeys::RightMouseButton})
+		for (const FKey& K : {EKeys::LeftMouseButton, EKeys::SpaceBar, EKeys::RightMouseButton, EKeys::Gamepad_FaceButton_Bottom})
 			if (Hit(K))
 			{
-				Charge.bOn = true; Charge.T0 = Sim.t; Charge.Key = K; Charge.bPower = K == EKeys::RightMouseButton;
+				Charge.bOn = true; Charge.T0 = Sim.t; Charge.Key = K; Charge.bPower = K == EKeys::RightMouseButton || (K == EKeys::Gamepad_FaceButton_Bottom && bPadPower);
 				Charge.bServe = Match.state == MState::Serve && Match.serverIdx == MyIdx;
 				if (Charge.bServe && IsOnline() && MyIdx == 0 && !bPeerReady && RealT < PeerReadyBy) { Charge = FCharge(); Toast(TEXT("Waiting for your friend to load in")); }
 				break;
@@ -834,8 +868,9 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	else if (Up(Charge.Key) || !Down(Charge.Key))
 	{
 		Mods M;
-		M.power = Charge.bPower || Down(EKeys::RightMouseButton);
+		M.power = Charge.bPower || Down(EKeys::RightMouseButton) || bPadPower;
 		M.curve = (Down(EKeys::E) ? 1 : 0) - (Down(EKeys::Q) ? 1 : 0);
+		if (M.curve == 0) M.curve = (Down(EKeys::Gamepad_RightShoulder) ? 1 : 0) - (Down(EKeys::Gamepad_LeftShoulder) ? 1 : 0);   // RB / LB
 		M.charge = FMath::Clamp<double>(ChargeLevel(), 0, 1);
 		if (IsOnline() && MyIdx != 0 && Link) NetSend(guestSwingMsg(*Link, FPlatformTime::Seconds() * 1000.0, M));   // the host replays it
 		else { In.swing = true; In.swingMods = M; if (IsTut()) Tut->onSwing(0); }
@@ -845,6 +880,7 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 
 void ADinkMatch::HandleEvents()
 {
+	const std::vector<std::string> RN = Rep && !IsOnline() && !Sim.events.empty() ? RepNames() : std::vector<std::string>();
 	auto Name = [this](int Side) { return Side == MySide() ? FString(TEXT("You")) : TeamName(Side); };
 	for (const Event& E : Sim.events)
 	{
@@ -855,6 +891,7 @@ void ADinkMatch::HandleEvents()
 			if (E.type == "hit" && E.num("side", 0) == 0) { HumanHits++; UE_LOG(LogTemp, Display, TEXT("DINK human hit %d"), HumanHits); }
 			continue;
 		}
+		if (Rep && !IsOnline()) Rep->onEvent(eventJson(E), RN);
 		if (FX) FX->OnEvent(E);
 		if (E.type == "hit" && Sim.lastContact)
 			Shake = shakeOnHit(Shake, Sim.lastContact->shot.power, Sim.lastContact->shot.type == Stroke::Overhead);
@@ -958,11 +995,13 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	double Tr = Sim.t - TICK + Alpha * TICK;
 	Clock.tickStart = Sim.t - TICK; Clock.span = 0;
 	if (IsOnline() && MyIdx != 0 && bGuestDrawn) { Tr = GRt; Clock.tickStart = GTickStart; Clock.span = GSpan; }
+	if (RepOn()) { Tr = RepT; Clock.tickStart = RepTickStart; Clock.span = RepSpan; }
 	const Ball& B0 = Sim.prevBall; const Ball& B1 = Sim.ball;
 	const V3 Bp{FMath::Lerp(B0.p.x, B1.p.x, Alpha), FMath::Lerp(B0.p.y, B1.p.y, Alpha), FMath::Lerp(B0.p.z, B1.p.z, Alpha)};
 	if (!Athletes.IsEmpty())
 	{
 		rig::Ctx Ctx; Ctx.state = stateName(Match.state); Ctx.live = Match.state == MState::Rally; Ctx.server = Match.serverIdx;
+		if (RepOn()) { Ctx.state = "rally"; Ctx.live = true; }
 		for (int I = 0; I < Athletes.Num() && I < (int)Sim.players.size(); I++) Athletes[I]->Pose(Sim.players[I], Tr, Bp, Dt, Ctx);
 	}
 	else
@@ -993,7 +1032,7 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	Shadow->SetWorldLocation(U({Bp.x, 0.0062, Bp.z}));
 	Shadow->SetWorldScale3D(FVector(Sr, Sr, 0.001));
 
-	const bool bShowAim = Phase == EDinkPhase::Playing && !bAuto &&
+	const bool bShowAim = Phase == EDinkPhase::Playing && !bAuto && !RepOn() &&
 		((Match.state == MState::Serve && Match.serverIdx == MyIdx) || Match.state == MState::Rally || Match.state == MState::Serving);
 	AimMark->SetVisibility(bShowAim);
 	if (bShowAim)
@@ -1011,7 +1050,8 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 		CamInput In;
 		for (const Athlete& A : Sim.players) { CamPlayer P; P.x = A.pos.x; P.z = A.pos.z; P.alt = A.alt; P.side = A.side; P.facing = A.facing; In.players.push_back(P); }
 		In.side = MySide(); In.idxs = {MyIdx}; In.localIdxs = {MyIdx};
-		In.finale = Phase == EDinkPhase::Over && Winner >= 0; In.finaleWinner = FMath::Max(0, Winner);
+		In.finale = Phase == EDinkPhase::Over && Winner >= 0 && !RepOn(); In.finaleWinner = FMath::Max(0, Winner);
+		In.replay = RepOn(); In.replayT = RepT; In.ball = Sim.ball.p;
 		In.rally = Match.state == MState::Rally; In.shots = Match.shots;
 		Shake = shakeDecay(Shake, Dt); In.shake = Shake;
 		const CamShot Sh = directCamera(CamDir->St, In, Dt, [] { return double(FMath::FRand()); });
@@ -1066,7 +1106,7 @@ void ADinkMatch::Tick(float Dt)
 	ReadInput(GetWorld()->GetFirstPlayerController());
 
 	double Alpha = 1;
-	if (Phase == EDinkPhase::Playing && Match.state != MState::Over)
+	if (Phase == EDinkPhase::Playing && Match.state != MState::Over && !RepOn())
 	{
 		Acc += FMath::Min(Dt, 0.1f) * SpeedMul;
 		int N = 0;
@@ -1098,6 +1138,15 @@ void ADinkMatch::Tick(float Dt)
 	if (bMapStyled && MapLevel && MapLevel->IsLevelVisible() && LastCourtS != COURT_S) ApplyCourtScale();   // Mini: shrink / restore the court
 	HandleEvents();
 	TutFrame(Dt);
+	if (Rep && !RepOn() && Phase == EDinkPhase::Playing && !IsOnline() && !IsTut()) Rep->tick("single", nullptr, 1, RepNames());   // replayTick
+	if (ReplayTestAt < 0) { double At = 0; ReplayTestAt = FParse::Value(FCommandLine::Get(), TEXT("dinkreplayat="), At) ? At : 0; }
+	if (ReplayTestAt > 0 && RealT >= ReplayTestAt) { ReplayTestAt = 0; TitleAction(DinkAct::Replay); }   // test switch: -dinkreplayat=<s>
+	if (RepOn())
+	{   // replayFrame: Sim shows the replay; the live match is put back when it closes
+		RepT = Rep->frame(FMath::Min(Dt, 0.1f)); RepTickStart = Clock.tickStart; RepSpan = Clock.span;
+		Sim.prevBall = Sim.ball; Alpha = 1;
+	}
+	WxStep(Dt);
 	Draw(Alpha, Dt);
 
 	// tests: -dinkshot=<file> [-dinkshotat=<s>] [-dinkquit=<s>]
@@ -1114,21 +1163,104 @@ void ADinkMatch::CaptureWxBase()
 	WxBase.SunI = Sun->Intensity; WxBase.SunC = Sun->LightColor; WxBase.SkyI = SkyLight->Intensity;
 	WxBase.bFog = Fog->IsVisible(); WxBase.FogDensity = Fog->FogDensity; WxBase.FogStart = Fog->StartDistance;
 	WxBase.FogC = Fog->FogInscatteringLuminance; WxBase.bOk = true;
+	WxBase.DomeI = 1;
+	if (SkyDome) if (UMaterialInstanceDynamic* MI = Cast<UMaterialInstanceDynamic>(SkyDome->GetMaterial(0))) MI->GetScalarParameterValue(FName(TEXT("Intensity")), WxBase.DomeI);
 }
 
-// weather.js weatherApply: light / sky / fog moods on top of the map (rain streaks and floodlights: later)
+// weather.js weatherApply: light / sky / fog moods on top of the map, rain streaks + hiss, night floodlights
 void ADinkMatch::ApplyWeather()
 {
+	// rain (weatherRain): 1800 streaks (700 on Low) in a box round the court, one instanced mesh
+	const bool bRain = WxId == TEXT("rain");
+	if (bRain && !Rain)
+	{
+		Rain = NewObject<UInstancedStaticMeshComponent>(this);
+		Rain->SetStaticMesh(MCube);
+		Rain->SetMobility(EComponentMobility::Movable);
+		Rain->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Rain->SetCastShadow(false);
+		Rain->RegisterComponent();
+		Rain->AttachToComponent(Root, FAttachmentTransformRules::KeepWorldTransform);
+		AddInstanceComponent(Rain);
+		UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_Glow.M_Glow"));
+		UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(Glow ? Glow : BaseMat.Get(), this);
+		MI->SetVectorParameterValue(TEXT("Color"), Hex(0xcfd8e6));
+		MI->SetScalarParameterValue(TEXT("Glow"), 1.2f);
+		Rain->SetMaterial(0, MI);
+	}
+	if (Rain) Rain->SetVisibility(bRain);
+	if (bRain)
+	{
+		const int32 N = Graphics == 2 ? 700 : 1800;
+		if (Drops.Num() != N)
+		{
+			Drops.SetNum(N); Rain->ClearInstances();
+			for (FDrop& D : Drops) { D = {(FMath::FRand() - 0.5) * 34, FMath::FRand() * 16.0, (FMath::FRand() - 0.5) * 40, 11 + FMath::FRand() * 4.0}; Rain->AddInstance(FTransform::Identity, true); }
+		}
+	}
+	// the rain hiss (weatherHiss): 2 s of pink-ish noise, low-passed at 3.2 kHz, looped
+	const float SndK = SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.5f : 0.f;
+	if (bRain && !Hiss && SndK > 0)
+	{
+		const int32 Rate = 44100, Len = Rate * 2;
+		TArray<uint8> Pcm; Pcm.SetNumUninitialized(Len * 2);
+		int16* D = reinterpret_cast<int16*>(Pcm.GetData());
+		float B0 = 0, B1 = 0, B2 = 0, Lp = 0; const float A = 1 - FMath::Exp(-2 * UE_PI * 3200 / Rate);
+		for (int32 I = 0; I < Len; I++)
+		{
+			const float W = FMath::FRand() * 2 - 1;
+			B0 = 0.997f * B0 + W * 0.029f; B1 = 0.985f * B1 + W * 0.032f; B2 = 0.95f * B2 + W * 0.048f;
+			Lp += A * ((B0 + B1 + B2 + W * 0.05f) * 0.5f - Lp);
+			D[I] = int16(FMath::Clamp(Lp * 32767.f * 0.9f, -32767.f, 32767.f));
+		}
+		USoundWaveProcedural* Wv = NewObject<USoundWaveProcedural>(this);
+		Wv->SetSampleRate(Rate); Wv->NumChannels = 1; Wv->Duration = INDEFINITELY_LOOPING_DURATION; Wv->bLooping = true;
+		Wv->OnSoundWaveProceduralUnderflow = FOnSoundWaveProceduralUnderflow::CreateLambda([Pcm](USoundWaveProcedural* W2, int32) { W2->QueueAudio(Pcm.GetData(), Pcm.Num()); });
+		Wv->QueueAudio(Pcm.GetData(), Pcm.Num());
+		Hiss = UGameplayStatics::SpawnSound2D(this, Wv, 0.8f * 0.7f * 0.32f * SndK, 1.f, 0.f, nullptr, false, false);   // volMaster x volAmb x the hiss
+		if (Hiss) Hiss->FadeIn(1.5f, 1.f);
+	}
+	else if (!bRain && Hiss) { Hiss->FadeOut(1.2f, 0.f); Hiss = nullptr; }
 	if (!WxBase.bOk || !Sun || !SkyLight || !Fog) return;
+	// night: floodlights on the four corners aimed at the court (two cast shadows on High), bright enough to light the
+	// court about like the day's sun
+	const bool bNight = WxId == TEXT("night");
+	if (bNight && Floods.IsEmpty())
+		for (int32 I = 0; I < 4; I++)
+		{
+			USpotLightComponent* L = NewObject<USpotLightComponent>(this);
+			L->SetMobility(EComponentMobility::Movable);
+			L->RegisterComponent();
+			L->AttachToComponent(Root, FAttachmentTransformRules::KeepWorldTransform);
+			AddInstanceComponent(L);
+			Floods.Add(L);
+		}
+	for (int32 I = 0; I < Floods.Num(); I++)
+	{
+		USpotLightComponent* L = Floods[I];
+		const double Sx = I % 2 ? 1 : -1, Sz = I < 2 ? -1 : 1;
+		const V3 P{Sx * (HW + 6), 13, Sz * (HL + 5)}, T{Sx * 0.6, 0, Sz * 1.2};
+		L->SetWorldLocation(U(P)); L->SetWorldRotation((U(T) - U(P)).Rotation());
+		L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(WxBase.SunI * 0.3f * 350.f);   // ~0.3 of the sun's lux at ~18.7 m
+		L->SetLightColor(FLinearColor(1.f, 0.95f, 0.87f));
+		L->SetInnerConeAngle(16.f); L->SetOuterConeAngle(35.5f); L->SetAttenuationRadius(6000.f);
+		L->SetCastShadows(I < 2 && Graphics == 0);
+		L->SetVisibility(bNight);
+	}
 	float SunK = 1, SkyK = 1; FLinearColor SunC = WxBase.SunC;
 	bool bFog = WxBase.bFog; float Dens = WxBase.FogDensity, Start = WxBase.FogStart; FLinearColor FogC = WxBase.FogC;
 	if (WxId == TEXT("dusk")) { SunK = 0.6f; SkyK = 0.55f; SunC = FLinearColor(1.f, 0.55f, 0.3f); }
-	else if (WxId == TEXT("night")) { SunK = 0.15f; SkyK = 0.3f; SunC = FLinearColor(0.6f, 0.7f, 1.f); }
+	else if (WxId == TEXT("night")) { SunK = 0.15f; SkyK = 0.3f; SunC = FLinearColor(0.6f, 0.7f, 1.f); bFog = true; Dens = 0.012f; Start = 3500.f; FogC = Hex(0x070b18); }
 	else if (WxId == TEXT("fog")) { SunK = 0.5f; SkyK = 0.8f; bFog = true; Dens = 0.035f; Start = 800.f; FogC = FLinearColor(0.55f, 0.58f, 0.62f); }
 	else if (WxId == TEXT("rain")) { SunK = 0.3f; SkyK = 0.6f; bFog = true; Dens = 0.02f; Start = 1500.f; FogC = FLinearColor(0.35f, 0.38f, 0.42f); }
 	Sun->SetIntensity(WxBase.SunI * SunK); Sun->SetLightColor(SunC);
 	SkyLight->SetIntensity(WxBase.SkyI * SkyK);
 	Fog->SetVisibility(bFog); Fog->SetFogDensity(Dens); Fog->SetStartDistance(Start); Fog->SetFogInscatteringColor(FogC);
+	// the photo sky (weather.js scene.background / backgroundIntensity): near black at night, dimmer at dusk and in rain
+	const float DomeK = WxId == TEXT("night") ? 0.04f : WxId == TEXT("rain") ? 0.45f : WxId == TEXT("dusk") ? 0.6f : WxId == TEXT("fog") ? 0.8f : 1.f;
+	if (SkyDome) if (UMaterialInstanceDynamic* MI = Cast<UMaterialInstanceDynamic>(SkyDome->GetMaterial(0))) MI->SetScalarParameterValue(TEXT("Intensity"), WxBase.DomeI * DomeK);
+	SkyLight->RecaptureSky();
+	UE_LOG(LogTemp, Display, TEXT("DINK weather %s sun %.2f sky %.2f floods %d"), *WxId, Sun->Intensity, SkyLight->Intensity, Floods.Num());
 }
 
 // Career -> a tour card: its first match not won yet (a finished tour replays its final)
@@ -1529,3 +1661,27 @@ FString ADinkMatch::HtmlText(const FString& H)
 	Out.ReplaceInline(TEXT("&amp;"), TEXT("&")); Out.ReplaceInline(TEXT("&lt;"), TEXT("<")); Out.ReplaceInline(TEXT("&gt;"), TEXT(">")); Out.ReplaceInline(TEXT("&#39;"), TEXT("'"));
 	return PlainText(Out);
 }
+
+// the rain streaks fall and lean with the wind (weatherUpdate)
+void ADinkMatch::WxStep(float Dt)
+{
+	if (!Rain || !Rain->IsVisible() || Drops.IsEmpty()) return;
+	const double D = FMath::Min(Dt, 0.1f), K = 0.045;   // streak length: velocity x ~45 ms
+	TArray<FTransform> Xf; Xf.SetNum(Drops.Num());
+	for (int32 I = 0; I < Drops.Num(); I++)
+	{
+		FDrop& P = Drops[I];
+		P.Y -= P.V * D; P.X += WxX * D; P.Z += WxZ * D;
+		if (P.Y < 0) { P.Y = 14 + FMath::FRand() * 3; P.X = (FMath::FRand() - 0.5) * 34; P.Z = (FMath::FRand() - 0.5) * 40; }
+		const V3 Dir{-WxX * K, P.V * K, -WxZ * K};
+		const double L = FMath::Sqrt(Dir.x * Dir.x + Dir.y * Dir.y + Dir.z * Dir.z);
+		Xf[I] = FTransform(UDir(Dir).Rotation(), U({P.X + Dir.x / 2, P.Y + Dir.y / 2, P.Z + Dir.z / 2}), FVector(L, 0.005, 0.005));
+	}
+	Rain->BatchUpdateInstancesTransforms(0, Xf, true, true);
+}
+
+// ------------------------------------------------------------------ replays
+bool ADinkMatch::RepOn() const { return Rep.IsValid() && Rep->on.has_value(); }
+bool ADinkMatch::RepCan() const { return Rep.IsValid() && !IsOnline() && !IsTut() && Rep->canNow("single", Phase == EDinkPhase::Playing); }
+bool ADinkMatch::RepHas() const { return Rep.IsValid() && !IsOnline() && !IsTut() && !Rep->on && (Rep->last.has_value() || Rep->cur.size() > 10); }
+std::vector<std::string> ADinkMatch::RepNames() const { std::vector<std::string> N; for (const FString& S : Names) N.push_back(TCHAR_TO_UTF8(*S)); return N; }
