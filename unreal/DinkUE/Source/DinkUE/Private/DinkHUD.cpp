@@ -25,6 +25,12 @@ namespace
 const FLinearColor Shade = Hex(0x0a0432, 0.45f);   // rgba(10,4,50,.45): the theme's drop shadows / 3D edges
 const FLinearColor Well = Hex(0x0c0830, 0.5f);     // --well
 FString Up(const FString& S) { return S.ToUpper(); }
+// packs.js LOCK_SVG: a small padlock, centred on (X, Y), S tall
+void Padlock(UCanvas* C, float X, float Y, float S, const FLinearColor& Col)
+{
+	Ring(C, X, Y - S * 0.12f, S * 0.24f, S * 0.27f, S * 0.11f, Col);
+	Round(C, X - S * 0.36f, Y - S * 0.06f, S * 0.72f, S * 0.54f, S * 0.12f, Col);
+}
 // the level of the match being played (career / Survival pick their own, not the quick match setting)
 FString MatchDiff()
 {
@@ -284,11 +290,14 @@ float ADinkHUD::PageHead(const FString& Title, int32 BackAct)
 
 void ADinkHUD::Section(const FString& Label, float X, float Y) { Text(Canvas, Up(Label), X, Y, EF::HeadX, 16 * K, Accent2, 0, 1 * K); }
 
-float ADinkHUD::Seg(float X, float Y, const TArray<FString>& Items, int32 On, int32 Act0, float MaxW)
+float ADinkHUD::Seg(float X, float Y, const TArray<FString>& Items, int32 On, int32 Act0, float MaxW, const TArray<bool>* Locked, int32 Try, bool bCompact)
 {
-	const float Px = 22 * K, PadX = 26 * K, BH = 46 * K, Gap = 4 * K, Pad = 7 * K;
+	const float Px = (bCompact ? 17 : 22) * K, PadX = (bCompact ? 17 : 26) * K, BH = (bCompact ? 36 : 46) * K, Gap = 4 * K, Pad = (bCompact ? 5 : 7) * K;
+	const float LockW = Px * 0.95f;
+	auto IsLocked = [&](int32 I) { return Locked && Locked->IsValidIndex(I) && (*Locked)[I]; };
 	// lay out the rows first (the venue picker wraps)
-	TArray<float> Wd; for (const FString& S : Items) Wd.Add(Measure(Up(S), EF::HeadX, Px, 0.4f * K).X + 2 * PadX);
+	TArray<float> Wd;
+	for (int32 I = 0; I < Items.Num(); I++) Wd.Add(Measure(Up(Items[I]), EF::HeadX, Px, 0.4f * K).X + 2 * PadX + (IsLocked(I) ? LockW : 0));
 	float Cx = 0, Rows = 1, RowW = 0, MaxRow = 0;
 	TArray<FVector2D> At;
 	for (int32 I = 0; I < Items.Num(); I++)
@@ -302,10 +311,14 @@ float ADinkHUD::Seg(float X, float Y, const TArray<FString>& Items, int32 On, in
 	for (int32 I = 0; I < Items.Num(); I++)
 	{
 		const float BX = X + Pad + 6 * K + At[I].X, BY = Y + Pad + At[I].Y;
-		const bool Sel = I == On, Hv = Button(BX, BY, Wd[I], BH, Act0 + I);
+		const bool Sel = I == On, Hv = Button(BX, BY, Wd[I], BH, Act0 + I), Lk = IsLocked(I), Tr = I == Try;
 		if (Sel) { Skew(Canvas, BX, BY + 4 * K, Wd[I], BH, 12, AccentD, AccentD, 7 * K); Skew(Canvas, BX, BY, Wd[I], BH, 12, Accent, Accent, 7 * K); }
+		else if (Tr) { Skew(Canvas, BX, BY, Wd[I], BH, 12, Pop, Pop, 7 * K); Skew(Canvas, BX + 2.5f * K, BY + 2.5f * K, Wd[I] - 5 * K, BH - 5 * K, 12, Hex(0x2a1460), Hex(0x2a1460), 5 * K); }
 		else if (Hv) Skew(Canvas, BX, BY, Wd[I], BH, 12, WithA(White, 0.1f), WithA(White, 0.1f), 7 * K);
-		Text(Canvas, Up(Items[I]), BX + Wd[I] / 2, BY + 11 * K, EF::HeadX, Px, Sel ? Ink : Hv ? White : Dim, 1, 0.4f * K);
+		const FLinearColor TC = Sel ? Ink : Tr || Hv ? White : Lk ? WithA(Dim, 0.6f) : Dim;
+		const float TX = BX + (Wd[I] + (Lk ? LockW : 0)) / 2;
+		if (Lk) Padlock(Canvas, BX + PadX + LockW * 0.3f, BY + BH / 2 + 1 * K, Px * 0.8f, Tr ? Pop : TC);
+		Text(Canvas, Up(Items[I]), TX, BY + (BH - Px) / 2 - 1 * K, EF::HeadX, Px, TC, 1, 0.4f * K);
 	}
 	return WH;
 }
@@ -409,15 +422,28 @@ void ADinkHUD::Customize(ADinkMatch* M)
 	float Y = PageHead(TEXT("Customize"), DinkAct::Back) - 18 * K;
 	const float X = 72 * K, MaxW = (M->StageRect.GetSize().X > 0 ? float(M->StageRect.Min.X) : SW * 0.6f) - X - 10 * K;
 	Y += Seg(X, Y, DinkCust::Categories(), M->CustCategory, DinkAct::CustCat, MaxW) + 22 * K;
+	const bool Compact = DinkCust::FieldsOf(M->CustCategory).Num() > 4;
+	float ToggleX = 0, ToggleH = 0;   // compact tabs put the on / off fields side by side
 	for (const int32 F : DinkCust::FieldsOf(M->CustCategory))
 	{
-		Section(DinkCust::FieldName(F), X, Y); Y += 24 * K;
+		if (Compact && DinkCust::Values(F).Num() == 2)
+		{
+			TArray<FString> L = {DinkCust::Label(F, 0), DinkCust::Label(F, 1)};
+			Section(DinkCust::FieldName(F), X + ToggleX, Y);
+			ToggleH = FMath::Max(ToggleH, 21 * K + Seg(X + ToggleX, Y + 21 * K, L, DinkCust::Values(F).IndexOfByKey(DinkCust::Get(M->MyLook, F)), DinkAct::CustSet + F * 100, MaxW, nullptr, -1, true));
+			ToggleX += 220 * K;
+			continue;
+		}
+		if (ToggleX > 0) { Y += ToggleH + 8 * K; ToggleX = ToggleH = 0; }
+		Section(DinkCust::FieldName(F), X, Y); Y += (Compact ? 21 : 24) * K;
 		const TArray<FString>& V = DinkCust::Values(F);
 		const int32 On = V.IndexOfByKey(DinkCust::Get(M->MyLook, F));
 		if (!DinkCust::IsColor(F))
 		{
-			TArray<FString> L; for (int32 I = 0; I < V.Num(); I++) L.Add(DinkCust::Label(F, I));
-			Y += Seg(X, Y, L, On, DinkAct::CustSet + F * 100, MaxW) + 18 * K;
+			TArray<FString> L; TArray<bool> Lk; bool Any = false;
+			for (int32 I = 0; I < V.Num(); I++) { L.Add(DinkCust::Label(F, I)); Lk.Add(!M->Owns(F, V[I])); Any |= Lk.Last(); }
+			const int32 Try = M->bTrying && M->TryF == F ? V.IndexOfByKey(M->TryV) : -1;
+			Y += Seg(X, Y, L, On, DinkAct::CustSet + F * 100, MaxW, Any ? &Lk : nullptr, Try, Compact) + (Compact ? 8 : 18) * K;
 			continue;
 		}
 		// colour swatches in a well
@@ -437,7 +463,9 @@ void ADinkHUD::Customize(ADinkMatch* M)
 		}
 		Y += Rows * Step + 2 * Pad + 14 * K;
 	}
-	if (M->CustCategory == 6) { Text(Canvas, DinkCust::SigAbout(M->MyLook.Sig), X, Y, EF::BodySemi, 16 * K, White); Y += 26 * K;
+	if (ToggleX > 0) Y += ToggleH + 14 * K;
+	if (M->bTrying) { Text(Canvas, TEXT("Trying on: locked items come from the Shop or ranked packs. Pick one you own to go back."), X, Y, EF::BodySemi, 15 * K, Pop); Y += 26 * K; }
+	if (M->CustCategory == DinkCust::SigCategory()) { Text(Canvas, DinkCust::SigAbout(M->MyLook.Sig), X, Y, EF::BodySemi, 16 * K, White); Y += 26 * K;
 		Text(Canvas, TEXT("Good hits and won points fill the meter; press F when it's full."), X, Y, EF::Body, 15 * K, Dim); Y += 30 * K; }
 	Text(Canvas, TEXT("Saved as you pick: your athlete wears it in every match."), X, FMath::Min(Y + 4 * K, SH - 40 * K), EF::Body, 15 * K, Dim);
 }

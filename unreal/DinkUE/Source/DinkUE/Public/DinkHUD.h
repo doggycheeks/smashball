@@ -45,7 +45,9 @@ private:
 	void ReplayHud(ADinkMatch* M);   // replay.js: the REPLAY tag + the bar (how the point ended, speed, progress)   // the tutorial / practice panel (index.html #tutPanel)
 	float Chip(float X, float Y, const FString& Label, int32 Act, bool bOn, float Px);   // a small button; returns its width
 	float PageHead(const FString& Title, int32 BackAct);   // Back chip + page title + its underline; returns the y below
-	float Seg(float X, float Y, const TArray<FString>& Items, int32 On, int32 Act0, float MaxW = 1e9f);   // a segmented picker; returns its height
+	// a segmented picker; returns its height. Locked: items drawn with a padlock (try-on only), Try: the item being tried on,
+	// Compact: smaller buttons (Customize tabs with many rows)
+	float Seg(float X, float Y, const TArray<FString>& Items, int32 On, int32 Act0, float MaxW = 1e9f, const TArray<bool>* Locked = nullptr, int32 Try = -1, bool bCompact = false);
 	void Section(const FString& Label, float X, float Y);
 	void BigButton(float X, float Y, float W, float H, const FString& Label, int32 Act, float Px);
 };

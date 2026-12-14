@@ -104,9 +104,11 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 
 ### Graphics (the reason to use Unreal)
 - [x] The real athlete: skeleton + clothes + shoes + hair from the glTF (Dec 9 2026; still to do: body-type morphs,
-      hats flattening hair, bottoms.glb / shoes.glb / cosmetics.glb pieces, Unreal skin / fabric materials)
+      hats flattening hair, bottoms.glb / shoes.glb pieces (cosmetics.glb done Dec 14 2026), Unreal skin / fabric materials)
 - [x] Animations: the existing clips + the browser's own IK, ported (hand on the paddle, reach, lunge, dive)
-- [ ] Customize (Dec 13 2026: body, hair, headwear, outfit, shoes, paddle shape / colours, signature; designs / accessories / patterns / skins to do): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
+- [ ] Customize (Dec 13 2026: body, hair, headwear, outfit, shoes, paddle shape / colours, signature; Dec 14 2026: accessories
+      (glasses, necklaces, earrings, watches, wristbands, sleeves), the fun hair styles and headwear, locked items with try-on;
+      designs / patterns / finishes / skins / the extra bottoms and shoes to do): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
       (the code-generated hair styles / hats / crown / glasses / jewellery are rigged Blender meshes since v2.24:
       assets/models/cosmetics.glb, built by blender/build_cosmetics.py)
 - [ ] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon (Wimbledon is built in Blender since v2.24.3:

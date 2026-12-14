@@ -10,6 +10,8 @@ struct FDinkLook
 {
 	FString Sig = TEXT("super");   // signature move (SIGS)
 	FString Shirt, Shorts, Skin, Headwear, HeadColor, Hair, HairColor, Top, Bottom, ShoeColor, PaddleColor, PaddleShape, GripColor;
+	// accessories (settings.js LOOK_DEF: glasses / chain / wristbands / sleeve / knees 'off', ears / watch '')
+	FString Glasses = TEXT("off"), Chain = TEXT("off"), Ears, Watch, Wristbands = TEXT("off"), Sleeve = TEXT("off"), Knees = TEXT("off");
 	double Height = 1;
 	static FDinkLook Player();     // LOOK_DEF
 	static FDinkLook Computer();   // AI_LOOK
@@ -21,8 +23,9 @@ struct FDinkLook
 // Customize (index.html #sCustom): the fields a player can change in the Unreal version, in categories
 namespace DinkCust
 {
-	enum EField : int32 { Skin, Height, Hair, HairColor, Headwear, HeadColor, Top, Shirt, Bottom, Shorts, Shoes, PaddleShape, PaddleColor, Grip, Signature, NumFields };
-	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Paddle, Signature
+	enum EField : int32 { Skin, Height, Hair, HairColor, Headwear, HeadColor, Top, Shirt, Bottom, Shorts, Shoes, PaddleShape, PaddleColor, Grip, Signature,
+		Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees, NumFields };
+	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Accessories, Paddle, Signature
 	DINKUE_API TArray<int32> FieldsOf(int32 Category);
 	DINKUE_API FString FieldName(int32 F);
 	DINKUE_API bool IsColor(int32 F);
@@ -32,5 +35,9 @@ namespace DinkCust
 	DINKUE_API void Set(FDinkLook& L, int32 F, const FString& V);
 	DINKUE_API const TCHAR* Key(int32 F);
 	DINKUE_API FString SigName(const FString& Id);                  // "Super Strike" ...
-	DINKUE_API FString SigAbout(const FString& Id);                           // its key in DinkSettings.txt
+	DINKUE_API FString SigAbout(const FString& Id);
+	DINKUE_API int32 SigCategory();                                 // the Signature tab's index
+	// shop / pack items (packs.js ids, e.g. "glasses:star"); "" = a value everyone has (the original styles)
+	DINKUE_API FString ItemId(int32 F, const FString& V);
+	DINKUE_API bool IsFree(const FString& Id);                      // packs.js FREE_ITEMS                           // its key in DinkSettings.txt
 }

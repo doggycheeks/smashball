@@ -76,6 +76,37 @@ def check_model(src, dst):
     return len(b.get('images', []))
 
 
+def check_cos_fit():
+    """cosmetics_fit.glb: one baked mesh per fitting shape key, positions = the source's base + that key's delta."""
+    a, ab = E.read_glb(os.path.join(SRC, 'models', 'cosmetics.glb'))
+    p = os.path.join(OUT, 'models', 'cosmetics_fit.glb')
+    if not ok(os.path.exists(p), 'missing cosmetics_fit.glb'): return 0
+    b, bb = E.read_glb(p)
+    want = {}
+    for n in a['nodes']:
+        if 'mesh' in n:
+            for ti, tn in enumerate((a['meshes'][n['mesh']].get('extras') or {}).get('targetNames', [])):
+                if E.FIT_RE.match(tn): want['%s__%s' % (n['name'], tn)] = (n, ti)
+    arm = next(n for n in b['nodes'] if n.get('name') == 'Armature')
+    got = {b['nodes'][c]['name']: b['nodes'][c] for c in arm['children'] if 'mesh' in b['nodes'][c]}
+    ok(sorted(got) == sorted(want), 'cosmetics_fit: meshes %s, want %s' % (sorted(set(got) ^ set(want)), len(want)))
+    for name, nb in got.items():
+        if name not in want: continue
+        na, ti = want[name]
+        ok(nb.get('skin') == na.get('skin'), name + ': skin changed')
+        pa, pb = a['meshes'][na['mesh']]['primitives'], b['meshes'][nb['mesh']]['primitives']
+        ok(len(pa) == len(pb), name + ': primitive count')
+        for qa, qb in zip(pa, pb):
+            base = E.accessor_floats(a, ab, qa['attributes']['POSITION'])
+            d = E.accessor_floats(a, ab, qa['targets'][ti]['POSITION'])
+            pos = E.accessor_floats(b, bb, qb['attributes']['POSITION'])
+            ok(len(pos) == len(base) and max(abs(x + y - z) for x, y, z in zip(base, d, pos)) < 1e-6, name + ': positions are not base + key')
+            ok('targets' not in qb and qb.get('material') == qa.get('material'), name + ': targets left / material changed')
+            for k in ('NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0'):
+                if k in qa['attributes']: ok(qb['attributes'].get(k) == qa['attributes'][k], name + ': ' + k + ' changed')
+    return len(got)
+
+
 def wav_frames(path):
     b = open(path, 'rb').read()
     p, align = 12, None
@@ -98,6 +129,7 @@ def main():
     n_img = 0
     for f in sorted(os.listdir(os.path.join(SRC, 'models'))):
         if f.endswith('.glb'): n_img += check_model(os.path.join(SRC, 'models', f), os.path.join(OUT, 'models', f))
+    n_fit = check_cos_fit()
 
     loops = E.audio_loops()
     n_aud = 0
@@ -135,7 +167,7 @@ def main():
     for f in man['core'] + [x for m in man['maps'].values() for x in m['files']]:
         ok(os.path.exists(os.path.join(OUT, f)), 'manifest names a missing file ' + f)
     ok(sorted(man['maps']) == sorted(json.load(open(os.path.join(SRC, 'maps.json')))['maps']), 'manifest maps differ from maps.json')
-    print('checked %d models (%d images), %d sounds, %d sky / lightmap files' % (len(man['models']), n_img, n_aud, n_tex))
+    print('checked %d models (%d images, %d fitted cosmetics), %d sounds, %d sky / lightmap files' % (len(man['models']), n_img, n_fit, n_aud, n_tex))
     for m in fails: print('FAIL', m)
     print('ALL OK' if not fails else '%d FAILED' % len(fails))
     return 1 if fails else 0

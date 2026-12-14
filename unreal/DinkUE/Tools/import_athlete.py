@@ -15,7 +15,8 @@ EAL = unreal.EditorAssetLibrary
 
 # skinned files (each garment its own skeletal mesh) and static ones
 SKINNED = [('athlete', '/Game/Dink/Chars/Athlete', True), ('bottoms', '/Game/Dink/Chars/Bottoms', False),
-           ('shoes', '/Game/Dink/Chars/Shoes', False), ('cosmetics', '/Game/Dink/Chars/Cosmetics', False)]
+           ('shoes', '/Game/Dink/Chars/Shoes', False), ('cosmetics', '/Game/Dink/Chars/Cosmetics', False),
+           ('cosmetics_fit', '/Game/Dink/Chars/CosmeticsFit', False)]   # (export_assets.py make_cos_fit: shape keys baked)
 STATIC = [('paddles', '/Game/Dink/Props/Paddles'), ('ball', '/Game/Dink/Props/Ball'),
           ('ballmachine', '/Game/Dink/Props/BallMachine'), ('crowd', '/Game/Dink/Props/Crowd')]
 
@@ -69,16 +70,18 @@ def import_file(glb, dest, pipe):
     mgr.wait_until_all_tasks_done(False)   # (the argument is "cancel")
 
 
-def run():
+def run(only=None):
     skel_a = pipeline('P_SkelAnims', True, True)
     skel = pipeline('P_Skel', True, False)
     stat = pipeline('P_Static', False, False)
     for name, dest, anims in SKINNED:
+        if only and name not in only: continue
         if EAL.does_directory_exist(dest):
             EAL.delete_directory(dest)
         import_file(os.path.join(UE, name + '.glb'), dest, skel_a if anims else skel)
         log('%s: %d assets' % (name, len(EAL.list_assets(dest, recursive=True))))
     for name, dest in STATIC:
+        if only and name not in only: continue
         if EAL.does_directory_exist(dest):
             EAL.delete_directory(dest)
         import_file(os.path.join(UE, name + '.glb'), dest, stat)
@@ -88,7 +91,7 @@ def run():
 
 if __name__ == '__main__':
     try:
-        run()
+        run([x for x in os.environ.get('DINK_ONLY', '').split(',') if x])   # DINK_ONLY=cosmetics_fit: just those files
     except Exception:
         log(traceback.format_exc())
     log('athlete done')

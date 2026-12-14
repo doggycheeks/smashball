@@ -71,7 +71,15 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   replays it: bones within 1e-7 m). Each frame its bone matrices are mapped onto a `UPoseableMeshComponent` body; the
   outfit follows it (leader pose). The paddle is drawn from the hand like world.js's applyPose. The looks are the
   browser's defaults (LOOK_DEF for you, AI_LOOK for the computer). Not yet: body-type morphs, hats flattening hair,
-  cosmetics, the extra bottoms / shoes, paddle patterns.
+  the extra bottoms / shoes, paddle patterns.
+- Cosmetics (cosmetics.glb, cosmetics.js cosApply's rules): fun hair, fun headwear, glasses, necklaces (one mesh per
+  top), earrings, watches and athlete.glb's sunglasses / wristbands / sleeve / knee sleeves, followers of the body like
+  the outfit. The shape keys the browser sets (hair_<style> on fun headwear and the crown, 'over' on watches) can't be
+  set on a leader-pose follower, so `unreal/tools/export_assets.py` also writes `cosmetics_fit.glb` (each such piece
+  baked at that key, '<name>__<key>'; checked by check_assets.py) and `Tools/import_athlete.py` imports it to
+  /Game/Dink/Chars/CosmeticsFit (`DINK_ONLY=cosmetics_fit` imports just that file). Items the website sells or gives
+  from packs (packs.js FREE_ITEMS = the free ones) show a padlock in Customize: a click tries them on (menu.js tryOn),
+  nothing is saved; owned items are `prog.items` in DinkSettings.txt.
 - `Source/DinkUE/Private/Game/PickleGame_*.cpp` compile `unreal/PickleGame` (the rest of the browser game's logic in
   C++) into the module the same way. Used so far: the sound cues (audio.js: which sound, gain, pitch, where), footsteps,
   music / ambience choice, and the camera director (fx.js directCamera: follow camera, long-rally camera, screen
@@ -94,7 +102,8 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
 `-dinkauto` (the computer plays both sides), `-dinkbot` (a test bot presses your keys: serves with a ~0.75 s hold,
 swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..3`, `-dinkshot=<png>`,
 `-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player), `-dinkdoubles`, `-dinkbo3`, `-dinkhost=<CODE>` / `-dinkjoin=<CODE>` (host / join a friend code at once),
-`-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. `-dinkwx=rain|night|wind|...` forces the weather, `-dinkreplayat=<s>` opens the replay of the last rally at that many seconds. `-dinkpick=899` starts local 2 players (with `-dinkbot` the bot plays both P1 and P2; `-dinkdoubles` for doubles), `-dinkscreen=local` opens its screen. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
+`-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. `-dinkwx=rain|night|wind|...` forces the weather, `-dinkreplayat=<s>` opens the replay of the last rally at that many seconds. `-dinkpick=899` starts local 2 players (with `-dinkbot` the bot plays both P1 and P2; `-dinkdoubles` for doubles), `-dinkscreen=local` opens its screen. `-dinklook=glasses:star+chain:pearls+hair:afro` dresses your athlete (look keys; a
+run with `-dinklook` or `-dinkpick` saves nothing), `-dinkcat=5` opens Customize -> Accessories. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```
 "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/DinkUE.uproject" \
