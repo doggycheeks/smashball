@@ -1,6 +1,27 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-13 - Unreal: online play with the website (friend codes, cross-play) (no version bump, Unreal only)
+- Owner: make multiplayer work between the app and the website. The app now joins the browser game's match server
+  (`GAME_SERVER`, room 'c' + CODE) and speaks the browser's messages (net.js / main.js: hello, start, st, ev, in, sw, arm,
+  ready, rematch, ping / pong) through PickleGame's netproto. Either side hosts: the host runs the match (player 0) and
+  sends 30 Hz snapshots + events; the guest (player 1) draws them with guestFrame and sends its inputs / swings.
+  Top bar -> Multiplayer: "Host a code" (shows the code) or type a friend's code + Join.
+- New: Private/DinkNet.{h,cpp} (WebSocket room client). DinkMatch.cpp: NetHost / NetJoin / NetPoll / NetOnMsg / GuestStart /
+  HostStartOnline, everything that assumed player 0 now uses MyIdx / MySide (controls mirrored for side 1, camera, aim,
+  serve, scoreboard, results, XP, coins 50 for an online win), the host waits for the guest's 'ready' (45 s cap) like
+  peersWaiting. A look from the website with styles the app lacks falls back per part (SafeLook).
+- Packaging: shipping Mac builds were sandboxed WITHOUT network access (engine default Sandbox.NoNet), so no socket could
+  open: DefaultEngine.ini now uses the engine's Sandbox.Client entitlements; package.sh stages the engine's cacert.pem
+  (Content/Certificates) for wss.
+- Tested: two app instances on the live server (packaged host + editor guest, 38 shots); website (dist/pickleball.html in
+  headless Chrome) <-> app both ways on a local relay.py (rallies, scores, hits both directions).
+- Gotchas: the app's 'ready' has no 'g' (the website host compares g with its own Sim.gen, which the app can't know -> it
+  waited 45 s); silence allowed is 60 s while either side loads (the website freezes while loading a map), 10 s in play.
+- Files: unreal/DinkUE/{Source/DinkUE/**, Config/DefaultEngine.ini, Config/DefaultGame.ini, package.sh, README.md},
+  unreal/ROADMAP.md. Browser untouched, no schema change, nothing to do in Supabase.
+- Don't undo: the Sandbox.Client entitlements (without them the app is offline), 'ready' without 'g'.
+
 ## 2026-12-13 - Unreal: more vibrant colours (no version bump, Unreal only)
 - Owner: colours looked flat, no contrast on some maps. Base grade in BeginPlay (DinkMatch.cpp): local exposure contrast
   scales 1.0 (Unreal's default 0.8 squeezed contrast), saturation 1.22, contrast 1.12, darker shadows, SSAO 0.65; per map

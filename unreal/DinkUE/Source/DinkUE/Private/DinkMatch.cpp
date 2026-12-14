@@ -16,6 +16,9 @@
 #include "pickle/game/shop.h"
 #include "pickle/game/survival.h"
 #include "pickle/game/career.h"
+#include "pickle/game/netproto.h"
+#include "pickle/game/matchflow.h"
+#include "DinkNet.h"
 
 struct FDinkCam { pickle::CamState St; };
 
@@ -44,6 +47,16 @@ using namespace pickle;
 
 namespace
 {
+// a look in the browser game's shape (settings.js LOOK_DEF keys), for the online hello / start messages
+Json LookToJson(const FDinkLook& L)
+{
+	auto S = [](const FString& V) { return Json(std::string(TCHAR_TO_UTF8(*V))); };
+	return Json::obj({{"skin", S(L.Skin)}, {"height", L.Height}, {"hair", S(L.Hair)}, {"hairColor", S(L.HairColor)},
+		{"headwear", S(L.Headwear)}, {"headColor", S(L.HeadColor)}, {"top", S(L.Top)}, {"shirt", S(L.Shirt)}, {"bottom", S(L.Bottom)},
+		{"shorts", S(L.Shorts)}, {"shoeColor", S(L.ShoeColor)}, {"paddleShape", S(L.PaddleShape)}, {"paddleColor", S(L.PaddleColor)},
+		{"gripColor", S(L.GripColor)}, {"sig", S(L.Sig)}});
+}
+
 const TCHAR* const DIFF_IDS[4] = {TEXT("easy"), TEXT("medium"), TEXT("hard"), TEXT("legend")};
 const TCHAR* const DIFF_NAMES[4] = {TEXT("Rookie"), TEXT("Amateur"), TEXT("Pro"), TEXT("Legend")};
 
@@ -237,7 +250,12 @@ void ADinkMatch::SetupPlayers()
 	for (int32 I = Pool.Num() - 1; I > 0; I--) Pool.Swap(I, FMath::RandRange(0, I));
 	const FDinkLook Me = MyLook, Ai = FDinkLook::Computer();
 	Looks.Reset(); Names.Reset();
-	if (ModeId == TEXT("career") && CareerLooks.Num() == (bDoubles ? 3 : 1))
+	if (IsOnline())
+	{   // you + your friend (the host is player 0)
+		if (MyIdx == 0) { Looks = {Me, PeerLook}; Names = {TEXT("You"), PeerName}; }
+		else { Looks = {PeerLook, Me}; Names = {PeerName, TEXT("You")}; }
+	}
+	else if (ModeId == TEXT("career") && CareerLooks.Num() == (bDoubles ? 3 : 1))
 	{   // careerOpts: the named rival(s) and, on a doubles tour, your partner
 		if (!bDoubles) { Looks = {Me, CareerLooks[0]}; Names = {TEXT("You"), CareerNames[0]}; }
 		else { Looks = {Me, CareerLooks[0], CareerLooks[2], CareerLooks[1]}; Names = {TEXT("You"), CareerNames[0], CareerNames[2], CareerNames[1]}; }
@@ -309,7 +327,11 @@ void ADinkMatch::BeginPlay()
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]);
 	SetupPlayers();
 	simInit(C, SimLooks(), std::vector<std::string>(Looks.Num(), "ai"));
-	if (bAuto || bBot) StartMatch();
+	FString NetT;   // test switches: -dinkhost=CODE / -dinkjoin=CODE (with -dinkserver=ws://127.0.0.1:8787 for a local match server)
+	if (FParse::Value(FCommandLine::Get(), TEXT("dinkhost="), NetT))
+	{ Screen = EDinkScreen::Multi; NetHost(); NetCode = FDinkNet::CleanCode(NetT); Net->Connect(TEXT("c") + NetCode); }
+	else if (FParse::Value(FCommandLine::Get(), TEXT("dinkjoin="), NetT)) { Screen = EDinkScreen::Multi; JoinText = NetT; NetJoin(); }
+	else if (bAuto || bBot) StartMatch();
 }
 
 void ADinkMatch::StartMatch()
@@ -340,7 +362,7 @@ void ADinkMatch::StartMatch()
 		{ C.rally = true; C.winBy = 1; C.target = SURV.target; C.bestOf = 1; C.diff = survivalDiff(SurvRound); SurvPlayed = SurvRound; }
 	// weather.js weatherPick: rolled for normal matches (not modes / tests); gym is always clear
 	WxId = TEXT("clear"); WxX = WxZ = WxWet = 0;
-	if (ModeId.IsEmpty() && !bAuto && !bBot)
+	if ((ModeId.IsEmpty() || IsOnline()) && !bAuto && !bBot)
 	{
 		const Json W = weatherPick(TCHAR_TO_UTF8(*MapId), [] { return double(FMath::FRand()); });
 		WxId = UTF8_TO_TCHAR(W["id"].toString().c_str()); WxX = W["wx"].toNumber(); WxZ = W["wz"].toNumber(); WxWet = W["wet"].toNumber();
@@ -350,15 +372,26 @@ void ADinkMatch::StartMatch()
 	ApplyWeather();
 	SetupPlayers();
 	std::vector<std::string> Ctrl(Looks.Num(), "ai"); if (!bAuto) Ctrl[0] = "human";
+	if (IsOnline()) Ctrl[1] = "remote";
 	simInit(C, SimLooks(), Ctrl);
 	Sim.inputs[0].assist = true;   // auto-move on (the browser game's default)
 	Acc = 0; Winner = -1; Charge = FCharge(); Msg = FDinkMsg();
 	Phase = EDinkPhase::Playing;
+	if (IsOnline())
+	{   // main.js startMatch('host'): the guest builds the same match from this
+		HostTickN = 0; bPeerReady = false; PeerReadyBy = RealT + 45;
+		Json W = Json::null();
+		if (WxId != TEXT("clear")) W = Json::obj({{"id", std::string(TCHAR_TO_UTF8(*WxId))}, {"wx", WxX}, {"wz", WxZ}, {"wet", WxWet}});
+		const Json Cf = Json::obj({{"diff", C.diff}, {"target", C.target}, {"bestOf", C.bestOf}, {"format", "singles"}, {"practice", false},
+			{"court", std::string(TCHAR_TO_UTF8(*CourtTheme))}, {"map", std::string(TCHAR_TO_UTF8(*MapId))}, {"tutorial", false}, {"weather", W}});
+		NetSend(Json::obj({{"k", "start"}, {"cfg", Cf}, {"look", LookToJson(MyLook)}, {"ball", "#f4d35e"}}));
+	}
 	HandleEvents();   // the first serveSetup
 }
 
 FString ADinkMatch::TeamName(int Side) const
 {
+	if (IsOnline()) return Side == MySide() ? FString(TEXT("You")) : PeerName;
 	if (Side == 1 && ModeId == TEXT("career") && !CareerTeam.IsEmpty()) return CareerTeam;
 	if (!bDoubles || Names.Num() < 4) return Side == 0 ? FString(TEXT("You")) : FString(TEXT("Computer"));
 	return Side == 0 ? TEXT("You & ") + Names[2] : Names[1] + TEXT(" & ") + Names[3];
@@ -425,6 +458,9 @@ void ADinkMatch::TitleAction(int32 A)
 		SaveSettings(); StartMatch(); return;
 	}
 	else if (A >= DinkAct::CareerGo && A < DinkAct::CareerGo + 5) { CareerGo(A - DinkAct::CareerGo); return; }
+	else if (A == DinkAct::NetHostA) { NetHost(); return; }
+	else if (A == DinkAct::NetJoinA) { NetJoin(); return; }
+	else if (A == DinkAct::NetCancel) { NetStop(TEXT("")); return; }
 	else if (A == DinkAct::PracGo) { ModeId = TEXT("practice"); SaveSettings(); StartMatch(); return; }
 	else if (A == DinkAct::Daily)
 	{
@@ -439,18 +475,25 @@ void ADinkMatch::TitleAction(int32 A)
 	else if (A >= DinkAct::CustCat && A < DinkAct::CustCat + 7) { CustCategory = A - DinkAct::CustCat; return; }
 	else if (A == DinkAct::Tab + 2) { Screen = EDinkScreen::Customize; return; }
 	else if (A == DinkAct::Tab + 1) { Screen = EDinkScreen::Practice; return; }
+	else if (A == DinkAct::Tab + 0) { Screen = EDinkScreen::Multi; return; }
 	else if (A == DinkAct::Tab + 4) { Screen = EDinkScreen::Stats; return; }
 	else if (A >= DinkAct::Tab && A < DinkAct::Tab + 5) { Screen = EDinkScreen::Soon; SoonTab = A - DinkAct::Tab; return; }
 	else if (A >= DinkAct::Soon) { Toast(TEXT("Coming to the Unreal version soon - Quick match is ready to play")); return; }
 	else if (A == DinkAct::Back)
 	{
+		if (Screen == EDinkScreen::Multi && Net) NetStop(TEXT(""));   // leaving stops hosting / joining
 		Screen = Screen == EDinkScreen::Quick ? EDinkScreen::Play : EDinkScreen::Home;
 		return;
 	}
 	else if (A == DinkAct::Rematch && ModeId == TEXT("career") && Winner == 0 && !bCareerNext)
 		{ TitleAction(DinkAct::Lobby); Screen = EDinkScreen::Career; return; }   // the tour is won: back to the tours
+	else if (A == DinkAct::Rematch && IsOnline())
+	{   // the host starts the next match; a guest asks for it (main.js: k 'rematch')
+		if (MyIdx == 0) StartMatch(); else { NetSend(Json::obj({{"k", "rematch"}})); Toast(TEXT("Asked the host for a rematch")); }
+		return;
+	}
 	else if (A == DinkAct::Start || A == DinkAct::Rematch) { if (A == DinkAct::Start) ModeId.Empty(); SaveSettings(); StartMatch(); return; }
-	else if (A == DinkAct::Lobby) { WxId = TEXT("clear"); ApplyWeather(); if (ModeId == TEXT("career")) { bDoubles = bPrevDoubles; ModeId.Empty(); CareerT = -1; } Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
+	else if (A == DinkAct::Lobby) { if (IsOnline()) { NetStop(TEXT("")); return; } WxId = TEXT("clear"); ApplyWeather(); if (ModeId == TEXT("career")) { bDoubles = bPrevDoubles; ModeId.Empty(); CareerT = -1; } Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
 	else if (A == DinkAct::Quit) { SaveSettings(); UKismetSystemLibrary::QuitGame(GetWorld(), GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false); return; }
 	SaveSettings();
 }
@@ -461,7 +504,7 @@ void ADinkMatch::SaveSettings() const
 {
 	if (bAuto || bBot) return;   // test runs never touch the player's choices
 	FString Txt = FString::Printf(TEXT("diff=%d\nmap=%s\ncourt=%s\ndoubles=%d\nbestof=%d\ngraphics=%d\nsound=%d\n"),
-		DiffIndex, *MapChoice, *CourtTheme, (ModeId == TEXT("career") ? bPrevDoubles : bDoubles) ? 1 : 0, BestOf, Graphics, SoundLevel);
+		DiffIndex, *MapChoice, *CourtTheme, (ModeId == TEXT("career") || IsOnline() ? bPrevDoubles : bDoubles) ? 1 : 0, BestOf, Graphics, SoundLevel);
 	Txt += TEXT("career.done=") + FString::Join(CareerDone, TEXT(",")) + TEXT("\ncareer.trophies=") + FString::Join(Trophies, TEXT(",")) + TEXT("\n");
 	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
@@ -614,7 +657,14 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	if (Phase != EDinkPhase::Playing)
 	{
 		const FKey Nums[4] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
-		for (int I = 0; I < 4; I++) if (Hit(Nums[I])) TitleAction(DinkAct::Diff0 + I);
+		if (Screen == EDinkScreen::Multi && Phase == EDinkPhase::Title)
+		{   // typing a friend's code (letters + digits; the difficulty keys are off here)
+			static const TCHAR* DIG[10] = {TEXT("Zero"), TEXT("One"), TEXT("Two"), TEXT("Three"), TEXT("Four"), TEXT("Five"), TEXT("Six"), TEXT("Seven"), TEXT("Eight"), TEXT("Nine")};
+			for (TCHAR Ch = 'A'; Ch <= 'Z'; Ch++) if (Hit(FKey(FName(*FString::Chr(Ch)))) && JoinText.Len() < 6) JoinText.AppendChar(Ch);
+			for (int I = 0; I < 10; I++) if (Hit(FKey(FName(DIG[I]))) && JoinText.Len() < 6) JoinText.AppendChar(TCHAR('0' + I));
+			if (Hit(EKeys::BackSpace) && JoinText.Len()) JoinText.LeftChopInline(1);
+		}
+		else for (int I = 0; I < 4; I++) if (Hit(Nums[I])) TitleAction(DinkAct::Diff0 + I);
 		if (Hit(EKeys::LeftMouseButton) && !bBot)
 		{
 			// a click on one of the menus' buttons (DinkHUD draws them and remembers where)
@@ -628,6 +678,7 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 			else if (Screen == EDinkScreen::Home) TitleAction(DinkAct::Go + int32(EDinkScreen::Play));
 			else if (Screen == EDinkScreen::Play) TitleAction(DinkAct::Go + int32(EDinkScreen::Quick));
 			else if (Screen == EDinkScreen::Quick) TitleAction(DinkAct::Start);
+			else if (Screen == EDinkScreen::Multi && !Net) TitleAction(DinkAct::NetJoinA);
 		}
 		else if (Hit(EKeys::Escape))
 		{
@@ -639,23 +690,24 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	if (Hit(EKeys::Escape)) { TitleAction(DinkAct::Lobby); return; }
 	if (bAuto) return;
 
-	Athlete& Me = Sim.players[0];
-	Input& In = Sim.inputs[0];
+	Athlete& Me = Sim.players[MyIdx];
+	Input& In = Sim.inputs[MyIdx];
+	const double Sg = MySide() == 0 ? 1 : -1;   // player 1 looks the other way down the court
 	// move: screen directions -> world (you look toward -z: right = +x, forward = -z)
 	const double R = (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0);
 	const double F = (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0);
-	In.mx = R; In.mz = -F;
-	if (Hit(EKeys::F)) In.arm = true;   // signature move (sim.js sigUse: arms a full meter / Freeze stops the ball)
+	In.mx = R * Sg; In.mz = -F * Sg;
+	if (Hit(EKeys::F)) { if (IsOnline() && MyIdx != 0) NetSend(Json::obj({{"k", "arm"}})); else In.arm = true; }   // signature move (sim.js sigUse: arms a full meter / Freeze stops the ball)
 
 	// aim: the mouse ray onto the court (main.js mouseAim), then the rules' clamp (aimFor)
-	FVector O, Dir; XZ Aim{0, -HL / 2};
+	FVector O, Dir; XZ Aim{0, -HL / 2 * Sg};
 	if (!bBot && PC->DeprojectMousePositionToWorld(O, Dir) && Dir.Z < -1e-4)
 	{
 		const FVector Hit3 = O + Dir * (-O.Z / Dir.Z);
 		const double X = Hit3.Y / 100.0, Z = -Hit3.X / 100.0;
-		Aim = {FMath::Clamp(X, -HW - 1, HW + 1), -FMath::Clamp(-Z, 0.3, HL + 1)};
+		Aim = {FMath::Clamp(X, -HW - 1, HW + 1), -Sg * FMath::Clamp(-Z * Sg, 0.3, HL + 1)};
 	}
-	const bool bServing = (Match.state == MState::Serve || Match.state == MState::Serving) && Match.serverIdx == 0;
+	const bool bServing = (Match.state == MState::Serve || Match.state == MState::Serving) && Match.serverIdx == MyIdx;
 	In.aim = clampAim(Me, Aim, bServing, Match.serverX);
 
 	// hold to charge, release to swing (main.js chargeStart / chargeRelease / swingPressed)
@@ -665,7 +717,8 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 			if (Hit(K))
 			{
 				Charge.bOn = true; Charge.T0 = Sim.t; Charge.Key = K; Charge.bPower = K == EKeys::RightMouseButton;
-				Charge.bServe = Match.state == MState::Serve && Match.serverIdx == 0;
+				Charge.bServe = Match.state == MState::Serve && Match.serverIdx == MyIdx;
+				if (Charge.bServe && IsOnline() && MyIdx == 0 && !bPeerReady && RealT < PeerReadyBy) { Charge = FCharge(); Toast(TEXT("Waiting for your friend to load in")); }
 				break;
 			}
 	}
@@ -675,19 +728,22 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 		M.power = Charge.bPower || Down(EKeys::RightMouseButton);
 		M.curve = (Down(EKeys::E) ? 1 : 0) - (Down(EKeys::Q) ? 1 : 0);
 		M.charge = FMath::Clamp<double>(ChargeLevel(), 0, 1);
-		In.swing = true; In.swingMods = M;
+		if (IsOnline() && MyIdx != 0 && Link) NetSend(guestSwingMsg(*Link, FPlatformTime::Seconds() * 1000.0, M));   // the host replays it
+		else { In.swing = true; In.swingMods = M; }
 		Charge = FCharge();
 	}
 }
 
 void ADinkMatch::HandleEvents()
 {
-	auto Name = [this](int Side) { return Side == 0 ? FString(TEXT("You")) : TeamName(1); };
+	auto Name = [this](int Side) { return Side == MySide() ? FString(TEXT("You")) : TeamName(Side); };
 	for (const Event& E : Sim.events)
 	{
 		if (FX) FX->OnEvent(E);
 		if (E.type == "hit" && Sim.lastContact)
 			Shake = shakeOnHit(Shake, Sim.lastContact->shot.power, Sim.lastContact->shot.type == Stroke::Overhead);
+		else if (E.type == "hit" && E.n.count("power"))   // an online guest: the host's hit, power from its info
+			Shake = shakeOnHit(Shake, E.n.at("power"), E.s.count("stroke") && E.s.at("stroke") == "overhead");
 		// the athletes' reactions (main.js: the other side's split step on a hit; celebrate / disappoint on a point)
 		{
 			const int NA = FMath::Min(Athletes.Num(), (int)Sim.players.size());
@@ -699,7 +755,7 @@ void ADinkMatch::HandleEvents()
 		if (E.type == "serveSetup")
 		{
 			const int Sv = E.num("server", 0), Svi = E.num("serverIdx", Sv);
-			const bool Mine = Svi == 0 && !bAuto;
+			const bool Mine = Svi == MyIdx && !bAuto;
 			const bool Mp = Match.score[Sv] >= Match.target - 1 && Match.score[Sv] - Match.score[1 - Sv] >= 1;
 			const bool LastGame = Match.games[Sv] + 1 >= (Match.bestOf + 1) / 2;
 			const FString Who = Names.IsValidIndex(Svi) ? Names[Svi].ToUpper() : FString(TEXT("COMPUTER"));
@@ -713,16 +769,17 @@ void ADinkMatch::HandleEvents()
 			auto S = E.s.find("reason"), Sub = E.s.find("sub");
 			FString Reason = S != E.s.end() ? UTF8_TO_TCHAR(S->second.c_str()) : TEXT("POINT");
 			FString Line = Sub != E.s.end() && !Sub->second.empty() ? FString(UTF8_TO_TCHAR(Sub->second.c_str())) + TEXT(" - ") : FString();
-			Line += E.num("sideOut", 0) ? TEXT("Side out - ") + Name(W) + (W == 0 ? TEXT(" serve") : TEXT(" serves")) : TEXT("Point to ") + Name(W);
-			Say(Reason, Line, W == 0 ? FLinearColor(0.45f, 1.f, 0.45f) : FLinearColor(1.f, 0.4f, 0.4f));
+			Line += E.num("sideOut", 0) ? TEXT("Side out - ") + Name(W) + (W == MySide() ? TEXT(" serve") : TEXT(" serves")) : TEXT("Point to ") + Name(W);
+			Say(Reason, Line, W == MySide() ? FLinearColor(0.45f, 1.f, 0.45f) : FLinearColor(1.f, 0.4f, 0.4f));
 			if (E.num("gameWon", -1) >= 0 && !E.num("final", 0))
 				Say(FString::Printf(TEXT("GAME %d - %s"), Match.games[0] + Match.games[1], *Name(E.num("gameWon", 0)).ToUpper()),
 					FString::Printf(TEXT("Games %d-%d - best of %d"), Match.games[0], Match.games[1], Match.bestOf), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
-			if (E.num("final", 0)) Say(TEXT("GAME!"), Name(W) + (W == 0 ? TEXT(" win the match") : TEXT(" wins the match")), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
+			if (E.num("final", 0)) Say(TEXT("GAME!"), Name(W) + (W == MySide() ? TEXT(" win the match") : TEXT(" wins the match")), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
 			UE_LOG(LogTemp, Display, TEXT("DINK rallyEnd winner=%d reason=%s score %d-%d"), W, *Reason, Match.score[0], Match.score[1]);
 		}
-		else if (E.type == "hit" && E.num("idx", E.num("side")) == 0 && !bAuto) { HumanHits++; UE_LOG(LogTemp, Display, TEXT("DINK human hit %d"), HumanHits); }
-		else if (E.type == "netcord") Say(TEXT("NET CORD"), TEXT("still in play"), FLinearColor::White, 1.2);
+		else if (E.type == "hit" && E.num("idx", E.num("side")) == MyIdx && !bAuto) { HumanHits++; UE_LOG(LogTemp, Display, TEXT("DINK human hit %d"), HumanHits); }
+		if (E.type == "hit" && IsOnline()) UE_LOG(LogTemp, Display, TEXT("DINK online hit idx=%d"), E.num("idx", E.num("side")));
+		if (E.type == "netcord") Say(TEXT("NET CORD"), TEXT("still in play"), FLinearColor::White, 1.2);
 		else if (E.type == "gameOver")
 		{
 			Winner = E.num("winner", 0);
@@ -730,13 +787,13 @@ void ADinkMatch::HandleEvents()
 			if (!bAuto && !bBot)
 			{
 				// profile.js profileMatchEnd (XP) + shop.js coinsForMatch (coins for a win: more for a harder computer)
-				const bool bWon = Winner == 0; const std::string D = Sim.cfg.diff;
+				const bool bWon = Winner == MySide(); const std::string D = Sim.cfg.diff;
 				const int Bonus = D == "medium" ? 20 : D == "hard" ? 40 : D == "easy" ? 0 : 60;
 				const int Before = levelOf(Xp).level;
-				LastXp = 60 + 5 * FMath::Min(30, Match.score[0]) + (bWon ? 80 : 0) + Bonus;
+				LastXp = 60 + 5 * FMath::Min(30, Match.score[MySide()]) + (bWon ? 80 : 0) + Bonus;
 				Xp += LastXp; Played++; if (bWon) Won++;
 				LevelUp = levelOf(Xp).level - Before;
-				LastCoins = bWon ? coinWin(D.rfind("surv", 0) == 0 ? "legend" : D) : 0; Coins += LastCoins;
+				LastCoins = bWon ? (IsOnline() ? 50 : coinWin(D.rfind("surv", 0) == 0 ? "legend" : D)) : 0; Coins += LastCoins;   // COIN_ONLINE 50
 				if (ModeId == TEXT("career") && PlayedT >= 0)
 				{
 					Json Car = Json::obj({{"done", Json::array()}, {"trophies", Json::array()}});
@@ -763,8 +820,9 @@ void ADinkMatch::HandleEvents()
 void ADinkMatch::Draw(double Alpha, float Dt)
 {
 	// main.js render(): draw between the last two ticks; poses are evaluated at that time
-	const double Tr = Sim.t - TICK + Alpha * TICK;
+	double Tr = Sim.t - TICK + Alpha * TICK;
 	Clock.tickStart = Sim.t - TICK; Clock.span = 0;
+	if (IsOnline() && MyIdx != 0 && bGuestDrawn) { Tr = GRt; Clock.tickStart = GTickStart; Clock.span = GSpan; }
 	const Ball& B0 = Sim.prevBall; const Ball& B1 = Sim.ball;
 	const V3 Bp{FMath::Lerp(B0.p.x, B1.p.x, Alpha), FMath::Lerp(B0.p.y, B1.p.y, Alpha), FMath::Lerp(B0.p.z, B1.p.z, Alpha)};
 	if (!Athletes.IsEmpty())
@@ -801,11 +859,11 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	Shadow->SetWorldScale3D(FVector(Sr, Sr, 0.001));
 
 	const bool bShowAim = Phase == EDinkPhase::Playing && !bAuto &&
-		((Match.state == MState::Serve && Match.serverIdx == 0) || Match.state == MState::Rally || Match.state == MState::Serving);
+		((Match.state == MState::Serve && Match.serverIdx == MyIdx) || Match.state == MState::Rally || Match.state == MState::Serving);
 	AimMark->SetVisibility(bShowAim);
 	if (bShowAim)
 	{
-		const XZ& Am = Sim.inputs[0].aim;
+		const XZ& Am = Sim.inputs[MyIdx].aim;
 		AimMark->SetWorldLocation(U({Am.x, 0.0065, Am.z}));
 		AimMark->SetWorldScale3D(FVector(0.34, 0.34, 0.001));
 	}
@@ -817,7 +875,7 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	{
 		CamInput In;
 		for (const Athlete& A : Sim.players) { CamPlayer P; P.x = A.pos.x; P.z = A.pos.z; P.alt = A.alt; P.side = A.side; P.facing = A.facing; In.players.push_back(P); }
-		In.side = 0; In.idxs = {0}; In.localIdxs = {0};
+		In.side = MySide(); In.idxs = {MyIdx}; In.localIdxs = {MyIdx};
 		In.finale = Phase == EDinkPhase::Over && Winner >= 0; In.finaleWinner = FMath::Max(0, Winner);
 		In.rally = Match.state == MState::Rally; In.shots = Match.shots;
 		Shake = shakeDecay(Shake, Dt); In.shake = Shake;
@@ -845,17 +903,18 @@ void ADinkMatch::BotStep()
 {
 	BotPrev = BotKeys;
 	if (Phase != EDinkPhase::Playing || Sim.players.empty()) { BotKeys.Reset(); return; }
-	const Athlete& Me = Sim.players[0]; const pickle::Ball& B = Sim.ball;
-	const bool MyServe = Match.state == MState::Serve && Match.serverIdx == 0;
-	const bool Coming = (Match.state == MState::Rally || Match.state == MState::Serving) && B.v.z > 0 && B.p.z > -0.5 &&
+	const Athlete& Me = Sim.players[MyIdx]; const pickle::Ball& B = Sim.ball;
+	const double Sg = MySide() == 0 ? 1 : -1;
+	const bool MyServe = Match.state == MState::Serve && Match.serverIdx == MyIdx;
+	const bool Coming = (Match.state == MState::Rally || Match.state == MState::Serving) && B.v.z * Sg > 0 && B.p.z * Sg > -0.5 &&
 		FMath::Sqrt(FMath::Square(B.p.x - Me.pos.x) + FMath::Square(B.p.z - Me.pos.z)) < 3.2;
 	if (BotKeys.Contains(EKeys::SpaceBar))
 	{
-		if (Sim.t - BotHold >= (Charge.bServe ? 0.75 : 0.22)) BotKeys.Remove(EKeys::SpaceBar);
+		if (RealT - BotHold >= (Charge.bServe ? 0.75 : 0.22)) BotKeys.Remove(EKeys::SpaceBar);
 	}
 	else if (MyServe || Coming)
 	{
-		if (!Charge.bOn && Me.swingCd <= 0 && !swingActive(Me.swing, Sim.t)) { BotKeys.Add(EKeys::SpaceBar); BotHold = Sim.t; }
+		if (!Charge.bOn && Me.swingCd <= 0 && !swingActive(Me.swing, Sim.t)) { BotKeys.Add(EKeys::SpaceBar); BotHold = RealT; }
 	}
 }
 
@@ -876,9 +935,29 @@ void ADinkMatch::Tick(float Dt)
 	{
 		Acc += FMath::Min(Dt, 0.1f);
 		int N = 0;
-		while (Acc >= TICK && N < 15) { simTick(); Acc -= TICK; N++; }
+		const bool bHostNet = IsOnline() && MyIdx == 0 && Net;
+		if (bHostNet && !bPeerReady && RealT < PeerReadyBy) Acc = 0;   // main.js peersWaiting: the match waits for your friend to load
+		if (IsOnline() && MyIdx != 0) Acc = 0;   // the guest doesn't run the match: guestFrame below
+		while (Acc >= TICK && N < 15)
+		{
+			simTick(); Acc -= TICK; N++;
+			if (bHostNet && ++HostTickN % 4 == 0) NetSend(snapshotObj(1));   // netEvery: 30 Hz on the match server
+		}
 		if (N == 15) Acc = 0;   // way behind: drop time rather than spiral
 		Alpha = Acc / TICK;
+	}
+	NetPoll();
+	if (IsOnline() && MyIdx != 0 && Phase == EDinkPhase::Playing && Link)
+	{   // main.js guestFrame: everybody from the host's snapshots, your own player predicted from your inputs
+		const GuestFrame F = guestFrame(*Link, FPlatformTime::Seconds() * 1000.0, Dt, false, GAcc, GTicks);
+		for (const Json& Mg : F.send) NetSend(Mg);
+		if (F.drawn) { bGuestDrawn = true; GRt = F.rt; GTickStart = F.tickStart; GSpan = F.span; }
+	}
+	if (IsOnline() && MyIdx == 0 && Net && !Sim.events.empty())
+	{   // netHostEvents: what the guest needs of this frame's events
+		std::vector<Json> Ev; for (const Event& E : Sim.events) Ev.push_back(eventJson(E));
+		const Json Out = evFilter(Ev);
+		if (Out.size()) NetSend(Json::obj({{"k", "ev"}, {"ev", Out}}));
 	}
 	if (!bMapStyled && MapLevel && MapLevel->IsLevelVisible()) StyleMap();
 	HandleEvents();
@@ -925,4 +1004,197 @@ void ADinkMatch::CareerGo(int32 T)
 	if (ModeId != TEXT("career")) bPrevDoubles = bDoubles;
 	ModeId = TEXT("career"); CareerT = T; CareerI = Next >= 0 ? Next : int32(TOURS[T].matches.size()) - 1; CareerMsg.Empty();
 	SaveSettings(); StartMatch();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Online with a friend code (src/net.js + main.js): the browser game's match server passes the messages between the two
+// players of room 'c' + CODE, so the website and this app can play each other. The host runs the match (player 0) and
+// sends snapshots + events; the guest (player 1) draws them and sends its inputs / swings. Same messages as net.js.
+namespace
+{
+// a browser-shaped event (main.js: the host's 'ev' message) -> the Event the HUD / effects read
+Event EventFromJson(const Json& J)
+{
+	Event E; E.type = J["type"].toString();
+	if (E.type == "ball")
+	{   // {type:'ball', e:{type:bounce|net|tape|wall, f, x, y|z, impact}}
+		const Json& B = J["e"]; const std::string K = B["type"].toString();
+		E.n["kind"] = K == "bounce" ? 0 : K == "net" ? 1 : K == "tape" ? 2 : 3;
+		for (const char* Key : {"f", "x", "y", "z", "impact"}) if (B[Key].isNum()) E.n[Key] = B[Key].d();
+		return E;
+	}
+	for (const std::string& K : J.keys())
+	{
+		const Json& V = J[K];
+		if (K == "type") continue;
+		if (V.isNum()) E.n[K] = V.d();
+		else if (V.isBool()) E.n[K] = V.b() ? 1 : 0;
+		else if (V.isStr()) E.s[K] = V.s();
+	}
+	if (E.type == "hit")
+	{   // the shot's info, flattened (power for the camera shake, the stroke)
+		const Json& I = J["info"];
+		if (I["power"].isNum()) E.n["power"] = I["power"].d();
+		if (I["type"].isStr()) E.s["stroke"] = I["type"].s();
+		if (I["sig"].isStr()) E.s["sig"] = I["sig"].s();
+	}
+	return E;
+}
+
+// a look from the website may use styles the app doesn't have yet: those parts fall back to the app's own
+FDinkLook SafeLook(const Json& J)
+{
+	FDinkLook L = FDinkLook::FromJson(FDinkJsonRef{J});
+	const FDinkLook D = FDinkLook::Computer();
+	for (int32 F = 0; F < DinkCust::NumFields; F++)
+	{
+		const FString V = DinkCust::Get(L, F);
+		if (F == DinkCust::Height || F == DinkCust::Signature) continue;
+		if (DinkCust::IsColor(F)) { if (!(V.StartsWith(TEXT("#")) && V.Len() == 7)) DinkCust::Set(L, F, DinkCust::Get(D, F)); }
+		else if (!DinkCust::Values(F).Contains(V)) DinkCust::Set(L, F, DinkCust::Get(D, F));
+	}
+	L.Height = FMath::Clamp(L.Height, 0.85, 1.15);
+	return L;
+}
+}
+
+void ADinkMatch::NetSend(const Json& M) { if (Net) Net->Send(UTF8_TO_TCHAR(M.dump().c_str())); }
+
+void ADinkMatch::NetHost()
+{
+	NetStop(TEXT(""));
+	Net = MakeShared<FDinkNet>();
+	NetRole = TEXT("host"); NetCode = FDinkNet::NewCode();
+	Net->Connect(TEXT("c") + NetCode);
+	NetRejoinAt = RealT + 3;
+	NetStatus = TEXT("Waiting for your friend - give them this code");
+}
+
+void ADinkMatch::NetJoin()
+{
+	const FString Code = FDinkNet::CleanCode(JoinText);
+	if (Code.Len() != 6) { NetStatus = TEXT("Type the 6-character code your friend sees"); return; }
+	NetStop(TEXT(""));
+	Net = MakeShared<FDinkNet>();
+	NetRole = TEXT("guest"); NetCode = Code;
+	Net->Connect(TEXT("c") + Code);
+	NetRejoinAt = RealT + 10;   // (the guest's deadline to find the host)
+	NetStatus = TEXT("Looking for ") + Code + TEXT("...");
+}
+
+void ADinkMatch::NetStop(const FString& Why)
+{
+	const bool bWasOnline = IsOnline();
+	if (Net) UE_LOG(LogTemp, Display, TEXT("DINK net stop (%s): %s"), *NetRole, Why.IsEmpty() ? TEXT("left") : *Why);
+	if (Net) Net->Close();
+	Net.Reset(); Link.Reset();
+	bNetOpen = false; bPeerReady = false; bGuestDrawn = false; NetRole.Empty();
+	if (!Why.IsEmpty()) NetStatus = Why; else NetStatus.Empty();
+	if (bWasOnline)
+	{   // back to the Multiplayer screen, your own settings back
+		ModeId.Empty(); MyIdx = 0; bDoubles = bPrevDoubles;
+		WxId = TEXT("clear"); ApplyWeather();
+		SetupPlayers(); Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]);
+		simInit(C, SimLooks(), std::vector<std::string>(Looks.Num(), "ai"));
+		Phase = EDinkPhase::Title; Screen = EDinkScreen::Multi; Charge = FCharge();
+		if (!Why.IsEmpty()) Toast(Why, 4);
+	}
+}
+
+void ADinkMatch::NetPoll()
+{
+	if (!Net) return;
+	TArray<FString> In;
+	const bool bAlive = Net->Poll(In);
+	const double Now = FPlatformTime::Seconds();
+	if (Net->IsOpen() && !bNetOpen)
+	{   // both of us are in the room: say hello (net.js netWire)
+		bNetOpen = true; NetPingAt = RealT;
+		UE_LOG(LogTemp, Display, TEXT("DINK net open (%s, code %s)"), *NetRole, *NetCode);
+		NetSend(Json::obj({{"k", "hello"}, {"look", LookToJson(MyLook)}, {"v", "unreal"}, {"name", "Unreal player"}, {"elo", 500}}));
+		NetStatus = NetRole == TEXT("host") ? TEXT("Connected - starting the match") : TEXT("Connected - waiting for the host to start");
+	}
+	for (const FString& S : In)
+	{
+		bool bOk = false;
+		const Json M = Json::parse(TCHAR_TO_UTF8(*S), &bOk);
+		if (bOk && M.isObj()) NetOnMsg(M);
+		if (!Net) return;   // (a message ended it)
+	}
+	if (bNetOpen && (!Net->IsOpen() || !bAlive)) { NetStop(TEXT("Your friend left the match")); return; }
+	if (!bNetOpen)
+	{
+		if (NetRole == TEXT("host") && !bAlive && RealT >= NetRejoinAt)
+		{   // the server closes a room after 90 s alone: wait in it again (netServerHost)
+			Net->Connect(TEXT("c") + NetCode); NetRejoinAt = RealT + 3;
+		}
+		else if (NetRole == TEXT("guest") && (RealT >= NetRejoinAt || !bAlive))
+		{
+			const FString P = Net->Problem;
+			UE_LOG(LogTemp, Display, TEXT("DINK net: no partner (socket %s, problem '%s')"), Net->IsConnected() ? TEXT("connected") : TEXT("not connected"), *P);
+			NetStop(P.StartsWith(TEXT("Can't")) ? P : TEXT("No game with that code - check it, and that your friend is still hosting"));
+			Screen = EDinkScreen::Multi;
+		}
+		return;
+	}
+	if (RealT >= NetPingAt) { NetPingAt = RealT + 1; NetSend(Json::obj({{"k", "ping"}, {"c", Now * 1000.0}})); }
+	// silence: 10 s in a match; while one of us loads the match (the page / app freezes) up to 60 s (net.js)
+	const bool bLoading = NetRole == TEXT("host") ? (!IsOnline() || !bPeerReady) : !Link.IsValid();
+	if (Now - Net->LastMsg > (bLoading ? 60 : 10)) NetStop(TEXT("Lost the connection to your friend"));
+}
+
+void ADinkMatch::NetOnMsg(const Json& M)
+{
+	const std::string K = M["k"].toString();
+	const bool bHost = NetRole == TEXT("host");
+	const double NowMs = FPlatformTime::Seconds() * 1000.0;
+	if (K == "ping") NetSend(Json::obj({{"k", "pong"}, {"c", M["c"]}, {"t", Sim.t}}));
+	else if (K == "pong") { if (Link && M["c"].isNum()) Link->rtt = Link->rtt * 0.7 + (NowMs - M["c"].d()) / 1000.0 * 0.3; }
+	else if (K == "hello")
+	{
+		PeerLook = SafeLook(M["look"]);
+		PeerName = M["name"].isStr() && !M["name"].s().empty() ? FString(UTF8_TO_TCHAR(M["name"].s().c_str())).Left(20) : FString(TEXT("Friend"));
+		if (bHost) HostStartOnline();
+	}
+	else if (K == "start" && !bHost) { UE_LOG(LogTemp, Display, TEXT("DINK net start: map %hs, %hs"), M["cfg"]["map"].toString().c_str(), M["cfg"]["diff"].toString().c_str()); GuestStart(M); }
+	else if (K == "st" && !bHost && Link) guestSnapshot(*Link, M, NowMs);
+	else if (K == "ev" && !bHost && M["ev"].isArr()) { for (const Json& E : M["ev"].elems()) if (E.isObj()) Sim.events.push_back(EventFromJson(E)); }
+	else if (bHost && IsOnline() && (K == "in" || K == "sw" || K == "arm" || K == "emote")) hostInput(M, 1, !bPeerReady && RealT < PeerReadyBy);
+	else if (bHost && K == "rematch" && IsOnline() && Phase == EDinkPhase::Over) StartMatch();
+	else if (bHost && K == "ready") { bPeerReady = true; UE_LOG(LogTemp, Display, TEXT("DINK net: friend ready")); }
+}
+
+void ADinkMatch::HostStartOnline()
+{
+	if (!IsOnline()) bPrevDoubles = bDoubles;
+	ModeId = TEXT("online"); MyIdx = 0; bDoubles = false;
+	StartMatch();
+}
+
+void ADinkMatch::GuestStart(const Json& M)
+{
+	const Json& Cf = M["cfg"];
+	if (!IsOnline()) bPrevDoubles = bDoubles;
+	ModeId = TEXT("online"); MyIdx = 1; bDoubles = false;
+	PeerLook = SafeLook(M["look"]);
+	const FString Map = UTF8_TO_TCHAR(Cf["map"].toString().c_str());
+	if (!Map.IsEmpty() && Map != MapId) LoadMap(Map);
+	Cfg C; C.diff = Cf["diff"].toString();
+	C.target = Cf["target"].isNum() ? Cf["target"].toInt32() : 11; C.bestOf = Cf["bestOf"].isNum() ? Cf["bestOf"].toInt32() : 1;
+	C.practice = Cf["practice"].truthy(); C.rally = Cf["rally"].truthy(); C.winBy = Cf["winBy"].toInt32();
+	const Json& W = Cf["weather"];
+	WxId = W.isObj() ? FString(UTF8_TO_TCHAR(W["id"].toString().c_str())) : FString(TEXT("clear"));
+	WxX = W["wx"].toNumber(); WxZ = W["wz"].toNumber(); WxWet = W["wet"].toNumber();
+	if (!W.isObj()) WxX = WxZ = WxWet = 0;
+	C.weather = Weather{WxX, WxZ, WxWet};
+	ApplyWeather();
+	SetupPlayers();
+	simInit(C, SimLooks(), {"remote", "human"});
+	Sim.inputs[1].assist = true;
+	Link = MakeShared<NetLink>(); Link->via = "server"; Link->myIdx = 1; Link->gen = Sim.gen;
+	GAcc = 0; GTicks = 0; bGuestDrawn = false;
+	Acc = 0; Winner = -1; Charge = FCharge(); Msg = FDinkMsg();
+	Phase = EDinkPhase::Playing;
+	NetSend(Json::obj({{"k", "ready"}}));   // (no 'g': the website host compares it with its own match counter, which we can't know)
+	HandleEvents();
 }

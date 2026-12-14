@@ -145,7 +145,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
 
 ### Menus and progress
-- [ ] Menus (drawn on the HUD canvas, not UMG): home lobby, Play, Quick match, Settings, Customize, Game modes, Career, Practice (rally practice), Career stats done (Dec 13 2026); Shop, Multiplayer, tutorial / drills to do
+- [ ] Menus (drawn on the HUD canvas, not UMG): home lobby, Play, Quick match, Settings, Customize, Game modes, Career, Practice (rally practice), Career stats, Multiplayer (friend codes) done (Dec 13 2026); Shop, tutorial / drills to do
 - [ ] Shop (v2.25, logic done in PickleGame `shop`; screen to build): coins pill, daily coin claim on the home screen,
       4 daily deals (25% off) + every item by category, try-on in the preview, Buy -> Confirm -> Equip; item pictures are
       the item rendered on the player's own character (src/ui/itempics.js)
@@ -160,9 +160,12 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 
 ### Online
 - [ ] Accounts (Supabase sign-in over HTTPS)
-- [ ] Online matches through the same match server as the browser game (`server/relay.py`, WebSocket), speaking the
-      same messages, so browser and Unreal players could play each other (cross-play)
-- [ ] Quick match, friend codes, 2-4 player lobbies, ranked queues, spectating, tournaments
+- [x] Online matches through the same match server as the browser game (`server/relay.py`, WebSocket), speaking the
+      same messages, so browser and Unreal players play each other (cross-play) (Dec 13 2026: friend codes, 1v1,
+      either side hosts; DinkNet.cpp + PickleGame netproto; tested app <-> app on the live server and app <-> website
+      both ways on a local copy of the server)
+- [x] Friend codes (Dec 13 2026; the website needs its player signed in to open its friend-code panel)
+- [ ] Quick match, 2-4 player lobbies, ranked queues, spectating, tournaments
 
 ### Shipping
 - [ ] Packaged Mac app (+ Windows .exe), app icon, version number, "what's new"
