@@ -1,6 +1,18 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-13 - Unreal: signature moves, Survival + rally scoring, weather, XP / level / coins (no version bump, Unreal only)
+- Signature moves: F arms / uses (Sim.inputs.arm), the meter under the scoreboard, the move picked in Customize -> Signature
+  (FDinkLook.Sig -> pickle::Look.sig). Game modes screen (Play -> Game modes): Rally scoring (to 15, win by 2) and
+  Survival (survivalDiff ladder, rally to SURV.target, Next round / Start again). Weather: weatherPick per normal match
+  (not modes / tests) -> cfg.weather (ball physics) + a light / fog mood over the map (CaptureWxBase / ApplyWeather, also
+  after StyleMap) + a badge with a wind arrow. Progress saved in DinkSettings.txt (prog.*): XP (profileMatchEnd's formula),
+  levelOf on the profile card, coins (coinWin for a win, 250 to start, daily +50 from the home card), results card shows
+  +XP / +coins / level up. Test switches -dinkscreen=modes, -dinkwx=<id>.
+- Files: unreal/DinkUE/Source/DinkUE/{Public/DinkLook.h, Public/DinkMatch.h, Public/DinkHUD.h, Private/DinkAthlete.cpp,
+  Private/DinkMatch.cpp, Private/DinkMaps.cpp, Private/DinkHUD.cpp}, unreal/ROADMAP.md.
+- Browser game untouched, no schema change, nothing to do in Supabase.
+
 ## 2026-12-13 - Unreal: the Customize tab works (no version bump, Unreal only)
 - What: Customize (top bar) = categories Body / Hair / Headwear / Outfit / Shoes / Paddle; style buttons + colour swatches for
   skin, height, hair + colour, headwear + colour, top / bottom + colours, shoe colour, paddle shape / colour, grip colour.

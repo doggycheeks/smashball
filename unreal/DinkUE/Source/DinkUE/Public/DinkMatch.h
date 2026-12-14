@@ -32,13 +32,13 @@ class FDinkCrowd;
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
 // the lobby's screens (index.html: sHome = the lobby, sPlay, sQuick, the gear = Settings, the other top-bar tabs)
-enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize };
+enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes };
 
 // the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
 // MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Soon = 100, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
+	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
 
@@ -125,6 +125,15 @@ public:
 	FDinkLook MyLook = FDinkLook::Player();   // Customize: your athlete (saved in DinkSettings.txt)
 	int32 CustCategory = 0;
 	int32 TestPick = -1;
+	// game modes (src/ui/modes.js): '' = a normal match, 'rally' = rally scoring, 'survival' = the Survival ladder
+	FString ModeId; int32 SurvRound = 1, SurvPlayed = 1, SurvBest = 0;
+	// weather (src/render/weather.js weatherPick): rolled per match, not in the tutorial / modes
+	FString WxId = TEXT("clear"); double WxX = 0, WxZ = 0, WxWet = 0;
+	struct FWxBase { float SunI = 0, SkyI = 0, FogDensity = 0, FogStart = 0; FLinearColor SunC, FogC; bool bFog = false, bOk = false; } WxBase;
+	void CaptureWxBase(); void ApplyWeather();
+	// progress (S.prof: xp, coins, played, won; the daily coin claim)
+	double Xp = 0; int32 Coins = 250, Played = 0, Won = 0, LastXp = 0, LastCoins = 0, LevelUp = 0; FString CoinDay;
+	static FString Today();
 	pickle::Athlete StagePA;
 	void RebuildPreview();   // M_Stage: the capture with its alpha flipped
 	FBox2D StageRect = FBox2D(FVector2D(0, 0), FVector2D(0, 0));

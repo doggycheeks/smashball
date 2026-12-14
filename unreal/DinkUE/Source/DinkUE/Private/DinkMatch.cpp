@@ -12,6 +12,9 @@
 #include "pickle/game/camera.h"
 #include "pickle/game/settings.h"
 #include "pickle/game/setup.h"
+#include "pickle/game/profile.h"
+#include "pickle/game/shop.h"
+#include "pickle/game/survival.h"
 
 struct FDinkCam { pickle::CamState St; };
 
@@ -261,8 +264,8 @@ void ADinkMatch::BeginPlay()
 		FString Scr; int32 Cat = 0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkscreen="), Scr))
 			Screen = Scr == TEXT("customize") ? EDinkScreen::Customize : Scr == TEXT("play") ? EDinkScreen::Play : Scr == TEXT("quick") ? EDinkScreen::Quick
-				: Scr == TEXT("settings") ? EDinkScreen::Settings : EDinkScreen::Home;
-		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, 5);
+				: Scr == TEXT("settings") ? EDinkScreen::Settings : Scr == TEXT("modes") ? EDinkScreen::Modes : EDinkScreen::Home;
+		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, 6);
 		FParse::Value(FCommandLine::Get(), TEXT("dinkpick="), TestPick);   // ... and makes this click 3 s in
 	}
 	if (FParse::Param(Cmd, TEXT("dinkdoubles"))) bDoubles = true;
@@ -297,6 +300,19 @@ void ADinkMatch::StartMatch()
 	if (MapChoice == TEXT("random") && Phase != EDinkPhase::Title) LoadMap(MapChoice);
 	rng().seed(uint32(FPlatformTime::Cycles64() & 0xffffffffu) | 1u);
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); C.target = 11; C.bestOf = BestOf;
+	if (ModeId == TEXT("rally")) { C.rally = true; C.target = 15; C.winBy = 2; }
+	else if (ModeId == TEXT("survival"))   // modes.js: rally scoring to SURV.target, win by 1, the ladder's level
+		{ C.rally = true; C.winBy = 1; C.target = SURV.target; C.bestOf = 1; C.diff = survivalDiff(SurvRound); SurvPlayed = SurvRound; }
+	// weather.js weatherPick: rolled for normal matches (not modes / tests); gym is always clear
+	WxId = TEXT("clear"); WxX = WxZ = WxWet = 0;
+	if (ModeId.IsEmpty() && !bAuto && !bBot)
+	{
+		const Json W = weatherPick(TCHAR_TO_UTF8(*MapId), [] { return double(FMath::FRand()); });
+		WxId = UTF8_TO_TCHAR(W["id"].toString().c_str()); WxX = W["wx"].toNumber(); WxZ = W["wz"].toNumber(); WxWet = W["wet"].toNumber();
+	}
+	{ FString T; if (FParse::Value(FCommandLine::Get(), TEXT("dinkwx="), T)) { WxId = T; WxX = T == TEXT("rain") || T == TEXT("wind") ? 3.0 : 0; WxZ = 0; WxWet = T == TEXT("rain") ? 1 : 0; } }   // test switch
+	C.weather = Weather{WxX, WxZ, WxWet};
+	ApplyWeather();
 	SetupPlayers();
 	std::vector<std::string> Ctrl(Looks.Num(), "ai"); if (!bAuto) Ctrl[0] = "human";
 	simInit(C, SimLooks(), Ctrl);
@@ -366,12 +382,23 @@ void ADinkMatch::TitleAction(int32 A)
 		if (FX) FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f);
 	}
 	else if (A >= DinkAct::Go && A < DinkAct::Go + 5) { Screen = EDinkScreen(A - DinkAct::Go); return; }
+	else if (A >= DinkAct::ModeGo && A < DinkAct::ModeGo + 2)
+	{
+		ModeId = A == DinkAct::ModeGo ? TEXT("rally") : TEXT("survival");
+		if (ModeId == TEXT("survival")) SurvRound = 1;
+		SaveSettings(); StartMatch(); return;
+	}
+	else if (A == DinkAct::Daily)
+	{
+		if (CoinDay == Today()) { Toast(TEXT("Already claimed today - come back tomorrow")); return; }
+		CoinDay = Today(); Coins += 50; Toast(TEXT("+50 coins")); SaveSettings(); return;
+	}
 	else if (A >= DinkAct::CustSet)
 	{
 		const int32 F = (A - DinkAct::CustSet) / 100, I = (A - DinkAct::CustSet) % 100;
 		if (F < DinkCust::NumFields && DinkCust::Values(F).IsValidIndex(I)) { DinkCust::Set(MyLook, F, DinkCust::Values(F)[I]); RebuildPreview(); }
 	}
-	else if (A >= DinkAct::CustCat && A < DinkAct::CustCat + 6) { CustCategory = A - DinkAct::CustCat; return; }
+	else if (A >= DinkAct::CustCat && A < DinkAct::CustCat + 7) { CustCategory = A - DinkAct::CustCat; return; }
 	else if (A == DinkAct::Tab + 2) { Screen = EDinkScreen::Customize; return; }
 	else if (A >= DinkAct::Tab && A < DinkAct::Tab + 5) { Screen = EDinkScreen::Soon; SoonTab = A - DinkAct::Tab; return; }
 	else if (A >= DinkAct::Soon) { Toast(TEXT("Coming to the Unreal version soon - Quick match is ready to play")); return; }
@@ -380,8 +407,8 @@ void ADinkMatch::TitleAction(int32 A)
 		Screen = Screen == EDinkScreen::Quick ? EDinkScreen::Play : EDinkScreen::Home;
 		return;
 	}
-	else if (A == DinkAct::Start || A == DinkAct::Rematch) { SaveSettings(); StartMatch(); return; }
-	else if (A == DinkAct::Lobby) { Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
+	else if (A == DinkAct::Start || A == DinkAct::Rematch) { if (A == DinkAct::Start) ModeId.Empty(); SaveSettings(); StartMatch(); return; }
+	else if (A == DinkAct::Lobby) { WxId = TEXT("clear"); ApplyWeather(); Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
 	else if (A == DinkAct::Quit) { SaveSettings(); UKismetSystemLibrary::QuitGame(GetWorld(), GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false); return; }
 	SaveSettings();
 }
@@ -393,6 +420,7 @@ void ADinkMatch::SaveSettings() const
 	if (bAuto || bBot) return;   // test runs never touch the player's choices
 	FString Txt = FString::Printf(TEXT("diff=%d\nmap=%s\ncourt=%s\ndoubles=%d\nbestof=%d\ngraphics=%d\nsound=%d\n"),
 		DiffIndex, *MapChoice, *CourtTheme, bDoubles ? 1 : 0, BestOf, Graphics, SoundLevel);
+	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
 }
@@ -413,6 +441,12 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("bestof")) BestOf = FCString::Atoi(*V) == 3 ? 3 : 1;
 		else if (K == TEXT("graphics")) Graphics = FMath::Clamp(FCString::Atoi(*V), 0, 2);
 		else if (K == TEXT("sound")) SoundLevel = FMath::Clamp(FCString::Atoi(*V), 0, 2);
+		else if (K == TEXT("prog.xp")) Xp = FMath::Max(0.0, FCString::Atod(*V));
+		else if (K == TEXT("prog.coins")) Coins = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.played")) Played = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.won")) Won = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.coinDay")) CoinDay = V;
+		else if (K == TEXT("prog.survBest")) SurvBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K.StartsWith(TEXT("look.")))
 			for (int32 F = 0; F < DinkCust::NumFields; F++) if (K.Mid(5) == DinkCust::Key(F)) DinkCust::Set(MyLook, F, V);
 	}
@@ -566,6 +600,7 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	const double R = (Down(EKeys::D) || Down(EKeys::Right) ? 1 : 0) - (Down(EKeys::A) || Down(EKeys::Left) ? 1 : 0);
 	const double F = (Down(EKeys::W) || Down(EKeys::Up) ? 1 : 0) - (Down(EKeys::S) || Down(EKeys::Down) ? 1 : 0);
 	In.mx = R; In.mz = -F;
+	if (Hit(EKeys::F)) In.arm = true;   // signature move (sim.js sigUse: arms a full meter / Freeze stops the ball)
 
 	// aim: the mouse ray onto the court (main.js mouseAim), then the rules' clamp (aimFor)
 	FVector O, Dir; XZ Aim{0, -HL / 2};
@@ -647,6 +682,19 @@ void ADinkMatch::HandleEvents()
 		{
 			Winner = E.num("winner", 0);
 			Phase = EDinkPhase::Over; Charge = FCharge();
+			if (!bAuto && !bBot)
+			{
+				// profile.js profileMatchEnd (XP) + shop.js coinsForMatch (coins for a win: more for a harder computer)
+				const bool bWon = Winner == 0; const std::string D = Sim.cfg.diff;
+				const int Bonus = D == "medium" ? 20 : D == "hard" ? 40 : D == "easy" ? 0 : 60;
+				const int Before = levelOf(Xp).level;
+				LastXp = 60 + 5 * FMath::Min(30, Match.score[0]) + (bWon ? 80 : 0) + Bonus;
+				Xp += LastXp; Played++; if (bWon) Won++;
+				LevelUp = levelOf(Xp).level - Before;
+				LastCoins = bWon ? coinWin(D.rfind("surv", 0) == 0 ? "legend" : D) : 0; Coins += LastCoins;
+				if (ModeId == TEXT("survival")) { if (bWon) { SurvBest = FMath::Max(SurvBest, SurvRound); SurvRound++; } else SurvRound = 1; }
+				SaveSettings();
+			}
 			UE_LOG(LogTemp, Display, TEXT("DINK gameOver winner=%d score %d-%d"), Winner, Match.score[0], Match.score[1]);
 		}
 	}
@@ -780,4 +828,30 @@ void ADinkMatch::Tick(float Dt)
 	// tests: -dinkshot=<file> [-dinkshotat=<s>] [-dinkquit=<s>]
 	if (!ShotPath.IsEmpty() && !bShotDone && RealT >= ShotAt) { FScreenshotRequest::RequestScreenshot(ShotPath, true, false); bShotDone = true; }
 	if (QuitAt > 0 && RealT >= QuitAt) { QuitAt = -1; FGenericPlatformMisc::RequestExit(false); }
+}
+
+FString ADinkMatch::Today() { return FDateTime::Now().ToString(TEXT("%Y-%m-%d")); }
+
+// the map's own lighting, kept so a match's weather can be laid over it (StyleMap calls this, then ApplyWeather)
+void ADinkMatch::CaptureWxBase()
+{
+	if (!Sun || !SkyLight || !Fog) return;
+	WxBase.SunI = Sun->Intensity; WxBase.SunC = Sun->LightColor; WxBase.SkyI = SkyLight->Intensity;
+	WxBase.bFog = Fog->IsVisible(); WxBase.FogDensity = Fog->FogDensity; WxBase.FogStart = Fog->StartDistance;
+	WxBase.FogC = Fog->FogInscatteringLuminance; WxBase.bOk = true;
+}
+
+// weather.js weatherApply: light / sky / fog moods on top of the map (rain streaks and floodlights: later)
+void ADinkMatch::ApplyWeather()
+{
+	if (!WxBase.bOk || !Sun || !SkyLight || !Fog) return;
+	float SunK = 1, SkyK = 1; FLinearColor SunC = WxBase.SunC;
+	bool bFog = WxBase.bFog; float Dens = WxBase.FogDensity, Start = WxBase.FogStart; FLinearColor FogC = WxBase.FogC;
+	if (WxId == TEXT("dusk")) { SunK = 0.6f; SkyK = 0.55f; SunC = FLinearColor(1.f, 0.55f, 0.3f); }
+	else if (WxId == TEXT("night")) { SunK = 0.15f; SkyK = 0.3f; SunC = FLinearColor(0.6f, 0.7f, 1.f); }
+	else if (WxId == TEXT("fog")) { SunK = 0.5f; SkyK = 0.8f; bFog = true; Dens = 0.035f; Start = 800.f; FogC = FLinearColor(0.55f, 0.58f, 0.62f); }
+	else if (WxId == TEXT("rain")) { SunK = 0.3f; SkyK = 0.6f; bFog = true; Dens = 0.02f; Start = 1500.f; FogC = FLinearColor(0.35f, 0.38f, 0.42f); }
+	Sun->SetIntensity(WxBase.SunI * SunK); Sun->SetLightColor(SunC);
+	SkyLight->SetIntensity(WxBase.SkyI * SkyK);
+	Fog->SetVisibility(bFog); Fog->SetFogDensity(Dens); Fog->SetStartDistance(Start); Fog->SetFogInscatteringColor(FogC);
 }

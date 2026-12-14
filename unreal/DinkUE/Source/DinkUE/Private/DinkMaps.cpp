@@ -208,5 +208,6 @@ void ADinkMatch::StyleMap()
 			}
 		}
 	}
+	CaptureWxBase(); ApplyWeather();   // the match's weather over the map's own lighting
 	UE_LOG(LogTemp, Display, TEXT("DINK styled %s (court surfaces %d, theme %s)"), *MapId, NCourt, *CourtTheme);
 }

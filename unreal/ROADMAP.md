@@ -92,13 +92,13 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 
 ## Later (in rough order)
 ### Gameplay
-- [ ] All four AI levels (Rookie / Amateur / Pro / Legend) and the AI's personality (smart shots, dives, mishits)
+- [x] All four AI levels (Rookie / Amateur / Pro / Legend) and the AI's personality (smart shots, dives, mishits) (PickleCore)
 - [x] Dives, lunges, turn-and-run, auto-move (magnet), landing marker (Dec 9 2026)
-- [ ] Curves, power drives, kitchen rules and faults, body hits, net cords
-- [ ] Signature moves (Super Strike laser, Freeze, Feather, Thunder, Moon, Banana) and the signature meter
+- [x] Curves, power drives, kitchen rules and faults, body hits, net cords (PickleCore; Q / E, right-click)
+- [x] Signature moves (Super Strike laser, Freeze, Feather, Thunder, Moon, Banana) and the signature meter (Dec 13 2026: F, meter on the HUD, picked in Customize; no special effects yet)
 - [x] Doubles (4 players, rulebook rotation), best of 3 (Dec 9 2026: you + a computer partner)
-- [ ] Game modes: King of the Court, Survival, Mini, rally scoring, Target Practice, free / rally practice
-- [ ] Weather that changes the ball (wind, rain) and the looks that go with it
+- [ ] Game modes: King of the Court, Survival, Mini, rally scoring, Target Practice, free / rally practice (Dec 13 2026: Survival + rally scoring done)
+- [ ] Weather that changes the ball (wind, rain) and the looks that go with it (Dec 13 2026: rolled per match, the ball physics, light / fog moods, HUD badge with a wind arrow; rain streaks / floodlights / rain sound still to do)
 - [ ] Tutorial
 - [ ] Local 2-player (split screen or shared camera), gamepads
 
@@ -106,7 +106,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [x] The real athlete: skeleton + clothes + shoes + hair from the glTF (Dec 9 2026; still to do: body-type morphs,
       hats flattening hair, bottoms.glb / shoes.glb / cosmetics.glb pieces, Unreal skin / fabric materials)
 - [x] Animations: the existing clips + the browser's own IK, ported (hand on the paddle, reach, lunge, dive)
-- [ ] Customize: outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
+- [ ] Customize (Dec 13 2026: body, hair, headwear, outfit, shoes, paddle shape / colours, signature; designs / accessories / patterns / skins to do): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
       (the code-generated hair styles / hats / crown / glasses / jewellery are rigged Blender meshes since v2.24:
       assets/models/cosmetics.glb, built by blender/build_cosmetics.py)
 - [ ] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon (Wimbledon is built in Blender since v2.24.3:
@@ -145,7 +145,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
 
 ### Menus and progress
-- [ ] Menus in Unreal's UI (UMG): home lobby, Play, Practice, Customize, Shop, Career stats, Settings
+- [ ] Menus (drawn on the HUD canvas, not UMG): home lobby, Play, Quick match, Settings, Customize, Game modes done (Dec 13 2026); Practice, Shop, Career stats, Multiplayer to do
 - [ ] Shop (v2.25, logic done in PickleGame `shop`; screen to build): coins pill, daily coin claim on the home screen,
       4 daily deals (25% off) + every item by category, try-on in the preview, Buy -> Confirm -> Equip; item pictures are
       the item rendered on the player's own character (src/ui/itempics.js)
