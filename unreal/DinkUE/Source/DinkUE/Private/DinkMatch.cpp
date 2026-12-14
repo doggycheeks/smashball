@@ -14,6 +14,7 @@
 #include "pickle/game/setup.h"
 #include "pickle/game/profile.h"
 #include "pickle/game/shop.h"
+#include "pickle/game/packs.h"
 #include "pickle/game/survival.h"
 #include "pickle/game/career.h"
 #include "pickle/game/netproto.h"
@@ -348,10 +349,14 @@ void ADinkMatch::BeginPlay()
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkscreen="), Scr))
 			Screen = Scr == TEXT("customize") ? EDinkScreen::Customize : Scr == TEXT("play") ? EDinkScreen::Play : Scr == TEXT("quick") ? EDinkScreen::Quick
 				: Scr == TEXT("settings") ? EDinkScreen::Settings : Scr == TEXT("modes") ? EDinkScreen::Modes : Scr == TEXT("career") ? EDinkScreen::Career : Scr == TEXT("practice") ? EDinkScreen::Practice : Scr == TEXT("stats") ? EDinkScreen::Stats
-				: Scr == TEXT("ranked") ? EDinkScreen::Ranked : Scr == TEXT("multi") ? EDinkScreen::Multi : Scr == TEXT("local") ? EDinkScreen::Local : EDinkScreen::Home;
+				: Scr == TEXT("ranked") ? EDinkScreen::Ranked : Scr == TEXT("multi") ? EDinkScreen::Multi : Scr == TEXT("local") ? EDinkScreen::Local : Scr == TEXT("shop") ? EDinkScreen::Shop : EDinkScreen::Home;
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, DinkCust::Categories().Num() - 1);
 		FParse::Value(FCommandLine::Get(), TEXT("dinkpick="), TestPick);   // ... and makes this click 3 s in
-		bTestNoSave = TestPick >= 0 || FString(FCommandLine::Get()).Contains(TEXT("-dinklook="));
+		{   // -dinkpicks=4029+3950+3950: more clicks, one a second after the first
+			FString Ps; if (FParse::Value(FCommandLine::Get(), TEXT("dinkpicks="), Ps)) { TArray<FString> A; Ps.ParseIntoArray(A, TEXT("+")); for (const FString& X : A) TestPicks.Add(FCString::Atoi(*X)); }
+			int32 C = -1; if (FParse::Value(FCommandLine::Get(), TEXT("dinkcoins="), C)) Coins = C;   // test coins (never saved)
+		}
+		bTestNoSave = TestPick >= 0 || TestPicks.Num() > 0 || FString(FCommandLine::Get()).Contains(TEXT("-dinklook=")) || FString(FCommandLine::Get()).Contains(TEXT("-dinkcoins="));
 		FString TL;   // -dinklook=glasses:star+chain:pearls dresses your athlete (look keys; not saved)
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinklook="), TL))
 		{
@@ -584,6 +589,14 @@ void ADinkMatch::TitleAction(int32 A)
 		if (CoinDay == Today()) { Toast(TEXT("Already claimed today - come back tomorrow")); return; }
 		CoinDay = Today(); Coins += 50; Toast(TEXT("+50 coins")); SaveSettings(); return;
 	}
+	else if (A >= DinkAct::ShopItem)
+	{
+		const int32 I = A - DinkAct::ShopItem;
+		if (I < int32(packItems().size())) { const FString Id = UTF8_TO_TCHAR(packItems()[I].id); ShopSelect(ShopSel == Id ? FString() : Id); }
+		return;
+	}
+	else if (A == DinkAct::ShopBuy) { ShopBuyPress(); return; }
+	else if (A >= DinkAct::ShopCat && A < DinkAct::ShopCat + 2) { ShopCat = A - DinkAct::ShopCat; return; }
 	else if (A >= DinkAct::CustSet)
 	{
 		const int32 F = (A - DinkAct::CustSet) / 100, I = (A - DinkAct::CustSet) % 100;
@@ -602,6 +615,7 @@ void ADinkMatch::TitleAction(int32 A)
 	}
 	else if (A >= DinkAct::CustCat && A < DinkAct::CustCat + DinkCust::Categories().Num()) { CustCategory = A - DinkAct::CustCat; return; }
 	else if (A == DinkAct::Tab + 2) { Screen = EDinkScreen::Customize; return; }
+	else if (A == DinkAct::Tab + 3) { Screen = EDinkScreen::Shop; return; }
 	else if (A == DinkAct::Tab + 1) { Screen = EDinkScreen::Practice; return; }
 	else if (A == DinkAct::Tab + 0) { Screen = EDinkScreen::Multi; return; }
 	else if (A == DinkAct::Tab + 4) { Screen = EDinkScreen::Stats; return; }
@@ -664,6 +678,7 @@ void ADinkMatch::SaveSettings() const
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	Txt += FString::Printf(TEXT("localDoubles=%d\n"), bLocalDoubles ? 1 : 0);
 	Txt += TEXT("prog.items=") + FString::Join(Items.Array(), TEXT(",")) + TEXT("\n");
+	Txt += FString::Printf(TEXT("prog.dealsDay=%s\nprog.dealIds=%s\nprog.bought=%d\n"), *DealsDay, *FString::Join(DealIds, TEXT(",")), Bought);
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
 }
 
@@ -695,6 +710,9 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("prog.ranked")) RankedJson = V;
 		else if (K == TEXT("localDoubles")) bLocalDoubles = FCString::Atoi(*V) != 0;
 		else if (K == TEXT("prog.items")) { TArray<FString> A; V.ParseIntoArray(A, TEXT(",")); Items = TSet<FString>(A); }
+		else if (K == TEXT("prog.dealsDay")) DealsDay = V;
+		else if (K == TEXT("prog.dealIds")) V.ParseIntoArray(DealIds, TEXT(","));
+		else if (K == TEXT("prog.bought")) Bought = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.targetBest")) TargetBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K.StartsWith(TEXT("look.")))
 			for (int32 F = 0; F < DinkCust::NumFields; F++) if (K.Mid(5) == DinkCust::Key(F)) DinkCust::Set(MyLook, F, V);
@@ -776,14 +794,14 @@ void ADinkMatch::RebuildPreview()
 
 void ADinkMatch::UpdateStage(float Dt)
 {
-	const bool Show = Phase == EDinkPhase::Title && (Screen == EDinkScreen::Home || Screen == EDinkScreen::Customize) && Preview.IsValid() && StageCap;
+	const bool Show = Phase == EDinkPhase::Title && (Screen == EDinkScreen::Home || Screen == EDinkScreen::Customize || Screen == EDinkScreen::Shop) && Preview.IsValid() && StageCap;
 	if (Preview && Show != bPreviewShown) { Preview->SetShown(Show); bPreviewShown = Show; }
 	UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
 	if (!Show || !VC || !VC->Viewport) return;
 	const FIntPoint Sz = VC->Viewport->GetSizeXY();
 	if (Sz.X <= 0 || Sz.Y <= 0) return;
 	const float W = FMath::Min(Sz.X * 0.42f, Sz.Y * 0.72f);
-	const float CX = Screen == EDinkScreen::Customize ? Sz.X * 0.78f : Sz.X / 2.f;
+	const float CX = Screen == EDinkScreen::Customize || Screen == EDinkScreen::Shop ? Sz.X * 0.78f : Sz.X / 2.f;
 	StageRect = FBox2D(FVector2D(CX - W / 2, 0), FVector2D(CX + W / 2, Sz.Y));
 	// 1.25x the drawn size (the capture has no TSR history: a little supersampling smooths its edges)
 	const float SS = FMath::Min(1.25f, 1600.f / Sz.Y);
@@ -1265,7 +1283,12 @@ void ADinkMatch::Tick(float Dt)
 	Super::Tick(Dt);
 	RealT += Dt;
 	if (bBot) { BotStep(); BotStep2(); }
-	if (bTrying && (Phase != EDinkPhase::Title || Screen != EDinkScreen::Customize)) { bTrying = false; RebuildPreview(); }   // try-on ends on leaving
+	if (Screen != PrevScreen || Phase != EDinkPhase::Title)   // try-on ends on leaving the screen (menu.js tryOn)
+	{
+		if (Screen != PrevScreen) { ShopSel.Empty(); ShopConfirmUntil = -1; }
+		PrevScreen = Screen;
+		if (bTrying) { bTrying = false; RebuildPreview(); }
+	}
 	{   // local 2 players: split the screen while a singles match is played (one full view for the results / a replay)
 		APlayerController* P2 = SecondPC();
 		const bool bWant = IsLocal() && !bDoubles && Phase == EDinkPhase::Playing && !RepOn() && P2 != nullptr;
@@ -1276,6 +1299,7 @@ void ADinkMatch::Tick(float Dt)
 	// the lobby draws no 3D world (the HUD covers the screen with the backdrop; the stage capture films the athlete)
 	if (UGameViewportClient* VC = GetWorld()->GetGameViewport()) VC->bDisableWorldRendering = Phase == EDinkPhase::Title && !bAuto && !bBot;
 	if (TestPick >= 0 && RealT > 3) { TitleAction(TestPick); TestPick = -1; }
+	if (TestPicks.Num() > 0 && RealT > 3 + TestPickN) { const int32 A = TestPicks[0]; TestPicks.RemoveAt(0); TestPickN++; TitleAction(A); }
 	UpdateStage(Dt);
 	ReadInput(GetWorld()->GetFirstPlayerController());
 
@@ -1326,6 +1350,80 @@ void ADinkMatch::Tick(float Dt)
 	// tests: -dinkshot=<file> [-dinkshotat=<s>] [-dinkquit=<s>]
 	if (!ShotPath.IsEmpty() && !bShotDone && RealT >= ShotAt) { FScreenshotRequest::RequestScreenshot(ShotPath, true, false); bShotDone = true; }
 	if (QuitAt > 0 && RealT >= QuitAt) { QuitAt = -1; FGenericPlatformMisc::RequestExit(false); }
+}
+
+// ---- Shop (src/ui/shop.js): the app sells what it can draw so far; prices, deals and buying are PickleGame's shop.h
+bool ADinkMatch::ShopShows(const FString& Id)
+{
+	int32 F; FString V; return ItemField(Id, F, V);
+}
+
+bool ADinkMatch::ItemField(const FString& Id, int32& F, FString& V)
+{
+	FString Kind;
+	if (!Id.Split(TEXT(":"), &Kind, &V)) return false;
+	F = Kind == TEXT("hair") ? DinkCust::Hair : Kind == TEXT("head") ? DinkCust::Headwear : Kind == TEXT("glasses") ? DinkCust::Glasses
+		: Kind == TEXT("neck") ? DinkCust::Chain : Kind == TEXT("ears") ? DinkCust::Ears : Kind == TEXT("watch") ? DinkCust::Watch : -1;
+	return F >= 0 && DinkCust::Values(F).Contains(V);
+}
+
+const TArray<FString>& ADinkMatch::ShopDeals()
+{
+	const FString Day = Today();
+	if (DealsDay != Day)
+	{
+		// shop.js dailyDeals over the items the app sells: the rest count as "owned" so they're never picked
+		Json Own = Json::object();
+		for (const PackItem& It : packItems())
+		{
+			const FString Id = UTF8_TO_TCHAR(It.id);
+			if (!ShopShows(Id) || Items.Contains(Id)) Own.set(It.id, true);
+		}
+		const Json D = dailyDeals(TCHAR_TO_UTF8(*Day), Own);
+		DealIds.Reset();
+		for (size_t I = 0; I < D.size(); I++) DealIds.Add(UTF8_TO_TCHAR(D[I].s().c_str()));
+		DealsDay = Day;
+		SaveSettings();
+	}
+	return DealIds;
+}
+
+void ADinkMatch::ShopSelect(const FString& Id)
+{
+	ShopSel = Id; ShopConfirmUntil = -1;
+	int32 F; FString V;
+	const bool Try = !Id.IsEmpty() && ItemField(Id, F, V) && !ItemEquipped(Id);
+	if (Try) { bTrying = true; TryF = F; TryV = V; RebuildPreview(); }   // try it on (nothing is saved)
+	else if (bTrying) { bTrying = false; RebuildPreview(); }
+}
+
+void ADinkMatch::ShopBuyPress()
+{
+	int32 F; FString V;
+	if (ShopSel.IsEmpty() || !ItemField(ShopSel, F, V)) return;
+	const PackItem* It = packItem(TCHAR_TO_UTF8(*ShopSel));
+	const FString Name = It ? UTF8_TO_TCHAR(It->name) : ShopSel;
+	if (OwnsItem(ShopSel))
+	{
+		if (ItemEquipped(ShopSel)) return;
+		bTrying = false; DinkCust::Set(MyLook, F, V); RebuildPreview(); SaveSettings();
+		Toast(Name + TEXT(" equipped"));
+		return;
+	}
+	// shop.js buyItem on a prof made of the app's own numbers (today's deals = the app's)
+	Json Items0 = Json::object(); for (const FString& X : Items) Items0.set(TCHAR_TO_UTF8(*X), true);
+	Json Deals = Json::array(); for (const FString& X : ShopDeals()) Deals.push(Json(std::string(TCHAR_TO_UTF8(*X))));
+	const Json Pr = shopPrice(TCHAR_TO_UTF8(*ShopSel), Deals);
+	if (Pr.isNull()) return;
+	if (Coins < Pr["price"].d()) { Toast(FString::Printf(TEXT("Not enough coins: %d more needed. Win matches or claim the daily coins."), int32(Pr["price"].d()) - Coins), 4); return; }
+	if (RealT >= ShopConfirmUntil) { ShopConfirmUntil = RealT + 3; return; }   // Buy -> Confirm within 3 s
+	ShopConfirmUntil = -1;
+	Json Prof = Json::obj({{"coins", Coins}, {"items", Items0}, {"dealsDay", std::string(TCHAR_TO_UTF8(*Today()))}, {"dealIds", Deals}, {"bought", Bought}});
+	const Json R = buyItem(Prof, TCHAR_TO_UTF8(*ShopSel), TCHAR_TO_UTF8(*Today()));
+	if (!R["ok"].truthy()) { Toast(TEXT("Couldn't buy it")); return; }
+	Coins = Prof["coins"].toInt32(); Bought = Prof["bought"].toInt32(); Items.Add(ShopSel);
+	SaveSettings();
+	Toast(FString::Printf(TEXT("Bought %s for %d coins: it's in Customize too"), *Name, int32(R["price"].d())), 4);
 }
 
 FString ADinkMatch::Today() { return FDateTime::Now().ToString(TEXT("%Y-%m-%d")); }
