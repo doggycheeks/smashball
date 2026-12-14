@@ -45,7 +45,12 @@ private:
 	void TutPanel(ADinkMatch* M);
 	void ReplayHud(ADinkMatch* M);   // replay.js: the REPLAY tag + the bar (how the point ended, speed, progress)   // the tutorial / practice panel (index.html #tutPanel)
 	float Chip(float X, float Y, const FString& Label, int32 Act, bool bOn, float Px);   // a small button; returns its width
-	float PageHead(const FString& Title, int32 BackAct);   // Back chip + page title + its underline; returns the y below
+	float PageHead(const FString& Title, int32 BackAct, float YOff = 0);   // Back chip + page title + its underline; returns the y below
+	// a page taller than the window (Customize, Shop) scrolls like the website's: wheel / trackpad. ScrollPage = how far
+	// (reset when the page or its tab changes), ScrollEnd = where the content ended (the limit + the "more below" hint)
+	float ScrollPage(ADinkMatch* M, int32 Key);
+	void ScrollEnd(ADinkMatch* M, float Bottom, float X, float W);
+	int32 ScrollFor = -1;
 	// a segmented picker; returns its height. Locked: items drawn with a padlock (try-on only), Try: the item being tried on,
 	// Compact: smaller buttons (Customize tabs with many rows)
 	float Seg(float X, float Y, const TArray<FString>& Items, int32 On, int32 Act0, float MaxW = 1e9f, const TArray<bool>* Locked = nullptr, int32 Try = -1, bool bCompact = false);

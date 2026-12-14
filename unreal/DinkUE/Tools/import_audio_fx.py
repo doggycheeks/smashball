@@ -187,9 +187,123 @@ def net():
     log('M_Net (net_c %s)' % ('found' if tex else 'MISSING'))
 
 
+FXDIR = os.path.normpath(os.path.join(HERE, '..', '..', 'assets', 'ue', 'fx'))
+
+
+def fx_textures():
+    # the browser's effect textures (unreal/tools/make_fx_textures.py): the particle atlas, the effect ring, the aura ring
+    tasks = []
+    for f in ('pfx_atlas.png', 'fx_ring.png', 'aura_ring.png'):
+        t = unreal.AssetImportTask()
+        t.set_editor_property('filename', os.path.join(FXDIR, f))
+        t.set_editor_property('destination_path', '/Game/Dink/FX')
+        t.set_editor_property('replace_existing', True)
+        t.set_editor_property('automated', True)
+        t.set_editor_property('save', True)
+        tasks.append(t)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    for name, srgb in (('pfx_atlas', True), ('fx_ring', True), ('aura_ring', False)):   # (the aura ring is a linear canvas texture in three)
+        tex = unreal.load_asset('/Game/Dink/FX/' + name)
+        if not tex:
+            log('fx: missing texture ' + name)
+            continue
+        tex.set_editor_property('srgb', srgb)
+        tex.set_editor_property('address_x', unreal.TextureAddress.TA_CLAMP)
+        tex.set_editor_property('address_y', unreal.TextureAddress.TA_CLAMP)
+        EAL.save_loaded_asset(tex)
+    log('fx textures')
+
+
+def particles():
+    # M_Particle (additive light) / M_ParticleAlpha (alpha-blended matter): particles.js PFX_FS on an instanced quad.
+    # Per instance (DinkParticles.cpp): 0 = atlas cell (12 = a soft band across the quad: the trail ribbons), 1-3 = linear
+    # colour, 4 = alpha.
+    atlas = unreal.load_asset('/Game/Dink/FX/pfx_atlas')
+    for name, additive in (('M_Particle', True), ('M_ParticleAlpha', False)):
+        m = fresh(name)
+        m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_ADDITIVE if additive else unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+        m.set_editor_property('two_sided', True)
+        m.set_editor_property('used_with_instanced_static_meshes', True)
+        uv = node(m, unreal.MaterialExpressionTextureCoordinate, -900, -200)
+        tex = node(m, unreal.MaterialExpressionPerInstanceCustomData, -900, -60, data_index=0)
+        col = node(m, unreal.MaterialExpressionPerInstanceCustomData3Vector, -900, 60, data_index=1)
+        al = node(m, unreal.MaterialExpressionPerInstanceCustomData, -900, 180, data_index=4)
+        to = node(m, unreal.MaterialExpressionTextureObject, -900, 300, texture=atlas)
+        c = node(m, unreal.MaterialExpressionCustom, -500, 0)
+        c.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+        c.set_editor_property('code', 'float t = floor(Tex + 0.5); float4 s;\n'
+                                      'if (t > 11.5) { float d = UV.y * 2.0 - 1.0; s = float4(1.0, 1.0, 1.0, saturate(1.0 - d * d)); }\n'
+                                      'else { float2 cell = float2(fmod(t, 4.0), floor(t / 4.0));\n'
+                                      '  s = Texture2DSample(Atlas, AtlasSampler, (cell + float2(saturate(UV.x), 1.0 - saturate(UV.y))) / float2(4.0, 3.0)); }\n'
+                                      + ('return float4(Col * s.rgb * (A * s.a), 0.0);' if additive else 'return float4(Col * s.rgb, A * s.a);'))
+        ins = []
+        for n in ('UV', 'Tex', 'Col', 'A', 'Atlas'):
+            ci = unreal.CustomInput()
+            ci.set_editor_property('input_name', n)
+            ins.append(ci)
+        c.set_editor_property('inputs', ins)
+        for src, n in ((uv, 'UV'), (tex, 'Tex'), (col, 'Col'), (al, 'A'), (to, 'Atlas')):
+            MEL.connect_material_expressions(src, '', c, n)
+        rgb = node(m, unreal.MaterialExpressionComponentMask, -250, 0, r=True, g=True, b=True, a=False)
+        MEL.connect_material_expressions(c, '', rgb, '')
+        MEL.connect_material_property(rgb, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        if not additive:
+            a = node(m, unreal.MaterialExpressionComponentMask, -250, 150, r=False, g=False, b=False, a=True)
+            MEL.connect_material_expressions(c, '', a, '')
+            MEL.connect_material_property(a, '', unreal.MaterialProperty.MP_OPACITY)
+        MEL.recompile_material(m)
+        EAL.save_loaded_asset(m)
+        log(name + (' (atlas found)' if atlas else ' (atlas MISSING)'))
+
+
+def fx_rings():
+    # M_FxRing (additive) / M_FxRingAlpha: a ring texture on the 1 m basic plane, Tex x Color x Opacity (fx.js vfxRing,
+    # aura.js's ground ring - the Shadow aura's ring is alpha-blended)
+    tex = unreal.load_asset('/Game/Dink/FX/fx_ring')
+    for name, additive in (('M_FxRing', True), ('M_FxRingAlpha', False)):
+        m = fresh(name)
+        m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_ADDITIVE if additive else unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+        m.set_editor_property('two_sided', True)
+        t = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -700, 0, parameter_name='Tex', texture=tex)
+        c = node(m, unreal.MaterialExpressionVectorParameter, -700, 250, parameter_name='Color', default_value=unreal.LinearColor(1, 1, 1, 1))
+        o = node(m, unreal.MaterialExpressionScalarParameter, -700, 400, parameter_name='Opacity', default_value=1.0)
+        rgb = node(m, unreal.MaterialExpressionMultiply, -450, 0)
+        MEL.connect_material_expressions(t, 'RGB', rgb, 'A')
+        MEL.connect_material_expressions(c, '', rgb, 'B')
+        a = node(m, unreal.MaterialExpressionMultiply, -450, 250)
+        MEL.connect_material_expressions(t, 'A', a, 'A')
+        MEL.connect_material_expressions(o, '', a, 'B')
+        if additive:
+            e = node(m, unreal.MaterialExpressionMultiply, -250, 0)
+            MEL.connect_material_expressions(rgb, '', e, 'A')
+            MEL.connect_material_expressions(a, '', e, 'B')
+            MEL.connect_material_property(e, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        else:
+            MEL.connect_material_property(rgb, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+            MEL.connect_material_property(a, '', unreal.MaterialProperty.MP_OPACITY)
+        MEL.recompile_material(m)
+        EAL.save_loaded_asset(m)
+        log(name)
+
+
+def glow_inst():
+    # M_GlowInst: unlit additive, the colour per instance (custom data 0-2, already x opacity): the lightning bolts' tubes
+    m = fresh('M_GlowInst')
+    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property('used_with_instanced_static_meshes', True)
+    c = node(m, unreal.MaterialExpressionPerInstanceCustomData3Vector, -400, 0, data_index=0)
+    MEL.connect_material_property(c, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m)
+    log('M_GlowInst')
+
+
 def run():
     only = [x for x in os.environ.get('DINK_FX_ONLY', '').split(',') if x]
-    for f in (audio, glow, ring, crowd, net):
+    for f in (audio, glow, ring, crowd, net, fx_textures, particles, fx_rings, glow_inst):
         if only and f.__name__ not in only:
             continue
         try:

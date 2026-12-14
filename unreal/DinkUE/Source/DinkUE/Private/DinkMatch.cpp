@@ -12,6 +12,7 @@
 #include "Widgets/SWindow.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "pickle/game/camera.h"
+#include "pickle/game/aura.h"
 #include "pickle/game/settings.h"
 #include "pickle/game/setup.h"
 #include "pickle/game/profile.h"
@@ -71,7 +72,8 @@ Json LookToJson(const FDinkLook& L)
 		{"headwear", S(L.Headwear)}, {"headColor", S(L.HeadColor)}, {"top", S(L.Top)}, {"shirt", S(L.Shirt)}, {"bottom", S(L.Bottom)},
 		{"shorts", S(L.Shorts)}, {"shoeColor", S(L.ShoeColor)}, {"paddleShape", S(L.PaddleShape)}, {"paddleColor", S(L.PaddleColor)},
 		{"gripColor", S(L.GripColor)}, {"sig", S(L.Sig)}, {"glasses", S(L.Glasses)}, {"chain", S(L.Chain)}, {"ears", S(L.Ears)},
-		{"watch", S(L.Watch)}, {"wristbands", S(L.Wristbands)}, {"sleeve", S(L.Sleeve)}, {"knees", S(L.Knees)}});
+		{"watch", S(L.Watch)}, {"wristbands", S(L.Wristbands)}, {"sleeve", S(L.Sleeve)}, {"knees", S(L.Knees)},
+		{"ballTrail", S(L.BallTrail)}, {"winFx", S(L.WinFx)}, {"walkFx", S(L.WalkFx)}, {"aura", S(L.Aura)}});
 }
 
 double FRnd() { return double(FMath::FRand()); }
@@ -331,6 +333,16 @@ void ADinkMatch::SetupPlayers()
 		Athletes.Add(At);
 	}
 	for (FPlayerVis& V : PlayerVis) for (UStaticMeshComponent* C : {V.Body, V.Head, V.Face, V.Handle}) C->SetVisibility(Athletes.IsEmpty());
+	FxLooks();
+}
+
+void ADinkMatch::FxLooks()
+{
+	if (!FX) return;
+	TArray<FString> Tr, Wi, Au;
+	for (const FDinkLook& L : Looks) { Tr.Add(L.BallTrail); Wi.Add(L.WinFx); Au.Add(L.Aura); }
+	FX->SetLooks(Tr, Wi, Au);
+	FX->SetLowQuality(Graphics == 2);
 }
 
 std::vector<Look> ADinkMatch::SimLooks() const { std::vector<Look> L; for (const FDinkLook& X : Looks) L.push_back(X.Sim()); return L; }
@@ -354,6 +366,8 @@ void ADinkMatch::BeginPlay()
 				: Scr == TEXT("ranked") ? EDinkScreen::Ranked : Scr == TEXT("multi") ? EDinkScreen::Multi : Scr == TEXT("local") ? EDinkScreen::Local : Scr == TEXT("shop") ? EDinkScreen::Shop : EDinkScreen::Home;
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, DinkCust::Categories().Num() - 1);
 		FParse::Value(FCommandLine::Get(), TEXT("dinkpick="), TestPick);   // ... and makes this click 3 s in
+		FParse::Value(FCommandLine::Get(), TEXT("dinkscroll="), PageScroll);   // ... scrolled down this far (layout px)
+		PageScrollMax = PageScroll;
 		{   // -dinkpicks=4029+3950+3950: more clicks, one a second after the first
 			FString Ps; if (FParse::Value(FCommandLine::Get(), TEXT("dinkpicks="), Ps)) { TArray<FString> A; Ps.ParseIntoArray(A, TEXT("+")); for (const FString& X : A) TestPicks.Add(FCString::Atoi(*X)); }
 			int32 C = -1; if (FParse::Value(FCommandLine::Get(), TEXT("dinkcoins="), C)) Coins = C;   // test coins (never saved)
@@ -384,6 +398,7 @@ void ADinkMatch::BeginPlay()
 	FX->SetMap(MapId);
 	FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f);
 	FX->StartMusic();
+	FxLooks();
 	BuildStage();
 	CamDir = MakeShared<FDinkCam>(); CamDir2 = MakeShared<FDinkCam>();
 	// a match is set up behind the title screen so the players stand on court
@@ -538,7 +553,7 @@ void ADinkMatch::TitleAction(int32 A)
 		if (D != bDoubles) { bDoubles = D; SetupPlayers(); Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); simInit(C, SimLooks(), std::vector<std::string>(Looks.Num(), "ai")); }
 	}
 	else if (A == DinkAct::Length || A == DinkAct::Length + 1) BestOf = A == DinkAct::Length ? 1 : 3;
-	else if (A >= DinkAct::Graphics && A < DinkAct::Graphics + 3) Graphics = A - DinkAct::Graphics;
+	else if (A >= DinkAct::Graphics && A < DinkAct::Graphics + 3) { Graphics = A - DinkAct::Graphics; if (FX) FX->SetLowQuality(Graphics == 2); }
 	else if (A >= DinkAct::Sound && A < DinkAct::Sound + 3)
 	{
 		SoundLevel = A - DinkAct::Sound;
@@ -598,7 +613,7 @@ void ADinkMatch::TitleAction(int32 A)
 		return;
 	}
 	else if (A == DinkAct::ShopBuy) { ShopBuyPress(); return; }
-	else if (A >= DinkAct::ShopCat && A < DinkAct::ShopCat + 2) { ShopCat = A - DinkAct::ShopCat; return; }
+	else if (A >= DinkAct::ShopCat && A < DinkAct::ShopCat + 3) { ShopCat = A - DinkAct::ShopCat; return; }
 	else if (A >= DinkAct::CustSet)
 	{
 		const int32 F = (A - DinkAct::CustSet) / 100, I = (A - DinkAct::CustSet) % 100;
@@ -790,8 +805,17 @@ void ADinkMatch::BuildStage()
 	StageCap->SetupAttachment(Root);
 	StageCap->RegisterComponent();
 	StageCap->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
-	TArray<UPrimitiveComponent*> Parts; Preview->Parts(Parts);
-	for (UPrimitiveComponent* P : Parts) StageCap->ShowOnlyComponent(P);
+	StageBall = Piece(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")), FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#f4d35e"))), false);
+	if (UStaticMesh* BM = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dink/Props/Ball/ball/StaticMeshes/ball.ball")))
+	{
+		StageBall->SetStaticMesh(BM);
+		UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(BM->GetMaterial(0), this);
+		MI->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#f4d35e"))));
+		StageBall->SetMaterial(0, MI);
+	}
+	else StageBall->SetWorldScale3D(FVector(BALL_R * 2));
+	StageBall->SetVisibility(false);
+	StageShowOnly();
 	StagePA = makeAthlete(0, MyLook.Sim(), 0);
 	StageCap->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
 	StageCap->bCaptureEveryFrame = false;
@@ -818,17 +842,32 @@ void ADinkMatch::RebuildPreview()
 	FDinkLook L = MyLook;
 	if (bTrying) DinkCust::Set(L, TryF, TryV);
 	if (!Preview->Build(this, Root, L)) { Preview.Reset(); return; }
-	StageCap->ClearShowOnlyComponents();
-	TArray<UPrimitiveComponent*> Parts; Preview->Parts(Parts);
-	for (UPrimitiveComponent* P : Parts) StageCap->ShowOnlyComponent(P);
+	StageShowOnly();
 	StagePA = makeAthlete(0, MyLook.Sim(), 0);
 	bPreviewShown = true;
+}
+
+void ADinkMatch::StageShowOnly()
+{
+	StageCap->ClearShowOnlyComponents();
+	TArray<UPrimitiveComponent*> Parts;
+	if (Preview) Preview->Parts(Parts);
+	if (FX) FX->Cos.Components(Parts);
+	if (StageBall) Parts.Add(StageBall);
+	for (UPrimitiveComponent* P : Parts) StageCap->ShowOnlyComponent(P);
 }
 
 void ADinkMatch::UpdateStage(float Dt)
 {
 	const bool Show = Phase == EDinkPhase::Title && (Screen == EDinkScreen::Home || Screen == EDinkScreen::Customize || Screen == EDinkScreen::Shop) && Preview.IsValid() && StageCap;
 	if (Preview && Show != bPreviewShown) { Preview->SetShown(Show); bPreviewShown = Show; }
+	if (FX && (Phase == EDinkPhase::Title) != bCosStage)
+	{   // the effects move between the court and the stage: nothing carries over (fx.js fxClearAll on fxSetHost)
+		bCosStage = Phase == EDinkPhase::Title;
+		FX->Cos.Clear(); FX->Cos.AuraHide(4); ShowKind = -1;
+		FX->Cos.SetOffset(bCosStage ? U({0, STAGE_Y, 0}) : FVector::ZeroVector);
+	}
+	if (!Show && FX && bCosStage) { FX->Cos.AuraHide(4); if (StageBall) StageBall->SetVisibility(false); }
 	UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
 	if (!Show || !VC || !VC->Viewport) return;
 	const FIntPoint Sz = VC->Viewport->GetSizeXY();
@@ -849,6 +888,44 @@ void ADinkMatch::UpdateStage(float Dt)
 	rig::Ctx Ctx; Ctx.state = "menu";
 	Preview->Pose(PA, RealT, V3{0, STAGE_Y - 40, 0}, Dt, Ctx);
 	StageCap->SetWorldLocationAndRotation(U({0, STAGE_Y + STAGE_EYE, -STAGE_D}), FRotator(0, 180, 0));
+	if (FX)
+	{   // the effects on the stage (the browser's Effects showcase, on the lobby stage): the aura always; on the
+		// Customize Effects tab, or trying an effect on in the Shop, the trail on a ball circling the athlete, the
+		// point-win effect every few seconds and the walkout effect at the feet - the one being tried, else each in turn
+		FDinkLook L = MyLook;
+		if (bTrying) DinkCust::Set(L, TryF, TryV);
+		FDinkCosFX& C = FX->Cos;
+		C.SetOffset(U({0, STAGE_Y, 0}));
+		if (FDinkCosFX::HasAura(L.Aura)) C.AuraAt(4, L.Aura, 0, 0, AURA_HIGH, Dt, Graphics == 2); else C.AuraHide(4);
+		const bool bTryFx = bTrying && (TryF == DinkCust::BallTrail || TryF == DinkCust::WinFx || TryF == DinkCust::WalkFx);
+		const bool bShowcase = (Screen == EDinkScreen::Customize && CustCategory == DinkCust::FxCategory()) || (Screen == EDinkScreen::Shop && bTryFx);
+		int32 Kind = -1;   // 0 trail, 1 point win, 2 walkout
+		if (bShowcase)
+		{
+			ShowT += Dt;
+			if (bTryFx) Kind = TryF == DinkCust::BallTrail ? 0 : TryF == DinkCust::WinFx ? 1 : 2;
+			else
+			{   // each effect the look has, 4 s apiece (the standard trail counts: '' is a trail too)
+				TArray<int32> Ks; Ks.Add(0);
+				if (!L.WinFx.IsEmpty()) Ks.Add(1);
+				if (!L.WalkFx.IsEmpty()) Ks.Add(2);
+				Kind = Ks[int32(ShowT / 4.0) % Ks.Num()];
+			}
+		}
+		else ShowT = 0;
+		if (Kind != ShowKind) { C.Clear(); ShowKind = Kind; ShowWin = 0.4; }   // a fresh scene per effect (the aura stays: it is re-emitted every frame)
+		if (StageBall) StageBall->SetVisibility(Kind == 0);
+		if (Kind == 0)
+		{   // a ball circling the athlete at hitting speed, rising and falling a little
+			const double A = RealT * 8.0, R = 0.62;   // (the stage is filmed ~1.8 m wide)
+			const FVector3d B(FMath::Sin(A) * R, 1.1 + 0.25 * FMath::Sin(A * 0.5), FMath::Cos(A) * R * 0.8);
+			StageBall->SetWorldLocation(U({B.X, STAGE_Y + B.Y, B.Z}));
+			C.TrailStep(Dt, B, 16, L.BallTrail, true, true);   // (shown as a rally-speed ball: trails fade in from 7 m/s)
+		}
+		else if (Kind == 1 && (ShowWin -= Dt) <= 0) { C.WinFx(0, 0.35, L.WinFx, true); ShowWin = 3.0; }
+		else if (Kind == 2) C.Walk(Dt, L.WalkFx, 0, 0, FLinearColor::FromSRGBColor(FColor::FromHex(L.Shirt)));
+		FX->DrawFX(StageCap->GetComponentLocation(), StageCap->GetComponentRotation());
+	}
 	{   // a key light from the camera side and a rim light behind (the world's sun lit the athlete from the back)
 		static TWeakObjectPtr<UPointLightComponent> Key, Rim;
 		if (!Key.IsValid())
@@ -893,6 +970,14 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 			if (Hit(EKeys::BackSpace) && JoinText.Len()) JoinText.LeftChopInline(1);
 		}
 		else for (int I = 0; I < 4; I++) if (Hit(Nums[I])) TitleAction(DinkAct::Diff0 + I);
+		if ((Screen == EDinkScreen::Customize || Screen == EDinkScreen::Shop) && Phase == EDinkPhase::Title && !bBot)
+		{   // the wheel / trackpad scrolls a long page (a notch ~ 80 px; the trackpad's small steps scroll smoothly)
+			float Wh = PC->GetInputAnalogKeyState(EKeys::MouseWheelAxis);
+			if (Wh == 0) Wh = Hit(EKeys::MouseScrollUp) ? 1.f : Hit(EKeys::MouseScrollDown) ? -1.f : 0.f;
+			if (Wh != 0) PageScroll = FMath::Clamp(PageScroll - Wh * 80.f, 0.f, PageScrollMax);
+			if (Hit(EKeys::PageDown)) PageScroll = FMath::Min(PageScroll + 500.f, PageScrollMax);
+			if (Hit(EKeys::PageUp)) PageScroll = FMath::Max(PageScroll - 500.f, 0.f);
+		}
 		if (Hit(EKeys::LeftMouseButton) && !bBot)
 		{
 			// a click on one of the menus' buttons (DinkHUD draws them and remembers where)
@@ -1208,6 +1293,7 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	// the browser's camera director (fx.js directCamera via PickleGame): follows your side, livelier in long rallies,
 	// shakes on hard hits, orbits the winner at the end. Local 2 players: a camera per half (split screen singles), or
 	// one camera framing P1 + P2 (doubles).
+	if (FX) Shake = FMath::Max(Shake, FX->TakeShake());   // (Shockwave / Lightning point wins)
 	Shake = shakeDecay(Shake, Dt);
 	if (bSplit && Cam2 && CamDir2) { AimCamera(Cam, *CamDir, 0, {0}, true, Dt); AimCamera(Cam2->GetCameraComponent(), *CamDir2, Sim.players.size() > 1 ? Sim.players[1].side : 1, {1}, true, Dt); }
 	else AimCamera(Cam, *CamDir, MySide(), IsLocal() && bDoubles ? std::vector<int>{0, 2} : std::vector<int>{MyIdx}, false, Dt);
@@ -1218,6 +1304,8 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 		Cam->SetWorldLocation(U(E2));
 		Cam->SetWorldRotation((U(T2) - U(E2)).Rotation());
 	}
+	// the cosmetic effects face this camera (split screen: P1's; the particles are billboarded once per frame)
+	if (FX && Phase != EDinkPhase::Title) FX->DrawFX(Cam->GetComponentLocation(), Cam->GetComponentRotation());
 }
 
 void ADinkMatch::AimCamera(UCameraComponent* C, FDinkCam& D, int32 Side, const std::vector<int>& Idxs, bool bSplitView, float Dt)
@@ -1397,7 +1485,9 @@ bool ADinkMatch::ItemField(const FString& Id, int32& F, FString& V)
 	FString Kind;
 	if (!Id.Split(TEXT(":"), &Kind, &V)) return false;
 	F = Kind == TEXT("hair") ? DinkCust::Hair : Kind == TEXT("head") ? DinkCust::Headwear : Kind == TEXT("glasses") ? DinkCust::Glasses
-		: Kind == TEXT("neck") ? DinkCust::Chain : Kind == TEXT("ears") ? DinkCust::Ears : Kind == TEXT("watch") ? DinkCust::Watch : -1;
+		: Kind == TEXT("neck") ? DinkCust::Chain : Kind == TEXT("ears") ? DinkCust::Ears : Kind == TEXT("watch") ? DinkCust::Watch
+		: Kind == TEXT("trail") ? DinkCust::BallTrail : Kind == TEXT("winfx") ? DinkCust::WinFx : Kind == TEXT("walkfx") ? DinkCust::WalkFx
+		: Kind == TEXT("aura") ? DinkCust::Aura : -1;
 	return F >= 0 && DinkCust::Values(F).Contains(V);
 }
 

@@ -92,7 +92,9 @@ int32 ADinkHUD::ButtonAt(const FVector2D& P) const
 void ADinkHUD::TopBar(ADinkMatch* M)
 {
 	const float H = 68 * K;
-	Grad(Canvas, 0, 0, SW, H, Hex(0x0e0840, 0.72f), Hex(0x0e0840, 0.72f), Hex(0x0e0840, 0.38f), Hex(0x0e0840, 0.38f));
+	Button(0, 0, SW, H, DinkAct::None);   // (a page scrolled under the bar: its hidden buttons don't take the clicks)
+	const float BA = M->Phase == EDinkPhase::Title && M->PageScroll > 0 ? 0.3f : 0.f;
+	Grad(Canvas, 0, 0, SW, H, Hex(0x0e0840, 0.72f + BA * 0.8f), Hex(0x0e0840, 0.72f + BA * 0.8f), Hex(0x0e0840, 0.38f + BA * 1.6f), Hex(0x0e0840, 0.38f + BA * 1.6f));
 	DinkUI::Rect(Canvas, 0, H - 1, SW, 1, WithA(White, 0.1f));
 
 	// logo: the ball, DINK!, PICKLEBALL (clicks go to the lobby)
@@ -273,9 +275,31 @@ void ADinkHUD::Stage(ADinkMatch* M)
 }
 
 // ------------------------------------------------------------------ page parts (index.html .back, .pageTitle, h3, .seg)
-float ADinkHUD::PageHead(const FString& Title, int32 BackAct)
+float ADinkHUD::ScrollPage(ADinkMatch* M, int32 Key)
 {
-	const float X = 72 * K, Y = 90 * K, W = 84 * K, H = 30 * K;
+	if (ScrollFor >= 0 && Key != ScrollFor) M->PageScroll = 0;
+	ScrollFor = Key;
+	return M->PageScroll * K;
+}
+
+void ADinkHUD::ScrollEnd(ADinkMatch* M, float Bottom, float X, float W)
+{
+	M->PageScrollMax = FMath::Max(0.f, (Bottom + M->PageScroll * K - (SH - 28 * K)) / K);
+	M->PageScroll = FMath::Clamp(M->PageScroll, 0.f, M->PageScrollMax);
+	if (M->PageScroll >= M->PageScrollMax - 1) return;
+	// more below: a fade at the bottom + a small pill
+	Grad(Canvas, X - 10 * K, SH - 90 * K, W + 20 * K, 90 * K, Hex(0x2a1a8a, 0.f), Hex(0x2a1a8a, 0.f), Hex(0x2a1a8a, 0.85f), Hex(0x2a1a8a, 0.85f));
+	const FString L = TEXT("SCROLL FOR MORE");
+	const float PW = Measure(L, EF::HeadX, 13 * K, 1 * K).X + 46 * K, PH = 28 * K, PX = X + W / 2 - PW / 2, PY = SH - 44 * K;
+	Round(Canvas, PX, PY, PW, PH, 14 * K, Hex(0x0e0840, 0.8f));
+	const float AX = PX + 20 * K, AY = PY + PH / 2 + 2 * K;
+	Poly(Canvas, {{AX - 6 * K, AY - 4 * K}, {AX + 6 * K, AY - 4 * K}, {AX, AY + 3 * K}}, {Accent, Accent, Accent});
+	Text(Canvas, L, AX + 14 * K, PY + 7 * K, EF::HeadX, 13 * K, White, 0, 1 * K);
+}
+
+float ADinkHUD::PageHead(const FString& Title, int32 BackAct, float YOff)
+{
+	const float X = 72 * K, Y = 90 * K - YOff, W = 84 * K, H = 30 * K;
 	const bool Hv = Button(X - 4 * K, Y, W + 8 * K, H, BackAct);
 	Skew(Canvas, X, Y, W, H, 12, WithA(White, Hv ? 0.24f : 0.14f), WithA(White, Hv ? 0.24f : 0.14f), 5 * K);
 	// the arrow
@@ -421,7 +445,7 @@ void ADinkHUD::Settings(ADinkMatch* M)
 void ADinkHUD::Customize(ADinkMatch* M)
 {
 	Stage(M);
-	float Y = PageHead(TEXT("Customize"), DinkAct::Back) - 18 * K;
+	float Y = PageHead(TEXT("Customize"), DinkAct::Back, ScrollPage(M, 100 + M->CustCategory)) - 18 * K;
 	const float X = 72 * K, MaxW = (M->StageRect.GetSize().X > 0 ? float(M->StageRect.Min.X) : SW * 0.6f) - X - 10 * K;
 	Y += Seg(X, Y, DinkCust::Categories(), M->CustCategory, DinkAct::CustCat, MaxW) + 22 * K;
 	const bool Compact = DinkCust::FieldsOf(M->CustCategory).Num() > 4;
@@ -469,7 +493,8 @@ void ADinkHUD::Customize(ADinkMatch* M)
 	if (M->bTrying) { Text(Canvas, TEXT("Trying on: locked items come from the Shop or ranked packs. Pick one you own to go back."), X, Y, EF::BodySemi, 15 * K, Pop); Y += 26 * K; }
 	if (M->CustCategory == DinkCust::SigCategory()) { Text(Canvas, DinkCust::SigAbout(M->MyLook.Sig), X, Y, EF::BodySemi, 16 * K, White); Y += 26 * K;
 		Text(Canvas, TEXT("Good hits and won points fill the meter; press F when it's full."), X, Y, EF::Body, 15 * K, Dim); Y += 30 * K; }
-	Text(Canvas, TEXT("Saved as you pick: your athlete wears it in every match."), X, FMath::Min(Y + 4 * K, SH - 40 * K), EF::Body, 15 * K, Dim);
+	Text(Canvas, TEXT("Saved as you pick: your athlete wears it in every match."), X, Y + 4 * K, EF::Body, 15 * K, Dim);
+	ScrollEnd(M, Y + 26 * K, X, MaxW);
 }
 
 // ------------------------------------------------------------------ Shop (src/ui/shop.js #sShop): today's 4 deals (25% off,
@@ -487,7 +512,9 @@ FString ShopKind(const FString& Id)   // shop.js SHOP_KIND
 {
 	const FString K = Id.Left(Id.Find(TEXT(":")));
 	return K == TEXT("hair") ? TEXT("Hair") : K == TEXT("head") ? TEXT("Headwear") : K == TEXT("glasses") ? TEXT("Glasses")
-		: K == TEXT("neck") ? TEXT("Necklace") : K == TEXT("ears") ? TEXT("Earrings") : K == TEXT("watch") ? TEXT("Watch") : K;
+		: K == TEXT("neck") ? TEXT("Necklace") : K == TEXT("ears") ? TEXT("Earrings") : K == TEXT("watch") ? TEXT("Watch")
+		: K == TEXT("trail") ? TEXT("Ball trail") : K == TEXT("winfx") ? TEXT("Point-win effect") : K == TEXT("walkfx") ? TEXT("Walkout effect")
+		: K == TEXT("aura") ? TEXT("Aura") : K;
 }
 int32 ItemIndex(const FString& Id)
 {
@@ -502,7 +529,7 @@ FLinearColor RarCol(const char* Rar) { return FLinearColor(FColor::FromHex(UTF8_
 void ADinkHUD::ShopScreen(ADinkMatch* M)
 {
 	Stage(M);
-	float Y = PageHead(TEXT("Shop"), DinkAct::Back) - 18 * K;
+	float Y = PageHead(TEXT("Shop"), DinkAct::Back, ScrollPage(M, 200 + M->ShopCat)) - 18 * K;
 	const float X = 72 * K, MaxW = (M->StageRect.GetSize().X > 0 ? float(M->StageRect.Min.X) : SW * 0.6f) - X - 10 * K, G = 12 * K;
 	const TArray<FString>& Deals = M->ShopDeals();
 	pickle::Json DealJ = pickle::Json::array(); for (const FString& D : Deals) DealJ.push(pickle::Json(std::string(TCHAR_TO_UTF8(*D))));
@@ -558,23 +585,25 @@ void ADinkHUD::ShopScreen(ADinkMatch* M)
 	if (Deals.Num() == 0) Text(Canvas, TEXT("You own everything on sale here. New items come to the app soon."), X, Y + 10 * K, EF::Body, 15 * K, Dim);
 	Y += CH + 26 * K;
 
-	// every item for sale, by category (shop.js SHOP_CATS the app can draw: hair & headwear, accessories)
+	// every item for sale, by category (shop.js SHOP_CATS the app can draw: hair & headwear, accessories, effects)
 	Section(TEXT("All items"), X, Y); Y += 24 * K;
-	Y += Seg(X, Y, {TEXT("Hair & headwear"), TEXT("Accessories")}, M->ShopCat, DinkAct::ShopCat, MaxW, nullptr, -1, true) + 14 * K;
+	Y += Seg(X, Y, {TEXT("Hair & headwear"), TEXT("Accessories"), TEXT("Effects")}, M->ShopCat, DinkAct::ShopCat, MaxW, nullptr, -1, true) + 14 * K;
 	TArray<const pickle::PackItem*> List;
 	for (const pickle::PackItem& It : pickle::packItems())
 	{
 		const FString Id = UTF8_TO_TCHAR(It.id);
 		if (!ADinkMatch::ShopShows(Id)) continue;
 		const bool Hair = Id.StartsWith(TEXT("hair:")) || Id.StartsWith(TEXT("head:"));
-		if (Hair == (M->ShopCat == 0)) List.Add(&It);
+		const bool Fx = Id.StartsWith(TEXT("trail:")) || Id.StartsWith(TEXT("winfx:")) || Id.StartsWith(TEXT("walkfx:")) || Id.StartsWith(TEXT("aura:"));
+		if ((Hair ? 0 : Fx ? 2 : 1) == M->ShopCat) List.Add(&It);
 	}
 	List.StableSort([](const pickle::PackItem& A, const pickle::PackItem& B) { return RarIdx(A.rarity) < RarIdx(B.rarity); });
 	const float TW = (MaxW - 3 * G) / 4, TH = 60 * K;
 	for (int32 I = 0; I < List.Num(); I++) Item(UTF8_TO_TCHAR(List[I]->id), X + (I % 4) * (TW + G), Y + (I / 4) * (TH + G), TW, TH, false);
 	Y += ((List.Num() + 3) / 4) * (TH + G) + 6 * K;
-	for (const FString& Ln : WrapText(TEXT("Coins come from won matches (more against harder computers) and the daily claim in the Lobby. Clothes designs, shoes, paddle and ball designs and effects come to the app later."), EF::Body, 14 * K, MaxW))
+	for (const FString& Ln : WrapText(TEXT("Coins come from won matches (more against harder computers) and the daily claim in the Lobby. Clothes designs, shoes, paddle and ball designs come to the app later."), EF::Body, 14 * K, MaxW))
 		{ Text(Canvas, Ln, X, Y, EF::Body, 14 * K, Dim); Y += 20 * K; }
+	ScrollEnd(M, Y, X, MaxW);
 
 	// the buy panel over the stage (shop.js renderShopBuy)
 	if (M->StageRect.GetSize().X <= 0) return;

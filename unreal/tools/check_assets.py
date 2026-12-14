@@ -167,6 +167,10 @@ def main():
     for f in man['core'] + [x for m in man['maps'].values() for x in m['files']]:
         ok(os.path.exists(os.path.join(OUT, f)), 'manifest names a missing file ' + f)
     ok(sorted(man['maps']) == sorted(json.load(open(os.path.join(SRC, 'maps.json')))['maps']), 'manifest maps differ from maps.json')
+    for f, size in (('fx/pfx_atlas.png', (512, 384)), ('fx/fx_ring.png', (256, 256)), ('fx/aura_ring.png', (128, 128))):   # make_fx_textures.py
+        p = os.path.join(OUT, f)
+        if ok(f in man.get('fx', []) and os.path.exists(p), 'missing ' + f):
+            ok(tuple(png_size(open(p, 'rb').read()) or ()) == size, f + ': not ' + str(size)); n_tex += 1
     print('checked %d models (%d images, %d fitted cosmetics), %d sounds, %d sky / lightmap files' % (len(man['models']), n_img, n_fit, n_aud, n_tex))
     for m in fails: print('FAIL', m)
     print('ALL OK' if not fails else '%d FAILED' % len(fails))
