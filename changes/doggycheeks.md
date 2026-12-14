@@ -1,6 +1,18 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 - Unreal: Ranked vs the computer, King of the Court, Mini Pickleball (no version bump, Unreal only)
+- Roadmap batch. Play -> Ranked opens a Ranked screen (rank badge, ELO or placement count, progress to the next rank,
+  shield, the 7-rank ladder) with "Play ranked vs computer": the CPU is picked by `rankedCpuStart`, the result goes through
+  PickleGame's `rankedMatchEnd` (placement, shields, tilt guard, first win of the day, season check) and its lines show on
+  the results card. The ranked record is saved in DinkSettings.txt (`prog.ranked`, the browser's S.prof JSON shape).
+- Game modes: King of the Court (cfg.koc, crowns to 7, a new named challenger after you take the court, KING tag on the
+  scoreboard, best run saved) and Mini (cfg.mini: court x0.72 - the court meshes are scaled from their recorded base
+  transforms when COURT_S changes - rally scoring to 7, game speed x1.15).
+- Files: unreal/DinkUE/Source/DinkUE/{Public,Private}/DinkMatch.*, DinkHUD.*, Private/DinkMaps.cpp, README, ROADMAP.
+- Browser game untouched, no schema change.
+- Don't undo: test runs never save DinkSettings.txt (`-dinkprog` only computes the results lines).
+
 ## 2026-12-13 - Unreal: online play with the website (friend codes, cross-play) (no version bump, Unreal only)
 - Owner: make multiplayer work between the app and the website. The app now joins the browser game's match server
   (`GAME_SERVER`, room 'c' + CODE) and speaks the browser's messages (net.js / main.js: hello, start, st, ev, in, sw, arm,

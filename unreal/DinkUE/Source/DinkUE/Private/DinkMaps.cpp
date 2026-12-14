@@ -225,6 +225,7 @@ void ADinkMatch::StyleMap()
 			}
 		}
 	}
+	LastCourtS = -1;   // re-apply the court size (pieces are scaled from their recorded full-size transforms)
 	CaptureWxBase(); ApplyWeather();   // the match's weather over the map's own lighting
 	UE_LOG(LogTemp, Display, TEXT("DINK styled %s (court surfaces %d, theme %s)"), *MapId, NCourt, *CourtTheme);
 }

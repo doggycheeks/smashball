@@ -33,13 +33,13 @@ class FDinkCrowd;
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
 // the lobby's screens (index.html: sHome = the lobby, sPlay, sQuick, the gear = Settings, the other top-bar tabs)
-enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats, Multi };
+enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats, Multi, Ranked };
 
 // the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
 // MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
+	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
 
@@ -128,6 +128,15 @@ public:
 	int32 TestPick = -1;
 	// game modes (src/ui/modes.js): '' = a normal match, 'rally' = rally scoring, 'survival' = the Survival ladder
 	FString ModeId; int32 SurvRound = 1, SurvPlayed = 1, SurvBest = 0;
+	// King of the Court (modes.js): challenger number, how many beaten, best run, the shuffled names, swap at the next serve
+	int32 KocN = 1, KocBeaten = 0, KocBest = 0; TArray<FString> KocPool; bool bKocSwap = false;
+	// Ranked vs the computer (ranked.js): S.prof's ranked record as JSON (saved), the last results card lines
+	FString RankedJson; TArray<FString> RankedLines; FString RankedDiff;
+	float SpeedMul = 1;   // Mini Pickleball runs 1.15x
+	TMap<TWeakObjectPtr<class USceneComponent>, FTransform> CourtBase;   // the court's pieces at full size (Mini shrinks them)
+	void ApplyCourtScale();
+	void NextChallenger();
+	void RankedRecord(int32& Elo, int32& Rank, int32& Games, bool& bPlacement, FString& Shield) const;
 	// weather (src/render/weather.js weatherPick): rolled per match, not in the tutorial / modes
 	FString WxId = TEXT("clear"); double WxX = 0, WxZ = 0, WxWet = 0;
 	struct FWxBase { float SunI = 0, SkyI = 0, FogDensity = 0, FogStart = 0; FLinearColor SunC, FogC; bool bFog = false, bOk = false; } WxBase;
@@ -148,6 +157,10 @@ public:
 	double NetPingAt = 0, NetRejoinAt = 0, PeerReadyBy = 0, GAcc = 0, GRt = 0, GTickStart = 0, GSpan = 0; long GTicks = 0;
 	int32 MySide() const { return MyIdx % 2; }
 	bool IsOnline() const { return ModeId == TEXT("online"); }
+	// modes that pick the format themselves (your singles / doubles choice comes back afterwards)
+	bool ModeSetsFormat() const { return ModeId == TEXT("career") || ModeId == TEXT("online") || ModeId == TEXT("koc") || ModeId == TEXT("ranked"); }
+	static FString PlainText(const FString& In);
+	double LastCourtS = 1;
 	void NetHost(); void NetJoin(); void NetStop(const FString& Why); void NetPoll(); void NetSend(const pickle::Json& M);
 	void NetOnMsg(const pickle::Json& M); void GuestStart(const pickle::Json& M); void HostStartOnline();
 	pickle::Athlete StagePA;
