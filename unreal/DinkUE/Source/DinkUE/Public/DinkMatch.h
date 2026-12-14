@@ -31,8 +31,14 @@ class FDinkCrowd;
 
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
-// the title / results menu's actions (keys or a click on the HUD's buttons)
-namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map, Court, Format, Match, Graphics, Sound, Play, Quit, None = -1 }; }
+// the lobby's screens (index.html: sHome = the lobby, sPlay, sQuick, the gear = Settings, the other top-bar tabs)
+enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon };
+
+// the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
+// MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
+// not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
+namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
+	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Soon = 100, None = -1 }; }
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
 
@@ -106,8 +112,17 @@ public:
 	TArray<FString> Names;   // per player: 'You', 'Computer' or the computer players' names (doubles)
 	TArray<FDinkLook> Looks;
 	FString TeamName(int Side) const;
-	int32 Graphics = 0;      // G: 0 High (full resolution), 1 Medium, 2 Low (fastest)
-	int32 SoundLevel = 0;    // V: 0 on, 1 quiet, 2 off
+	int32 Graphics = 0;      // 0 High (full resolution), 1 Medium, 2 Low (fastest)
+	int32 SoundLevel = 0;    // 0 on, 1 quiet, 2 off
+	EDinkScreen Screen = EDinkScreen::Home;   // the lobby's screen (Phase Title)
+	int32 SoonTab = 0;
+	FString ToastText; double ToastUntil = 0;
+	void Toast(const FString& S, double Secs = 2.6) { ToastText = S; ToastUntil = RealT + Secs; }
+	// the lobby's stage: your athlete filmed by a scene capture (only it, transparent around it), drawn by the HUD over
+	// the backdrop like the browser's preview canvas; StageRect = where (screen pixels)
+	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> StageRT;
+	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StageMat;   // M_Stage: the capture with its alpha flipped
+	FBox2D StageRect = FBox2D(FVector2D(0, 0), FVector2D(0, 0));
 	static const TCHAR* GraphicsName(int32 I);
 	static const TCHAR* SoundName(int32 I);
 	static FString CourtName(const FString& Id);
@@ -129,6 +144,11 @@ public:
 	void Say(const FString& Title, const FString& Sub, FLinearColor Col, double Secs = 2.2);
 	FIntPoint GfxFor = FIntPoint(0, 0); int32 GfxLevelFor = -1;
 	void ApplyGraphics();    // the render resolution for this window + setting (every frame; only acts on a change)
+	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> StageCap;
+	TSharedPtr<FDinkAthlete> Preview;   // the lobby's athlete (posed in the 'menu' idle, far above the court)
+	bool bPreviewShown = true;
+	void BuildStage();
+	void UpdateStage(float Dt);
 	void LoadSettings();     // the title screen's choices, kept between launches (Saved/DinkSettings.txt)
 	void SaveSettings() const;
 };

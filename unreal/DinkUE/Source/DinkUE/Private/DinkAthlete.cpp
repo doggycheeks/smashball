@@ -1,4 +1,5 @@
 #include "DinkAthlete.h"
+#include "Components/PrimitiveComponent.h"
 
 #include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -102,6 +103,16 @@ void FDinkAthlete::Destroy()
 {
 	for (UActorComponent* C : Made) if (C) C->DestroyComponent();
 	Made.Reset(); Wear.Reset(); Body = nullptr; Paddle = nullptr; Rig.Reset();
+}
+
+void FDinkAthlete::Parts(TArray<UPrimitiveComponent*>& Out) const
+{
+	for (UActorComponent* C : Made) if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C)) Out.Add(P);
+}
+
+void FDinkAthlete::SetShown(bool bShow)
+{
+	for (UActorComponent* C : Made) if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C)) P->SetVisibility(bShow);
 }
 
 pickle::Look FDinkLook::Sim() const

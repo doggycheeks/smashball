@@ -33,6 +33,8 @@ public:
 	void SplitStep() { if (Rig) Rig->splitStep(); }
 	bool IsValid() const { return Rig.IsValid() && Body != nullptr; }
 	void Destroy();   // removes every component it made
+	void Parts(TArray<class UPrimitiveComponent*>& Out) const;   // its drawn components (the lobby's stage capture)
+	void SetShown(bool bShow);
 
 private:
 	TUniquePtr<rig::AthleteRig> Rig;
