@@ -29,6 +29,7 @@ private:
 	void Quick(ADinkMatch* M);
 	void Settings(ADinkMatch* M);
 	void Customize(class ADinkMatch* M);
+	void Modes(class ADinkMatch* M);
 	void Stage(class ADinkMatch* M);
 	void Soon(ADinkMatch* M);
 	void Results(ADinkMatch* M);

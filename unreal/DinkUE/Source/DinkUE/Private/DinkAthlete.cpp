@@ -117,7 +117,7 @@ void FDinkAthlete::SetShown(bool bShow)
 
 pickle::Look FDinkLook::Sim() const
 {
-	pickle::Look L; L.paddleShape = TCHAR_TO_UTF8(*PaddleShape); L.height = Height;
+	pickle::Look L; L.paddleShape = TCHAR_TO_UTF8(*PaddleShape); L.height = Height; L.sig = TCHAR_TO_UTF8(*Sig);
 	return L;
 }
 
@@ -333,12 +333,14 @@ static const TArray<FDef>& Defs()
 		{TEXT("Shoe colour"), TEXT("shoeColor"), CLOTH, {}},
 		{TEXT("Paddle shape"), TEXT("paddleShape"), {TEXT("round"), TEXT("elongated"), TEXT("wide")}, {TEXT("Standard"), TEXT("Elongated"), TEXT("Wide body")}},
 		{TEXT("Paddle colour"), TEXT("paddleColor"), CLOTH, {}},
-		{TEXT("Grip colour"), TEXT("gripColor"), CLOTH, {}}};
+		{TEXT("Grip colour"), TEXT("gripColor"), CLOTH, {}},
+		{TEXT("Signature move"), TEXT("sig"), {TEXT("super"), TEXT("freeze"), TEXT("feather"), TEXT("thunder"), TEXT("moon"), TEXT("banana")},
+			{TEXT("Super Strike"), TEXT("Freeze"), TEXT("Feather Drop"), TEXT("Thunder Smash"), TEXT("Moonball"), TEXT("Banana Drive")}}};
 	return D;
 }
 const TArray<FString>& Categories()
 {
-	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Paddle")};
+	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Paddle"), TEXT("Signature")};
 	return C;
 }
 TArray<int32> FieldsOf(int32 C)
@@ -350,7 +352,8 @@ TArray<int32> FieldsOf(int32 C)
 	case 2: return {Headwear, HeadColor};
 	case 3: return {Top, Shirt, Bottom, Shorts};
 	case 4: return {Shoes};
-	default: return {PaddleShape, PaddleColor, Grip};
+	case 5: return {PaddleShape, PaddleColor, Grip};
+	default: return {Signature};
 	}
 }
 FString FieldName(int32 F) { return Defs()[F].Name; }
@@ -358,6 +361,16 @@ bool IsColor(int32 F) { return Defs()[F].Labels.Num() == 0; }
 const TArray<FString>& Values(int32 F) { return Defs()[F].Vals; }
 FString Label(int32 F, int32 I) { return Defs()[F].Labels.IsValidIndex(I) ? Defs()[F].Labels[I] : Defs()[F].Vals[I]; }
 const TCHAR* Key(int32 F) { return Defs()[F].Key; }
+FString SigName(const FString& Id) { const int32 I = Values(Signature).IndexOfByKey(Id); return Label(Signature, FMath::Max(0, I)); }
+FString SigAbout(const FString& Id)   // constants.js SIGS[].desc
+{
+	if (Id == TEXT("freeze")) return TEXT("Press F any time in a rally: the ball stops dead wherever it is for a second, then carries on");
+	if (Id == TEXT("feather")) return TEXT("Floats over the net and dies in the kitchen");
+	if (Id == TEXT("thunder")) return TEXT("Crushes a high ball into the court (or a heavy topspin drive)");
+	if (Id == TEXT("moon")) return TEXT("A sky-high lob that drops onto the baseline");
+	if (Id == TEXT("banana")) return TEXT("Bends far through the air and kicks sideways on the bounce");
+	return TEXT("A blistering flat drive, far faster than any normal shot");
+}
 static FString* Field(FDinkLook& L, int32 F)
 {
 	switch (F)
@@ -365,7 +378,7 @@ static FString* Field(FDinkLook& L, int32 F)
 	case Skin: return &L.Skin; case Hair: return &L.Hair; case HairColor: return &L.HairColor; case Headwear: return &L.Headwear;
 	case HeadColor: return &L.HeadColor; case Top: return &L.Top; case Shirt: return &L.Shirt; case Bottom: return &L.Bottom;
 	case Shorts: return &L.Shorts; case Shoes: return &L.ShoeColor; case PaddleShape: return &L.PaddleShape; case PaddleColor: return &L.PaddleColor;
-	case Grip: return &L.GripColor; default: return nullptr;
+	case Grip: return &L.GripColor; case Signature: return &L.Sig; default: return nullptr;
 	}
 }
 FString Get(const FDinkLook& L, int32 F)
