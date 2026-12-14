@@ -15,3 +15,18 @@ struct FDinkLook
 	static FDinkLook FromJson(const struct FDinkJsonRef& J);   // a look object from PickleGame (aiLookFor)
 	pickle::Look Sim() const;      // what the rules / physics need (paddle shape, height)
 };
+
+// Customize (index.html #sCustom): the fields a player can change in the Unreal version, in categories
+namespace DinkCust
+{
+	enum EField : int32 { Skin, Height, Hair, HairColor, Headwear, HeadColor, Top, Shirt, Bottom, Shorts, Shoes, PaddleShape, PaddleColor, Grip, NumFields };
+	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Paddle
+	DINKUE_API TArray<int32> FieldsOf(int32 Category);
+	DINKUE_API FString FieldName(int32 F);
+	DINKUE_API bool IsColor(int32 F);
+	DINKUE_API const TArray<FString>& Values(int32 F);               // ids or "#rrggbb" swatches
+	DINKUE_API FString Label(int32 F, int32 I);                     // a style's display name
+	DINKUE_API FString Get(const FDinkLook& L, int32 F);
+	DINKUE_API void Set(FDinkLook& L, int32 F, const FString& V);
+	DINKUE_API const TCHAR* Key(int32 F);                           // its key in DinkSettings.txt
+}

@@ -220,7 +220,7 @@ void ADinkMatch::SetupPlayers()
 {
 	TArray<FString> Pool; for (const std::string& N : AI_NAMES) Pool.Add(UTF8_TO_TCHAR(N.c_str()));
 	for (int32 I = Pool.Num() - 1; I > 0; I--) Pool.Swap(I, FMath::RandRange(0, I));
-	const FDinkLook Me = FDinkLook::Player(), Ai = FDinkLook::Computer();
+	const FDinkLook Me = MyLook, Ai = FDinkLook::Computer();
 	Looks.Reset(); Names.Reset();
 	if (!bDoubles) { Looks = {Me, Ai}; Names = {TEXT("You"), TEXT("Computer")}; }
 	else
@@ -257,6 +257,14 @@ void ADinkMatch::BeginPlay()
 	FParse::Value(Cmd, TEXT("dinkquit="), QuitAt);
 	FParse::Value(Cmd, TEXT("dinkclose="), CloseCam);
 	if (!bAuto && !bBot) LoadSettings();
+	{   // test switch: -dinkscreen=customize|play|quick|settings [-dinkcat=N] opens that lobby screen
+		FString Scr; int32 Cat = 0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("dinkscreen="), Scr))
+			Screen = Scr == TEXT("customize") ? EDinkScreen::Customize : Scr == TEXT("play") ? EDinkScreen::Play : Scr == TEXT("quick") ? EDinkScreen::Quick
+				: Scr == TEXT("settings") ? EDinkScreen::Settings : EDinkScreen::Home;
+		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, 5);
+		FParse::Value(FCommandLine::Get(), TEXT("dinkpick="), TestPick);   // ... and makes this click 3 s in
+	}
 	if (FParse::Param(Cmd, TEXT("dinkdoubles"))) bDoubles = true;
 	if (FParse::Param(Cmd, TEXT("dinkbo3"))) BestOf = 3;
 	int32 D = -1; if (FParse::Value(Cmd, TEXT("dinkdiff="), D)) DiffIndex = FMath::Clamp(D, 0, 3);
@@ -270,7 +278,7 @@ void ADinkMatch::BeginPlay()
 	BuildPlayers();
 	FX = MakeShared<FDinkFX>();
 	FX->Build(this, Root);
-	FX->SetTeamColor(0, FLinearColor::FromSRGBColor(FColor::FromHex(FDinkLook::Player().Shirt)));
+	FX->SetTeamColor(0, FLinearColor::FromSRGBColor(FColor::FromHex(MyLook.Shirt)));
 	FX->SetTeamColor(1, FLinearColor::FromSRGBColor(FColor::FromHex(FDinkLook::Computer().Shirt)));
 	FX->SetMap(MapId);
 	FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f);
@@ -358,6 +366,13 @@ void ADinkMatch::TitleAction(int32 A)
 		if (FX) FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f);
 	}
 	else if (A >= DinkAct::Go && A < DinkAct::Go + 5) { Screen = EDinkScreen(A - DinkAct::Go); return; }
+	else if (A >= DinkAct::CustSet)
+	{
+		const int32 F = (A - DinkAct::CustSet) / 100, I = (A - DinkAct::CustSet) % 100;
+		if (F < DinkCust::NumFields && DinkCust::Values(F).IsValidIndex(I)) { DinkCust::Set(MyLook, F, DinkCust::Values(F)[I]); RebuildPreview(); }
+	}
+	else if (A >= DinkAct::CustCat && A < DinkAct::CustCat + 6) { CustCategory = A - DinkAct::CustCat; return; }
+	else if (A == DinkAct::Tab + 2) { Screen = EDinkScreen::Customize; return; }
 	else if (A >= DinkAct::Tab && A < DinkAct::Tab + 5) { Screen = EDinkScreen::Soon; SoonTab = A - DinkAct::Tab; return; }
 	else if (A >= DinkAct::Soon) { Toast(TEXT("Coming to the Unreal version soon - Quick match is ready to play")); return; }
 	else if (A == DinkAct::Back)
@@ -376,8 +391,9 @@ static FString SettingsPath() { return FPaths::ProjectSavedDir() / TEXT("DinkSet
 void ADinkMatch::SaveSettings() const
 {
 	if (bAuto || bBot) return;   // test runs never touch the player's choices
-	const FString Txt = FString::Printf(TEXT("diff=%d\nmap=%s\ncourt=%s\ndoubles=%d\nbestof=%d\ngraphics=%d\nsound=%d\n"),
+	FString Txt = FString::Printf(TEXT("diff=%d\nmap=%s\ncourt=%s\ndoubles=%d\nbestof=%d\ngraphics=%d\nsound=%d\n"),
 		DiffIndex, *MapChoice, *CourtTheme, bDoubles ? 1 : 0, BestOf, Graphics, SoundLevel);
+	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
 }
 
@@ -397,6 +413,8 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("bestof")) BestOf = FCString::Atoi(*V) == 3 ? 3 : 1;
 		else if (K == TEXT("graphics")) Graphics = FMath::Clamp(FCString::Atoi(*V), 0, 2);
 		else if (K == TEXT("sound")) SoundLevel = FMath::Clamp(FCString::Atoi(*V), 0, 2);
+		else if (K.StartsWith(TEXT("look.")))
+			for (int32 F = 0; F < DinkCust::NumFields; F++) if (K.Mid(5) == DinkCust::Key(F)) DinkCust::Set(MyLook, F, V);
 	}
 }
 
@@ -433,13 +451,14 @@ static constexpr double STAGE_VFOV = 24.3, STAGE_D = 6, STAGE_EYE = 0.955;   // 
 void ADinkMatch::BuildStage()
 {
 	Preview = MakeShared<FDinkAthlete>();
-	if (!Preview->Build(this, Root, FDinkLook::Player())) { Preview.Reset(); return; }
+	if (!Preview->Build(this, Root, MyLook)) { Preview.Reset(); return; }
 	StageCap = NewObject<USceneCaptureComponent2D>(this, TEXT("StageCap"));
 	StageCap->SetupAttachment(Root);
 	StageCap->RegisterComponent();
 	StageCap->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
 	TArray<UPrimitiveComponent*> Parts; Preview->Parts(Parts);
 	for (UPrimitiveComponent* P : Parts) StageCap->ShowOnlyComponent(P);
+	StagePA = makeAthlete(0, MyLook.Sim(), 0);
 	StageCap->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
 	StageCap->bCaptureEveryFrame = false;
 	StageCap->bCaptureOnMovement = false;
@@ -456,16 +475,31 @@ void ADinkMatch::BuildStage()
 		{ StageMat = UMaterialInstanceDynamic::Create(SM, this); StageMat->SetTextureParameterValue(TEXT("Tex"), StageRT); }
 }
 
+// Customize: rebuild the stage athlete in the new look (the capture's show-only list follows its new parts)
+void ADinkMatch::RebuildPreview()
+{
+	if (!StageCap) return;
+	if (Preview) Preview->Destroy();
+	Preview = MakeShared<FDinkAthlete>();
+	if (!Preview->Build(this, Root, MyLook)) { Preview.Reset(); return; }
+	StageCap->ClearShowOnlyComponents();
+	TArray<UPrimitiveComponent*> Parts; Preview->Parts(Parts);
+	for (UPrimitiveComponent* P : Parts) StageCap->ShowOnlyComponent(P);
+	StagePA = makeAthlete(0, MyLook.Sim(), 0);
+	bPreviewShown = true;
+}
+
 void ADinkMatch::UpdateStage(float Dt)
 {
-	const bool Show = Phase == EDinkPhase::Title && Screen == EDinkScreen::Home && Preview.IsValid() && StageCap;
+	const bool Show = Phase == EDinkPhase::Title && (Screen == EDinkScreen::Home || Screen == EDinkScreen::Customize) && Preview.IsValid() && StageCap;
 	if (Preview && Show != bPreviewShown) { Preview->SetShown(Show); bPreviewShown = Show; }
 	UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
 	if (!Show || !VC || !VC->Viewport) return;
 	const FIntPoint Sz = VC->Viewport->GetSizeXY();
 	if (Sz.X <= 0 || Sz.Y <= 0) return;
 	const float W = FMath::Min(Sz.X * 0.42f, Sz.Y * 0.72f);
-	StageRect = FBox2D(FVector2D(Sz.X / 2.f - W / 2, 0), FVector2D(Sz.X / 2.f + W / 2, Sz.Y));
+	const float CX = Screen == EDinkScreen::Customize ? Sz.X * 0.78f : Sz.X / 2.f;
+	StageRect = FBox2D(FVector2D(CX - W / 2, 0), FVector2D(CX + W / 2, Sz.Y));
 	// 1.25x the drawn size (the capture has no TSR history: a little supersampling smooths its edges)
 	const float SS = FMath::Min(1.25f, 1600.f / Sz.Y);
 	const int32 RW = FMath::Max(64, FMath::RoundToInt(W * SS)), RH = FMath::Max(64, FMath::RoundToInt(Sz.Y * SS));
@@ -473,7 +507,7 @@ void ADinkMatch::UpdateStage(float Dt)
 	const double TanV = FMath::Tan(FMath::DegreesToRadians(STAGE_VFOV / 2));
 	StageCap->FOVAngle = float(FMath::RadiansToDegrees(2 * FMath::Atan(TanV * W / Sz.Y)));
 
-	static pickle::Athlete PA = makeAthlete(0, FDinkLook::Player().Sim(), 0);
+	pickle::Athlete& PA = StagePA;
 	PA.pos = PA.prev = V3{0, STAGE_Y, 0}; PA.alt = STAGE_Y; PA.vel = V3{0, 0, 0}; PA.swing.reset(); PA.dive.reset();
 	rig::Ctx Ctx; Ctx.state = "menu";
 	Preview->Pose(PA, RealT, V3{0, STAGE_Y - 40, 0}, Dt, Ctx);
@@ -726,6 +760,7 @@ void ADinkMatch::Tick(float Dt)
 	ApplyGraphics();
 	// the lobby draws no 3D world (the HUD covers the screen with the backdrop; the stage capture films the athlete)
 	if (UGameViewportClient* VC = GetWorld()->GetGameViewport()) VC->bDisableWorldRendering = Phase == EDinkPhase::Title && !bAuto && !bBot;
+	if (TestPick >= 0 && RealT > 3) { TitleAction(TestPick); TestPick = -1; }
 	UpdateStage(Dt);
 	ReadInput(GetWorld()->GetFirstPlayerController());
 

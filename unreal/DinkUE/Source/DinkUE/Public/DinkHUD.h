@@ -28,6 +28,8 @@ private:
 	void PlayScreen(ADinkMatch* M);
 	void Quick(ADinkMatch* M);
 	void Settings(ADinkMatch* M);
+	void Customize(class ADinkMatch* M);
+	void Stage(class ADinkMatch* M);
 	void Soon(ADinkMatch* M);
 	void Results(ADinkMatch* M);
 	void InMatch(ADinkMatch* M);

@@ -76,7 +76,7 @@ void ADinkHUD::TopBar(ADinkMatch* M)
 	struct FTab { FString Label; int32 Act; bool On; };
 	TArray<FTab> Tabs;
 	Tabs.Add({TEXT("LOBBY"), DinkAct::Go + int32(EDinkScreen::Home), Lobby && M->Screen == EDinkScreen::Home});
-	for (int32 I = 0; I < 5; I++) Tabs.Add({Up(TABS[I]), DinkAct::Tab + I, Lobby && M->Screen == EDinkScreen::Soon && M->SoonTab == I});
+	for (int32 I = 0; I < 5; I++) Tabs.Add({Up(TABS[I]), DinkAct::Tab + I, Lobby && (I == 2 ? M->Screen == EDinkScreen::Customize : M->Screen == EDinkScreen::Soon && M->SoonTab == I)});
 	const float Px = 20 * K, PadX = 18 * K, TH = 40 * K, TY = 14 * K;
 	for (const FTab& Tb : Tabs)
 	{
@@ -133,20 +133,7 @@ void ADinkHUD::Home(ADinkMatch* M)
 		Poly(Canvas, {{Xat(Y0, -1), Y0}, {Xat(Y0, 1), Y0}, {Xat(Y1, 1), Y1}, {Xat(Y1, -1), Y1}}, {B0, B0, B1, B1});
 		Poly(Canvas, {{Xat(Y1, -1), Y1}, {Xat(Y1, 1), Y1}, {Xat(Y2, 1), Y2}, {Xat(Y2, -1), Y2}}, {B1, B1, B2, B2});
 	}
-	const float DY = SH * 0.867f, RX = FMath::Min(220 * K, SW * 0.14f), RY = RX / 3.6f * 2;
-	Circle(Canvas, CX, DY, RX * 1.35f, WithA(Accent2, 0.3f), WithA(Accent2, 0.f), RY * 1.45f);
-	Circle(Canvas, CX, DY, RX, WithA(White, 0.5f), WithA(Accent, 0.18f), RY);
-	Ring(Canvas, CX, DY, RX + 10 * K, RY + 10 * K, 7 * K, WithA(Accent, 0.12f));
-	Ring(Canvas, CX, DY, RX + 3 * K, RY + 3 * K, 3 * K, WithA(Accent, 0.6f));
-	if (M->StageRT && M->StageRT->GetResource() && M->StageRect.GetSize().X > 0)
-	{
-		const FBox2D& R = M->StageRect;
-		if (M->StageMat)   // the capture's alpha is 1 - coverage: M_Stage flips it
-		{
-			FCanvasTileItem It(R.Min, M->StageMat->GetRenderProxy(), R.GetSize());
-			Canvas->DrawItem(It);
-		}
-	}
+	Stage(M);
 
 	// the cards down the left (index.html .hCard: gradient, 3D edge, sheen stripe)
 	struct FCard { uint32 G0, G1; FString Kick, Big, Small, Small2; int32 Icon; float Bar; int32 Segs; };
@@ -220,6 +207,26 @@ void ADinkHUD::Home(ADinkMatch* M)
 	Text(Canvas, TEXT("PLAY"), PX + PW / 2, PY + L + 6 * K, EF::HeadBlack, 84 * K, Ink, 1, 2 * K);
 
 	Text(Canvas, TEXT("UNREAL PREVIEW \u00b7 DINK! PICKLEBALL"), 18 * K, SH - 28 * K, EF::HeadX, 13 * K, WithA(White, 0.7f), 0, 1 * K);
+}
+
+// the floor disc under your athlete and the athlete itself (the stage capture, drawn through M_Stage)
+void ADinkHUD::Stage(ADinkMatch* M)
+{
+	const float CX = M->StageRect.GetSize().X > 0 ? float(M->StageRect.GetCenter().X) : SW / 2, DY = SH * 0.867f, RX = FMath::Min(220 * K, SW * 0.14f), RY = RX / 3.6f * 2;
+	Circle(Canvas, CX, DY, RX * 1.35f, WithA(Accent2, 0.3f), WithA(Accent2, 0.f), RY * 1.45f);
+	Circle(Canvas, CX, DY, RX, WithA(White, 0.5f), WithA(Accent, 0.18f), RY);
+	Ring(Canvas, CX, DY, RX + 10 * K, RY + 10 * K, 7 * K, WithA(Accent, 0.12f));
+	Ring(Canvas, CX, DY, RX + 3 * K, RY + 3 * K, 3 * K, WithA(Accent, 0.6f));
+	if (M->StageRT && M->StageRT->GetResource() && M->StageRect.GetSize().X > 0)
+	{
+		const FBox2D& R = M->StageRect;
+		if (M->StageMat)   // the capture's alpha is 1 - coverage: M_Stage flips it
+		{
+			FCanvasTileItem It(R.Min, M->StageMat->GetRenderProxy(), R.GetSize());
+			Canvas->DrawItem(It);
+		}
+	}
+
 }
 
 // ------------------------------------------------------------------ page parts (index.html .back, .pageTitle, h3, .seg)
@@ -360,6 +367,45 @@ void ADinkHUD::Settings(ADinkMatch* M)
 	Text(Canvas, TEXT("QUIT GAME"), X + W / 2, Y + 11 * K, EF::HeadX, 22 * K, White, 1, 0.6f * K);
 }
 
+// ------------------------------------------------------------------ Customize (index.html #sCustom): categories, then each
+// field as style buttons or colour swatches; your athlete on the stage to the right changes as you pick
+void ADinkHUD::Customize(ADinkMatch* M)
+{
+	Stage(M);
+	float Y = PageHead(TEXT("Customize"), DinkAct::Back) - 18 * K;
+	const float X = 72 * K, MaxW = (M->StageRect.GetSize().X > 0 ? float(M->StageRect.Min.X) : SW * 0.6f) - X - 10 * K;
+	Y += Seg(X, Y, DinkCust::Categories(), M->CustCategory, DinkAct::CustCat, MaxW) + 22 * K;
+	for (const int32 F : DinkCust::FieldsOf(M->CustCategory))
+	{
+		Section(DinkCust::FieldName(F), X, Y); Y += 24 * K;
+		const TArray<FString>& V = DinkCust::Values(F);
+		const int32 On = V.IndexOfByKey(DinkCust::Get(M->MyLook, F));
+		if (!DinkCust::IsColor(F))
+		{
+			TArray<FString> L; for (int32 I = 0; I < V.Num(); I++) L.Add(DinkCust::Label(F, I));
+			Y += Seg(X, Y, L, On, DinkAct::CustSet + F * 100, MaxW) + 18 * K;
+			continue;
+		}
+		// colour swatches in a well
+		const float R = 17 * K, Step = 44 * K, Pad = 9 * K;
+		const int32 PerRow = FMath::Max(1, int32((MaxW - 2 * Pad) / Step));
+		const int32 Rows = (V.Num() + PerRow - 1) / PerRow;
+		Round(Canvas, X, Y, FMath::Min(V.Num(), PerRow) * Step + 2 * Pad, Rows * Step + 2 * Pad - 4 * K, 14 * K, Well);
+		for (int32 I = 0; I < V.Num(); I++)
+		{
+			const float CX = X + Pad + (I % PerRow) * Step + Step / 2, CY = Y + Pad + (I / PerRow) * Step + Step / 2 - 2 * K;
+			const bool Hv = Button(CX - Step / 2, CY - Step / 2, Step, Step, DinkAct::CustSet + F * 100 + I);
+			const FLinearColor C = FLinearColor(FColor::FromHex(V[I]));
+			if (I == On) Ring(Canvas, CX, CY, R + 4 * K, R + 4 * K, 3 * K, Accent);
+			else if (Hv) Ring(Canvas, CX, CY, R + 3 * K, R + 3 * K, 2 * K, WithA(White, 0.6f));
+			Circle(Canvas, CX, CY, R, C, C);
+			Ring(Canvas, CX, CY, R, R, 1.5f * K, Hex(0x0a0432, 0.35f));
+		}
+		Y += Rows * Step + 2 * Pad + 14 * K;
+	}
+	Text(Canvas, TEXT("Saved as you pick: your athlete wears it in every match."), X, FMath::Min(Y + 4 * K, SH - 40 * K), EF::Body, 15 * K, Dim);
+}
+
 // ------------------------------------------------------------------ the tabs not built yet
 void ADinkHUD::Soon(ADinkMatch* M)
 {
@@ -485,6 +531,7 @@ void ADinkHUD::DrawHUD()
 	case EDinkScreen::Play: PlayScreen(M); break;
 	case EDinkScreen::Quick: Quick(M); break;
 	case EDinkScreen::Settings: Settings(M); break;
+	case EDinkScreen::Customize: Customize(M); break;
 	default: Soon(M); break;
 	}
 	TopBar(M);
