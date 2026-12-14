@@ -115,7 +115,7 @@ void ADinkMatch::StyleMap()
 		SkyLight->SourceType = ESkyLightSourceType::SLS_CapturedScene;
 		SkyLight->bRealTimeCapture = true;
 	}
-	SkyLight->SetIntensity(L.HemiI * 2.2f);
+	SkyLight->SetIntensity(L.HemiI * 1.7f);   // was 2.2: the fill flattened the sun's shadows
 	SkyLight->SetLightColor(Srgb(L.Hemi));
 	SkyLight->RecaptureSky();
 	if (!SkyDome)
@@ -149,14 +149,31 @@ void ADinkMatch::StyleMap()
 	{
 		Fog->SetFogInscatteringColor(Srgb(L.FogColor));
 		Fog->SetStartDistance(L.FogNear * 100.f);
-		Fog->SetFogDensity(1.5f / FMath::Max(1.f, L.FogFar - L.FogNear));
-		Fog->SetFogHeightFalloff(0.02f);
+		Fog->SetFogDensity(0.9f / FMath::Max(1.f, L.FogFar - L.FogNear));   // was 1.5: the haze greyed the far trees and sky
+		Fog->SetFogHeightFalloff(0.08f);
+		Fog->SetFogMaxOpacity(0.55f);   // far hills keep some colour
 		Fog->FogCutoffDistance = 150000.f;   // not on the sky dome (2 km away): the photo sky stays clear
 		Fog->MarkRenderStateDirty();
 	}
 
 	// exposure (MAPS[].exposure is three's tone-mapping exposure: a multiplier)
 	PostFX->Settings.AutoExposureBias = 1.0f + FMath::Log2(L.Exposure / 0.82f);
+
+	// MAPS[].grade + bloom (maps.js): saturation / contrast / tint / vignette per map, over the base grade (BeginPlay)
+	{
+		struct FGrade { const TCHAR* Id; float Sat, Con, R, G, B, Vig, Bloom; };
+		static const FGrade GR[] = {
+			{TEXT("park"), 1.12f, 1.06f, 1.f, 1.f, 1.f, 0.25f, 0.12f}, {TEXT("beach"), 1.12f, 1.06f, 1.04f, 0.98f, 0.94f, 0.3f, 0.28f},
+			{TEXT("rooftop"), 1.1f, 1.08f, 1.04f, 0.98f, 0.96f, 0.4f, 0.42f}, {TEXT("stadium"), 1.08f, 1.08f, 0.98f, 1.f, 1.06f, 0.35f, 0.55f},
+			{TEXT("gym"), 1.08f, 1.12f, 1.03f, 1.f, 0.96f, 0.35f, 0.08f}, {TEXT("wimbledon"), 1.1f, 1.06f, 1.f, 1.01f, 0.99f, 0.28f, 0.2f}};
+		FGrade G = GR[0]; for (const FGrade& X : GR) if (MapId == X.Id) G = X;
+		FPostProcessSettings& S = PostFX->Settings;
+		// the browser grades after ACES, which is punchier than Unreal's curve: the base adds ~+10% saturation / +6% contrast
+		S.ColorSaturation = FVector4(G.R, G.G, G.B, G.Sat * 1.1f);
+		S.ColorContrast = FVector4(1.f, 1.f, 1.f, G.Con * 1.06f);
+		S.bOverride_VignetteIntensity = true; S.VignetteIntensity = G.Vig;
+		S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.3f + G.Bloom;
+	}
 
 	// the court: the mask shader with this theme's colours, the run-off in the surround colour
 	FString C0 = L.Court0 ? L.Court0 : THEMES[0].C0, C1 = L.Court1 ? L.Court1 : THEMES[0].C1;
