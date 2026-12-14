@@ -198,6 +198,15 @@ void ADinkMatch::StyleMap()
 			const FString Nm = Cur ? Cur->GetName() : FString();
 			const FString MeshNm = C->GetStaticMesh() ? C->GetStaticMesh()->GetName() : FString();
 			if (MeshNm.Contains(TEXT("Ceiling")) || Nm.Contains(TEXT("Ceiling"))) C->SetCastShadow(false);   // roofs (Wimbledon's canopy) never shade the court (maps.js)
+			// blended surfaces (Wimbledon's lawn overlays WimGrassStripes / WimGrassWear): Nanite can't draw translucency,
+			// so these draw as ordinary meshes, a centimetre over the lawn and in maps.js's order (stripes, then wear)
+			if (Cur && IsTranslucentBlendMode(Cur->GetBlendMode()) && !Nm.StartsWith(TEXT("NetCord")) && !C->bDisallowNanite)
+			{
+				C->bDisallowNanite = true;
+				C->SetTranslucentSortPriority(Nm.StartsWith(TEXT("WimGrassWear")) ? 2 : 1);
+				if (Nm.StartsWith(TEXT("WimGrass"))) { if (C->Mobility != EComponentMobility::Movable) C->SetMobility(EComponentMobility::Movable); C->AddWorldOffset(FVector(0, 0, Nm.StartsWith(TEXT("WimGrassWear")) ? 1.2 : 0.8)); }
+				C->MarkRenderStateDirty();
+			}
 			if (Nm.StartsWith(TEXT("CourtSurface")) && CourtM)
 			{
 				UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(CourtM, this);

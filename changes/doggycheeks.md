@@ -1,6 +1,29 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 · Unreal only (no version bump) · graphics levels, 60 FPS, baked AO, app icon, version 0.9.0, What's new
+- **What (graphics):** Graphics High / Medium / Low now set Unreal's scalability levels (plus the pixel count) and a few
+  cvars: screen-space reflections except on Low, virtual shadow maps on High, vsync. A resolution controller keeps
+  60 FPS (down to 70% resolution, back up after 3 s of headroom; it judges the frame rate, not GPU ms). Anti-aliasing is
+  TAA instead of TSR. Settings -> Show FPS (frame rate, ms a frame, slowest frame). The browser game's baked AO
+  lightmaps (lm_<map>) are now on the Unreal maps (Tools/import_lightmaps.py, run by import_assets.py). Wimbledon's
+  lawn stripes / wear overlays and other translucent map meshes are drawn without Nanite (they didn't show).
+- **What (shipping):** the app is "DINK! Pickleball" with its own icon (Icon/AppIcon-1024.png from Icon/app_icon.html,
+  `Icon/make_icon.sh`), version 0.9.0 (ProjectVersion = the Mac VersionInfo; package.sh checks they match), a version
+  label bottom left and a What's new card (opens once per version; Private/DinkWhatsNew.h). Windows not built yet (owner:
+  not needed yet). Signing / notarising needs an Apple Developer account: the owner's call.
+- **Fix (packaged app):** the six map levels were never cooked (DirectoriesToAlwaysCook skips levels), so the packaged
+  app drew the grey-box court on every map (only the editor showed the real maps). They are now listed as MapsToCook
+  in Config/DefaultGame.ini.
+- **Files:** unreal/DinkUE (Config/DefaultEngine.ini, DefaultGame.ini, DinkUE.Build.cs, DinkMatch.h/.cpp, DinkHUD.h/.cpp,
+  DinkMaps.cpp, DinkWhatsNew.h new, Tools/import_lightmaps.py new, Tools/import_assets.py, package.sh, Icon/ new),
+  README / ROADMAP.
+- **Browser game untouched**, no schema change, nothing to do in Supabase.
+- **Don't undo:** the `+MapsToCook` lines for L_<map> (without them the app has no maps); TAA, not TSR (TSR cost ~25 ms a frame on an M5 at 2560x1600: High ran at ~22 FPS); Lumen stays off
+  (its screen probes cost ~21 ms a frame, same 22 FPS; the post-process overrides are what actually switch it, not
+  only the cvar); `bGpuTimer` is false on the Mac (Metal's GPU frame time counts idle time) so the controller judges
+  the frame rate. The lightmap goes on at import (a static switch can't be flipped by a runtime material instance).
+
 ## 2026-12-14 · Unreal only (no version bump) · walkout intros before matches
 - **What:** like the website (main.js introStart), every match except the tutorial / practice now opens with the walkout
   intro: each player in turn for 1.9 s (doubles: you, your partner, then the opponents), a close-up swinging round them

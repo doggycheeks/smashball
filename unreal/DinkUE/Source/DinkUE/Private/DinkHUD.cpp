@@ -2,6 +2,7 @@
 
 #include "DinkMatch.h"
 #include "DinkUI.h"
+#include "DinkWhatsNew.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -186,7 +187,7 @@ void ADinkHUD::Home(ADinkMatch* M)
 		{0xffb020, 0xff4d5a, FString::Printf(TEXT("CAREER \u00b7 TOUR %d OF 5"), CurT + 1), FString(UTF8_TO_TCHAR(pickle::TOURS[CurT].name)).ToUpper(),
 			CurI >= 0 ? FString::Printf(TEXT("Next: %s vs %s"), UTF8_TO_TCHAR(pickle::TOURS[CurT].matches[CurI].round), UTF8_TO_TCHAR(pickle::TOURS[CurT].matches[CurI].opp)) : FString(TEXT("Every tour won: champion!")),
 			TEXT(""), 0, -1, int32(pickle::TOURS[CurT].matches.size())},
-		{0x17c4ff, 0x2a52e8, TEXT("WHAT'S NEW \u00b7 UNREAL"), TEXT("THE LOBBY"), TEXT("The browser game's lobby, now in Unreal."), TEXT("Quick match is ready: press Play."), 0, -1, 0},
+		{0x17c4ff, 0x2a52e8, FString::Printf(TEXT("WHAT'S NEW \u00b7 v%s"), *ADinkMatch::Version()), FString(DinkNews()[0].Title).ToUpper(), TEXT("See what's new in this version"), TEXT(""), 0, -1, 0},
 		{0x2bd68f, 0x0b8f86, TEXT("ONLINE PLAY"), TEXT("FRIENDS"), TEXT("See who's playing and watch their matches"), TEXT(""), 3, -1, 0}};
 	float Y = 92 * K;
 	const float X = 40 * K, W = FMath::Min(330 * K, SW * 0.24f);
@@ -195,7 +196,7 @@ void ADinkHUD::Home(ADinkMatch* M)
 	{
 		const bool Two = !C.Small2.IsEmpty(), Bar = C.Bar >= 0 || C.Segs > 0;
 		const float H = (Two ? 112 : 92) * K + (Bar ? 16 * K : 0);
-		const bool Hv = Button(X, Y, W, H, Ci == 0 ? DinkAct::Daily : Ci == 2 ? DinkAct::Go + int32(EDinkScreen::Career) : DinkAct::Soon + Ci); Ci++;
+		const bool Hv = Button(X, Y, W, H, Ci == 0 ? DinkAct::Daily : Ci == 2 ? DinkAct::Go + int32(EDinkScreen::Career) : Ci == 3 ? DinkAct::News : DinkAct::Soon + Ci); Ci++;
 		const float Ly = Hv ? -3 * K : 0;
 		Round(Canvas, X, Y + 5 * K + Ly * 0.3f, W, H, 16 * K, Shade);
 		const FLinearColor A = Hex(C.G0), B = Hex(C.G1), Mid = FMath::Lerp(A, B, 0.5f);
@@ -251,7 +252,12 @@ void ADinkHUD::Home(ADinkMatch* M)
 	}
 	Text(Canvas, TEXT("PLAY"), PX + PW / 2, PY + L + 6 * K, EF::HeadBlack, 84 * K, Ink, 1, 2 * K);
 
-	Text(Canvas, TEXT("UNREAL PREVIEW \u00b7 DINK! PICKLEBALL"), 18 * K, SH - 28 * K, EF::HeadX, 13 * K, WithA(White, 0.7f), 0, 1 * K);
+	{   // the version label (index.html #version): a click opens What's new
+		const FString VL = FString::Printf(TEXT("UNREAL PREVIEW v%s \u00b7 DINK! PICKLEBALL \u00b7 WHAT'S NEW"), *ADinkMatch::Version());
+		const FVector2D VS = Measure(VL, EF::HeadX, 13 * K, 1 * K);
+		const bool Hv = Button(12 * K, SH - 34 * K, VS.X + 12 * K, 26 * K, DinkAct::News);
+		Text(Canvas, VL, 18 * K, SH - 28 * K, EF::HeadX, 13 * K, Hv ? Accent : WithA(White, 0.7f), 0, 1 * K);
+	}
 }
 
 // the floor disc under your athlete and the athlete itself (the stage capture, drawn through M_Stage)
@@ -426,7 +432,13 @@ void ADinkHUD::Settings(ADinkMatch* M)
 	const float X = 72 * K;
 	Section(TEXT("Graphics"), X, Y); Y += 24 * K;
 	Y += Seg(X, Y, {TEXT("High"), TEXT("Medium"), TEXT("Low")}, M->Graphics, DinkAct::Graphics) + 8 * K;
-	Text(Canvas, TEXT("High draws every pixel of the window; Medium and Low draw fewer and sharpen them back up (faster)."), X, Y, EF::Body, 15 * K, Dim);
+	Text(Canvas, TEXT("High: every pixel of the window and the sharpest shadows. Medium and Low draw fewer pixels and simpler effects (faster)."), X, Y, EF::Body, 15 * K, Dim);
+	Y += 20 * K;
+	Text(Canvas, TEXT("In a match the resolution also drops a little by itself when frames come late, and comes back when there's room."), X, Y, EF::Body, 15 * K, Dim);
+	Y += 36 * K;
+	Section(TEXT("Show FPS"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {TEXT("Off"), TEXT("On")}, M->bShowFps ? 1 : 0, DinkAct::Fps) + 8 * K;
+	Text(Canvas, TEXT("Frame rate, time per frame and the slowest frame of the last second."), X, Y, EF::Body, 15 * K, Dim);
 	Y += 36 * K;
 	Section(TEXT("Sound"), X, Y); Y += 24 * K;
 	Y += Seg(X, Y, {TEXT("On"), TEXT("Quiet"), TEXT("Off")}, M->SoundLevel, DinkAct::Sound) + 20 * K;
@@ -1144,9 +1156,9 @@ void ADinkHUD::DrawHUD()
 	Time = float(M->RealT);
 	{ float MX = -1, MY = -1; if (PlayerOwner && PlayerOwner->GetMousePosition(MX, MY)) Mouse = FVector2D(MX, MY); }
 
-	if (M->RepOn()) { ReplayHud(M); return; }
-	if (M->Phase == EDinkPhase::Playing) { InMatch(M); return; }
-	if (M->Phase == EDinkPhase::Over) { Results(M); return; }
+	if (M->RepOn()) { ReplayHud(M); FpsMeter(M); return; }
+	if (M->Phase == EDinkPhase::Playing) { InMatch(M); FpsMeter(M); return; }
+	if (M->Phase == EDinkPhase::Over) { Results(M); FpsMeter(M); return; }
 
 	// the lobby: the backdrop covers the screen (the 3D world isn't drawn), the screen, the top bar over it
 	Tex(Canvas, Backdrop(FMath::RoundToInt(FMath::Min(SW, 1920.f)), FMath::RoundToInt(FMath::Min(SW, 1920.f) * SH / SW)), 0, 0, SW, SH);
@@ -1175,6 +1187,75 @@ void ADinkHUD::DrawHUD()
 		Round(Canvas, SW - 22 * K - TW, SH - 22 * K - TH, TW, TH, 12 * K, Hex(0x0a0432, 0.88f));
 		Text(Canvas, M->ToastText, SW - 22 * K - TW + 16 * K, SH - 22 * K - TH + 12 * K, EF::BodyBold, 15 * K, White);
 	}
+	if (M->bNewsOpen) NewsOverlay(M);
+	FpsMeter(M);
+}
+
+void ADinkHUD::NewsOverlay(ADinkMatch* M)
+{
+	Button(0, 0, SW, SH, DinkAct::None);   // (the page under it takes no clicks)
+	DinkUI::Rect(Canvas, 0, 0, SW, SH, Hex(0x0a0432, 0.62f));
+	const float W = FMath::Min(860 * K, SW - 80 * K), Pad = 30 * K, IW = W - 2 * Pad - 22 * K;
+	// lay the entries out first (wrapped lines) to size the card
+	struct FLn { FString S; int32 Kind; };   // 0 head, 1 bullet line, 2 continuation
+	TArray<FLn> Ls; float CH = 0;
+	for (const FDinkNews& N : DinkNews())
+	{
+		Ls.Add({FString::Printf(TEXT("%s|%s"), N.Ver, N.Title), 0}); CH += 44 * K;
+		for (const TCHAR* L : N.Lines)
+		{
+			const TArray<FString> W2 = WrapText(L, EF::BodySemi, 16 * K, IW);
+			for (int32 I = 0; I < W2.Num(); I++) { Ls.Add({W2[I], I ? 2 : 1}); CH += 23 * K; }
+			CH += 4 * K;
+		}
+		CH += 14 * K;
+	}
+	const float HeadH = 92 * K, H = FMath::Min(SH - 120 * K, HeadH + CH + Pad), X = (SW - W) / 2, Y = (SH - H) / 2;
+	Round(Canvas, X, Y + 8 * K, W, H, 22 * K, Shade);
+	Round(Canvas, X, Y, W, H, 22 * K, Hex(0x4034be, 0.97f), Hex(0x4034be, 0.97f), Hex(0x1e166e, 0.98f), Hex(0x1e166e, 0.98f));
+	Text(Canvas, TEXT("WHAT'S NEW"), X + Pad, Y + 26 * K, EF::HeadBlack, 40 * K, White, 0, 0.5f * K, 3 * K, Shade);
+	BigButton(X + W - Pad - 200 * K, Y + 24 * K, 200 * K, 50 * K, TEXT("Let's play"), DinkAct::NewsClose, 26 * K);
+	float TY = Y + HeadH;
+	const float Bottom = Y + H - Pad * 0.6f;
+	for (const FLn& L : Ls)
+	{
+		if (TY > Bottom - 20 * K) break;
+		if (L.Kind == 0)
+		{
+			FString V, T; L.S.Split(TEXT("|"), &V, &T);
+			const float VW = Text(Canvas, TEXT("v") + V, X + Pad, TY + 6 * K, EF::HeadBlack, 26 * K, Accent, 0, 0.3f * K);
+			const float TW2 = Text(Canvas, Up(T), X + Pad + VW + 14 * K, TY + 10 * K, EF::HeadX, 21 * K, White, 0, 0.6f * K);
+			if (M->NewsSeenBefore.IsEmpty() || DinkVersionNewer(V, M->NewsSeenBefore))
+			{
+				const float NX = X + Pad + VW + 28 * K + TW2;
+				Skew(Canvas, NX, TY + 9 * K, 56 * K, 24 * K, 12, Pop, Pop, 5 * K);
+				Text(Canvas, TEXT("NEW"), NX + 28 * K, TY + 12 * K, EF::HeadX, 16 * K, White, 1, 1 * K);
+			}
+			TY += 44 * K;
+			continue;
+		}
+		if (L.Kind == 1) { Circle(Canvas, X + Pad + 8 * K, TY + 11 * K, 3.5f * K, Accent2, Accent2); TY += 4 * K; }
+		Text(Canvas, L.S, X + Pad + 22 * K, TY - (L.Kind == 1 ? 4 * K : 0), EF::BodySemi, 16 * K, WithA(White, 0.92f));
+		TY += 23 * K;
+	}
+}
+
+void ADinkHUD::FpsMeter(ADinkMatch* M)
+{
+	if (!M->bShowFps || ViewSlot != 0 || M->FpsShown <= 0) return;
+	// perf.js perfShow: FPS, the longer of CPU / GPU time per frame, how fast it could run, the automatic resolution
+	// (without a usable GPU timer - Apple GPUs - it shows the time between frames instead of "could run")
+	FString S;
+	if (ADinkMatch::bGpuTimer && M->GpuShown > 0)
+	{
+		const float Ms = FMath::Max(M->CpuShown, M->GpuShown), Could = 1000.f / FMath::Max(0.5f, Ms);
+		S = FString::Printf(TEXT("%d FPS \u00b7 %.1f ms \u00b7 could run ~%d"), FMath::RoundToInt(M->FpsShown), Ms, FMath::Min(999, FMath::RoundToInt(Could)));
+	}
+	else S = FString::Printf(TEXT("%d FPS \u00b7 %.1f ms a frame \u00b7 slowest %.0f ms"), FMath::RoundToInt(M->FpsShown), 1000.f / FMath::Max(1.f, M->FpsShown), M->WorstShown);
+	if (M->DynScale < 0.999) S += FString::Printf(TEXT(" \u00b7 %d%% res"), FMath::RoundToInt(M->DynScale * 100));
+	const float Px = 12 * FMath::Max(K, 0.8f), TW = Measure(S, EF::BodyBold, Px).X + 18 * FMath::Max(K, 0.8f), TH = Px * 1.9f;
+	Round(Canvas, SW - 12 * K - TW, SH - 10 * K - TH, TW, TH, 6 * K, Hex(0x0a0832, 0.72f));
+	Text(Canvas, S, SW - 12 * K - TW + 9 * FMath::Max(K, 0.8f), SH - 10 * K - TH + Px * 0.4f, EF::BodyBold, Px, White);
 }
 
 float ADinkHUD::Chip(float X, float Y, const FString& Label, int32 Act, bool bOn, float Px)

@@ -28,6 +28,8 @@ private:
 	void PlayScreen(ADinkMatch* M);
 	void Quick(ADinkMatch* M);
 	void Settings(ADinkMatch* M);
+	void NewsOverlay(ADinkMatch* M);   // What's new (index.html #whatsNew): the Unreal app's update log, newest first
+	void FpsMeter(ADinkMatch* M);      // Settings -> Show FPS (perf.js #fpsMeter): bottom right, every screen
 	void Customize(class ADinkMatch* M);
 	void Modes(class ADinkMatch* M);
 	void CareerScreen(class ADinkMatch* M);
