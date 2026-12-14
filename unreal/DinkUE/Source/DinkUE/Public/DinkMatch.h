@@ -239,6 +239,7 @@ public:
 	void Draw(double Alpha, float Dt);
 	void Say(const FString& Title, const FString& Sub, FLinearColor Col, double Secs = 2.2);
 	FIntPoint GfxFor = FIntPoint(0, 0); int32 GfxLevelFor = -1;
+	double NextWinFit = 0;   // (Mac full screen: when to check the window against the visible area next)
 	void ApplyGraphics();    // the render resolution for this window + setting (every frame; only acts on a change)
 	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> StageCap;
 	TSharedPtr<FDinkAthlete> Preview;   // the lobby's athlete (posed in the 'menu' idle, far above the court)
