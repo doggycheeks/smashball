@@ -80,6 +80,10 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   /Game/Dink/Chars/CosmeticsFit (`DINK_ONLY=cosmetics_fit` imports just that file). Items the website sells or gives
   from packs (packs.js FREE_ITEMS = the free ones) show a padlock in Customize: a click tries them on (menu.js tryOn),
   nothing is saved; owned items are `prog.items` in DinkSettings.txt.
+- The Shop (`ADinkHUD::ShopScreen`, `ADinkMatch::ShopDeals / ShopSelect / ShopBuyPress`): src/ui/shop.js with PickleGame's
+  shop.h rules (prices by rarity, 25% off deals, buyItem). It sells only items the app can draw (`ShopShows`: hair,
+  headwear, glasses, necklaces, earrings, watches); its daily deals are dailyDeals() over those (the others count as
+  owned), so they differ from the website's. Deals / purchases are saved as prog.dealsDay / dealIds / bought.
 - `Source/DinkUE/Private/Game/PickleGame_*.cpp` compile `unreal/PickleGame` (the rest of the browser game's logic in
   C++) into the module the same way. Used so far: the sound cues (audio.js: which sound, gain, pitch, where), footsteps,
   music / ambience choice, and the camera director (fx.js directCamera: follow camera, long-rally camera, screen
@@ -103,7 +107,8 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
 swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..3`, `-dinkshot=<png>`,
 `-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player), `-dinkdoubles`, `-dinkbo3`, `-dinkhost=<CODE>` / `-dinkjoin=<CODE>` (host / join a friend code at once),
 `-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. `-dinkwx=rain|night|wind|...` forces the weather, `-dinkreplayat=<s>` opens the replay of the last rally at that many seconds. `-dinkpick=899` starts local 2 players (with `-dinkbot` the bot plays both P1 and P2; `-dinkdoubles` for doubles), `-dinkscreen=local` opens its screen. `-dinklook=glasses:star+chain:pearls+hair:afro` dresses your athlete (look keys; a
-run with `-dinklook` or `-dinkpick` saves nothing), `-dinkcat=5` opens Customize -> Accessories. The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
+run with `-dinklook` or `-dinkpick` saves nothing), `-dinkcat=5` opens Customize -> Accessories. `-dinkscreen=shop` opens the Shop; `-dinkpicks=4029+3950+3950` makes several clicks a second
+apart (ShopItem + the item's index in packItems(), then Buy, Confirm); `-dinkcoins=<n>` sets the coins for a test run (not saved). The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```
 "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/DinkUE.uproject" \

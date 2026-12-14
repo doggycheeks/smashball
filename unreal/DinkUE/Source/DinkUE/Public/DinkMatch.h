@@ -33,14 +33,14 @@ class FDinkCrowd;
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
 // the lobby's screens (index.html: sHome = the lobby, sPlay, sQuick, the gear = Settings, the other top-bar tabs)
-enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats, Multi, Ranked, Local };
+enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats, Multi, Ranked, Local, Shop };
 
 // the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
 // MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
 	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, Replay = 897, LocalOpen = 898, LocalGo = 899, LocalFmt = 860,
-		Tut = 700, TutFeed = 710, TutQuiz = 720, TutSkip = 730, TutExit = 731, TutPlay = 732, TutAgain = 733, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
+		Tut = 700, TutFeed = 710, TutQuiz = 720, TutSkip = 730, TutExit = 731, TutPlay = 732, TutAgain = 733, CustCat = 900, CustSet = 1000, ShopCat = 3900, ShopBuy = 3950, ShopItem = 4000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value, ShopItem + packItems() index
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
 
@@ -134,8 +134,20 @@ public:
 	bool Owns(int32 F, const FString& V) const { const FString Id = DinkCust::ItemId(F, V); return DinkCust::IsFree(Id) || Items.Contains(Id); }
 	// try-on (menu.js tryOn): a locked item is shown on the stage athlete only; nothing is saved
 	bool bTrying = false; int32 TryF = -1; FString TryV;
-	bool bTestNoSave = false;   // -dinkpick / -dinklook test runs: nothing is written to DinkSettings.txt
+	bool bTestNoSave = false;
+	// Shop (src/ui/shop.js; rules = PickleGame shop.h): today's deals, a category, the item picked (tried on), Buy -> Confirm
+	FString DealsDay; TArray<FString> DealIds; int32 Bought = 0;
+	FString ShopSel; int32 ShopCat = 0; double ShopConfirmUntil = -1;
+	EDinkScreen PrevScreen = EDinkScreen::Home;
+	static bool ShopShows(const FString& Id);                          // items the app can draw so far (hair / headwear / accessories)
+	static bool ItemField(const FString& Id, int32& F, FString& V);   // the Customize field + value an item sets
+	bool OwnsItem(const FString& Id) const { return DinkCust::IsFree(Id) || Items.Contains(Id); }
+	bool ItemEquipped(const FString& Id) const { int32 F; FString V; return ItemField(Id, F, V) && DinkCust::Get(MyLook, F) == V; }
+	const TArray<FString>& ShopDeals();                                // today's 4 (fixed for the day, saved)
+	void ShopSelect(const FString& Id);
+	void ShopBuyPress();   // -dinkpick / -dinklook test runs: nothing is written to DinkSettings.txt
 	int32 TestPick = -1;
+	TArray<int32> TestPicks; int32 TestPickN = 0;
 	// game modes (src/ui/modes.js): '' = a normal match, 'rally' = rally scoring, 'survival' = the Survival ladder
 	FString ModeId; int32 SurvRound = 1, SurvPlayed = 1, SurvBest = 0;
 	// King of the Court (modes.js): challenger number, how many beaten, best run, the shuffled names, swap at the next serve

@@ -17,6 +17,8 @@
 #include "pickle/game/ranking.h"
 #include "pickle/game/tutorial.h"
 #include "pickle/game/replay.h"
+#include "pickle/game/packs.h"
+#include "pickle/game/shop.h"
 
 using namespace DinkUI;
 
@@ -108,7 +110,7 @@ void ADinkHUD::TopBar(ADinkMatch* M)
 	struct FTab { FString Label; int32 Act; bool On; };
 	TArray<FTab> Tabs;
 	Tabs.Add({TEXT("LOBBY"), DinkAct::Go + int32(EDinkScreen::Home), Lobby && M->Screen == EDinkScreen::Home});
-	for (int32 I = 0; I < 5; I++) Tabs.Add({Up(TABS[I]), DinkAct::Tab + I, Lobby && (I == 0 ? (M->Screen == EDinkScreen::Multi || M->Screen == EDinkScreen::Local) : I == 2 ? M->Screen == EDinkScreen::Customize : I == 1 ? M->Screen == EDinkScreen::Practice : I == 4 ? M->Screen == EDinkScreen::Stats : M->Screen == EDinkScreen::Soon && M->SoonTab == I)});
+	for (int32 I = 0; I < 5; I++) Tabs.Add({Up(TABS[I]), DinkAct::Tab + I, Lobby && (I == 0 ? (M->Screen == EDinkScreen::Multi || M->Screen == EDinkScreen::Local) : I == 2 ? M->Screen == EDinkScreen::Customize : I == 1 ? M->Screen == EDinkScreen::Practice : I == 4 ? M->Screen == EDinkScreen::Stats : I == 3 ? M->Screen == EDinkScreen::Shop : M->Screen == EDinkScreen::Soon && M->SoonTab == I)});
 	const float Px = 20 * K, PadX = 18 * K, TH = 40 * K, TY = 14 * K;
 	for (const FTab& Tb : Tabs)
 	{
@@ -468,6 +470,133 @@ void ADinkHUD::Customize(ADinkMatch* M)
 	if (M->CustCategory == DinkCust::SigCategory()) { Text(Canvas, DinkCust::SigAbout(M->MyLook.Sig), X, Y, EF::BodySemi, 16 * K, White); Y += 26 * K;
 		Text(Canvas, TEXT("Good hits and won points fill the meter; press F when it's full."), X, Y, EF::Body, 15 * K, Dim); Y += 30 * K; }
 	Text(Canvas, TEXT("Saved as you pick: your athlete wears it in every match."), X, FMath::Min(Y + 4 * K, SH - 40 * K), EF::Body, 15 * K, Dim);
+}
+
+// ------------------------------------------------------------------ Shop (src/ui/shop.js #sShop): today's 4 deals (25% off,
+// new ones at local midnight), then every item the app can draw by category. A click tries the item on the stage athlete;
+// the panel over the stage buys it (Buy -> Confirm within 3 s) or equips what you own.
+namespace
+{
+FString Coins(int32 N)   // shopNum: 1,350
+{
+	FString S = FString::FromInt(FMath::Abs(N)), Out;
+	for (int32 I = 0; I < S.Len(); I++) { if (I > 0 && (S.Len() - I) % 3 == 0) Out += TEXT(","); Out += S[I]; }
+	return N < 0 ? TEXT("-") + Out : Out;
+}
+FString ShopKind(const FString& Id)   // shop.js SHOP_KIND
+{
+	const FString K = Id.Left(Id.Find(TEXT(":")));
+	return K == TEXT("hair") ? TEXT("Hair") : K == TEXT("head") ? TEXT("Headwear") : K == TEXT("glasses") ? TEXT("Glasses")
+		: K == TEXT("neck") ? TEXT("Necklace") : K == TEXT("ears") ? TEXT("Earrings") : K == TEXT("watch") ? TEXT("Watch") : K;
+}
+int32 ItemIndex(const FString& Id)
+{
+	const auto& L = pickle::packItems();
+	for (int32 I = 0; I < int32(L.size()); I++) if (Id == UTF8_TO_TCHAR(L[I].id)) return I;
+	return -1;
+}
+int32 RarIdx(const char* R) { for (int32 I = 0; I < 4; I++) if (FCStringAnsi::Strcmp(R, pickle::RARITIES[I]) == 0) return I; return 4; }
+FLinearColor RarCol(const char* Rar) { return FLinearColor(FColor::FromHex(UTF8_TO_TCHAR(pickle::rarity(Rar).col))); }
+}
+
+void ADinkHUD::ShopScreen(ADinkMatch* M)
+{
+	Stage(M);
+	float Y = PageHead(TEXT("Shop"), DinkAct::Back) - 18 * K;
+	const float X = 72 * K, MaxW = (M->StageRect.GetSize().X > 0 ? float(M->StageRect.Min.X) : SW * 0.6f) - X - 10 * K, G = 12 * K;
+	const TArray<FString>& Deals = M->ShopDeals();
+	pickle::Json DealJ = pickle::Json::array(); for (const FString& D : Deals) DealJ.push(pickle::Json(std::string(TCHAR_TO_UTF8(*D))));
+
+	// one item: a card (the deals) or a tile (the catalogue)
+	auto Item = [&](const FString& Id, float IX, float IY, float W, float H, bool bCard)
+	{
+		const pickle::PackItem* It = pickle::packItem(TCHAR_TO_UTF8(*Id));
+		const int32 Idx = ItemIndex(Id);
+		if (!It || Idx < 0) return;
+		const FLinearColor RC = RarCol(It->rarity);
+		const bool Sel = M->ShopSel == Id, Hv = Button(IX, IY, W, H, DinkAct::ShopItem + Idx), Own = M->OwnsItem(Id);
+		if (Sel) Round(Canvas, IX - 3 * K, IY - 3 * K, W + 6 * K, H + 6 * K, 15 * K, Accent);
+		Round(Canvas, IX, IY + 4 * K, W, H, 13 * K, Shade);
+		Round(Canvas, IX, IY, W, H, 13 * K, Hex(0x241a6e, Hv || Sel ? 1.f : 0.92f), Hex(0x241a6e, Hv || Sel ? 1.f : 0.92f), Hex(0x170f4a), Hex(0x170f4a));
+		Round(Canvas, IX, IY, bCard ? W : 6 * K, bCard ? 6 * K : H, 3 * K, RC);
+		const pickle::Json Pr = pickle::shopPrice(TCHAR_TO_UTF8(*Id), DealJ);
+		const float PX = bCard ? IX + 14 * K : IX + 18 * K;
+		const FString Name = UTF8_TO_TCHAR(It->name);
+		if (bCard)
+		{
+			Text(Canvas, Up(FString(UTF8_TO_TCHAR(pickle::rarity(It->rarity).name)) + TEXT(" \u00b7 ") + ShopKind(Id)), PX, IY + 18 * K, EF::HeadX, 13 * K, RC, 0, 0.6f * K);
+			Text(Canvas, Name, PX, IY + 38 * K, EF::BodyBold, 18 * K, White);
+			Round(Canvas, IX + W - 58 * K, IY + H - 36 * K, 46 * K, 22 * K, 6 * K, Pop);
+			Text(Canvas, TEXT("-25%"), IX + W - 35 * K, IY + H - 34 * K, EF::HeadBlack, 15 * K, White, 1);
+		}
+		else Text(Canvas, Name, PX, IY + 10 * K, EF::BodyBold, 16 * K, White);
+		const float LY = bCard ? IY + H - 34 * K : IY + 34 * K;
+		if (Own) Text(Canvas, M->ItemEquipped(Id) ? TEXT("EQUIPPED") : TEXT("OWNED"), PX, LY, EF::HeadX, 15 * K, Good, 0, 0.6f * K);
+		else if (!Pr.isNull())
+		{
+			Circle(Canvas, PX + 8 * K, LY + 9 * K, 8 * K, Hex(0xfff6b8), Hex(0xc98a10));
+			float TX = PX + 22 * K + Text(Canvas, Coins(int32(Pr["price"].d())), PX + 22 * K, LY, EF::BodyBold, 16 * K, White);
+			if (Pr["deal"].truthy())
+			{
+				const FString B = Coins(int32(Pr["base"].d()));
+				const float BW = Text(Canvas, B, TX + 8 * K, LY + 1 * K, EF::Body, 14 * K, Dim);
+				DinkUI::Rect(Canvas, TX + 7 * K, LY + 10 * K, BW + 2 * K, 1.5f * K, Dim);
+			}
+		}
+	};
+
+	// today's deals
+	Section(TEXT("Today's deals"), X, Y);
+	{
+		const FDateTime Now = FDateTime::Now();
+		const FTimespan Left = (FDateTime(Now.GetYear(), Now.GetMonth(), Now.GetDay()) + FTimespan::FromDays(1)) - Now;
+		Text(Canvas, FString::Printf(TEXT("New deals in %d h %d min"), int32(Left.GetTotalHours()), Left.GetMinutes()), X + MaxW, Y, EF::BodySemi, 14 * K, Dim, 2);
+	}
+	Y += 26 * K;
+	const float CW = (MaxW - 3 * G) / 4, CH = 112 * K;
+	for (int32 I = 0; I < Deals.Num(); I++) Item(Deals[I], X + I * (CW + G), Y, CW, CH, true);
+	if (Deals.Num() == 0) Text(Canvas, TEXT("You own everything on sale here. New items come to the app soon."), X, Y + 10 * K, EF::Body, 15 * K, Dim);
+	Y += CH + 26 * K;
+
+	// every item for sale, by category (shop.js SHOP_CATS the app can draw: hair & headwear, accessories)
+	Section(TEXT("All items"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {TEXT("Hair & headwear"), TEXT("Accessories")}, M->ShopCat, DinkAct::ShopCat, MaxW, nullptr, -1, true) + 14 * K;
+	TArray<const pickle::PackItem*> List;
+	for (const pickle::PackItem& It : pickle::packItems())
+	{
+		const FString Id = UTF8_TO_TCHAR(It.id);
+		if (!ADinkMatch::ShopShows(Id)) continue;
+		const bool Hair = Id.StartsWith(TEXT("hair:")) || Id.StartsWith(TEXT("head:"));
+		if (Hair == (M->ShopCat == 0)) List.Add(&It);
+	}
+	List.StableSort([](const pickle::PackItem& A, const pickle::PackItem& B) { return RarIdx(A.rarity) < RarIdx(B.rarity); });
+	const float TW = (MaxW - 3 * G) / 4, TH = 60 * K;
+	for (int32 I = 0; I < List.Num(); I++) Item(UTF8_TO_TCHAR(List[I]->id), X + (I % 4) * (TW + G), Y + (I / 4) * (TH + G), TW, TH, false);
+	Y += ((List.Num() + 3) / 4) * (TH + G) + 6 * K;
+	for (const FString& Ln : WrapText(TEXT("Coins come from won matches (more against harder computers) and the daily claim in the Lobby. Clothes designs, shoes, paddle and ball designs and effects come to the app later."), EF::Body, 14 * K, MaxW))
+		{ Text(Canvas, Ln, X, Y, EF::Body, 14 * K, Dim); Y += 20 * K; }
+
+	// the buy panel over the stage (shop.js renderShopBuy)
+	if (M->StageRect.GetSize().X <= 0) return;
+	const float PX0 = float(M->StageRect.Min.X) + 10 * K, PW = float(M->StageRect.GetSize().X) - 20 * K, PY = 84 * K, PH = 92 * K;
+	Round(Canvas, PX0, PY, PW, PH, 14 * K, Well);
+	const pickle::PackItem* It = M->ShopSel.IsEmpty() ? nullptr : pickle::packItem(TCHAR_TO_UTF8(*M->ShopSel));
+	if (!It) { Text(Canvas, TEXT("Pick an item to try it on"), PX0 + PW / 2, PY + PH / 2 - 10 * K, EF::BodySemi, 16 * K, Dim, 1); return; }
+	const FLinearColor RC = RarCol(It->rarity);
+	Text(Canvas, Up(FString(UTF8_TO_TCHAR(pickle::rarity(It->rarity).name)) + TEXT(" \u00b7 ") + ShopKind(M->ShopSel)), PX0 + 18 * K, PY + 16 * K, EF::HeadX, 13 * K, RC, 0, 0.6f * K);
+	Text(Canvas, UTF8_TO_TCHAR(It->name), PX0 + 18 * K, PY + 36 * K, EF::HeadX, 26 * K, White, 0, 0.4f * K);
+	const bool Own = M->OwnsItem(M->ShopSel), Eq = Own && M->ItemEquipped(M->ShopSel), Conf = M->RealT < M->ShopConfirmUntil;
+	const pickle::Json Pr = pickle::shopPrice(TCHAR_TO_UTF8(*M->ShopSel), DealJ);
+	const int32 Price = Pr.isNull() ? 0 : int32(Pr["price"].d());
+	const FString L = Eq ? TEXT("EQUIPPED") : Own ? TEXT("EQUIP") : Conf ? TEXT("CONFIRM?") : TEXT("BUY  ") + Coins(Price);
+	const float BW = FMath::Max(150 * K, Measure(L, EF::HeadX, 20 * K).X + 60 * K), BH = 46 * K, BX = PX0 + PW - BW - 16 * K, BY = PY + (PH - BH) / 2;
+	const bool Hv = !Eq && Button(BX, BY, BW, BH, DinkAct::ShopBuy);
+	const FLinearColor Fill = Eq ? WithA(White, 0.12f) : Conf ? Pop : Accent;
+	if (!Eq) Skew(Canvas, BX, BY + 5 * K, BW, BH, 12, Conf ? Hex(0x9e1f5c) : AccentD, Conf ? Hex(0x9e1f5c) : AccentD, 8 * K);
+	Skew(Canvas, BX, BY - (Hv ? 2 * K : 0), BW, BH, 12, Fill, Fill, 8 * K);
+	Text(Canvas, L, BX + BW / 2, BY + 12 * K - (Hv ? 2 * K : 0), EF::HeadX, 20 * K, Eq ? Dim : Conf ? White : Ink, 1, 0.5f * K);
+	if (!Own && !Conf && Price > M->Coins) Text(Canvas, FString::Printf(TEXT("%s more coins needed"), *Coins(Price - M->Coins)), PX0 + 18 * K, PY + 68 * K, EF::BodySemi, 13 * K, Bad);
+	else if (Conf) Text(Canvas, TEXT("Click again to buy"), PX0 + 18 * K, PY + 68 * K, EF::BodySemi, 13 * K, Pop);
 }
 
 // ------------------------------------------------------------------ Game modes (src/ui/modes.js #sModes)
@@ -977,6 +1106,7 @@ void ADinkHUD::DrawHUD()
 	case EDinkScreen::Multi: MultiScreen(M); break;
 	case EDinkScreen::Local: LocalScreen(M); break;
 	case EDinkScreen::Ranked: RankedScreen(M); break;
+	case EDinkScreen::Shop: ShopScreen(M); break;
 	default: Soon(M); break;
 	}
 	TopBar(M);

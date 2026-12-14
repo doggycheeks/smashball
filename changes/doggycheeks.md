@@ -1,6 +1,15 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 · Unreal only (no version bump) · the Shop
+- **What:** the Unreal app's Shop tab works (it was a "coming soon" page): today's 4 deals at 25% off (new ones at local
+  midnight), every item by category, a click tries the item on the stage athlete, Buy -> Confirm (3 s) -> Equip, the coin
+  pill updates. Prices / deals / buying are PickleGame's shop.h (the website's rules). It only sells what the app can draw
+  so far (hair, headwear, glasses, necklaces, earrings, watches), so its deals are picked from those and can differ from the
+  website's. Saved: prog.dealsDay / prog.dealIds / prog.bought. Test switches -dinkpicks / -dinkcoins (runs with them save nothing).
+- **Files:** unreal/DinkUE/Source/DinkUE (DinkMatch.h/.cpp, DinkHUD.h/.cpp), README / ROADMAP.
+- **Browser game untouched**, no schema change, nothing to do in Supabase.
+
 ## 2026-12-14 · Unreal only (no version bump) · Customize accessories, fun hair / headwear, locked items
 - **What:** the Unreal app's Customize got an Accessories tab (glasses, necklaces, earrings, watches, wristbands,
   compression sleeve, knee sleeves) and the website's extra hair styles (afro, curls, mohawk, spiky) and fun headwear
