@@ -29,6 +29,7 @@ public:
 	void SetTeamColor(int Side, const FLinearColor& C) { TeamCol[Side & 1] = C; }
 	void OnEvent(const pickle::Event& E);              // before Sim.events is cleared
 	void StartMusic();
+	void Cue(const FString& Name) { pickle::SoundCue C; C.name = TCHAR_TO_UTF8(*Name); Play(C); }   // a plain sound effect ('point_win')
 	void SetVolume(float V);                           // the player's sound setting (1 on, 0.5 quiet, 0 off)
 	// every frame: Ball = the drawn ball position (game metres)
 	void Update(float Dt, const pickle::V3& Ball, bool bInGame);

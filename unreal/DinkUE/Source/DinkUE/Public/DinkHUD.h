@@ -39,6 +39,8 @@ private:
 	void Soon(ADinkMatch* M);
 	void Results(ADinkMatch* M);
 	void InMatch(ADinkMatch* M);
+	void TutPanel(ADinkMatch* M);   // the tutorial / practice panel (index.html #tutPanel)
+	float Chip(float X, float Y, const FString& Label, int32 Act, bool bOn, float Px);   // a small button; returns its width
 	float PageHead(const FString& Title, int32 BackAct);   // Back chip + page title + its underline; returns the y below
 	float Seg(float X, float Y, const TArray<FString>& Items, int32 On, int32 Act0, float MaxW = 1e9f);   // a segmented picker; returns its height
 	void Section(const FString& Label, float X, float Y);
