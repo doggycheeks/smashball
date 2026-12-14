@@ -1,6 +1,15 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 - Render: no deploy for Unreal-only pushes (no version bump, website unchanged)
+- Owner: Unreal-only updates shouldn't redeploy the website / match server (an Unreal merge set off a server deploy that
+  hung and showed as failed). render.yaml: `buildFilter.ignoredPaths` unreal/**, changes/**, CLAUDE.md on both services.
+  A push that only touches those deploys nothing; a push that also touches anything else (src/, assets/, server/, ...)
+  deploys as before, so a change made to both the website and Unreal still goes live.
+- Owner: no What's new entries for Unreal-only updates (only when the website changes too).
+- Files: render.yaml, changes/doggycheeks.md.
+- Don't undo: the buildFilter. If the website build ever starts reading a file under those paths, take that path out of it.
+
 ## 2026-12-14 - Unreal: weather looks, replays, gamepads (no version bump, Unreal only)
 - Weather: rain = 1800 additive streaks (700 on Low) in one instanced mesh that fall and lean with the wind, plus a rain
   hiss (procedural pink noise, low-passed); night = four floodlight spot lights on poles round the court, a dark sky dome,
