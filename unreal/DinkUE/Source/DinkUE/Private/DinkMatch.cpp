@@ -3,6 +3,8 @@
 #include "DinkFX.h"
 #include "DinkCrowd.h"
 #include "DinkHUD.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -15,6 +17,7 @@ struct FDinkCam { pickle::CamState St; };
 
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
@@ -272,6 +275,7 @@ void ADinkMatch::BeginPlay()
 	FX->SetMap(MapId);
 	FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f);
 	FX->StartMusic();
+	BuildStage();
 	CamDir = MakeShared<FDinkCam>();
 	// a match is set up behind the title screen so the players stand on court
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]);
@@ -332,24 +336,37 @@ FString ADinkMatch::CourtName(const FString& Id)   // settings.js OPTS.court
 void ADinkMatch::TitleAction(int32 A)
 {
 	if (A == DinkAct::None) return;
+	static const TCHAR* Th[4] = {TEXT("bluegreen"), TEXT("redgray"), TEXT("greentan"), TEXT("purpleblack")};
 	if (A >= DinkAct::Diff0 && A <= DinkAct::Diff3) DiffIndex = A - DinkAct::Diff0;
-	else if (A == DinkAct::Map)
+	else if (A >= DinkAct::Map && A < DinkAct::Map + 20)
 	{
 		TArray<FString> Ids = MapIds(); Ids.Insert(TEXT("random"), 0);
-		MapChoice = Ids[(Ids.IndexOfByKey(MapChoice) + 1) % Ids.Num()];
-		LoadMap(MapChoice);
+		const int32 I = A - DinkAct::Map;
+		if (Ids.IsValidIndex(I) && Ids[I] != MapChoice) { MapChoice = Ids[I]; LoadMap(MapChoice); }
 	}
-	else if (A == DinkAct::Court)
+	else if (A >= DinkAct::Court && A < DinkAct::Court + 4) { CourtTheme = Th[A - DinkAct::Court]; bMapStyled = false; if (!MapLevel) StyleMap(); }
+	else if (A == DinkAct::Format || A == DinkAct::Format + 1)
 	{
-		static const TCHAR* Th[4] = {TEXT("bluegreen"), TEXT("redgray"), TEXT("greentan"), TEXT("purpleblack")};
-		int32 K = 0; for (int32 I = 0; I < 4; I++) if (CourtTheme == Th[I]) K = I;
-		CourtTheme = Th[(K + 1) % 4]; bMapStyled = false; if (!MapLevel) StyleMap();
+		const bool D = A == DinkAct::Format + 1;
+		if (D != bDoubles) { bDoubles = D; SetupPlayers(); Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); simInit(C, SimLooks(), std::vector<std::string>(Looks.Num(), "ai")); }
 	}
-	else if (A == DinkAct::Format) { bDoubles = !bDoubles; SetupPlayers(); Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); simInit(C, SimLooks(), std::vector<std::string>(Looks.Num(), "ai")); }
-	else if (A == DinkAct::Match) BestOf = BestOf == 1 ? 3 : 1;
-	else if (A == DinkAct::Graphics) Graphics = (Graphics + 1) % 3;
-	else if (A == DinkAct::Sound) { SoundLevel = (SoundLevel + 1) % 3; if (FX) FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f); }
-	else if (A == DinkAct::Play) { SaveSettings(); StartMatch(); return; }
+	else if (A == DinkAct::Length || A == DinkAct::Length + 1) BestOf = A == DinkAct::Length ? 1 : 3;
+	else if (A >= DinkAct::Graphics && A < DinkAct::Graphics + 3) Graphics = A - DinkAct::Graphics;
+	else if (A >= DinkAct::Sound && A < DinkAct::Sound + 3)
+	{
+		SoundLevel = A - DinkAct::Sound;
+		if (FX) FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f);
+	}
+	else if (A >= DinkAct::Go && A < DinkAct::Go + 5) { Screen = EDinkScreen(A - DinkAct::Go); return; }
+	else if (A >= DinkAct::Tab && A < DinkAct::Tab + 5) { Screen = EDinkScreen::Soon; SoonTab = A - DinkAct::Tab; return; }
+	else if (A >= DinkAct::Soon) { Toast(TEXT("Coming to the Unreal version soon - Quick match is ready to play")); return; }
+	else if (A == DinkAct::Back)
+	{
+		Screen = Screen == EDinkScreen::Quick ? EDinkScreen::Play : EDinkScreen::Home;
+		return;
+	}
+	else if (A == DinkAct::Start || A == DinkAct::Rematch) { SaveSettings(); StartMatch(); return; }
+	else if (A == DinkAct::Lobby) { Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
 	else if (A == DinkAct::Quit) { SaveSettings(); UKismetSystemLibrary::QuitGame(GetWorld(), GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false); return; }
 	SaveSettings();
 }
@@ -407,6 +424,73 @@ void ADinkMatch::ApplyGraphics()
 		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(N)) UE_LOG(LogTemp, Display, TEXT("DINK cvar %s = %s"), N, *V->GetString());
 }
 
+// ---- the lobby's stage (index.html #homeStage): your athlete in the menu idle, filmed alone by a scene capture far
+// above the court (STAGE_Y), drawn by the HUD between the backdrop's spotlight and the Play button. The capture keeps
+// the alpha (r.PostProcessing.PropagateAlpha in DefaultEngine.ini), so only the athlete covers the backdrop.
+static constexpr double STAGE_Y = 150;    // metres above the court: nothing of the map near it
+static constexpr double STAGE_VFOV = 24.3, STAGE_D = 6, STAGE_EYE = 0.955;   // the browser's framing: feet at 87%, head at 23% of the screen
+
+void ADinkMatch::BuildStage()
+{
+	Preview = MakeShared<FDinkAthlete>();
+	if (!Preview->Build(this, Root, FDinkLook::Player())) { Preview.Reset(); return; }
+	StageCap = NewObject<USceneCaptureComponent2D>(this, TEXT("StageCap"));
+	StageCap->SetupAttachment(Root);
+	StageCap->RegisterComponent();
+	StageCap->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+	TArray<UPrimitiveComponent*> Parts; Preview->Parts(Parts);
+	for (UPrimitiveComponent* P : Parts) StageCap->ShowOnlyComponent(P);
+	StageCap->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+	StageCap->bCaptureEveryFrame = false;
+	StageCap->bCaptureOnMovement = false;
+	StageCap->bAlwaysPersistRenderingState = true;
+	StageCap->ShowFlags.SetFog(false);
+	StageCap->ShowFlags.SetAtmosphere(false);
+	StageCap->ShowFlags.SetMotionBlur(false);
+	StageRT = NewObject<UTextureRenderTarget2D>(this);
+	StageRT->RenderTargetFormat = RTF_RGBA8_SRGB;
+	StageRT->ClearColor = FLinearColor::Transparent;
+	StageRT->InitAutoFormat(512, 1024);
+	StageCap->TextureTarget = StageRT;
+	if (UMaterialInterface* SM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_Stage.M_Stage")))
+		{ StageMat = UMaterialInstanceDynamic::Create(SM, this); StageMat->SetTextureParameterValue(TEXT("Tex"), StageRT); }
+}
+
+void ADinkMatch::UpdateStage(float Dt)
+{
+	const bool Show = Phase == EDinkPhase::Title && Screen == EDinkScreen::Home && Preview.IsValid() && StageCap;
+	if (Preview && Show != bPreviewShown) { Preview->SetShown(Show); bPreviewShown = Show; }
+	UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (!Show || !VC || !VC->Viewport) return;
+	const FIntPoint Sz = VC->Viewport->GetSizeXY();
+	if (Sz.X <= 0 || Sz.Y <= 0) return;
+	const float W = FMath::Min(Sz.X * 0.42f, Sz.Y * 0.72f);
+	StageRect = FBox2D(FVector2D(Sz.X / 2.f - W / 2, 0), FVector2D(Sz.X / 2.f + W / 2, Sz.Y));
+	// 1.25x the drawn size (the capture has no TSR history: a little supersampling smooths its edges)
+	const float SS = FMath::Min(1.25f, 1600.f / Sz.Y);
+	const int32 RW = FMath::Max(64, FMath::RoundToInt(W * SS)), RH = FMath::Max(64, FMath::RoundToInt(Sz.Y * SS));
+	if (StageRT->SizeX != RW || StageRT->SizeY != RH) StageRT->ResizeTarget(RW, RH);
+	const double TanV = FMath::Tan(FMath::DegreesToRadians(STAGE_VFOV / 2));
+	StageCap->FOVAngle = float(FMath::RadiansToDegrees(2 * FMath::Atan(TanV * W / Sz.Y)));
+
+	static pickle::Athlete PA = makeAthlete(0, FDinkLook::Player().Sim(), 0);
+	PA.pos = PA.prev = V3{0, STAGE_Y, 0}; PA.alt = STAGE_Y; PA.vel = V3{0, 0, 0}; PA.swing.reset(); PA.dive.reset();
+	rig::Ctx Ctx; Ctx.state = "menu";
+	Preview->Pose(PA, RealT, V3{0, STAGE_Y - 40, 0}, Dt, Ctx);
+	StageCap->SetWorldLocationAndRotation(U({0, STAGE_Y + STAGE_EYE, -STAGE_D}), FRotator(0, 180, 0));
+	{   // a key light from the camera side and a rim light behind (the world's sun lit the athlete from the back)
+		static TWeakObjectPtr<UPointLightComponent> Key, Rim;
+		if (!Key.IsValid())
+		{
+			auto Mk = [this](float I, FLinearColor C) { UPointLightComponent* L = NewObject<UPointLightComponent>(this); L->SetIntensityUnits(ELightUnits::Candelas);
+				L->SetIntensity(I); L->SetLightColor(C); L->SetAttenuationRadius(1500); L->SetCastShadows(false); L->RegisterComponent(); return L; };
+			Key = Mk(60.f, FLinearColor(1.f, 0.96f, 0.9f)); Rim = Mk(40.f, FLinearColor(0.6f, 0.85f, 1.f));
+		}
+		Key->SetWorldLocation(U({1.2, STAGE_Y + 2.2, -3.0})); Rim->SetWorldLocation(U({-1.0, STAGE_Y + 2.4, 2.0}));
+	}
+	StageCap->CaptureScene();
+}
+
 void ADinkMatch::ReadInput(APlayerController* PC)
 {
 	if (!PC) return;
@@ -418,23 +502,28 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 	{
 		const FKey Nums[4] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
 		for (int I = 0; I < 4; I++) if (Hit(Nums[I])) TitleAction(DinkAct::Diff0 + I);
-		if (Hit(EKeys::M)) TitleAction(DinkAct::Map);
-		if (Hit(EKeys::C)) TitleAction(DinkAct::Court);
-		if (Hit(EKeys::F)) TitleAction(DinkAct::Format);
-		if (Hit(EKeys::B)) TitleAction(DinkAct::Match);
-		if (Hit(EKeys::G)) TitleAction(DinkAct::Graphics);
-		if (Hit(EKeys::V)) TitleAction(DinkAct::Sound);
 		if (Hit(EKeys::LeftMouseButton) && !bBot)
 		{
-			// a click on one of the menu's buttons (DinkHUD draws them and remembers where)
+			// a click on one of the menus' buttons (DinkHUD draws them and remembers where)
 			float X = 0, Y = 0;
 			if (ADinkHUD* H = Cast<ADinkHUD>(PC->GetHUD())) if (PC->GetMousePosition(X, Y)) TitleAction(H->ButtonAt(FVector2D(X, Y)));
 		}
-		if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar)) TitleAction(DinkAct::Play);
-		else if (Hit(EKeys::Escape)) TitleAction(DinkAct::Quit);
+		// Enter goes forward (lobby -> Play -> Quick match -> start; results -> rematch), Esc back
+		if (Hit(EKeys::Enter))
+		{
+			if (Phase == EDinkPhase::Over) TitleAction(DinkAct::Rematch);
+			else if (Screen == EDinkScreen::Home) TitleAction(DinkAct::Go + int32(EDinkScreen::Play));
+			else if (Screen == EDinkScreen::Play) TitleAction(DinkAct::Go + int32(EDinkScreen::Quick));
+			else if (Screen == EDinkScreen::Quick) TitleAction(DinkAct::Start);
+		}
+		else if (Hit(EKeys::Escape))
+		{
+			if (Phase == EDinkPhase::Over) TitleAction(DinkAct::Lobby);
+			else if (Screen != EDinkScreen::Home) TitleAction(DinkAct::Back);
+		}
 		return;
 	}
-	if (Hit(EKeys::Escape)) { Phase = EDinkPhase::Title; Charge = FCharge(); return; }
+	if (Hit(EKeys::Escape)) { TitleAction(DinkAct::Lobby); return; }
 	if (bAuto) return;
 
 	Athlete& Me = Sim.players[0];
@@ -635,6 +724,9 @@ void ADinkMatch::Tick(float Dt)
 	RealT += Dt;
 	if (bBot) BotStep();
 	ApplyGraphics();
+	// the lobby draws no 3D world (the HUD covers the screen with the backdrop; the stage capture films the athlete)
+	if (UGameViewportClient* VC = GetWorld()->GetGameViewport()) VC->bDisableWorldRendering = Phase == EDinkPhase::Title && !bAuto && !bBot;
+	UpdateStage(Dt);
 	ReadInput(GetWorld()->GetFirstPlayerController());
 
 	double Alpha = 1;

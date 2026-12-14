@@ -1,6 +1,19 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-13 - Unreal: the browser game's lobby UI (no version bump, Unreal only)
+- What: the Unreal app's menus now copy the browser's v2.13 lobby: top bar (logo, Lobby / Multiplayer / Practice / Customize /
+  Shop / Career stats tabs, gear, coins, profile card), Home (cards, your athlete on a spotlight stage, big PLAY), Play
+  (4 tiles), Quick match (format / difficulty / venue / length pickers), Settings, results card, broadcast-style in-match HUD.
+  Tabs not built yet show a "coming soon" page. Barlow fonts loaded at run time from Content/DinkRaw/Fonts (Fonts/, OFL).
+- How: DinkUI.{h,cpp} (canvas toolkit: fonts, gradients, skewed slabs, circles, backdrop texture), DinkHUD rewritten,
+  DinkMatch screens / click actions, the athlete filmed by a scene capture (StageCap) drawn through M_Stage
+  (Tools/import_ui.py; the capture's alpha is 1 - coverage, the material flips it), key + rim lights on the stage.
+- Files: unreal/DinkUE/Source/DinkUE/{Public/DinkHUD.h, Public/DinkMatch.h, Private/DinkHUD.cpp, Private/DinkUI.*,
+  Private/DinkMatch.cpp, Private/DinkAthlete.*}, Tools/import_ui.py, Tools/import_assets.py, Fonts/, Config/DefaultEngine.ini.
+- Browser game untouched, no schema change, nothing to do in Supabase.
+- Don't undo: r.PostProcessing.PropagateAlpha (the stage capture needs it); M_Stage's flipped opacity.
+
 ## 2026-12-09 · (no game version: Unreal only) · Unreal: readable title screen, no creepy crowd voices, sharp picture, real net
 What: owner: "the ui is very bugged, the audio sounds horrendous, random noises that sound like talking but aren't",
 "the resolution is really low / blurry", "the net is solid". Causes + fixes: (1) the stadium ambience (and cheer / aww)

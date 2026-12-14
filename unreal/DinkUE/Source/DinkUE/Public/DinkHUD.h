@@ -1,7 +1,7 @@
-// Score, messages, the charge / serve bar, the title and result screens (Canvas drawing, no UI assets).
-// Text is drawn with the engine's Roboto through Slate's font cache at the real pixel size (crisp at any window size;
-// the old scaled bitmap fonts were blurry). The menu sits on a solid panel on the left so the court stays visible on
-// the right, and its buttons can be clicked (ButtonAt) as well as used with their keys.
+// The menus and the match HUD, drawn with the Canvas in the browser game's lobby style (DinkUI.h): the top bar (logo,
+// tabs, coins, profile card), the lobby (cards, your athlete on the stage, PLAY), Play, Quick match, Settings, the
+// tabs not built yet, the results card, and in a match the scoreboard, callouts and the charge / serve bar.
+// Every button registers where it was drawn; DinkMatch asks ButtonAt on a click.
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
@@ -21,9 +21,18 @@ private:
 	struct FButton { FBox2D R; int32 Act; };
 	TArray<FButton> Buttons;
 	FVector2D Mouse = FVector2D(-1, -1);
-	float Text(const FString& S, float X, float Y, float Px, FLinearColor Col, int32 Align = 0, bool bBold = false, bool bShadow = true);
-	FVector2D Measure(const FString& S, float Px, bool bBold) const;
-	void Box(float X, float Y, float W, float H, FLinearColor Col);
+	float K = 1, SW = 0, SH = 0, Time = 0;
 	bool Button(float X, float Y, float W, float H, int32 Act);   // registers it; true if the mouse is over it
-	void DrawMenu(ADinkMatch* M, float SW, float SH, float K);
+	void TopBar(ADinkMatch* M);
+	void Home(ADinkMatch* M);
+	void PlayScreen(ADinkMatch* M);
+	void Quick(ADinkMatch* M);
+	void Settings(ADinkMatch* M);
+	void Soon(ADinkMatch* M);
+	void Results(ADinkMatch* M);
+	void InMatch(ADinkMatch* M);
+	float PageHead(const FString& Title, int32 BackAct);   // Back chip + page title + its underline; returns the y below
+	float Seg(float X, float Y, const TArray<FString>& Items, int32 On, int32 Act0, float MaxW = 1e9f);   // a segmented picker; returns its height
+	void Section(const FString& Label, float X, float Y);
+	void BigButton(float X, float Y, float W, float H, const FString& Label, int32 Act, float Px);
 };

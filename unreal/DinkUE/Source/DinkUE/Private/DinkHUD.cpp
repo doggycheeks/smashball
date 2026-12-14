@@ -1,60 +1,45 @@
 #include "DinkHUD.h"
 
 #include "DinkMatch.h"
+#include "DinkUI.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/Font.h"
-#include "CanvasTypes.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "EngineUtils.h"
-#include "Fonts/FontMeasure.h"
-#include "Fonts/SlateFontInfo.h"
-#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
-#include "Rendering/SlateRenderer.h"
-#include "Styling/CoreStyle.h"
+#include "TextureResource.h"
 
 #include "pickle/sim.h"
 
-using namespace pickle;
+using namespace DinkUI;
 
 namespace
 {
-// the browser game's theme (index.html): lime accent, ink text on it, court-blue / navy panels
-const FLinearColor Lime(0.66f, 1.f, 0.05f), Ink(0.01f, 0.012f, 0.03f), White = FLinearColor::White,
-	Dim(0.78f, 0.82f, 0.9f, 0.85f), Faint(0.6f, 0.65f, 0.75f, 0.7f), Navy(0.008f, 0.014f, 0.04f), Lose(1.f, 0.32f, 0.32f);
+const FLinearColor Shade = Hex(0x0a0432, 0.45f);   // rgba(10,4,50,.45): the theme's drop shadows / 3D edges
+const FLinearColor Well = Hex(0x0c0830, 0.5f);     // --well
+FString Up(const FString& S) { return S.ToUpper(); }
 
-FSlateFontInfo FontPx(float Px, bool bBold)
+// the browser's venue names (settings.js OPTS.map)
+FString VenueName(const FString& Id)
 {
-	// Slate font sizes are points at 96 dpi: pixels = points x 4 / 3
-	// the engine's Roboto font asset (a runtime-cached composite font, the same one GEngine's medium font uses): with
-	// the font object set the canvas rasterizes it at this size (a bare FCoreStyle font drew nothing on the canvas)
-	static TWeakObjectPtr<const UFont> Roboto;
-	if (!Roboto.IsValid()) Roboto = GEngine ? GEngine->GetMediumFont() : nullptr;
-	const int32 Pt = FMath::Max(6, FMath::RoundToInt(Px * 0.75f));
-	if (Roboto.IsValid()) return FSlateFontInfo(Roboto.Get(), Pt, bBold ? FName("Bold") : FName("Regular"));
-	return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Pt);
-}
+	if (Id == TEXT("park")) return TEXT("Sunnyside Park \u00b7 Day");
+	if (Id == TEXT("rooftop")) return TEXT("Downtown Rooftop \u00b7 Sunset");
+	if (Id == TEXT("stadium")) return TEXT("Tournament Stadium \u00b7 Night");
+	if (Id == TEXT("beach")) return TEXT("Beach Court \u00b7 Golden Hour");
+	if (Id == TEXT("gym")) return TEXT("Indoor Gym");
+	if (Id == TEXT("wimbledon")) return TEXT("Wimbledon \u00b7 Grass");
+	return TEXT("Random");
 }
 
-FVector2D ADinkHUD::Measure(const FString& S, float Px, bool bBold) const
-{
-	if (!FSlateApplication::IsInitialized()) return FVector2D(S.Len() * Px * 0.5f, Px);
-	return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S, FontPx(Px, bBold));
+const TCHAR* TABS[5] = {TEXT("Multiplayer"), TEXT("Practice"), TEXT("Customize"), TEXT("Shop"), TEXT("Career stats")};
+const TCHAR* TAB_ABOUT[5] = {
+	TEXT("Quick match and ranked against other players, lobbies for up to four, friend codes, friends and spectating."),
+	TEXT("The tutorial, free practice with the ball machine, a rally practice match and Target Practice."),
+	TEXT("Your athlete: body, hair, outfit, shoes, paddle, ball, effects, signature move and personality."),
+	TEXT("Spend the coins you win on cosmetics: four daily deals and the full catalogue."),
+	TEXT("Your record, ranked 1v1 / 2v2, career trophies, match history and your account.")};
 }
-
-float ADinkHUD::Text(const FString& S, float X, float Y, float Px, FLinearColor Col, int32 Align, bool bBold, bool bShadow)
-{
-	if (S.IsEmpty() || !Canvas) return 0;
-	const FVector2D Sz = Measure(S, Px, bBold);
-	const float Px0 = Align == 1 ? X - Sz.X / 2 : Align == 2 ? X - Sz.X : X;
-	FCanvasTextItem T(FVector2D(FMath::RoundToFloat(Px0), FMath::RoundToFloat(Y)), FText::FromString(S), FontPx(Px, bBold), Col);
-	if (bShadow) T.EnableShadow(FLinearColor(0, 0, 0, 0.55f), FVector2D(FMath::Max(1.f, Px / 22), FMath::Max(1.f, Px / 22)));
-	Canvas->DrawItem(T);
-	return Sz.X;
-}
-
-void ADinkHUD::Box(float X, float Y, float W, float H, FLinearColor Col) { DrawRect(Col, X, Y, W, H); }
 
 bool ADinkHUD::Button(float X, float Y, float W, float H, int32 Act)
 {
@@ -65,102 +50,416 @@ bool ADinkHUD::Button(float X, float Y, float W, float H, int32 Act)
 
 int32 ADinkHUD::ButtonAt(const FVector2D& P) const
 {
-	for (const FButton& B : Buttons) if (B.R.IsInside(P)) return B.Act;
+	for (int32 I = Buttons.Num() - 1; I >= 0; I--) if (Buttons[I].R.IsInside(P)) return Buttons[I].Act;   // the last drawn is on top
 	return DinkAct::None;
 }
 
-// The title / results menu: a solid panel down the left (the court stays visible on the right), the logo or the
-// result, the computer level as four buttons, one row per setting (click it or press its key), Play.
-void ADinkHUD::DrawMenu(ADinkMatch* M, float SW, float SH, float K)
+// ------------------------------------------------------------------ the top bar (index.html #topNav + #profCard)
+void ADinkHUD::TopBar(ADinkMatch* M)
 {
-	const float PW = FMath::Min(SW, 820 * K), Fade = 260 * K;
-	// the panel, fading out to the right
-	Box(0, 0, PW, SH, FLinearColor(Navy.R, Navy.G, Navy.B, 0.985f));
+	const float H = 68 * K;
+	Grad(Canvas, 0, 0, SW, H, Hex(0x0e0840, 0.72f), Hex(0x0e0840, 0.72f), Hex(0x0e0840, 0.38f), Hex(0x0e0840, 0.38f));
+	DinkUI::Rect(Canvas, 0, H - 1, SW, 1, WithA(White, 0.1f));
+
+	// logo: the ball, DINK!, PICKLEBALL (clicks go to the lobby)
+	const float LX = 24 * K;
+	Button(LX, 10 * K, 190 * K, 48 * K, DinkAct::Go + int32(EDinkScreen::Home));
+	Circle(Canvas, LX + 13 * K, 37 * K, 13 * K, Hex(0x2e3a10, 0.45f), Hex(0x2e3a10, 0.f));
+	Circle(Canvas, LX + 13 * K, 34 * K, 13 * K, Hex(0xe6ff7a), Accent);
+	Circle(Canvas, LX + 9 * K, 30 * K, 5 * K, WithA(White, 0.7f), WithA(White, 0.f));
+	const float DW = Text(Canvas, TEXT("DINK!"), LX + 35 * K, 18 * K, EF::HeadBlack, 30 * K, Accent, 0, 0.5f * K, 3 * K);
+	Text(Canvas, TEXT("PICKLEBALL"), LX + 35 * K + DW + 9 * K, 31 * K, EF::HeadX, 13 * K, White, 0, 2.5f * K);
+
+	// tabs: Lobby, the five not built yet, the gear (Settings)
+	float X = 240 * K;
+	const bool Lobby = M->Phase == EDinkPhase::Title;
+	struct FTab { FString Label; int32 Act; bool On; };
+	TArray<FTab> Tabs;
+	Tabs.Add({TEXT("LOBBY"), DinkAct::Go + int32(EDinkScreen::Home), Lobby && M->Screen == EDinkScreen::Home});
+	for (int32 I = 0; I < 5; I++) Tabs.Add({Up(TABS[I]), DinkAct::Tab + I, Lobby && M->Screen == EDinkScreen::Soon && M->SoonTab == I});
+	const float Px = 20 * K, PadX = 18 * K, TH = 40 * K, TY = 14 * K;
+	for (const FTab& Tb : Tabs)
 	{
-		const FLinearColor C0(Navy.R, Navy.G, Navy.B, 0.985f), C1(Navy.R, Navy.G, Navy.B, 0.f);
-		auto Tri = [](FVector2D A, FLinearColor CA, FVector2D B, FLinearColor CB, FVector2D C, FLinearColor CC)
+		const float W = Measure(Tb.Label, EF::HeadX, Px, 0.6f * K).X + 2 * PadX;
+		const bool Hv = Button(X, TY, W, TH, Tb.Act);
+		if (Tb.On) { Skew(Canvas, X, TY + 4 * K, W, TH, 12, AccentD, AccentD, 6 * K); Skew(Canvas, X, TY, W, TH, 12, Accent, Accent, 6 * K); }
+		else if (Hv) Skew(Canvas, X, TY, W, TH, 12, WithA(White, 0.12f), WithA(White, 0.12f), 6 * K);
+		Text(Canvas, Tb.Label, X + W / 2, TY + 9 * K, EF::HeadX, Px, Tb.On ? Ink : WithA(White, Hv ? 1.f : 0.78f), 1, 0.6f * K);
+		X += W + 4 * K;
+	}
+	// the gear
+	{
+		const float W = 46 * K, CX = X + W / 2, CY = TY + TH / 2;
+		const bool On = Lobby && M->Screen == EDinkScreen::Settings, Hv = Button(X, TY, W, TH, DinkAct::Go + int32(EDinkScreen::Settings));
+		if (On) { Skew(Canvas, X, TY + 4 * K, W, TH, 12, AccentD, AccentD, 6 * K); Skew(Canvas, X, TY, W, TH, 12, Accent, Accent, 6 * K); }
+		else if (Hv) Skew(Canvas, X, TY, W, TH, 12, WithA(White, 0.12f), WithA(White, 0.12f), 6 * K);
+		const FLinearColor G = On ? Ink : WithA(White, Hv ? 1.f : 0.85f);
+		for (int32 I = 0; I < 8; I++)
 		{
-			FCanvasUVTri T; T.V0_Pos = A; T.V1_Pos = B; T.V2_Pos = C; T.V0_Color = CA; T.V1_Color = CB; T.V2_Color = CC;
-			T.V0_UV = T.V1_UV = T.V2_UV = FVector2D::ZeroVector; return T;
-		};
-		FCanvasTriangleItem G(Tri(FVector2D(PW, 0), C0, FVector2D(PW + Fade, 0), C1, FVector2D(PW + Fade, SH), C1), GWhiteTexture);
-		G.TriangleList.Add(Tri(FVector2D(PW, 0), C0, FVector2D(PW + Fade, SH), C1, FVector2D(PW, SH), C0));
-		G.BlendMode = SE_BLEND_Translucent;
-		Canvas->DrawItem(G);
-	}
-	const float X = 90 * K, W = 640 * K;
-	Box(X - 28 * K, 92 * K, 6 * K, 150 * K, Lime);   // the accent bar beside the logo / result
-
-	float Y = 78 * K;
-	if (M->Phase == EDinkPhase::Title)
-	{
-		const float LW = Text(TEXT("DINK!"), X, Y, 112 * K, Lime, 0, true, false);
-		Text(TEXT("Pickleball"), X + LW + 18 * K, Y + 52 * K, 46 * K, White, 0, true, false);
-		Text(TEXT("Unreal preview - you against the computer"), X + 2 * K, Y + 136 * K, 24 * K, Dim, 0, false, false);
-	}
-	else
-	{
-		const bool Won = M->Winner == 0;
-		Text(Won ? TEXT("You win!") : TEXT("You lose"), X, Y + 4 * K, 96 * K, Won ? Lime : Lose, 0, true, false);
-		const FString Score = Match.bestOf > 1
-			? FString::Printf(TEXT("%s %d - %d %s in games"), *M->TeamName(0), Match.games[0], Match.games[1], *M->TeamName(1))
-			: FString::Printf(TEXT("%s %d - %d %s"), *M->TeamName(0), Match.score[0], Match.score[1], *M->TeamName(1));
-		Text(Score, X + 2 * K, Y + 132 * K, 28 * K, White, 0, false, false);
+			const float A = I * PI / 4, Ca = FMath::Cos(A), Sa = FMath::Sin(A), R0 = 6 * K, R1 = 10.5f * K, Hw = 2.2f * K;
+			Poly(Canvas, {{CX + Ca * R0 - Sa * Hw, CY + Sa * R0 + Ca * Hw}, {CX + Ca * R1 - Sa * Hw, CY + Sa * R1 + Ca * Hw}, {CX + Ca * R1 + Sa * Hw, CY + Sa * R1 - Ca * Hw},
+				{CX + Ca * R0 + Sa * Hw, CY + Sa * R0 - Ca * Hw}}, {G, G, G, G});
+		}
+		Ring(Canvas, CX, CY, 7.5f * K, 7.5f * K, 3.2f * K, G);
 	}
 
-	// computer level: four buttons (keys 1-4)
-	Y = 300 * K;
-	Text(TEXT("Computer level"), X, Y, 22 * K, Faint, 0, false, false);
-	Y += 34 * K;
-	const float G = 8 * K, BW = (W - 3 * G) / 4, BH = 62 * K;
+	// profile card (a new player's numbers: the Unreal version has no progress yet) and the coin pill
+	const float PW = FMath::Min(290 * K, SW * 0.3f), PX = SW - 20 * K - PW, PY = 8 * K, PH = 52 * K;
+	Round(Canvas, PX, PY + 4 * K, PW, PH, 14 * K, Shade);
+	Round(Canvas, PX, PY, PW, PH, 14 * K, WithA(White, 0.16f), WithA(White, 0.16f), WithA(White, 0.07f), WithA(White, 0.07f));
+	Round(Canvas, PX + 6 * K, PY + 6 * K, 40 * K, 40 * K, 10 * K, Hex(0x5ec4ad));
+	Circle(Canvas, PX + 26 * K, PY + 26 * K, 11 * K, Accent, Hex(0xa8d630));
+	Text(Canvas, TEXT("PLAYER"), PX + 58 * K, PY + 6 * K, EF::HeadBlack, 19 * K, White, 0, 0.4f * K);
+	const float IW = Text(Canvas, TEXT("Level 1 \u00b7 "), PX + 58 * K, PY + 27 * K, EF::BodySemi, 11.5f * K, Dim);
+	const float BW = Text(Canvas, TEXT("Bronze"), PX + 58 * K + IW, PY + 27 * K, EF::BodySemi, 11.5f * K, Hex(0xe0975a));
+	Text(Canvas, TEXT(" \u00b7 500 ELO"), PX + 58 * K + IW + BW, PY + 27 * K, EF::BodySemi, 11.5f * K, Dim);
+	Round(Canvas, PX + 58 * K, PY + 44 * K, PW - 76 * K, 5 * K, 2.5f * K, Well);
+	const float CW = 76 * K, CXp = PX - 14 * K - CW;
+	Round(Canvas, CXp, 17 * K, CW, 34 * K, 17 * K, Hex(0x0a0432, 0.45f));
+	Circle(Canvas, CXp + 18 * K, 34 * K, 10 * K, Hex(0xfff6b8), Hex(0xc98a10));
+	Text(Canvas, TEXT("250"), CXp + 34 * K, 24 * K, EF::BodyBold, 16 * K, White);
+}
+
+// ------------------------------------------------------------------ the lobby (index.html #sHome)
+void ADinkHUD::Home(ADinkMatch* M)
+{
+	// the stage: spotlight beam, glowing floor disc, your athlete (the stage capture)
+	const float CX = SW / 2, Top = 68 * K;
+	{
+		const float BW = FMath::Min(460 * K, SW * 0.37f), BH = SH - Top + 20 * K;
+		const FLinearColor B0 = WithA(White, 0.2f), B1 = WithA(White, 0.04f), B2 = WithA(White, 0.f);
+		const float Y0 = Top - 30 * K, Y1 = Y0 + BH * 0.7f, Y2 = Y0 + BH;
+		auto Xat = [&](float Y, float S) { const float V = (Y - Y0) / BH; return CX + S * BW * (0.12f + 0.38f * V); };
+		Poly(Canvas, {{Xat(Y0, -1), Y0}, {Xat(Y0, 1), Y0}, {Xat(Y1, 1), Y1}, {Xat(Y1, -1), Y1}}, {B0, B0, B1, B1});
+		Poly(Canvas, {{Xat(Y1, -1), Y1}, {Xat(Y1, 1), Y1}, {Xat(Y2, 1), Y2}, {Xat(Y2, -1), Y2}}, {B1, B1, B2, B2});
+	}
+	const float DY = SH * 0.867f, RX = FMath::Min(220 * K, SW * 0.14f), RY = RX / 3.6f * 2;
+	Circle(Canvas, CX, DY, RX * 1.35f, WithA(Accent2, 0.3f), WithA(Accent2, 0.f), RY * 1.45f);
+	Circle(Canvas, CX, DY, RX, WithA(White, 0.5f), WithA(Accent, 0.18f), RY);
+	Ring(Canvas, CX, DY, RX + 10 * K, RY + 10 * K, 7 * K, WithA(Accent, 0.12f));
+	Ring(Canvas, CX, DY, RX + 3 * K, RY + 3 * K, 3 * K, WithA(Accent, 0.6f));
+	if (M->StageRT && M->StageRT->GetResource() && M->StageRect.GetSize().X > 0)
+	{
+		const FBox2D& R = M->StageRect;
+		if (M->StageMat)   // the capture's alpha is 1 - coverage: M_Stage flips it
+		{
+			FCanvasTileItem It(R.Min, M->StageMat->GetRenderProxy(), R.GetSize());
+			Canvas->DrawItem(It);
+		}
+	}
+
+	// the cards down the left (index.html .hCard: gradient, 3D edge, sheen stripe)
+	struct FCard { uint32 G0, G1; FString Kick, Big, Small, Small2; int32 Icon; float Bar; int32 Segs; };
+	const FCard Cards[] = {
+		{0xffd23d, 0xff8a1f, TEXT("DAILY COINS"), TEXT("CLAIM 50"), TEXT("Free coins every day: spend them in"), TEXT("the Shop"), 1, -1, 0},
+		{0xff4f9a, 0x7b2cf0, TEXT("RANKED \u00b7 500 ELO"), TEXT("BRONZE"), TEXT("Placement: 10 games left"), TEXT(""), 2, 0.f, 0},
+		{0xffb020, 0xff4d5a, TEXT("CAREER \u00b7 TOUR 1 OF 5"), TEXT("SUNNYSIDE OPEN"), TEXT("Next: round of 8 vs Dink Dawson"), TEXT(""), 0, -1, 5},
+		{0x17c4ff, 0x2a52e8, TEXT("WHAT'S NEW \u00b7 UNREAL"), TEXT("THE LOBBY"), TEXT("The browser game's lobby, now in Unreal."), TEXT("Quick match is ready: press Play."), 0, -1, 0},
+		{0x2bd68f, 0x0b8f86, TEXT("ONLINE PLAY"), TEXT("FRIENDS"), TEXT("See who's playing and watch their matches"), TEXT(""), 3, -1, 0}};
+	float Y = 92 * K;
+	const float X = 40 * K, W = FMath::Min(330 * K, SW * 0.24f);
+	int32 Ci = 0;
+	for (const FCard& C : Cards)
+	{
+		const bool Two = !C.Small2.IsEmpty(), Bar = C.Bar >= 0 || C.Segs > 0;
+		const float H = (Two ? 112 : 92) * K + (Bar ? 16 * K : 0);
+		const bool Hv = Button(X, Y, W, H, DinkAct::Soon + Ci++);
+		const float Ly = Hv ? -3 * K : 0;
+		Round(Canvas, X, Y + 5 * K + Ly * 0.3f, W, H, 16 * K, Shade);
+		const FLinearColor A = Hex(C.G0), B = Hex(C.G1), Mid = FMath::Lerp(A, B, 0.5f);
+		Round(Canvas, X, Y + Ly, W, H, 16 * K, A, Mid, B, Mid);
+		// the sheen stripe (104 deg, 62-68% of the width)
+		const float S = H * FMath::Tan(FMath::DegreesToRadians(14.f)) / 2;
+		Poly(Canvas, {{X + W * 0.62f + S, Y + Ly}, {X + W * 0.68f + S, Y + Ly}, {X + W * 0.68f - S, Y + Ly + H}, {X + W * 0.62f - S, Y + Ly + H}},
+			{WithA(White, 0.13f), WithA(White, 0.13f), WithA(White, 0.13f), WithA(White, 0.13f)});
+		float TX = X + 16 * K;
+		if (C.Icon)
+		{
+			const float IX = X + 47 * K, IY = Y + Ly + H / 2;
+			if (C.Icon == 1) { Circle(Canvas, IX, IY, 24 * K, Hex(0xfff6b8), Hex(0xd99a12)); Ring(Canvas, IX, IY, 24 * K, 24 * K, 1.5f * K, Hex(0xa86a06)); }
+			else if (C.Icon == 2) { Circle(Canvas, IX, IY, 27 * K, Hex(0x6b3c1c), Hex(0x3a1d0c)); Circle(Canvas, IX, IY, 21 * K, Hex(0xf0b47a), Hex(0xa8663a));
+				for (int32 D = 0; D < 9; D++) Circle(Canvas, IX + FMath::Cos(D * 2.4f) * 11 * K * FMath::Sqrt(D / 9.f + 0.1f), IY + FMath::Sin(D * 2.4f) * 11 * K * FMath::Sqrt(D / 9.f + 0.1f), 2.2f * K, Hex(0x5a3014, 0.8f), Hex(0x5a3014, 0.6f)); }
+			else { Circle(Canvas, IX, IY, 7 * K, Hex(0xb9ffd8), Hex(0xb9ffd8, 0.f)); }
+			if (C.Icon != 3) TX = X + 92 * K;
+		}
+		float TY = Y + Ly + 16 * K;
+		if (C.Icon == 3) Circle(Canvas, TX + 4 * K, TY + 8 * K, 4.5f * K, Hex(0xb9ffd8), Hex(0xb9ffd8, 0.6f));
+		Text(Canvas, C.Kick, TX + (C.Icon == 3 ? 14 * K : 0), TY, EF::HeadX, 13 * K, WithA(White, 0.85f), 0, 1.2f * K);
+		TY += 18 * K;
+		Text(Canvas, C.Big, TX, TY, EF::HeadBlack, 28 * K, White, 0, 0, 2 * K, Hex(0x0a0432, 0.35f));
+		TY += 34 * K;
+		Text(Canvas, C.Small, TX, TY, EF::BodySemi, 13 * K, WithA(White, 0.9f));
+		if (Two) { TY += 17 * K; Text(Canvas, C.Small2, TX, TY, EF::BodySemi, 13 * K, WithA(White, 0.9f)); }
+		if (C.Bar >= 0) { Round(Canvas, TX, TY + 24 * K, X + W - 16 * K - TX, 7 * K, 3.5f * K, Hex(0x0a0432, 0.4f)); }
+		if (C.Segs > 0)
+		{
+			const float SW2 = (X + W - 16 * K - TX - (C.Segs - 1) * 5 * K) / C.Segs;
+			for (int32 I = 0; I < C.Segs; I++) Round(Canvas, TX + I * (SW2 + 5 * K), TY + 24 * K, SW2, 5 * K, 2.5f * K, I == 0 ? Accent : Hex(0x0a0432, 0.35f));
+		}
+		Y += H + 12 * K;
+	}
+
+	// PLAY (index.html .hpPlay: skewed lime slab with a 3D edge and a sheen that sweeps across now and then)
+	const float PW = FMath::Min(360 * K, SW * 0.26f), PH = 106 * K, PX = SW - 40 * K - PW, PY = SH - 40 * K - PH;
+	const bool Hv = Button(PX - 10 * K, PY, PW + 20 * K, PH + 8 * K, DinkAct::Go + int32(EDinkScreen::Play));
+	const float L = Hv ? -3 * K : 0;
+	Skew(Canvas, PX, PY + 8 * K + L * 0.4f, PW, PH, 10, AccentD, AccentD, 14 * K);
+	Skew(Canvas, PX, PY + L, PW, PH * 0.52f, 10, Hex(0xefff8a), Accent, 14 * K);
+	Skew(Canvas, PX - PH * 0.52f * 0.0f, PY + L + PH * 0.5f, PW, PH * 0.5f, 10, Accent, Hex(0xb6e01e), 0);
+	{
+		// the sheen: a light band crossing every 4.5 s
+		const float Ph = FMath::Fmod(Time, 4.5f) / 4.5f;
+		if (Ph > 0.7f)
+		{
+			const float U = (Ph - 0.7f) / 0.3f, BX = PX - 60 * K + U * (PW + 120 * K), S = PH * FMath::Tan(FMath::DegreesToRadians(24.f)) / 2;
+			const float X0 = FMath::Clamp(BX, PX + 10 * K, PX + PW - 10 * K), X1 = FMath::Clamp(BX + 30 * K, PX + 10 * K, PX + PW - 10 * K);
+			if (X1 > X0) Poly(Canvas, {{X0 + S, PY + L}, {X1 + S, PY + L}, {X1 - S, PY + L + PH}, {X0 - S, PY + L + PH}},
+				{WithA(White, 0.5f), WithA(White, 0.5f), WithA(White, 0.f), WithA(White, 0.f)});
+		}
+	}
+	Text(Canvas, TEXT("PLAY"), PX + PW / 2, PY + L + 6 * K, EF::HeadBlack, 84 * K, Ink, 1, 2 * K);
+
+	Text(Canvas, TEXT("UNREAL PREVIEW \u00b7 DINK! PICKLEBALL"), 18 * K, SH - 28 * K, EF::HeadX, 13 * K, WithA(White, 0.7f), 0, 1 * K);
+}
+
+// ------------------------------------------------------------------ page parts (index.html .back, .pageTitle, h3, .seg)
+float ADinkHUD::PageHead(const FString& Title, int32 BackAct)
+{
+	const float X = 72 * K, Y = 90 * K, W = 84 * K, H = 30 * K;
+	const bool Hv = Button(X - 4 * K, Y, W + 8 * K, H, BackAct);
+	Skew(Canvas, X, Y, W, H, 12, WithA(White, Hv ? 0.24f : 0.14f), WithA(White, Hv ? 0.24f : 0.14f), 5 * K);
+	// the arrow
+	const float AX = X + 16 * K, AY = Y + H / 2;
+	Poly(Canvas, {{AX - 6 * K, AY}, {AX - 1 * K, AY - 5 * K}, {AX - 1 * K, AY + 5 * K}}, {White, White, White});
+	DinkUI::Rect(Canvas, AX - 2 * K, AY - 1.2f * K, 8 * K, 2.4f * K, White);
+	Text(Canvas, TEXT("BACK"), AX + 12 * K, Y + 6 * K, EF::HeadX, 15 * K, White, 0, 1.5f * K);
+	const float TW = Text(Canvas, Up(Title), X, Y + 46 * K, EF::HeadBlack, 72 * K, White, 0, 0.5f * K, 5 * K, Hex(0x0a0432, 0.4f));
+	(void)TW;
+	const float UY = Y + 124 * K, UW = 130 * K, S = 8 * K * FMath::Tan(FMath::DegreesToRadians(20.f)) / 2;
+	Poly(Canvas, {{X + S, UY}, {X + UW + S, UY}, {X + UW - S, UY + 8 * K}, {X - S, UY + 8 * K}}, {Accent, Accent2, Accent2, Accent});
+	return UY + 46 * K;
+}
+
+void ADinkHUD::Section(const FString& Label, float X, float Y) { Text(Canvas, Up(Label), X, Y, EF::HeadX, 16 * K, Accent2, 0, 1 * K); }
+
+float ADinkHUD::Seg(float X, float Y, const TArray<FString>& Items, int32 On, int32 Act0, float MaxW)
+{
+	const float Px = 22 * K, PadX = 26 * K, BH = 46 * K, Gap = 4 * K, Pad = 7 * K;
+	// lay out the rows first (the venue picker wraps)
+	TArray<float> Wd; for (const FString& S : Items) Wd.Add(Measure(Up(S), EF::HeadX, Px, 0.4f * K).X + 2 * PadX);
+	float Cx = 0, Rows = 1, RowW = 0, MaxRow = 0;
+	TArray<FVector2D> At;
+	for (int32 I = 0; I < Items.Num(); I++)
+	{
+		if (Cx > 0 && Cx + Wd[I] > MaxW - 2 * Pad) { MaxRow = FMath::Max(MaxRow, Cx - Gap); Cx = 0; Rows++; }
+		At.Add(FVector2D(Cx, (Rows - 1) * (BH + 6 * K))); Cx += Wd[I] + Gap; RowW = Cx - Gap;
+	}
+	MaxRow = FMath::Max(MaxRow, RowW);
+	const float WW = MaxRow + 2 * Pad + 6 * K, WH = Rows * BH + (Rows - 1) * 6 * K + 2 * Pad;
+	Round(Canvas, X, Y, WW, WH, 14 * K, Well);
+	for (int32 I = 0; I < Items.Num(); I++)
+	{
+		const float BX = X + Pad + 6 * K + At[I].X, BY = Y + Pad + At[I].Y;
+		const bool Sel = I == On, Hv = Button(BX, BY, Wd[I], BH, Act0 + I);
+		if (Sel) { Skew(Canvas, BX, BY + 4 * K, Wd[I], BH, 12, AccentD, AccentD, 7 * K); Skew(Canvas, BX, BY, Wd[I], BH, 12, Accent, Accent, 7 * K); }
+		else if (Hv) Skew(Canvas, BX, BY, Wd[I], BH, 12, WithA(White, 0.1f), WithA(White, 0.1f), 7 * K);
+		Text(Canvas, Up(Items[I]), BX + Wd[I] / 2, BY + 11 * K, EF::HeadX, Px, Sel ? Ink : Hv ? White : Dim, 1, 0.4f * K);
+	}
+	return WH;
+}
+
+void ADinkHUD::BigButton(float X, float Y, float W, float H, const FString& Label, int32 Act, float Px)
+{
+	const bool Hv = Button(X - 6 * K, Y, W + 12 * K, H + 6 * K, Act);
+	const float L = Hv ? -2 * K : 0;
+	Skew(Canvas, X, Y + 6 * K, W, H, 10, AccentD, AccentD, 9 * K);
+	Skew(Canvas, X, Y + L, W, H, 10, Hex(0xe8ff7a), Hex(0xbfe82a), 9 * K);
+	Text(Canvas, Up(Label), X + W / 2, Y + L + (H - Px * 1.2f) / 2, EF::HeadBlack, Px, Ink, 1, 0.5f * K);
+}
+
+// ------------------------------------------------------------------ Play (index.html #sPlay .bigMenu)
+void ADinkHUD::PlayScreen(ADinkMatch* M)
+{
+	const float Y = PageHead(TEXT("Play"), DinkAct::Back);
+	struct FTile { uint32 G0, G1; FString Title, Title2, Sub, Sub2; int32 Act; };
+	const FTile Tiles[4] = {
+		{0x17c4ff, 0x2563eb, TEXT("QUICK"), TEXT("MATCH"), TEXT("Singles or doubles against the"), TEXT("computer"), DinkAct::Go + int32(EDinkScreen::Quick)},
+		{0xff4f9a, 0x8b2cf0, TEXT(""), TEXT("RANKED"), TEXT("Climb from Bronze to Pickle"), TEXT("King \u00b7 ELO rated"), DinkAct::Soon + 10},
+		{0xffb020, 0xff4d5a, TEXT(""), TEXT("CAREER"), TEXT("Five tours, named rivals,"), TEXT("trophies and gear"), DinkAct::Soon + 11},
+		{0x25e0a6, 0x0e8fb8, TEXT("GAME"), TEXT("MODES"), TEXT("King of the Court, Survival,"), TEXT("Target Practice and more"), DinkAct::Soon + 12}};
+	const float TW = FMath::Min(280 * K, (SW - 144 * K - 60 * K) / 4), TH = FMath::Min(342 * K, SH - Y - 40 * K), Gap = 20 * K;
 	for (int32 I = 0; I < 4; I++)
 	{
-		const float BX = X + I * (BW + G);
-		const bool On = I == M->DiffIndex, Hover = Button(BX, Y, BW, BH, DinkAct::Diff0 + I);
-		Box(BX, Y, BW, BH, On ? Lime : FLinearColor(1, 1, 1, Hover ? 0.16f : 0.07f));
-		Text(ADinkMatch::DiffName(I), BX + BW / 2, Y + 17 * K, 25 * K, On ? Ink : White, 1, true, false);
-		Text(FString::FromInt(I + 1), BX + 8 * K, Y + 5 * K, 15 * K, On ? FLinearColor(Ink.R, Ink.G, Ink.B, 0.6f) : Faint, 0, false, false);
+		const FTile& T = Tiles[I];
+		const float X = 72 * K + I * (TW + Gap);
+		const bool Hv = Button(X, Y, TW, TH, T.Act);
+		const float L = Hv ? -4 * K : 0;
+		Round(Canvas, X, Y + 6 * K, TW, TH, 18 * K, Shade);
+		const FLinearColor A = Hex(T.G0), B = Hex(T.G1), Mid = FMath::Lerp(A, B, 0.5f);
+		Round(Canvas, X, Y + L, TW, TH, 18 * K, A, Mid, B, Mid);
+		// the ball watermark (::before) and the sheen stripe (::after)
+		const float BR = FMath::Min(TW * 0.55f, 150 * K), BX = X + TW - BR * 0.6f, BY = Y + L + BR * 0.62f;
+		Circle(Canvas, BX, BY, BR, WithA(White, 0.2f), WithA(White, 0.14f));
+		for (int32 Gy = 0; Gy < 4; Gy++)
+			for (int32 Gx = 0; Gx < 5; Gx++)
+			{
+				const float DX = X + TW * 0.3f + Gx * 60 * K, DY = Y + L + 10 * K + Gy * 60 * K;
+				if (DX < X + TW - 6 * K && FVector2D::Distance(FVector2D(DX, DY), FVector2D(BX, BY)) < BR - 4 * K) Circle(Canvas, DX, DY, 5 * K, Hex(0x000000, 0.2f), Hex(0x000000, 0.18f));
+			}
+		const float S = TH * FMath::Tan(FMath::DegreesToRadians(14.f)) / 2;
+		Poly(Canvas, {{X + TW * 0.58f + S, Y + L}, {X + TW * 0.64f + S, Y + L}, {X + TW * 0.64f - S, Y + L + TH}, {X + TW * 0.58f - S, Y + L + TH}},
+			{WithA(White, 0.14f), WithA(White, 0.14f), WithA(White, 0.14f), WithA(White, 0.14f)});
+		float TY = Y + L + TH - 172 * K * (TH / (342 * K));
+		if (!T.Title.IsEmpty()) Text(Canvas, T.Title, X + 26 * K, TY, EF::HeadBlack, 56 * K, White, 0, 0, 3 * K);
+		Text(Canvas, T.Title2, X + 26 * K, TY + 54 * K, EF::HeadBlack, 56 * K, White, 0, 0, 3 * K);
+		Text(Canvas, T.Sub, X + 26 * K, TY + 120 * K, EF::BodySemi, 16 * K, WithA(White, 0.92f));
+		Text(Canvas, T.Sub2, X + 26 * K, TY + 141 * K, EF::BodySemi, 16 * K, WithA(White, 0.92f));
+		if (I > 0) { Round(Canvas, X + 16 * K, Y + L + 16 * K, 66 * K, 22 * K, 6 * K, Accent); Text(Canvas, TEXT("SOON"), X + 49 * K, Y + L + 18 * K, EF::HeadBlack, 15 * K, Ink, 1, 1 * K); }
 	}
-	Y += BH + 26 * K;
+}
 
-	// one row per setting: [key] label ........ value
-	const FString MapV = M->MapChoice == TEXT("random")
-		? FString::Printf(TEXT("Random (%s)"), *ADinkMatch::MapName(M->MapId)) : ADinkMatch::MapName(M->MapChoice);
-	struct FRow { const TCHAR* Key; const TCHAR* Label; FString Value; int32 Act; };
-	const FRow Rows[] = {
-		{TEXT("M"), TEXT("Venue"), MapV, DinkAct::Map},
-		{TEXT("C"), TEXT("Court colours"), ADinkMatch::CourtName(M->CourtTheme), DinkAct::Court},
-		{TEXT("F"), TEXT("Format"), M->bDoubles ? FString(TEXT("Doubles (with a partner)")) : FString(TEXT("Singles")), DinkAct::Format},
-		{TEXT("B"), TEXT("Match"), M->BestOf > 1 ? FString(TEXT("Best of 3 games")) : FString(TEXT("One game to 11")), DinkAct::Match},
-		{TEXT("G"), TEXT("Graphics"), ADinkMatch::GraphicsName(M->Graphics), DinkAct::Graphics},
-		{TEXT("V"), TEXT("Sound"), ADinkMatch::SoundName(M->SoundLevel), DinkAct::Sound},
-	};
-	const float RH = 56 * K;
-	for (const FRow& R : Rows)
+// ------------------------------------------------------------------ Quick match (index.html #sQuick)
+void ADinkHUD::Quick(ADinkMatch* M)
+{
+	float Y = PageHead(TEXT("Quick match"), DinkAct::Back);
+	const float X = 72 * K, MaxW = SW - 2 * X;
+	// tighter on short windows
+	Section(TEXT("Format"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {TEXT("Singles"), TEXT("Doubles")}, M->bDoubles ? 1 : 0, DinkAct::Format) + 20 * K;
+	Section(TEXT("Opponent difficulty"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {ADinkMatch::DiffName(0), ADinkMatch::DiffName(1), ADinkMatch::DiffName(2), ADinkMatch::DiffName(3)}, M->DiffIndex, DinkAct::Diff0) + 20 * K;
+	Section(TEXT("Venue"), X, Y); Y += 24 * K;
+	TArray<FString> Ids = ADinkMatch::MapIds(); Ids.Insert(TEXT("random"), 0);
+	TArray<FString> Names; for (const FString& Id : Ids) Names.Add(VenueName(Id));
+	Y += Seg(X, Y, Names, FMath::Max(0, Ids.IndexOfByKey(M->MapChoice)), DinkAct::Map, MaxW) + 20 * K;
+	Section(TEXT("Length"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {TEXT("One game to 11"), TEXT("Best of 3 games")}, M->BestOf > 1 ? 1 : 0, DinkAct::Length) + 18 * K;
+	Text(Canvas, TEXT("In doubles you get a computer partner of the same level."), X, Y, EF::Body, 16 * K, Dim);
+	Y += 34 * K;
+	BigButton(X, FMath::Min(Y, SH - 80 * K), 260 * K, 58 * K, TEXT("Start match"), DinkAct::Start, 30 * K);
+}
+
+// ------------------------------------------------------------------ Settings (the gear)
+void ADinkHUD::Settings(ADinkMatch* M)
+{
+	float Y = PageHead(TEXT("Settings"), DinkAct::Back);
+	const float X = 72 * K;
+	Section(TEXT("Graphics"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {TEXT("High"), TEXT("Medium"), TEXT("Low")}, M->Graphics, DinkAct::Graphics) + 8 * K;
+	Text(Canvas, TEXT("High draws every pixel of the window; Medium and Low draw fewer and sharpen them back up (faster)."), X, Y, EF::Body, 15 * K, Dim);
+	Y += 36 * K;
+	Section(TEXT("Sound"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {TEXT("On"), TEXT("Quiet"), TEXT("Off")}, M->SoundLevel, DinkAct::Sound) + 20 * K;
+	Section(TEXT("Court colours"), X, Y); Y += 24 * K;
+	static const TCHAR* Th[4] = {TEXT("bluegreen"), TEXT("redgray"), TEXT("greentan"), TEXT("purpleblack")};
+	int32 On = 0; for (int32 I = 0; I < 4; I++) if (M->CourtTheme == Th[I]) On = I;
+	Y += Seg(X, Y, {ADinkMatch::CourtName(Th[0]), ADinkMatch::CourtName(Th[1]), ADinkMatch::CourtName(Th[2]), ADinkMatch::CourtName(Th[3])}, On, DinkAct::Court) + 34 * K;
+	const float W = 200 * K, H = 46 * K;
+	const bool Hv = Button(X, Y, W, H, DinkAct::Quit);
+	Skew(Canvas, X, Y, W, H, 12, WithA(Bad, Hv ? 0.95f : 0.75f), WithA(Bad, Hv ? 0.85f : 0.65f), 8 * K);
+	Text(Canvas, TEXT("QUIT GAME"), X + W / 2, Y + 11 * K, EF::HeadX, 22 * K, White, 1, 0.6f * K);
+}
+
+// ------------------------------------------------------------------ the tabs not built yet
+void ADinkHUD::Soon(ADinkMatch* M)
+{
+	const int32 I = FMath::Clamp(M->SoonTab, 0, 4);
+	const float Y = PageHead(TABS[I], DinkAct::Back), X = 72 * K, W = FMath::Min(720 * K, SW - 2 * X), H = 150 * K;
+	Round(Canvas, X, Y + 6 * K, W, H, 18 * K, Shade);
+	Round(Canvas, X, Y, W, H, 18 * K, Hex(0x4034be, 0.72f), Hex(0x4034be, 0.72f), Hex(0x1e166e, 0.84f), Hex(0x1e166e, 0.84f));
+	Round(Canvas, X + 22 * K, Y + 22 * K, 150 * K, 26 * K, 7 * K, Accent);
+	Text(Canvas, TEXT("COMING SOON"), X + 97 * K, Y + 24 * K, EF::HeadBlack, 18 * K, Ink, 1, 1 * K);
+	Text(Canvas, TEXT("Coming to the Unreal version"), X + 22 * K, Y + 60 * K, EF::HeadX, 30 * K, White);
+	Text(Canvas, TAB_ABOUT[I], X + 22 * K, Y + 104 * K, EF::Body, 16 * K, Dim);
+}
+
+// ------------------------------------------------------------------ results (index.html #results)
+void ADinkHUD::Results(ADinkMatch* M)
+{
+	DinkUI::Rect(Canvas, 0, 0, SW, SH, Hex(0x0a0432, 0.55f));
+	const bool Won = M->Winner == 0;
+	const float W = FMath::Min(620 * K, SW * 0.94f), H = 380 * K, X = SW / 2 - W / 2, Y = SH / 2 - H / 2;
+	Round(Canvas, X, Y + 8 * K, W, H, 18 * K, Hex(0x0c043c, 0.35f));
+	Round(Canvas, X, Y, W, H, 18 * K, Hex(0x4034be, 0.92f), Hex(0x4034be, 0.92f), Hex(0x1e166e, 0.96f), Hex(0x1e166e, 0.96f));
+	// the sunburst behind the title (repeating conic rays, fading out)
 	{
-		const bool Hover = Button(X, Y, W, RH, R.Act);
-		Box(X, Y, W, RH, FLinearColor(1, 1, 1, Hover ? 0.13f : 0.05f));
-		const float C = 34 * K;
-		Box(X + 12 * K, Y + (RH - C) / 2, C, C, FLinearColor(1, 1, 1, 0.88f));
-		Text(R.Key, X + 12 * K + C / 2, Y + (RH - C) / 2 + 5 * K, 20 * K, Ink, 1, true, false);
-		Text(R.Label, X + 62 * K, Y + 15 * K, 22 * K, Dim, 0, false, false);
-		Text(R.Value, X + W - 18 * K, Y + 13 * K, 25 * K, White, 2, true, false);
-		Y += RH + 7 * K;
+		const FLinearColor C = Won ? WithA(Accent, 0.16f) : WithA(Pop, 0.13f), C0 = WithA(C, 0.f);
+		const FVector2D O(SW / 2, Y);
+		for (int32 R = 0; R < 18; R++)
+		{
+			const float A0 = FMath::DegreesToRadians(R * 20.f), A1 = A0 + FMath::DegreesToRadians(7.f), Rr = 260 * K;
+			FVector2D P0 = O + FVector2D(FMath::Cos(A0), FMath::Sin(A0)) * Rr, P1 = O + FVector2D(FMath::Cos(A1), FMath::Sin(A1)) * Rr;
+			P0.Y = FMath::Max(P0.Y, Y); P1.Y = FMath::Max(P1.Y, Y);
+			Poly(Canvas, {O, P0, P1}, {C, C0, C0});
+		}
+	}
+	float TY = Y + 26 * K;
+	Text(Canvas, pickle::Match.bestOf > 1 ? TEXT("MATCH OVER \u00b7 BEST OF 3") : TEXT("MATCH OVER"), SW / 2, TY, EF::HeadX, 15 * K, Accent2, 1, 1.5f * K);
+	TY += 26 * K;
+	const FString Title = Won ? FString(TEXT("YOU WIN!")) : M->TeamName(1).ToUpper() + (M->bDoubles ? TEXT(" WIN") : TEXT(" WINS"));
+	Text(Canvas, Title, SW / 2, TY, EF::HeadBlack, 74 * K, Won ? Hex(0xf0ffc0) : Hex(0xffd0e2), 1, 0, 5 * K);
+	TY += 94 * K;
+	const FString Score = pickle::Match.bestOf > 1 ? FString::Printf(TEXT("Games %d - %d"), pickle::Match.games[0], pickle::Match.games[1]) : FString::Printf(TEXT("%d - %d"), pickle::Match.score[0], pickle::Match.score[1]);
+	Round(Canvas, X + 26 * K, TY, W - 52 * K, 64 * K, 14 * K, Well);
+	Text(Canvas, Score, SW / 2, TY + 8 * K, EF::HeadBlack, 40 * K, White, 1);
+	Text(Canvas, FString::Printf(TEXT("%s vs %s (%s)"), *M->TeamName(0), *M->TeamName(1), ADinkMatch::DiffName(M->DiffIndex)), SW / 2, TY + 74 * K, EF::BodySemi, 15 * K, Dim, 1);
+	TY += 112 * K;
+	const float BW = 220 * K, BH = 52 * K;
+	BigButton(SW / 2 - BW - 10 * K, TY, BW, BH, TEXT("Rematch"), DinkAct::Rematch, 26 * K);
+	const bool Hv = Button(SW / 2 + 10 * K, TY, BW, BH, DinkAct::Lobby);
+	Skew(Canvas, SW / 2 + 10 * K, TY + 5 * K, BW, BH, 10, Shade, Shade, 9 * K);
+	Skew(Canvas, SW / 2 + 10 * K, TY, BW, BH, 10, WithA(White, Hv ? 0.26f : 0.16f), WithA(White, Hv ? 0.2f : 0.1f), 9 * K);
+	Text(Canvas, TEXT("LOBBY"), SW / 2 + 10 * K + BW / 2, TY + 12 * K, EF::HeadBlack, 26 * K, White, 1, 0.5f * K);
+}
+
+// ------------------------------------------------------------------ in a match: broadcast scoreboard, callout, bars
+void ADinkHUD::InMatch(ADinkMatch* M)
+{
+	const float BX = 28 * K, BY = 24 * K, BW = 430 * K, RH = 44 * K;
+	Skew(Canvas, BX, BY + 5 * K, BW, RH * 2 + 8 * K, 8, Shade, Shade, 8 * K);
+	Skew(Canvas, BX, BY, BW, RH * 2 + 8 * K, 8, Hex(0x2a1f9e, 0.92f), Hex(0x160f5a, 0.94f), 8 * K);
+	for (int S = 0; S < 2; S++)
+	{
+		const float Y = BY + 4 * K + S * RH, Sx = BX + (S == 0 ? 6 : 0) * K;
+		if (pickle::Match.server == S) Circle(Canvas, Sx + 24 * K, Y + RH / 2, 6 * K, Accent, Accent);
+		Text(Canvas, (S == 0 ? M->TeamName(0) : FString::Printf(TEXT("%s \u00b7 %s"), *M->TeamName(1), ADinkMatch::DiffName(M->DiffIndex))).ToUpper(),
+			Sx + 40 * K, Y + 10 * K, EF::HeadX, 22 * K, White, 0, 0.5f * K);
+		if (pickle::Match.bestOf > 1) Text(Canvas, FString::FromInt(pickle::Match.games[S]), BX + BW - 92 * K, Y + 12 * K, EF::HeadX, 20 * K, Dim, 1);
+		Skew(Canvas, BX + BW - 62 * K, Y + 4 * K, 50 * K, RH - 8 * K, 8, S == 0 ? Accent : WithA(White, 0.14f), S == 0 ? Accent : WithA(White, 0.14f), 5 * K);
+		Text(Canvas, FString::FromInt(pickle::Match.score[S]), BX + BW - 37 * K, Y + 5 * K, EF::HeadBlack, 30 * K, S == 0 ? Ink : White, 1);
+	}
+	Text(Canvas, pickle::Match.bestOf > 1 ? FString::Printf(TEXT("GAME %d \u00b7 TO %d \u00b7 BEST OF %d"), pickle::Match.games[0] + pickle::Match.games[1] + 1, pickle::Match.target, pickle::Match.bestOf)
+		: FString::Printf(TEXT("GAME TO %d"), pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
+
+	// callout on a skewed band
+	if (M->RealT < M->Msg.Until)
+	{
+		const float CY = SH * 0.13f, TW = Measure(M->Msg.Title.ToUpper(), EF::HeadBlack, 58 * K, 1 * K).X + 80 * K;
+		Skew(Canvas, SW / 2 - TW / 2, CY, TW, 74 * K, 12, Hex(0x160f5a, 0.82f), Hex(0x160f5a, 0.82f), 10 * K);
+		Text(Canvas, M->Msg.Title.ToUpper(), SW / 2, CY + 6 * K, EF::HeadBlack, 58 * K, M->Msg.Color, 1, 1 * K, 3 * K);
+		if (!M->Msg.Sub.IsEmpty()) Text(Canvas, M->Msg.Sub, SW / 2, CY + 86 * K, EF::BodySemi, 20 * K, White, 1, 0, 2 * K);
 	}
 
-	// play
-	Y += 16 * K;
-	const float PH = 84 * K;
-	const bool Hover = Button(X, Y, W, PH, DinkAct::Play);
-	Box(X, Y + 6 * K, W, PH, FLinearColor(0.32f, 0.5f, 0.02f));   // the button's 3D bottom edge (index.html .btn)
-	Box(X, Y, W, PH, Hover ? FLinearColor(0.8f, 1.f, 0.3f) : Lime);
-	Text(M->Phase == EDinkPhase::Title ? TEXT("Play") : TEXT("Play again"), X + W / 2, Y + 19 * K, 40 * K, Ink, 1, true, false);
-	Text(TEXT("Enter"), X + W - 20 * K, Y + 31 * K, 19 * K, FLinearColor(Ink.R, Ink.G, Ink.B, 0.55f), 2, false, false);
-	Y += PH + 28 * K;
-
-	Text(TEXT("Move with WASD and aim with the mouse."), X, Y, 19 * K, Faint, 0, false, false);
-	Text(TEXT("Hold and release click or Space to hit: the longer, the harder."), X, Y + 27 * K, 19 * K, Faint, 0, false, false);
-	Text(TEXT("Right-click = power shot, Q / E = curve, Esc = menu (here: quit)."), X, Y + 54 * K, 19 * K, Faint, 0, false, false);
+	// charge bar (rally) / serve bar with its green zone (SERVE_ZONE 0.55-0.7 of the fill)
+	if (M->Charging())
+	{
+		const float W = 380 * K, H = 18 * K, X = SW / 2 - W / 2, Y = SH * 0.84f;
+		const float L = FMath::Clamp(M->ChargeLevel(), 0.f, 1.f);
+		Round(Canvas, X - 4 * K, Y - 4 * K, W + 8 * K, H + 8 * K, 9 * K, Hex(0x0a0432, 0.7f));
+		if (M->ChargeServe())
+		{
+			DinkUI::Rect(Canvas, X + W * float(pickle::SERVE_ZONE[0]), Y, W * float(pickle::SERVE_ZONE[1] - pickle::SERVE_ZONE[0]), H, WithA(Good, 0.55f));
+			Round(Canvas, X, Y, FMath::Max(H, W * L), H, H / 2, L >= pickle::SERVE_ZONE[0] && L <= pickle::SERVE_ZONE[1] ? Good : Accent2);
+			Text(Canvas, TEXT("SERVE \u00b7 LET GO IN THE GREEN"), SW / 2, Y - 30 * K, EF::HeadX, 20 * K, White, 1, 1 * K, 2 * K);
+		}
+		else
+		{
+			Round(Canvas, X, Y, FMath::Max(H, W * L), H, H / 2, Accent2, FMath::Lerp(Accent2, Accent, L), FMath::Lerp(Accent2, Accent, L), Accent2);
+			Text(Canvas, L >= 1 ? TEXT("FULL POWER") : TEXT("CHARGE"), SW / 2, Y - 30 * K, EF::HeadX, 20 * K, White, 1, 1 * K, 2 * K);
+		}
+	}
+	Text(Canvas, TEXT("WASD move \u00b7 mouse aim \u00b7 hold / release click or Space to hit \u00b7 right-click power \u00b7 Q / E curve \u00b7 Esc lobby"),
+		SW / 2, SH - 34 * K, EF::BodySemi, 15 * K, WithA(White, 0.8f), 1, 0, 1.5f * K);
 }
 
 void ADinkHUD::DrawHUD()
@@ -171,51 +470,29 @@ void ADinkHUD::DrawHUD()
 		{ TActorIterator<ADinkMatch> It(GetWorld()); if (It) MatchActor = *It; }
 	ADinkMatch* M = MatchActor.Get();
 	if (!M || !Canvas) return;
-	const float SW = Canvas->ClipX, SH = Canvas->ClipY, K = FMath::Min(SH / 1080.f, SW / 1500.f);   // sizes for a 1080p screen
+	SW = Canvas->ClipX; SH = Canvas->ClipY; K = FMath::Min(SH / 900.f, SW / 1600.f);   // laid out on the browser's 1600 x 900 reference
+	Time = float(M->RealT);
 	{ float MX = -1, MY = -1; if (PlayerOwner && PlayerOwner->GetMousePosition(MX, MY)) Mouse = FVector2D(MX, MY); }
 
-	if (M->Phase == EDinkPhase::Title || M->Phase == EDinkPhase::Over) { DrawMenu(M, SW, SH, K); return; }
+	if (M->Phase == EDinkPhase::Playing) { InMatch(M); return; }
+	if (M->Phase == EDinkPhase::Over) { Results(M); return; }
 
-	// scoreboard (who serves: the lime square)
-	const float BX = 30 * K, BY = 30 * K, BW = 540 * K, RH = 54 * K;
-	Box(BX, BY, BW, RH * 2 + 10 * K, FLinearColor(Navy.R, Navy.G, Navy.B, 0.85f));
-	Box(BX, BY, 5 * K, RH * 2 + 10 * K, Lime);
-	for (int S = 0; S < 2; S++)
+	// the lobby: the backdrop covers the screen (the 3D world isn't drawn), the screen, the top bar over it
+	Tex(Canvas, Backdrop(FMath::RoundToInt(FMath::Min(SW, 1920.f)), FMath::RoundToInt(FMath::Min(SW, 1920.f) * SH / SW)), 0, 0, SW, SH);
+	switch (M->Screen)
 	{
-		const float Y = BY + 5 * K + S * RH;
-		if (Match.server == S) Box(BX + 18 * K, Y + RH / 2 - 7 * K, 14 * K, 14 * K, Lime);
-		Text(S == 0 ? M->TeamName(0) : FString::Printf(TEXT("%s (%s)"), *M->TeamName(1), ADinkMatch::DiffName(M->DiffIndex)), BX + 46 * K, Y + 14 * K, 24 * K, White, 0, true, false);
-		if (Match.bestOf > 1) Text(FString::FromInt(Match.games[S]), BX + BW - 96 * K, Y + 16 * K, 22 * K, Faint, 1, false, false);
-		Text(FString::FromInt(Match.score[S]), BX + BW - 36 * K, Y + 6 * K, 36 * K, S == 0 ? Lime : White, 1, true, false);
+	case EDinkScreen::Home: Home(M); break;
+	case EDinkScreen::Play: PlayScreen(M); break;
+	case EDinkScreen::Quick: Quick(M); break;
+	case EDinkScreen::Settings: Settings(M); break;
+	default: Soon(M); break;
 	}
-	Text(Match.bestOf > 1 ? FString::Printf(TEXT("Game %d of up to %d, to %d - games in grey"), Match.games[0] + Match.games[1] + 1, Match.bestOf, Match.target)
-		: FString::Printf(TEXT("Game to %d"), Match.target), BX, BY + RH * 2 + 20 * K, 19 * K, Dim);
-
-	// callout
-	if (M->RealT < M->Msg.Until)
+	TopBar(M);
+	// toast (index.html .toastMsg)
+	if (M->RealT < M->ToastUntil && !M->ToastText.IsEmpty())
 	{
-		Text(M->Msg.Title, SW / 2, SH * 0.15f, 64 * K, M->Msg.Color, 1, true);
-		Text(M->Msg.Sub, SW / 2, SH * 0.15f + 84 * K, 26 * K, White, 1);
+		const float TW = Measure(M->ToastText, EF::BodyBold, 15 * K).X + 32 * K, TH = 44 * K;
+		Round(Canvas, SW - 22 * K - TW, SH - 22 * K - TH, TW, TH, 12 * K, Hex(0x0a0432, 0.88f));
+		Text(Canvas, M->ToastText, SW - 22 * K - TW + 16 * K, SH - 22 * K - TH + 12 * K, EF::BodyBold, 15 * K, White);
 	}
-
-	// charge bar (rally) / serve bar with its green zone (SERVE_ZONE 0.55-0.7 of the fill)
-	if (M->Charging())
-	{
-		const float W = 420 * K, H = 26 * K, X = SW / 2 - W / 2, Y = SH * 0.82f;
-		const float L = FMath::Clamp(M->ChargeLevel(), 0.f, 1.f);
-		Box(X - 4 * K, Y - 4 * K, W + 8 * K, H + 8 * K, FLinearColor(0, 0, 0, 0.6f));
-		if (M->ChargeServe())
-		{
-			Box(X + W * float(SERVE_ZONE[0]), Y, W * float(SERVE_ZONE[1] - SERVE_ZONE[0]), H, FLinearColor(0.2f, 0.85f, 0.35f, 0.55f));
-			Box(X, Y, W * L, H, L >= SERVE_ZONE[0] && L <= SERVE_ZONE[1] ? FLinearColor(0.3f, 1.f, 0.4f) : FLinearColor(0.3f, 0.85f, 1.f));
-			Text(TEXT("Serve - let go in the green"), SW / 2, Y - 38 * K, 22 * K, White, 1, true);
-		}
-		else
-		{
-			Box(X, Y, W * L, H, FLinearColor::LerpUsingHSV(Lime, FLinearColor(1.f, 0.35f, 0.5f), L));
-			Text(L >= 1 ? TEXT("Full power") : TEXT("Charge"), SW / 2, Y - 38 * K, 22 * K, White, 1, true);
-		}
-	}
-	Text(TEXT("WASD move - mouse aim - hold / release click or Space to hit - right-click power - Q / E curve - Esc menu"),
-		SW / 2, SH - 40 * K, 18 * K, Dim, 1);
 }
