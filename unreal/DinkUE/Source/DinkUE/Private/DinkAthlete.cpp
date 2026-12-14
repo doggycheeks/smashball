@@ -306,3 +306,79 @@ void FDinkAthlete::Pose(const pickle::Athlete& A, double T, const pickle::V3& Ba
 	const rig::M4 Pm = rig::compose(rig::V(Vis.P.x, Vis.P.y, Vis.P.z), Qp, rig::V(Height, Height, Height));
 	Paddle->SetWorldTransform(FTransform(GStaticInv * ToF(Pm) * G));
 }
+
+// ---------------------------------------------------------------- Customize
+namespace DinkCust
+{
+static const TArray<FString> CLOTH = {TEXT("#ffffff"), TEXT("#222222"), TEXT("#e63946"), TEXT("#f97316"), TEXT("#ffd166"), TEXT("#2a9d8f"),
+	TEXT("#264653"), TEXT("#1d4ed8"), TEXT("#19d3ff"), TEXT("#7b2cf0"), TEXT("#ff4f9a"), TEXT("#06d6a0"), TEXT("#8d99ae"), TEXT("#d4ff3a")};
+struct FDef { const TCHAR* Name; const TCHAR* Key; TArray<FString> Vals; TArray<FString> Labels; };
+static const TArray<FDef>& Defs()
+{
+	static const TArray<FDef> D = {
+		{TEXT("Skin tone"), TEXT("skin"), {TEXT("#f5d0b0"), TEXT("#e8b48a"), TEXT("#c68642"), TEXT("#a0673a"), TEXT("#8d5524"), TEXT("#5c3a1e")}, {}},
+		{TEXT("Height"), TEXT("height"), {TEXT("0.94"), TEXT("1"), TEXT("1.06")}, {TEXT("Short"), TEXT("Medium"), TEXT("Tall")}},
+		{TEXT("Hair style"), TEXT("hair"), {TEXT("short"), TEXT("buzz"), TEXT("ponytail"), TEXT("bun"), TEXT("long"), TEXT("none")},
+			{TEXT("Short"), TEXT("Buzz"), TEXT("Ponytail"), TEXT("Bun"), TEXT("Long"), TEXT("Bald")}},
+		{TEXT("Hair colour"), TEXT("hairColor"), {TEXT("#1a1410"), TEXT("#3b2a1d"), TEXT("#6b4423"), TEXT("#b5651d"), TEXT("#e0c068"), TEXT("#d9d9d9"), TEXT("#c0392b"), TEXT("#6c5ce7")}, {}},
+		{TEXT("Headwear"), TEXT("headwear"), {TEXT("none"), TEXT("hat"), TEXT("backcap"), TEXT("visor"), TEXT("headband"), TEXT("beanie"), TEXT("bucket")},
+			{TEXT("None"), TEXT("Cap"), TEXT("Backwards cap"), TEXT("Visor"), TEXT("Headband"), TEXT("Beanie"), TEXT("Bucket hat")}},
+		{TEXT("Headwear colour"), TEXT("headColor"), CLOTH, {}},
+		{TEXT("Top"), TEXT("top"), {TEXT("tee"), TEXT("polo"), TEXT("tank"), TEXT("long"), TEXT("hoodie"), TEXT("sweater"), TEXT("jersey"), TEXT("dress")},
+			{TEXT("Tee"), TEXT("Polo"), TEXT("Tank"), TEXT("Long sleeve"), TEXT("Hoodie"), TEXT("Sweater"), TEXT("Jersey"), TEXT("Dress")}},
+		{TEXT("Top colour"), TEXT("shirt"), CLOTH, {}},
+		{TEXT("Bottom"), TEXT("bottom"), {TEXT("shorts"), TEXT("skort"), TEXT("bball"), TEXT("sweats"), TEXT("joggers")},
+			{TEXT("Shorts"), TEXT("Skort"), TEXT("Basketball"), TEXT("Sweatpants"), TEXT("Joggers")}},
+		{TEXT("Bottom colour"), TEXT("shorts"), CLOTH, {}},
+		{TEXT("Shoe colour"), TEXT("shoeColor"), CLOTH, {}},
+		{TEXT("Paddle shape"), TEXT("paddleShape"), {TEXT("round"), TEXT("elongated"), TEXT("wide")}, {TEXT("Standard"), TEXT("Elongated"), TEXT("Wide body")}},
+		{TEXT("Paddle colour"), TEXT("paddleColor"), CLOTH, {}},
+		{TEXT("Grip colour"), TEXT("gripColor"), CLOTH, {}}};
+	return D;
+}
+const TArray<FString>& Categories()
+{
+	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Paddle")};
+	return C;
+}
+TArray<int32> FieldsOf(int32 C)
+{
+	switch (C)
+	{
+	case 0: return {Skin, Height};
+	case 1: return {Hair, HairColor};
+	case 2: return {Headwear, HeadColor};
+	case 3: return {Top, Shirt, Bottom, Shorts};
+	case 4: return {Shoes};
+	default: return {PaddleShape, PaddleColor, Grip};
+	}
+}
+FString FieldName(int32 F) { return Defs()[F].Name; }
+bool IsColor(int32 F) { return Defs()[F].Labels.Num() == 0; }
+const TArray<FString>& Values(int32 F) { return Defs()[F].Vals; }
+FString Label(int32 F, int32 I) { return Defs()[F].Labels.IsValidIndex(I) ? Defs()[F].Labels[I] : Defs()[F].Vals[I]; }
+const TCHAR* Key(int32 F) { return Defs()[F].Key; }
+static FString* Field(FDinkLook& L, int32 F)
+{
+	switch (F)
+	{
+	case Skin: return &L.Skin; case Hair: return &L.Hair; case HairColor: return &L.HairColor; case Headwear: return &L.Headwear;
+	case HeadColor: return &L.HeadColor; case Top: return &L.Top; case Shirt: return &L.Shirt; case Bottom: return &L.Bottom;
+	case Shorts: return &L.Shorts; case Shoes: return &L.ShoeColor; case PaddleShape: return &L.PaddleShape; case PaddleColor: return &L.PaddleColor;
+	case Grip: return &L.GripColor; default: return nullptr;
+	}
+}
+FString Get(const FDinkLook& L, int32 F)
+{
+	if (F == Height) return L.Height < 0.97 ? TEXT("0.94") : L.Height > 1.03 ? TEXT("1.06") : TEXT("1");
+	FString* P = Field(const_cast<FDinkLook&>(L), F); return P ? *P : FString();
+}
+void Set(FDinkLook& L, int32 F, const FString& V)
+{
+	if (F < 0 || F >= NumFields) return;
+	if (!IsColor(F) && !Values(F).Contains(V)) return;        // only known styles (old / hand-edited settings)
+	if (IsColor(F) && !(V.Len() == 7 && V[0] == '#')) return;
+	if (F == Height) { L.Height = FCString::Atod(*V); return; }
+	if (FString* P = Field(L, F)) *P = V;
+}
+}

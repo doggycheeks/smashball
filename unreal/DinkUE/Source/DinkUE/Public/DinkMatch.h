@@ -32,13 +32,13 @@ class FDinkCrowd;
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
 // the lobby's screens (index.html: sHome = the lobby, sPlay, sQuick, the gear = Settings, the other top-bar tabs)
-enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon };
+enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize };
 
 // the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
 // MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Soon = 100, None = -1 }; }
+	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Soon = 100, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
 
@@ -121,7 +121,12 @@ public:
 	// the lobby's stage: your athlete filmed by a scene capture (only it, transparent around it), drawn by the HUD over
 	// the backdrop like the browser's preview canvas; StageRect = where (screen pixels)
 	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> StageRT;
-	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StageMat;   // M_Stage: the capture with its alpha flipped
+	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StageMat;
+	FDinkLook MyLook = FDinkLook::Player();   // Customize: your athlete (saved in DinkSettings.txt)
+	int32 CustCategory = 0;
+	int32 TestPick = -1;
+	pickle::Athlete StagePA;
+	void RebuildPreview();   // M_Stage: the capture with its alpha flipped
 	FBox2D StageRect = FBox2D(FVector2D(0, 0), FVector2D(0, 0));
 	static const TCHAR* GraphicsName(int32 I);
 	static const TCHAR* SoundName(int32 I);

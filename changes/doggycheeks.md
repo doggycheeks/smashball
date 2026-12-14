@@ -1,6 +1,16 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-13 - Unreal: the Customize tab works (no version bump, Unreal only)
+- What: Customize (top bar) = categories Body / Hair / Headwear / Outfit / Shoes / Paddle; style buttons + colour swatches for
+  skin, height, hair + colour, headwear + colour, top / bottom + colours, shoe colour, paddle shape / colour, grip colour.
+  The stage athlete stands to the right and is rebuilt on every pick; the look is saved (DinkSettings.txt, `look.<key>=`)
+  and worn in matches (SetupPlayers / team colour use ADinkMatch::MyLook).
+- Files: unreal/DinkUE/Source/DinkUE/{Public/DinkLook.h (DinkCust table), Private/DinkAthlete.cpp, Public/DinkMatch.h,
+  Private/DinkMatch.cpp (RebuildPreview, save / load, test switches -dinkscreen= / -dinkcat= / -dinkpick=), Public/DinkHUD.h,
+  Private/DinkHUD.cpp (Customize, Stage)}.
+- Browser game untouched, no schema change, nothing to do in Supabase.
+
 ## 2026-12-13 - Unreal: the browser game's lobby UI (no version bump, Unreal only)
 - What: the Unreal app's menus now copy the browser's v2.13 lobby: top bar (logo, Lobby / Multiplayer / Practice / Customize /
   Shop / Career stats tabs, gear, coins, profile card), Home (cards, your athlete on a spotlight stage, big PLAY), Play
