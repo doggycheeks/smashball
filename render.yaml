@@ -7,12 +7,19 @@
 #    The game expects it at wss://pickleball-3d-server.onrender.com (GAME_SERVER in src/net.js): if Render gives the
 #    service another address, put that one there.
 # Accounts, stats and the leaderboard stay in Supabase, whatever hosts the game.
+# buildFilter: a push that only changes the Unreal version (unreal/), the change logs (changes/) or CLAUDE.md doesn't
+# redeploy anything; a push that also changes anything else (the website, the server) deploys as usual.
 services:
   - type: web
     name: pickleball-3d
     runtime: static
     buildCommand: python3 tools/build.py --site
     staticPublishPath: dist/site
+    buildFilter:
+      ignoredPaths:
+        - unreal/**
+        - changes/**
+        - CLAUDE.md
     headers:
       - path: /*
         name: X-Content-Type-Options
@@ -24,3 +31,8 @@ services:
     buildCommand: pip install -r server/requirements.txt
     startCommand: python server/relay.py
     healthCheckPath: /health
+    buildFilter:
+      ignoredPaths:
+        - unreal/**
+        - changes/**
+        - CLAUDE.md
