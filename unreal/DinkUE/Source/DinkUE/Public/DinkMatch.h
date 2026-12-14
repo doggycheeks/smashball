@@ -13,6 +13,7 @@
 #include <vector>
 #include "pickle/swing.h"
 #include "DinkLook.h"
+namespace pickle { struct NetLink; class Json; }
 #include "DinkMatch.generated.h"
 
 class UStaticMeshComponent;
@@ -32,13 +33,13 @@ class FDinkCrowd;
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
 // the lobby's screens (index.html: sHome = the lobby, sPlay, sQuick, the gear = Settings, the other top-bar tabs)
-enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats };
+enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats, Multi };
 
 // the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
 // MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
+	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
 
@@ -139,6 +140,16 @@ public:
 	int32 CareerT = -1, CareerI = 0, PlayedT = -1, PlayedI = 0; FString CareerTeam, CareerMsg; bool bPrevDoubles = false, bCareerNext = false;
 	TArray<FString> CareerNames; TArray<FDinkLook> CareerLooks;   // the match's computer players (careerOpts)
 	void CareerGo(int32 T);
+	// online with a friend (src/net.js friend codes over the match server): the browser game and this app meet in the
+	// same room and speak the same messages. Host = runs the match (player 0); guest = draws the host's snapshots (player 1).
+	TSharedPtr<class FDinkNet> Net; TSharedPtr<pickle::NetLink> Link;
+	FString NetRole, NetCode, NetStatus, JoinText, PeerName; FDinkLook PeerLook;
+	int32 MyIdx = 0, HostTickN = 0; bool bNetOpen = false, bPeerReady = false, bGuestDrawn = false, bOnlineDoubles = false;
+	double NetPingAt = 0, NetRejoinAt = 0, PeerReadyBy = 0, GAcc = 0, GRt = 0, GTickStart = 0, GSpan = 0; long GTicks = 0;
+	int32 MySide() const { return MyIdx % 2; }
+	bool IsOnline() const { return ModeId == TEXT("online"); }
+	void NetHost(); void NetJoin(); void NetStop(const FString& Why); void NetPoll(); void NetSend(const pickle::Json& M);
+	void NetOnMsg(const pickle::Json& M); void GuestStart(const pickle::Json& M); void HostStartOnline();
 	pickle::Athlete StagePA;
 	void RebuildPreview();   // M_Stage: the capture with its alpha flipped
 	FBox2D StageRect = FBox2D(FVector2D(0, 0), FVector2D(0, 0));

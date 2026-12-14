@@ -85,7 +85,7 @@ void ADinkHUD::TopBar(ADinkMatch* M)
 	struct FTab { FString Label; int32 Act; bool On; };
 	TArray<FTab> Tabs;
 	Tabs.Add({TEXT("LOBBY"), DinkAct::Go + int32(EDinkScreen::Home), Lobby && M->Screen == EDinkScreen::Home});
-	for (int32 I = 0; I < 5; I++) Tabs.Add({Up(TABS[I]), DinkAct::Tab + I, Lobby && (I == 2 ? M->Screen == EDinkScreen::Customize : I == 1 ? M->Screen == EDinkScreen::Practice : I == 4 ? M->Screen == EDinkScreen::Stats : M->Screen == EDinkScreen::Soon && M->SoonTab == I)});
+	for (int32 I = 0; I < 5; I++) Tabs.Add({Up(TABS[I]), DinkAct::Tab + I, Lobby && (I == 0 ? M->Screen == EDinkScreen::Multi : I == 2 ? M->Screen == EDinkScreen::Customize : I == 1 ? M->Screen == EDinkScreen::Practice : I == 4 ? M->Screen == EDinkScreen::Stats : M->Screen == EDinkScreen::Soon && M->SoonTab == I)});
 	const float Px = 20 * K, PadX = 18 * K, TH = 40 * K, TY = 14 * K;
 	for (const FTab& Tb : Tabs)
 	{
@@ -556,6 +556,51 @@ void ADinkHUD::StatsScreen(ADinkMatch* M)
 	Text(Canvas, TEXT("Ranked, match history and your account are coming to the Unreal version."), X0, Y + 2 * (TH + Gap) + 10 * K, EF::Body, 15 * K, Dim);
 }
 
+// ------------------------------------------------------------------ Multiplayer: a friend code (index.html #sMulti, net.js)
+void ADinkHUD::MultiScreen(ADinkMatch* M)
+{
+	const float Y = PageHead(TEXT("Multiplayer"), DinkAct::Back);
+	const float X0 = 72 * K, Gap = 20 * K, TW = FMath::Min(400 * K, (SW - 2 * X0 - Gap) / 2), TH = 300 * K;
+	const bool Hosting = M->Net.IsValid() && M->NetRole == TEXT("host"), Joining = M->Net.IsValid() && M->NetRole == TEXT("guest");
+	auto Card = [&](float X, uint32 G0, uint32 G1)
+	{
+		Round(Canvas, X, Y + 6 * K, TW, TH, 18 * K, Shade);
+		const FLinearColor A = Hex(G0), B = Hex(G1), Mid = FMath::Lerp(A, B, 0.5f);
+		Round(Canvas, X, Y, TW, TH, 18 * K, A, Mid, B, Mid);
+	};
+	// host: make a code, your friend types it (the website or this app)
+	{
+		const float X = X0;
+		Card(X, 0x25e0a6, 0x0e8fb8);
+		Text(Canvas, TEXT("HOST A GAME"), X + 26 * K, Y + 24 * K, EF::HeadBlack, 40 * K, White, 0, 0, 3 * K);
+		Text(Canvas, TEXT("Get a code and give it to your friend"), X + 26 * K, Y + 74 * K, EF::BodySemi, 15 * K, WithA(White, 0.92f));
+		if (Hosting)
+		{
+			Round(Canvas, X + 26 * K, Y + 108 * K, TW - 52 * K, 86 * K, 14 * K, Hex(0x0a0432, 0.55f));
+			Text(Canvas, M->NetCode, X + TW / 2, Y + 118 * K, EF::HeadBlack, 62 * K, Accent, 1, 8 * K);
+			BigButton(X + 26 * K, Y + TH - 76 * K, 170 * K, 46 * K, TEXT("Cancel"), DinkAct::NetCancel, 22 * K);
+		}
+		else BigButton(X + 26 * K, Y + TH - 76 * K, 200 * K, 46 * K, TEXT("Host a code"), DinkAct::NetHostA, 22 * K);
+	}
+	// join: type the code
+	{
+		const float X = X0 + TW + Gap;
+		Card(X, 0x8b5cf6, 0x4c1d95);
+		Text(Canvas, TEXT("JOIN A FRIEND"), X + 26 * K, Y + 24 * K, EF::HeadBlack, 40 * K, White, 0, 0, 3 * K);
+		Text(Canvas, TEXT("Type the 6-character code they see"), X + 26 * K, Y + 74 * K, EF::BodySemi, 15 * K, WithA(White, 0.92f));
+		Round(Canvas, X + 26 * K, Y + 108 * K, TW - 52 * K, 86 * K, 14 * K, Hex(0x0a0432, 0.55f));
+		FString Shown = M->JoinText;
+		for (int32 I = Shown.Len(); I < 6; I++) Shown.AppendChar(TEXT('_'));
+		Text(Canvas, Shown, X + TW / 2, Y + 118 * K, EF::HeadBlack, 62 * K, M->JoinText.IsEmpty() ? WithA(White, 0.35f) : White, 1, 8 * K);
+		if (Joining) BigButton(X + 26 * K, Y + TH - 76 * K, 170 * K, 46 * K, TEXT("Cancel"), DinkAct::NetCancel, 22 * K);
+		else BigButton(X + 26 * K, Y + TH - 76 * K, 170 * K, 46 * K, TEXT("Join"), DinkAct::NetJoinA, 22 * K);
+	}
+	float TY = Y + TH + 26 * K;
+	if (!M->NetStatus.IsEmpty()) { Text(Canvas, M->NetStatus, X0, TY, EF::BodyBold, 18 * K, Accent); TY += 32 * K; }
+	Text(Canvas, TEXT("Plays with the website too: the same codes work at dink-pickelball.onrender.com (Multiplayer, signed in)."), X0, TY, EF::Body, 15 * K, Dim);
+	Text(Canvas, TEXT("The host's settings are used: map, difficulty name, best of 1 or 3, weather."), X0, TY + 22 * K, EF::Body, 15 * K, Dim);
+}
+
 // ------------------------------------------------------------------ the tabs not built yet
 void ADinkHUD::Soon(ADinkMatch* M)
 {
@@ -573,7 +618,7 @@ void ADinkHUD::Soon(ADinkMatch* M)
 void ADinkHUD::Results(ADinkMatch* M)
 {
 	DinkUI::Rect(Canvas, 0, 0, SW, SH, Hex(0x0a0432, 0.55f));
-	const bool Won = M->Winner == 0;
+	const bool Won = M->Winner == M->MySide();
 	const float W = FMath::Min(620 * K, SW * 0.94f), H = 410 * K, X = SW / 2 - W / 2, Y = SH / 2 - H / 2;
 	Round(Canvas, X, Y + 8 * K, W, H, 18 * K, Hex(0x0c043c, 0.35f));
 	Round(Canvas, X, Y, W, H, 18 * K, Hex(0x4034be, 0.92f), Hex(0x4034be, 0.92f), Hex(0x1e166e, 0.96f), Hex(0x1e166e, 0.96f));
@@ -594,13 +639,13 @@ void ADinkHUD::Results(ADinkMatch* M)
 		: M->ModeId == TEXT("survival") ? FString::Printf(TEXT("SURVIVAL \u00b7 ROUND %d"), M->SurvPlayed) : M->ModeId == TEXT("rally") ? FString(TEXT("RALLY SCORING"))
 		: pickle::Match.bestOf > 1 ? FString(TEXT("MATCH OVER \u00b7 BEST OF 3")) : FString(TEXT("MATCH OVER")), SW / 2, TY, EF::HeadX, 15 * K, Accent2, 1, 1.5f * K);
 	TY += 26 * K;
-	const FString Title = Won ? FString(TEXT("YOU WIN!")) : M->TeamName(1).ToUpper() + (M->bDoubles ? TEXT(" WIN") : TEXT(" WINS"));
+	const FString Title = Won ? FString(TEXT("YOU WIN!")) : M->TeamName(1 - M->MySide()).ToUpper() + (M->bDoubles ? TEXT(" WIN") : TEXT(" WINS"));
 	Text(Canvas, Title, SW / 2, TY, EF::HeadBlack, 74 * K, Won ? Hex(0xf0ffc0) : Hex(0xffd0e2), 1, 0, 5 * K);
 	TY += 94 * K;
 	const FString Score = pickle::Match.bestOf > 1 ? FString::Printf(TEXT("Games %d - %d"), pickle::Match.games[0], pickle::Match.games[1]) : FString::Printf(TEXT("%d - %d"), pickle::Match.score[0], pickle::Match.score[1]);
 	Round(Canvas, X + 26 * K, TY, W - 52 * K, 64 * K, 14 * K, Well);
 	Text(Canvas, Score, SW / 2, TY + 8 * K, EF::HeadBlack, 40 * K, White, 1);
-	Text(Canvas, FString::Printf(TEXT("%s vs %s (%s)"), *M->TeamName(0), *M->TeamName(1), *MatchDiff()), SW / 2, TY + 74 * K, EF::BodySemi, 15 * K, Dim, 1);
+	Text(Canvas, FString::Printf(TEXT("%s vs %s (%s)"), *M->TeamName(0), *M->TeamName(1), M->IsOnline() ? TEXT("online") : *MatchDiff()), SW / 2, TY + 74 * K, EF::BodySemi, 15 * K, Dim, 1);
 	TY += 100 * K;
 	FString Rw = FString::Printf(TEXT("+%d XP"), M->LastXp);
 	if (M->LastCoins > 0) Rw += FString::Printf(TEXT("   +%d coins"), M->LastCoins);
@@ -627,14 +672,15 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 	{
 		const float Y = BY + 4 * K + S * RH, Sx = BX + (S == 0 ? 6 : 0) * K;
 		if (pickle::Match.server == S) Circle(Canvas, Sx + 24 * K, Y + RH / 2, 6 * K, Accent, Accent);
-		Text(Canvas, (S == 0 ? M->TeamName(0) : FString::Printf(TEXT("%s \u00b7 %s"), *M->TeamName(1), *MatchDiff())).ToUpper(),
+		Text(Canvas, (S == 0 ? M->TeamName(0) : M->IsOnline() ? M->TeamName(1) : FString::Printf(TEXT("%s \u00b7 %s"), *M->TeamName(1), *MatchDiff())).ToUpper(),
 			Sx + 40 * K, Y + 10 * K, EF::HeadX, 22 * K, White, 0, 0.5f * K);
 		if (pickle::Match.bestOf > 1) Text(Canvas, FString::FromInt(pickle::Match.games[S]), BX + BW - 92 * K, Y + 12 * K, EF::HeadX, 20 * K, Dim, 1);
-		Skew(Canvas, BX + BW - 62 * K, Y + 4 * K, 50 * K, RH - 8 * K, 8, S == 0 ? Accent : WithA(White, 0.14f), S == 0 ? Accent : WithA(White, 0.14f), 5 * K);
-		Text(Canvas, FString::FromInt(pickle::Match.score[S]), BX + BW - 37 * K, Y + 5 * K, EF::HeadBlack, 30 * K, S == 0 ? Ink : White, 1);
+		Skew(Canvas, BX + BW - 62 * K, Y + 4 * K, 50 * K, RH - 8 * K, 8, S == M->MySide() ? Accent : WithA(White, 0.14f), S == M->MySide() ? Accent : WithA(White, 0.14f), 5 * K);
+		Text(Canvas, FString::FromInt(pickle::Match.score[S]), BX + BW - 37 * K, Y + 5 * K, EF::HeadBlack, 30 * K, S == M->MySide() ? Ink : White, 1);
 	}
 	if (M->ModeId == TEXT("survival")) Text(Canvas, FString::Printf(TEXT("SURVIVAL \u00b7 ROUND %d \u00b7 RALLY SCORING TO %d"), M->SurvPlayed, pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("career") && M->PlayedT >= 0) Text(Canvas, FString::Printf(TEXT("%s \u00b7 %s"), *FString(UTF8_TO_TCHAR(pickle::TOURS[M->PlayedT].name)).ToUpper(), *FString(UTF8_TO_TCHAR(pickle::TOURS[M->PlayedT].matches[M->PlayedI].round)).ToUpper()), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
+	else if (M->IsOnline()) Text(Canvas, FString::Printf(TEXT("ONLINE \u00b7 CODE %s%s"), *M->NetCode, M->NetRole == TEXT("host") && !M->bPeerReady && M->RealT < M->PeerReadyBy ? TEXT(" \u00b7 WAITING FOR YOUR FRIEND TO LOAD IN") : TEXT("")), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("practice")) Text(Canvas, TEXT("RALLY PRACTICE \u00b7 NO SCORE \u00b7 ESC TO STOP"), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("rally")) Text(Canvas, FString::Printf(TEXT("RALLY SCORING \u00b7 TO %d"), pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else Text(Canvas, pickle::Match.bestOf > 1 ? FString::Printf(TEXT("GAME %d \u00b7 TO %d \u00b7 BEST OF %d"), pickle::Match.games[0] + pickle::Match.games[1] + 1, pickle::Match.target, pickle::Match.bestOf)
@@ -642,7 +688,7 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 
 	// signature meter (sim.js a.sig 0..1): fills from good hits and won points; F when full
 	{
-		const pickle::Athlete& Me = pickle::Sim.players[0];
+		const pickle::Athlete& Me = pickle::Sim.players[M->MyIdx];
 		const float X = BX + 6 * K, Y = BY + RH * 2 + 44 * K, W = 260 * K, H = 12 * K, Fill = float(FMath::Clamp(Me.sig, 0.0, 1.0));
 		const bool Full = Fill >= 0.999f;
 		Text(Canvas, DinkCust::SigName(M->MyLook.Sig).ToUpper() + (Me.sigArmed ? TEXT(" \u00b7 ARMED: NEXT HIT") : Full ? TEXT(" \u00b7 PRESS F") : TEXT("")),
@@ -729,6 +775,7 @@ void ADinkHUD::DrawHUD()
 	case EDinkScreen::Career: CareerScreen(M); break;
 	case EDinkScreen::Practice: PracticeScreen(M); break;
 	case EDinkScreen::Stats: StatsScreen(M); break;
+	case EDinkScreen::Multi: MultiScreen(M); break;
 	default: Soon(M); break;
 	}
 	TopBar(M);

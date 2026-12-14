@@ -96,6 +96,7 @@ FDinkLook FDinkLook::FromJson(const FDinkJsonRef& R)
 	Str("hair", L.Hair); Str("hairColor", L.HairColor); Str("top", L.Top); Str("bottom", L.Bottom); Str("shoeColor", L.ShoeColor);
 	Str("paddleColor", L.PaddleColor); Str("paddleShape", L.PaddleShape); Str("gripColor", L.GripColor);
 	if (!J["height"].isNullish()) L.Height = J["height"].toNumber();
+	Str("sig", L.Sig);
 	return L;
 }
 
