@@ -188,6 +188,17 @@ void ADinkMatch::BuildLights()
 	S.bOverride_AutoExposureApplyPhysicalCameraExposure = true; S.AutoExposureApplyPhysicalCameraExposure = false;
 	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = 1.0f;
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.f;
+	// the grade (owner: colours looked flat, no contrast on some maps): Unreal's local exposure squeezes contrast by
+	// default (0.8) - off; a little more saturation / contrast and deeper shadows, like the browser's ACES look
+	S.bOverride_LocalExposureHighlightContrastScale = true; S.LocalExposureHighlightContrastScale = 1.f;
+	S.bOverride_LocalExposureShadowContrastScale = true; S.LocalExposureShadowContrastScale = 1.f;
+	S.bOverride_ColorSaturation = true; S.ColorSaturation = FVector4(1.f, 1.f, 1.f, 1.22f);
+	S.bOverride_ColorContrast = true; S.ColorContrast = FVector4(1.f, 1.f, 1.f, 1.12f);
+	S.bOverride_ColorGammaShadows = true; S.ColorGammaShadows = FVector4(1.f, 1.f, 1.f, 0.92f);
+	S.bOverride_ColorSaturationHighlights = true; S.ColorSaturationHighlights = FVector4(1.f, 1.f, 1.f, 1.08f);
+	S.bOverride_ToneCurveAmount = true; S.ToneCurveAmount = 1.f;
+	S.bOverride_AmbientOcclusionIntensity = true; S.AmbientOcclusionIntensity = 0.65f;
+	S.bOverride_AmbientOcclusionRadius = true; S.AmbientOcclusionRadius = 120.f;
 	PostFX->RegisterComponent();
 	AddInstanceComponent(PostFX);
 }

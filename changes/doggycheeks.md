@@ -1,6 +1,15 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-13 - Unreal: more vibrant colours (no version bump, Unreal only)
+- Owner: colours looked flat, no contrast on some maps. Base grade in BeginPlay (DinkMatch.cpp): local exposure contrast
+  scales 1.0 (Unreal's default 0.8 squeezed contrast), saturation 1.22, contrast 1.12, darker shadows, SSAO 0.65; per map
+  (StyleMap, DinkMaps.cpp) the browser's MAPS[].grade (sat x1.1, con x1.06 over ACES's punch, tint, vignette, bloom).
+  Sky light 2.2 -> 1.7 x hemi (fill flattened the sun's shadows), fog density 1.5 -> 0.9, height falloff 0.08, max
+  opacity 0.55 (far hills kept their colour).
+- Files: unreal/DinkUE/Source/DinkUE/Private/{DinkMatch.cpp, DinkMaps.cpp}. Browser untouched, no schema change, nothing to do in Supabase.
+- Don't undo: the local exposure contrast scales (1.0) and the grade.
+
 ## 2026-12-13 - Unreal: Career, Practice, Career stats (no version bump, Unreal only)
 - Career (Play -> Career, the home card): the five tours from PickleGame `TOURS` (careerOpts: rivals, looks, venue, level,
   best of 3, doubles partner; careerMatchEnd records wins / trophies; a loss replays the match; tours unlock in order).
