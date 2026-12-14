@@ -18,6 +18,9 @@
 #include "pickle/game/career.h"
 #include "pickle/game/netproto.h"
 #include "pickle/game/matchflow.h"
+#include "pickle/game/modes_flow.h"
+#include "pickle/game/ranked_flow.h"
+#include "pickle/game/ranking.h"
 #include "DinkNet.h"
 
 struct FDinkCam { pickle::CamState St; };
@@ -38,6 +41,7 @@ struct FDinkCam { pickle::CamState St; };
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/ScopeExit.h"
 #include "UObject/ConstructorHelpers.h"
 #include "UnrealClient.h"
 
@@ -260,6 +264,14 @@ void ADinkMatch::SetupPlayers()
 		if (!bDoubles) { Looks = {Me, CareerLooks[0]}; Names = {TEXT("You"), CareerNames[0]}; }
 		else { Looks = {Me, CareerLooks[0], CareerLooks[2], CareerLooks[1]}; Names = {TEXT("You"), CareerNames[0], CareerNames[2], CareerNames[1]}; }
 	}
+	else if (ModeId == TEXT("koc") && !bDoubles && KocPool.Num())
+	{   // the current challenger (modes.js kocNextChallenger)
+		static const char* COLS[6] = {"#e63946", "#2a9d8f", "#f4a261", "#7c3aed", "#1d4ed8", "#22c55e"};
+		const FString Nm = KocPool[(KocN - 1) % KocPool.Num()];
+		const Json J = aiLookFor(TCHAR_TO_UTF8(*(Nm + FString::FromInt(KocN))), COLS[KocN % 6], TCHAR_TO_UTF8(*Ai.Shorts));
+		FDinkLook L = FDinkLook::FromJson(FDinkJsonRef{J}); L.Height = Ai.Height;   // same size: the sim's reach stays the same
+		Looks = {Me, L}; Names = {TEXT("You"), Nm};
+	}
 	else if (!bDoubles) { Looks = {Me, Ai}; Names = {TEXT("You"), TEXT("Computer")}; }
 	else
 	{
@@ -299,7 +311,8 @@ void ADinkMatch::BeginPlay()
 		FString Scr; int32 Cat = 0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkscreen="), Scr))
 			Screen = Scr == TEXT("customize") ? EDinkScreen::Customize : Scr == TEXT("play") ? EDinkScreen::Play : Scr == TEXT("quick") ? EDinkScreen::Quick
-				: Scr == TEXT("settings") ? EDinkScreen::Settings : Scr == TEXT("modes") ? EDinkScreen::Modes : Scr == TEXT("career") ? EDinkScreen::Career : Scr == TEXT("practice") ? EDinkScreen::Practice : Scr == TEXT("stats") ? EDinkScreen::Stats : EDinkScreen::Home;
+				: Scr == TEXT("settings") ? EDinkScreen::Settings : Scr == TEXT("modes") ? EDinkScreen::Modes : Scr == TEXT("career") ? EDinkScreen::Career : Scr == TEXT("practice") ? EDinkScreen::Practice : Scr == TEXT("stats") ? EDinkScreen::Stats
+				: Scr == TEXT("ranked") ? EDinkScreen::Ranked : Scr == TEXT("multi") ? EDinkScreen::Multi : EDinkScreen::Home;
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkcat="), Cat)) CustCategory = FMath::Clamp(Cat, 0, 6);
 		FParse::Value(FCommandLine::Get(), TEXT("dinkpick="), TestPick);   // ... and makes this click 3 s in
 	}
@@ -341,6 +354,14 @@ void ADinkMatch::StartMatch()
 	Cfg C; C.diff = TCHAR_TO_UTF8(DIFF_IDS[DiffIndex]); C.target = 11; C.bestOf = BestOf;
 	if (ModeId == TEXT("rally")) { C.rally = true; C.target = 15; C.winBy = 2; }
 	else if (ModeId == TEXT("practice")) C.practice = true;   // rally practice: no score, the serve alternates
+	else if (ModeId == TEXT("koc")) { C.koc = true; C.target = KOC_TARGET; C.bestOf = 1; }   // King of the Court: crowns to 7
+	else if (ModeId == TEXT("mini")) { C.mini = true; C.rally = true; C.target = MINI.target; C.bestOf = 1; }   // smaller court, rally scoring to 7
+	else if (ModeId == TEXT("ranked"))
+	{
+		bool bOk = false; Json P = Json::parse(TCHAR_TO_UTF8(*RankedJson), &bOk); if (!bOk || !P.isObj()) P = Json::object();
+		Json S = Json::obj({{"prof", P}});
+		C.diff = rankedCpuStart(S, "1v1"); C.bestOf = 1; RankedDiff = UTF8_TO_TCHAR(C.diff.c_str());
+	}
 	else if (ModeId == TEXT("career") && CareerT >= 0)
 	{
 		const Json O = careerOpts(CareerT, CareerI, TCHAR_TO_UTF8(*MyLook.Shirt), TCHAR_TO_UTF8(*MyLook.Shorts));
@@ -362,7 +383,7 @@ void ADinkMatch::StartMatch()
 		{ C.rally = true; C.winBy = 1; C.target = SURV.target; C.bestOf = 1; C.diff = survivalDiff(SurvRound); SurvPlayed = SurvRound; }
 	// weather.js weatherPick: rolled for normal matches (not modes / tests); gym is always clear
 	WxId = TEXT("clear"); WxX = WxZ = WxWet = 0;
-	if ((ModeId.IsEmpty() || IsOnline()) && !bAuto && !bBot)
+	if ((ModeId.IsEmpty() || IsOnline() || ModeId == TEXT("koc") || ModeId == TEXT("mini")) && !bAuto && !bBot)
 	{
 		const Json W = weatherPick(TCHAR_TO_UTF8(*MapId), [] { return double(FMath::FRand()); });
 		WxId = UTF8_TO_TCHAR(W["id"].toString().c_str()); WxX = W["wx"].toNumber(); WxZ = W["wz"].toNumber(); WxWet = W["wet"].toNumber();
@@ -375,6 +396,9 @@ void ADinkMatch::StartMatch()
 	if (IsOnline()) Ctrl[1] = "remote";
 	simInit(C, SimLooks(), Ctrl);
 	Sim.inputs[0].assist = true;   // auto-move on (the browser game's default)
+	SpeedMul = Sim.cfg.mini ? float(MINI.speed) : 1.f;
+	{ int32 T = 0; if (FParse::Value(FCommandLine::Get(), TEXT("dinktarget="), T) && T > 0) Match.target = Sim.cfg.target = T; }   // test switch: shorter games
+	RankedLines.Reset();
 	Acc = 0; Winner = -1; Charge = FCharge(); Msg = FDinkMsg();
 	Phase = EDinkPhase::Playing;
 	if (IsOnline())
@@ -392,6 +416,7 @@ void ADinkMatch::StartMatch()
 FString ADinkMatch::TeamName(int Side) const
 {
 	if (IsOnline()) return Side == MySide() ? FString(TEXT("You")) : PeerName;
+	if (ModeId == TEXT("koc") && Names.IsValidIndex(Side)) return Names[Side];   // the challenger's name
 	if (Side == 1 && ModeId == TEXT("career") && !CareerTeam.IsEmpty()) return CareerTeam;
 	if (!bDoubles || Names.Num() < 4) return Side == 0 ? FString(TEXT("You")) : FString(TEXT("Computer"));
 	return Side == 0 ? TEXT("You & ") + Names[2] : Names[1] + TEXT(" & ") + Names[3];
@@ -451,13 +476,35 @@ void ADinkMatch::TitleAction(int32 A)
 		if (FX) FX->SetVolume(SoundLevel == 0 ? 1.f : SoundLevel == 1 ? 0.4f : 0.f);
 	}
 	else if (A >= DinkAct::Go && A < DinkAct::Go + 5) { Screen = EDinkScreen(A - DinkAct::Go); return; }
-	else if (A >= DinkAct::ModeGo && A < DinkAct::ModeGo + 2)
+	else if (A >= DinkAct::ModeGo && A < DinkAct::ModeGo + 4)
 	{
-		ModeId = A == DinkAct::ModeGo ? TEXT("rally") : TEXT("survival");
+		static const TCHAR* IDS[4] = {TEXT("rally"), TEXT("survival"), TEXT("koc"), TEXT("mini")};
+		if (!ModeSetsFormat()) bPrevDoubles = bDoubles;
+		ModeId = IDS[A - DinkAct::ModeGo];
 		if (ModeId == TEXT("survival")) SurvRound = 1;
+		if (ModeId == TEXT("koc"))
+		{   // modes.js kocStart: a shuffled pool of challengers, singles
+			bDoubles = false; KocN = 1; KocBeaten = 0; bKocSwap = false; KocPool.Reset();
+			for (const std::string& Nm : KOC_NAMES) KocPool.Add(UTF8_TO_TCHAR(Nm.c_str()));
+			for (int32 I = KocPool.Num() - 1; I > 0; I--) KocPool.Swap(I, FMath::RandRange(0, I));
+		}
 		SaveSettings(); StartMatch(); return;
 	}
 	else if (A >= DinkAct::CareerGo && A < DinkAct::CareerGo + 5) { CareerGo(A - DinkAct::CareerGo); return; }
+	else if (A == DinkAct::RankedOpen)
+	{   // ranked.js rankedSeasonCheck: a new month = a new season
+		bool bOk = false; Json P = Json::parse(TCHAR_TO_UTF8(*RankedJson), &bOk); if (!bOk || !P.isObj()) P = Json::object();
+		Json S = Json::obj({{"prof", P}}); std::string Note;
+		if (rankedSeasonCheck(S, double(FDateTime::UtcNow().ToUnixTimestamp()) * 1000.0, &Note)) { RankedJson = UTF8_TO_TCHAR(S["prof"].dump().c_str()); SaveSettings(); }
+		if (!Note.empty()) Toast(UTF8_TO_TCHAR(Note.c_str()), 4);
+		Screen = EDinkScreen::Ranked; return;
+	}
+	else if (A == DinkAct::RankedGo)
+	{   // startRankedCpu: 1v1 against a computer picked by your ELO
+		if (!ModeSetsFormat()) bPrevDoubles = bDoubles;
+		ModeId = TEXT("ranked"); bDoubles = false;
+		SaveSettings(); StartMatch(); return;
+	}
 	else if (A == DinkAct::NetHostA) { NetHost(); return; }
 	else if (A == DinkAct::NetJoinA) { NetJoin(); return; }
 	else if (A == DinkAct::NetCancel) { NetStop(TEXT("")); return; }
@@ -482,7 +529,7 @@ void ADinkMatch::TitleAction(int32 A)
 	else if (A == DinkAct::Back)
 	{
 		if (Screen == EDinkScreen::Multi && Net) NetStop(TEXT(""));   // leaving stops hosting / joining
-		Screen = Screen == EDinkScreen::Quick ? EDinkScreen::Play : EDinkScreen::Home;
+		Screen = Screen == EDinkScreen::Quick || Screen == EDinkScreen::Ranked ? EDinkScreen::Play : EDinkScreen::Home;
 		return;
 	}
 	else if (A == DinkAct::Rematch && ModeId == TEXT("career") && Winner == 0 && !bCareerNext)
@@ -493,7 +540,7 @@ void ADinkMatch::TitleAction(int32 A)
 		return;
 	}
 	else if (A == DinkAct::Start || A == DinkAct::Rematch) { if (A == DinkAct::Start) ModeId.Empty(); SaveSettings(); StartMatch(); return; }
-	else if (A == DinkAct::Lobby) { if (IsOnline()) { NetStop(TEXT("")); return; } WxId = TEXT("clear"); ApplyWeather(); if (ModeId == TEXT("career")) { bDoubles = bPrevDoubles; ModeId.Empty(); CareerT = -1; } Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
+	else if (A == DinkAct::Lobby) { if (IsOnline()) { NetStop(TEXT("")); return; } WxId = TEXT("clear"); ApplyWeather(); if (ModeSetsFormat()) bDoubles = bPrevDoubles; if (ModeId == TEXT("career")) CareerT = -1; ModeId.Empty(); Phase = EDinkPhase::Title; Screen = EDinkScreen::Home; Charge = FCharge(); return; }
 	else if (A == DinkAct::Quit) { SaveSettings(); UKismetSystemLibrary::QuitGame(GetWorld(), GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false); return; }
 	SaveSettings();
 }
@@ -504,9 +551,9 @@ void ADinkMatch::SaveSettings() const
 {
 	if (bAuto || bBot) return;   // test runs never touch the player's choices
 	FString Txt = FString::Printf(TEXT("diff=%d\nmap=%s\ncourt=%s\ndoubles=%d\nbestof=%d\ngraphics=%d\nsound=%d\n"),
-		DiffIndex, *MapChoice, *CourtTheme, (ModeId == TEXT("career") || IsOnline() ? bPrevDoubles : bDoubles) ? 1 : 0, BestOf, Graphics, SoundLevel);
+		DiffIndex, *MapChoice, *CourtTheme, (ModeSetsFormat() ? bPrevDoubles : bDoubles) ? 1 : 0, BestOf, Graphics, SoundLevel);
 	Txt += TEXT("career.done=") + FString::Join(CareerDone, TEXT(",")) + TEXT("\ncareer.trophies=") + FString::Join(Trophies, TEXT(",")) + TEXT("\n");
-	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest);
+	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\nprog.kocBest=%d\nprog.ranked=%s\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest, KocBest, *RankedJson);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
 }
@@ -535,6 +582,8 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("career.done")) V.ParseIntoArray(CareerDone, TEXT(","));
 		else if (K == TEXT("career.trophies")) V.ParseIntoArray(Trophies, TEXT(","));
 		else if (K == TEXT("prog.survBest")) SurvBest = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.kocBest")) KocBest = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.ranked")) RankedJson = V;
 		else if (K.StartsWith(TEXT("look.")))
 			for (int32 F = 0; F < DinkCust::NumFields; F++) if (K.Mid(5) == DinkCust::Key(F)) DinkCust::Set(MyLook, F, V);
 	}
@@ -752,6 +801,7 @@ void ADinkMatch::HandleEvents()
 			else if (E.type == "rallyEnd")
 				for (int I = 0; I < NA; I++) Athletes[I]->React(Sim.players[I].side == E.num("winner", 0) ? TEXT("celebrate") : TEXT("disappoint"));
 		}
+		if (E.type == "serveSetup" && bKocSwap && Sim.cfg.koc) { bKocSwap = false; NextChallenger(); }
 		if (E.type == "serveSetup")
 		{
 			const int Sv = E.num("server", 0), Svi = E.num("serverIdx", Sv);
@@ -770,6 +820,12 @@ void ADinkMatch::HandleEvents()
 			FString Reason = S != E.s.end() ? UTF8_TO_TCHAR(S->second.c_str()) : TEXT("POINT");
 			FString Line = Sub != E.s.end() && !Sub->second.empty() ? FString(UTF8_TO_TCHAR(Sub->second.c_str())) + TEXT(" - ") : FString();
 			Line += E.num("sideOut", 0) ? TEXT("Side out - ") + Name(W) + (W == MySide() ? TEXT(" serve") : TEXT(" serves")) : TEXT("Point to ") + Name(W);
+			if (Sim.cfg.koc)
+			{   // King of the Court: a crown for the king, or the court changes hands
+				if (E.num("crown", 0)) { Reason = TEXT("CROWN!"); Line = Name(W) + (W == MySide() ? TEXT(" keep the court") : TEXT(" keeps the court")); }
+				else if (E.num("dethroned", 0)) { Reason = TEXT("NEW KING"); Line = Name(W) + (W == MySide() ? TEXT(" take the court") : TEXT(" takes the court")); }
+				if (W == 0 && !E.num("final", 0)) bKocSwap = true;   // the beaten challenger leaves; the next one walks on
+			}
 			Say(Reason, Line, W == MySide() ? FLinearColor(0.45f, 1.f, 0.45f) : FLinearColor(1.f, 0.4f, 0.4f));
 			if (E.num("gameWon", -1) >= 0 && !E.num("final", 0))
 				Say(FString::Printf(TEXT("GAME %d - %s"), Match.games[0] + Match.games[1], *Name(E.num("gameWon", 0)).ToUpper()),
@@ -784,7 +840,7 @@ void ADinkMatch::HandleEvents()
 		{
 			Winner = E.num("winner", 0);
 			Phase = EDinkPhase::Over; Charge = FCharge();
-			if (!bAuto && !bBot)
+			if ((!bAuto && !bBot) || FParse::Param(FCommandLine::Get(), TEXT("dinkprog")))   // (-dinkprog: a test run fills the results card too; SaveSettings still skips it)
 			{
 				// profile.js profileMatchEnd (XP) + shop.js coinsForMatch (coins for a win: more for a harder computer)
 				const bool bWon = Winner == MySide(); const std::string D = Sim.cfg.diff;
@@ -792,6 +848,18 @@ void ADinkMatch::HandleEvents()
 				const int Before = levelOf(Xp).level;
 				LastXp = 60 + 5 * FMath::Min(30, Match.score[MySide()]) + (bWon ? 80 : 0) + Bonus;
 				Xp += LastXp; Played++; if (bWon) Won++;
+				if (ModeId == TEXT("koc")) KocBest = FMath::Max(KocBest, KocBeaten + (bWon ? 1 : 0));
+				if (ModeId == TEXT("ranked"))
+				{   // ranked.js rankedMatchEnd: ELO / placement / shields / first win of the day, the results card's lines
+					bool bOk = false; Json P = Json::parse(TCHAR_TO_UTF8(*RankedJson), &bOk); if (!bOk || !P.isObj()) P = Json::object();
+					P.set("xp", Xp);
+					Json S = Json::obj({{"prof", P}});
+					const RankedEnd R = rankedMatchEnd(S, "1v1", bWon, cpuElo(D), std::nan(""), TCHAR_TO_UTF8(*Today()), double(FDateTime::UtcNow().ToUnixTimestamp()) * 1000.0);
+					const double NewXp = S["prof"]["xp"].toNumber(); LastXp += int32(NewXp - Xp); Xp = NewXp;
+					RankedJson = UTF8_TO_TCHAR(S["prof"].dump().c_str());
+					RankedLines.Reset();
+					for (const std::string& Ln : R.lines) RankedLines.Add(PlainText(UTF8_TO_TCHAR(Ln.c_str())));
+				}
 				LevelUp = levelOf(Xp).level - Before;
 				LastCoins = bWon ? (IsOnline() ? 50 : coinWin(D.rfind("surv", 0) == 0 ? "legend" : D)) : 0; Coins += LastCoins;   // COIN_ONLINE 50
 				if (ModeId == TEXT("career") && PlayedT >= 0)
@@ -933,7 +1001,7 @@ void ADinkMatch::Tick(float Dt)
 	double Alpha = 1;
 	if (Phase == EDinkPhase::Playing && Match.state != MState::Over)
 	{
-		Acc += FMath::Min(Dt, 0.1f);
+		Acc += FMath::Min(Dt, 0.1f) * SpeedMul;
 		int N = 0;
 		const bool bHostNet = IsOnline() && MyIdx == 0 && Net;
 		if (bHostNet && !bPeerReady && RealT < PeerReadyBy) Acc = 0;   // main.js peersWaiting: the match waits for your friend to load
@@ -960,6 +1028,7 @@ void ADinkMatch::Tick(float Dt)
 		if (Out.size()) NetSend(Json::obj({{"k", "ev"}, {"ev", Out}}));
 	}
 	if (!bMapStyled && MapLevel && MapLevel->IsLevelVisible()) StyleMap();
+	if (bMapStyled && MapLevel && MapLevel->IsLevelVisible() && LastCourtS != COURT_S) ApplyCourtScale();   // Mini: shrink / restore the court
 	HandleEvents();
 	Draw(Alpha, Dt);
 
@@ -1001,7 +1070,7 @@ void ADinkMatch::CareerGo(int32 T)
 	for (const FString& D : CareerDone) Car["done"].push(Json(std::string(TCHAR_TO_UTF8(*D))));
 	if (T < 0 || T >= int32(TOURS.size()) || !tourOpen(Car, T)) { Toast(TEXT("Win the tour before it to unlock this one")); return; }
 	const int32 Next = tourNext(Car, T);
-	if (ModeId != TEXT("career")) bPrevDoubles = bDoubles;
+	if (!ModeSetsFormat()) bPrevDoubles = bDoubles;
 	ModeId = TEXT("career"); CareerT = T; CareerI = Next >= 0 ? Next : int32(TOURS[T].matches.size()) - 1; CareerMsg.Empty();
 	SaveSettings(); StartMatch();
 }
@@ -1166,7 +1235,7 @@ void ADinkMatch::NetOnMsg(const Json& M)
 
 void ADinkMatch::HostStartOnline()
 {
-	if (!IsOnline()) bPrevDoubles = bDoubles;
+	if (!ModeSetsFormat()) bPrevDoubles = bDoubles;
 	ModeId = TEXT("online"); MyIdx = 0; bDoubles = false;
 	StartMatch();
 }
@@ -1174,7 +1243,7 @@ void ADinkMatch::HostStartOnline()
 void ADinkMatch::GuestStart(const Json& M)
 {
 	const Json& Cf = M["cfg"];
-	if (!IsOnline()) bPrevDoubles = bDoubles;
+	if (!ModeSetsFormat()) bPrevDoubles = bDoubles;
 	ModeId = TEXT("online"); MyIdx = 1; bDoubles = false;
 	PeerLook = SafeLook(M["look"]);
 	const FString Map = UTF8_TO_TCHAR(Cf["map"].toString().c_str());
@@ -1197,4 +1266,66 @@ void ADinkMatch::GuestStart(const Json& M)
 	Phase = EDinkPhase::Playing;
 	NetSend(Json::obj({{"k", "ready"}}));   // (no 'g': the website host compares it with its own match counter, which we can't know)
 	HandleEvents();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The game modes' extras: King of the Court's next challenger, Mini's smaller court, the ranked record for the screen.
+FString ADinkMatch::PlainText(const FString& In)
+{   // the HUD fonts have no emoji / arrows: drop them (the browser's lines carry a few)
+	FString O; O.Reserve(In.Len());
+	for (int32 I = 0; I < In.Len(); I++)
+	{
+		const TCHAR C = In[I];
+		if (C == 0x2192) { O += TEXT("->"); continue; }
+		if ((C >= 0xD800 && C <= 0xDFFF) || (C >= 0x2190 && C != 0x2013 && C != 0x2014) || C == 0xFE0F) continue;
+		O.AppendChar(C);
+	}
+	return O.TrimStartAndEnd();
+}
+
+void ADinkMatch::NextChallenger()
+{   // modes.js kocNextChallenger: a new computer player walks on (new look + name, the same height)
+	KocN++; KocBeaten++;
+	SetupPlayers();
+	UE_LOG(LogTemp, Display, TEXT("DINK next challenger %d: %s"), KocN, Names.IsValidIndex(1) ? *Names[1] : TEXT("?"));
+	if (Sim.players.size() > 1) { Look L = Sim.players[1].look; L.paddleShape = TCHAR_TO_UTF8(*Looks[1].PaddleShape); setAthleteLook(Sim.players[1], L); }
+	Say(TEXT("NEXT CHALLENGER"), FString::Printf(TEXT("%s - challenger %d - %s"), *Names[1], KocN, Match.king == 0 ? TEXT("you hold the court") : *(Names[1] + TEXT(" holds the court"))), FLinearColor(1.f, 0.85f, 0.25f), 3.0);
+}
+
+void ADinkMatch::ApplyCourtScale()
+{   // Mini Pickleball: the court's pieces (court.glb's materials) shrink in x / z about the centre, like CourtModel in maps.js
+	LastCourtS = COURT_S; int32 N = 0;
+	ON_SCOPE_EXIT { UE_LOG(LogTemp, Display, TEXT("DINK court scale %.2f (%d pieces)"), COURT_S, N); };
+	ULevel* Lv = MapLevel ? MapLevel->GetLoadedLevel() : nullptr;
+	if (!Lv) return;
+	for (AActor* A : Lv->Actors)
+	{
+		if (!A) continue;
+		TArray<UStaticMeshComponent*> Comps; A->GetComponents(Comps);
+		for (UStaticMeshComponent* C : Comps)
+		{
+			// court.glb's pieces: their mesh or their imported material lives under /Dink/Court/ (the surface / net get runtime materials)
+			UMaterialInterface* M = C->GetMaterial(0);
+			const bool bCourt = (C->GetStaticMesh() && C->GetStaticMesh()->GetPathName().Contains(TEXT("/Dink/Court/"))) || (M && M->GetPathName().Contains(TEXT("/Dink/Court/")));
+			if (!bCourt) continue;
+			N++;
+			if (!CourtBase.Contains(C)) CourtBase.Add(C, C->GetComponentTransform());
+			FTransform T = CourtBase[C];
+			const double Sc = COURT_S;
+			FVector P = T.GetLocation(); P.X *= Sc; P.Y *= Sc; T.SetLocation(P);
+			FVector S3 = T.GetScale3D(); S3.X *= Sc; S3.Y *= Sc; T.SetScale3D(S3);
+			if (C->Mobility != EComponentMobility::Movable) C->SetMobility(EComponentMobility::Movable);
+			C->SetWorldTransform(T);
+		}
+	}
+}
+
+void ADinkMatch::RankedRecord(int32& Elo, int32& Rank, int32& Games, bool& bPlacement, FString& Shield) const
+{
+	bool bOk = false; Json P = Json::parse(TCHAR_TO_UTF8(*RankedJson), &bOk); if (!bOk || !P.isObj()) P = Json::object();
+	Json S = Json::obj({{"prof", P}});
+	const Json R = myRanked(S, "1v1");
+	Elo = R["elo"].toInt32(); Rank = FMath::Clamp(R["rank"].toInt32(), 0, RANK_COUNT - 1); Games = R["rankedGames"].toInt32();
+	bPlacement = Games < PLACEMENT_GAMES;
+	Shield = PlainText(UTF8_TO_TCHAR(shieldText(S, R, "1v1").c_str()));
 }

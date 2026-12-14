@@ -14,6 +14,7 @@
 #include "pickle/game/profile.h"
 #include "pickle/game/survival.h"
 #include "pickle/game/career.h"
+#include "pickle/game/ranking.h"
 
 using namespace DinkUI;
 
@@ -309,7 +310,7 @@ void ADinkHUD::PlayScreen(ADinkMatch* M)
 	struct FTile { uint32 G0, G1; FString Title, Title2, Sub, Sub2; int32 Act; };
 	const FTile Tiles[4] = {
 		{0x17c4ff, 0x2563eb, TEXT("QUICK"), TEXT("MATCH"), TEXT("Singles or doubles against the"), TEXT("computer"), DinkAct::Go + int32(EDinkScreen::Quick)},
-		{0xff4f9a, 0x8b2cf0, TEXT(""), TEXT("RANKED"), TEXT("Climb from Bronze to Pickle"), TEXT("King \u00b7 ELO rated"), DinkAct::Soon + 10},
+		{0xff4f9a, 0x8b2cf0, TEXT(""), TEXT("RANKED"), TEXT("Climb from Bronze to Pickle"), TEXT("King \u00b7 ELO rated"), DinkAct::RankedOpen},
 		{0xffb020, 0xff4d5a, TEXT(""), TEXT("CAREER"), TEXT("Five tours, named rivals,"), TEXT("trophies and gear"), DinkAct::Go + int32(EDinkScreen::Career)},
 		{0x25e0a6, 0x0e8fb8, TEXT("GAME"), TEXT("MODES"), TEXT("King of the Court, Survival,"), TEXT("Rally scoring and more"), DinkAct::Go + int32(EDinkScreen::Modes)}};
 	const float TW = FMath::Min(280 * K, (SW - 144 * K - 60 * K) / 4), TH = FMath::Min(342 * K, SH - Y - 40 * K), Gap = 20 * K;
@@ -339,7 +340,6 @@ void ADinkHUD::PlayScreen(ADinkMatch* M)
 		Text(Canvas, T.Title2, X + 26 * K, TY + 54 * K, EF::HeadBlack, 56 * K, White, 0, 0, 3 * K);
 		Text(Canvas, T.Sub, X + 26 * K, TY + 120 * K, EF::BodySemi, 16 * K, WithA(White, 0.92f));
 		Text(Canvas, T.Sub2, X + 26 * K, TY + 141 * K, EF::BodySemi, 16 * K, WithA(White, 0.92f));
-		if (I == 1) { Round(Canvas, X + 16 * K, Y + L + 16 * K, 66 * K, 22 * K, 6 * K, Accent); Text(Canvas, TEXT("SOON"), X + 49 * K, Y + L + 18 * K, EF::HeadBlack, 15 * K, Ink, 1, 1 * K); }
 	}
 }
 
@@ -431,12 +431,14 @@ void ADinkHUD::Modes(ADinkMatch* M)
 {
 	const float Y = PageHead(TEXT("Game modes"), DinkAct::Back);
 	struct FTile { uint32 G0, G1; FString T1, T2, S1, S2; };
-	const FTile Tiles[2] = {
-		{0x17c4ff, 0x2563eb, TEXT("RALLY"), TEXT("SCORING"), TEXT("Every rally scores, to 15, win by 2"), FString::Printf(TEXT("Opponent: %s"), ADinkMatch::DiffName(M->DiffIndex))},
-		{0xff4f9a, 0x8b2cf0, TEXT(""), TEXT("SURVIVAL"), FString::Printf(TEXT("Beat a tougher computer every round, to %d"), pickle::SURV.target),
-			M->SurvBest > 0 ? FString::Printf(TEXT("Lose once and it's over \u00b7 best: round %d"), M->SurvBest) : FString(TEXT("Lose once and it's over"))}};
-	const float TW = FMath::Min(330 * K, (SW - 144 * K - 20 * K) / 2), TH = FMath::Min(300 * K, SH - Y - 40 * K), Gap = 20 * K;
-	for (int32 I = 0; I < 2; I++)
+	const FTile Tiles[4] = {
+		{0x17c4ff, 0x2563eb, TEXT("RALLY"), TEXT("SCORING"), TEXT("Every rally scores, to 15,"), FString::Printf(TEXT("win by 2 \u00b7 vs %s"), ADinkMatch::DiffName(M->DiffIndex))},
+		{0xff4f9a, 0x8b2cf0, TEXT(""), TEXT("SURVIVAL"), FString(TEXT("A tougher computer every round")),
+			M->SurvBest > 0 ? FString::Printf(TEXT("Lose once and it's over \u00b7 best %d"), M->SurvBest) : FString(TEXT("Lose once and it's over"))},
+		{0xffb020, 0xff4d5a, TEXT("KING OF"), TEXT("THE COURT"), TEXT("Take the court, win rallies as king"), M->KocBest > 0 ? FString::Printf(TEXT("for crowns \u00b7 best: %d beaten"), M->KocBest) : FString(TEXT("for crowns \u00b7 first to 7"))},
+		{0x25e0a6, 0x0e8fb8, TEXT(""), TEXT("MINI"), TEXT("A smaller court, a faster game,"), TEXT("rally scoring to 7")}};
+	const float Gap = 20 * K, TW = FMath::Min(280 * K, (SW - 144 * K - 3 * Gap) / 4), TH = FMath::Min(300 * K, SH - Y - 40 * K);
+	for (int32 I = 0; I < 4; I++)
 	{
 		const FTile& T = Tiles[I];
 		const float X = 72 * K + I * (TW + Gap);
@@ -447,12 +449,13 @@ void ADinkHUD::Modes(ADinkMatch* M)
 		Round(Canvas, X, Y + L, TW, TH, 18 * K, A, Mid, B, Mid);
 		Circle(Canvas, X + TW - 95 * K, Y + L + 95 * K, 72 * K, WithA(White, 0.2f), WithA(White, 0.12f));
 		const float TY = Y + L + TH - 160 * K;
-		if (!T.T1.IsEmpty()) Text(Canvas, T.T1, X + 26 * K, TY, EF::HeadBlack, 52 * K, White, 0, 0, 3 * K);
-		Text(Canvas, T.T2, X + 26 * K, TY + 50 * K, EF::HeadBlack, 52 * K, White, 0, 0, 3 * K);
-		Text(Canvas, T.S1, X + 26 * K, TY + 112 * K, EF::BodySemi, 15 * K, WithA(White, 0.92f));
-		Text(Canvas, T.S2, X + 26 * K, TY + 132 * K, EF::BodySemi, 15 * K, WithA(White, 0.92f));
+		const float Px = T.T2.Len() > 8 ? 40 * K : 48 * K;
+		if (!T.T1.IsEmpty()) Text(Canvas, T.T1, X + 22 * K, TY + 4 * K, EF::HeadBlack, Px, White, 0, 0, 3 * K);
+		Text(Canvas, T.T2, X + 22 * K, TY + 50 * K, EF::HeadBlack, Px, White, 0, 0, 3 * K);
+		Text(Canvas, T.S1, X + 22 * K, TY + 112 * K, EF::BodySemi, 14 * K, WithA(White, 0.92f));
+		Text(Canvas, T.S2, X + 22 * K, TY + 131 * K, EF::BodySemi, 14 * K, WithA(White, 0.92f));
 	}
-	Text(Canvas, TEXT("King of the Court, Mini and Target Practice are coming to the Unreal version."), 72 * K, Y + TH + 26 * K, EF::Body, 15 * K, Dim);
+	Text(Canvas, TEXT("Target Practice is coming to the Unreal version (Practice tab)."), 72 * K, Y + TH + 26 * K, EF::Body, 15 * K, Dim);
 }
 
 // ------------------------------------------------------------------ Career (index.html #sCareer): the five tours
@@ -601,6 +604,59 @@ void ADinkHUD::MultiScreen(ADinkMatch* M)
 	Text(Canvas, TEXT("The host's settings are used: map, difficulty name, best of 1 or 3, weather."), X0, TY + 22 * K, EF::Body, 15 * K, Dim);
 }
 
+// ------------------------------------------------------------------ Ranked (index.html #sRanked, src/ui/ranked.js)
+void ADinkHUD::RankedScreen(ADinkMatch* M)
+{
+	const float Y = PageHead(TEXT("Ranked"), DinkAct::Back);
+	int32 Elo = 0, Rank = 0, Games = 0; bool bPlace = false; FString Shield;
+	M->RankedRecord(Elo, Rank, Games, bPlace, Shield);
+	const pickle::RankDef& R = pickle::RANKS[Rank];
+	const FLinearColor RC = FLinearColor::FromSRGBColor(FColor::FromHex(UTF8_TO_TCHAR(R.col)));
+	// the badge card
+	const float X0 = 72 * K, CW = FMath::Min(520 * K, SW * 0.45f), CH = 330 * K;
+	Round(Canvas, X0, Y + 6 * K, CW, CH, 18 * K, Shade);
+	Round(Canvas, X0, Y, CW, CH, 18 * K, Hex(0x4034be, 0.8f), Hex(0x4034be, 0.8f), Hex(0x1e166e, 0.9f), Hex(0x1e166e, 0.9f));
+	Circle(Canvas, X0 + 100 * K, Y + 100 * K, 66 * K, RC, FMath::Lerp(RC, FLinearColor::Black, 0.35f));
+	Circle(Canvas, X0 + 100 * K, Y + 100 * K, 44 * K, WithA(White, 0.22f), WithA(White, 0.08f));
+	Text(Canvas, FString::FromInt(Rank + 1), X0 + 100 * K, Y + 72 * K, EF::HeadBlack, 48 * K, White, 1);
+	Text(Canvas, FString(UTF8_TO_TCHAR(R.name)).ToUpper(), X0 + 190 * K, Y + 46 * K, EF::HeadBlack, 46 * K, White, 0, 0, 3 * K);
+	Text(Canvas, bPlace ? FString::Printf(TEXT("Placement: %d of %d games"), Games, pickle::PLACEMENT_GAMES) : FString::Printf(TEXT("%d ELO"), Elo),
+		X0 + 192 * K, Y + 104 * K, EF::HeadX, 22 * K, Accent, 0, 0.5f * K);
+	// progress to the next rank (or placement progress)
+	{
+		const float PX = X0 + 26 * K, PY = Y + 196 * K, PW = CW - 52 * K, PH = 14 * K;
+		float F = 1; FString Lbl;
+		if (bPlace) { F = float(Games) / pickle::PLACEMENT_GAMES; Lbl = TEXT("Your ELO and rank are set after the placement games"); }
+		else if (Rank + 1 < pickle::RANK_COUNT)
+		{
+			const pickle::RankDef& N = pickle::RANKS[Rank + 1];
+			F = FMath::Clamp(float(Elo - R.min) / float(N.min - R.min), 0.f, 1.f);
+			Lbl = FString::Printf(TEXT("%d ELO to %s"), N.min - Elo, UTF8_TO_TCHAR(N.name));
+		}
+		else Lbl = TEXT("Top rank - the best player of all is the Pickle King");
+		Round(Canvas, PX, PY, PW, PH, PH / 2, Hex(0x0a0432, 0.6f));
+		if (F > 0.01f) Round(Canvas, PX, PY, FMath::Max(PH, PW * F), PH, PH / 2, Accent);
+		Text(Canvas, Lbl, PX, PY + 24 * K, EF::BodySemi, 15 * K, Dim);
+		if (!Shield.IsEmpty()) Text(Canvas, Shield, PX, PY + 48 * K, EF::BodySemi, 15 * K, Accent2);
+	}
+	BigButton(X0 + 26 * K, Y + CH - 70 * K, 300 * K, 48 * K, TEXT("Play ranked vs computer"), DinkAct::RankedGo, 22 * K);
+	// the ladder
+	const float LX = X0 + CW + 28 * K, LW = FMath::Min(360 * K, SW - LX - 72 * K), RH = 44 * K;
+	Text(Canvas, TEXT("THE LADDER"), LX, Y, EF::HeadX, 16 * K, Accent2, 0, 1.5f * K);
+	for (int32 I = pickle::RANK_COUNT - 1, Row = 0; I >= 0; I--, Row++)
+	{
+		const float RY = Y + 28 * K + Row * (RH + 6 * K);
+		const bool Mine = I == Rank && !bPlace;
+		Round(Canvas, LX, RY, LW, RH, 10 * K, Mine ? WithA(Accent, 0.22f) : Hex(0x0a0432, 0.45f));
+		Circle(Canvas, LX + 24 * K, RY + RH / 2, 11 * K, FLinearColor::FromSRGBColor(FColor::FromHex(UTF8_TO_TCHAR(pickle::RANKS[I].col))), FLinearColor::FromSRGBColor(FColor::FromHex(UTF8_TO_TCHAR(pickle::RANKS[I].col))));
+		Text(Canvas, UTF8_TO_TCHAR(pickle::RANKS[I].name), LX + 46 * K, RY + 10 * K, EF::HeadX, 20 * K, White);
+		Text(Canvas, FString::Printf(TEXT("%d+"), pickle::RANKS[I].min), LX + LW - 16 * K, RY + 12 * K, EF::BodySemi, 15 * K, Dim, 2);
+	}
+	const float NY = FMath::Max(Y + CH, Y + 28 * K + pickle::RANK_COUNT * (RH + 6 * K)) + 22 * K;
+	Text(Canvas, TEXT("10 placement games set your start. A win against a stronger computer pays more; a loss costs half a win."), X0, NY, EF::Body, 15 * K, Dim);
+	Text(Canvas, TEXT("Online ranked, seasons' rewards, packs and the Pickle King board are coming to the Unreal version."), X0, NY + 22 * K, EF::Body, 15 * K, Dim);
+}
+
 // ------------------------------------------------------------------ the tabs not built yet
 void ADinkHUD::Soon(ADinkMatch* M)
 {
@@ -619,7 +675,8 @@ void ADinkHUD::Results(ADinkMatch* M)
 {
 	DinkUI::Rect(Canvas, 0, 0, SW, SH, Hex(0x0a0432, 0.55f));
 	const bool Won = M->Winner == M->MySide();
-	const float W = FMath::Min(620 * K, SW * 0.94f), H = 410 * K, X = SW / 2 - W / 2, Y = SH / 2 - H / 2;
+	const int32 NL = M->ModeId == TEXT("ranked") ? FMath::Min(M->RankedLines.Num() - 1, 5) : M->ModeId == TEXT("koc") ? 1 : 0;
+	const float W = FMath::Min(620 * K, SW * 0.94f), H = (410 + 22 * FMath::Max(NL, 0)) * K, X = SW / 2 - W / 2, Y = SH / 2 - H / 2;
 	Round(Canvas, X, Y + 8 * K, W, H, 18 * K, Hex(0x0c043c, 0.35f));
 	Round(Canvas, X, Y, W, H, 18 * K, Hex(0x4034be, 0.92f), Hex(0x4034be, 0.92f), Hex(0x1e166e, 0.96f), Hex(0x1e166e, 0.96f));
 	// the sunburst behind the title (repeating conic rays, fading out)
@@ -637,6 +694,8 @@ void ADinkHUD::Results(ADinkMatch* M)
 	float TY = Y + 26 * K;
 	Text(Canvas, M->ModeId == TEXT("career") && M->PlayedT >= 0 ? FString::Printf(TEXT("%s \u00b7 %s"), *FString(UTF8_TO_TCHAR(pickle::TOURS[M->PlayedT].name)).ToUpper(), *FString(UTF8_TO_TCHAR(pickle::TOURS[M->PlayedT].matches[M->PlayedI].round)).ToUpper())
 		: M->ModeId == TEXT("survival") ? FString::Printf(TEXT("SURVIVAL \u00b7 ROUND %d"), M->SurvPlayed) : M->ModeId == TEXT("rally") ? FString(TEXT("RALLY SCORING"))
+		: M->ModeId == TEXT("koc") ? FString(TEXT("KING OF THE COURT")) : M->ModeId == TEXT("mini") ? FString(TEXT("MINI PICKLEBALL"))
+		: M->ModeId == TEXT("ranked") ? FString::Printf(TEXT("RANKED 1V1 \u00b7 VS %s"), *MatchDiff().ToUpper())
 		: pickle::Match.bestOf > 1 ? FString(TEXT("MATCH OVER \u00b7 BEST OF 3")) : FString(TEXT("MATCH OVER")), SW / 2, TY, EF::HeadX, 15 * K, Accent2, 1, 1.5f * K);
 	TY += 26 * K;
 	const FString Title = Won ? FString(TEXT("YOU WIN!")) : M->TeamName(1 - M->MySide()).ToUpper() + (M->bDoubles ? TEXT(" WIN") : TEXT(" WINS"));
@@ -653,6 +712,13 @@ void ADinkHUD::Results(ADinkMatch* M)
 	if (M->ModeId == TEXT("career") && !M->CareerMsg.IsEmpty()) { Text(Canvas, M->CareerMsg.Replace(TEXT("\U0001F3C6 "), TEXT("")), SW / 2, TY - 22 * K, EF::BodyBold, 15 * K, Hex(0xffd23d), 1); TY += 4 * K; }
 	Text(Canvas, Rw, SW / 2, TY, EF::HeadX, 20 * K, Accent, 1, 0.5f * K);
 	TY += 34 * K;
+	if (M->ModeId == TEXT("ranked"))   // ranked.js: ELO before -> after, placement, promotion, shields, first win
+		for (int32 I = 1; I <= NL; I++) { Text(Canvas, M->RankedLines[I], SW / 2, TY - 6 * K, EF::BodySemi, 15 * K, I == 1 ? White : Dim, 1); TY += 22 * K; }
+	if (M->ModeId == TEXT("koc"))
+	{
+		Text(Canvas, FString::Printf(TEXT("%d challenger%s beaten \u00b7 best %d"), M->KocBeaten + (Won ? 1 : 0), M->KocBeaten + (Won ? 1 : 0) == 1 ? TEXT("") : TEXT("s"), M->KocBest), SW / 2, TY - 6 * K, EF::BodySemi, 15 * K, White, 1);
+		TY += 22 * K;
+	}
 	const float BW = 220 * K, BH = 52 * K;
 	const bool Surv = M->ModeId == TEXT("survival");
 	BigButton(SW / 2 - BW - 10 * K, TY, BW, BH, Surv ? (Won ? TEXT("Next round") : TEXT("Start again")) : M->ModeId == TEXT("career") ? (!Won ? TEXT("Play again") : M->bCareerNext ? TEXT("Next match") : TEXT("Tours")) : TEXT("Rematch"), DinkAct::Rematch, 26 * K);
@@ -672,6 +738,12 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 	{
 		const float Y = BY + 4 * K + S * RH, Sx = BX + (S == 0 ? 6 : 0) * K;
 		if (pickle::Match.server == S) Circle(Canvas, Sx + 24 * K, Y + RH / 2, 6 * K, Accent, Accent);
+		if (pickle::Sim.cfg.koc && pickle::Match.king == S)
+		{   // the king's tag (the browser's crown)
+			const float KW = 54 * K, KX = BX + BW - 128 * K;
+			Round(Canvas, KX, Y + 9 * K, KW, RH - 18 * K, 5 * K, Hex(0xffd23d));
+			Text(Canvas, TEXT("KING"), KX + KW / 2, Y + 12 * K, EF::HeadBlack, 15 * K, Ink, 1, 1 * K);
+		}
 		Text(Canvas, (S == 0 ? M->TeamName(0) : M->IsOnline() ? M->TeamName(1) : FString::Printf(TEXT("%s \u00b7 %s"), *M->TeamName(1), *MatchDiff())).ToUpper(),
 			Sx + 40 * K, Y + 10 * K, EF::HeadX, 22 * K, White, 0, 0.5f * K);
 		if (pickle::Match.bestOf > 1) Text(Canvas, FString::FromInt(pickle::Match.games[S]), BX + BW - 92 * K, Y + 12 * K, EF::HeadX, 20 * K, Dim, 1);
@@ -680,6 +752,9 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 	}
 	if (M->ModeId == TEXT("survival")) Text(Canvas, FString::Printf(TEXT("SURVIVAL \u00b7 ROUND %d \u00b7 RALLY SCORING TO %d"), M->SurvPlayed, pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("career") && M->PlayedT >= 0) Text(Canvas, FString::Printf(TEXT("%s \u00b7 %s"), *FString(UTF8_TO_TCHAR(pickle::TOURS[M->PlayedT].name)).ToUpper(), *FString(UTF8_TO_TCHAR(pickle::TOURS[M->PlayedT].matches[M->PlayedI].round)).ToUpper()), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
+	else if (M->ModeId == TEXT("koc")) Text(Canvas, FString::Printf(TEXT("KING OF THE COURT \u00b7 CHALLENGER %d \u00b7 CROWNS TO %d"), M->KocN, pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
+	else if (M->ModeId == TEXT("mini")) Text(Canvas, FString::Printf(TEXT("MINI PICKLEBALL \u00b7 RALLY SCORING TO %d"), pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
+	else if (M->ModeId == TEXT("ranked")) Text(Canvas, TEXT("RANKED 1V1 \u00b7 ELO RATED"), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->IsOnline()) Text(Canvas, FString::Printf(TEXT("ONLINE \u00b7 CODE %s%s"), *M->NetCode, M->NetRole == TEXT("host") && !M->bPeerReady && M->RealT < M->PeerReadyBy ? TEXT(" \u00b7 WAITING FOR YOUR FRIEND TO LOAD IN") : TEXT("")), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("practice")) Text(Canvas, TEXT("RALLY PRACTICE \u00b7 NO SCORE \u00b7 ESC TO STOP"), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
 	else if (M->ModeId == TEXT("rally")) Text(Canvas, FString::Printf(TEXT("RALLY SCORING \u00b7 TO %d"), pickle::Match.target), BX + 6 * K, BY + RH * 2 + 18 * K, EF::HeadX, 14 * K, WithA(White, 0.85f), 0, 1.2f * K, 2 * K);
@@ -776,6 +851,7 @@ void ADinkHUD::DrawHUD()
 	case EDinkScreen::Practice: PracticeScreen(M); break;
 	case EDinkScreen::Stats: StatsScreen(M); break;
 	case EDinkScreen::Multi: MultiScreen(M); break;
+	case EDinkScreen::Ranked: RankedScreen(M); break;
 	default: Soon(M); break;
 	}
 	TopBar(M);

@@ -97,7 +97,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [x] Curves, power drives, kitchen rules and faults, body hits, net cords (PickleCore; Q / E, right-click)
 - [x] Signature moves (Super Strike laser, Freeze, Feather, Thunder, Moon, Banana) and the signature meter (Dec 13 2026: F, meter on the HUD, picked in Customize; no special effects yet)
 - [x] Doubles (4 players, rulebook rotation), best of 3 (Dec 9 2026: you + a computer partner)
-- [ ] Game modes: King of the Court, Survival, Mini, rally scoring, Target Practice, free / rally practice (Dec 13 2026: Survival + rally scoring done)
+- [ ] Game modes: King of the Court, Survival, Mini, rally scoring, Target Practice, free / rally practice (Dec 13 2026: Survival + rally scoring done; Dec 14 2026: King of the Court + Mini done; Target Practice left)
 - [ ] Weather that changes the ball (wind, rain) and the looks that go with it (Dec 13 2026: rolled per match, the ball physics, light / fog moods, HUD badge with a wind arrow; rain streaks / floodlights / rain sound still to do)
 - [ ] Tutorial
 - [ ] Local 2-player (split screen or shared camera), gamepads
@@ -145,12 +145,12 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
 
 ### Menus and progress
-- [ ] Menus (drawn on the HUD canvas, not UMG): home lobby, Play, Quick match, Settings, Customize, Game modes, Career, Practice (rally practice), Career stats, Multiplayer (friend codes) done (Dec 13 2026); Shop, tutorial / drills to do
+- [ ] Menus (drawn on the HUD canvas, not UMG): home lobby, Play, Quick match, Settings, Customize, Game modes, Career, Practice (rally practice), Career stats, Multiplayer (friend codes) done (Dec 13 2026), Ranked (Dec 14 2026); Shop, tutorial / drills to do
 - [ ] Shop (v2.25, logic done in PickleGame `shop`; screen to build): coins pill, daily coin claim on the home screen,
       4 daily deals (25% off) + every item by category, try-on in the preview, Buy -> Confirm -> Equip; item pictures are
       the item rendered on the player's own character (src/ui/itempics.js)
 - [ ] Career (5 tours), XP / levels, titles, career stats (Dec 13 2026: the 5 tours with their rivals / venues / doubles partner, trophies, XP / levels, coins, a Career stats page; titles and the reward colours to do)
-- [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (logic done in PickleGame; screens to build)
+- [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (Dec 14 2026: Ranked screen + ranked vs the computer with ELO / placement / shields / seasons results; packs, rank rewards, online ranked to do)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions
 - [x] Audio: the existing music and sounds, crowd / ambience per map (Dec 9 2026: DinkFX + PickleGame audio cues;
       no settings sliders yet - the browser's default volumes; Dec 9: voice-free crowd bed, applause for cheers, ambience

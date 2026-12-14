@@ -34,6 +34,7 @@ private:
 	void PracticeScreen(class ADinkMatch* M);
 	void StatsScreen(class ADinkMatch* M);
 	void MultiScreen(class ADinkMatch* M);
+	void RankedScreen(class ADinkMatch* M);
 	void Stage(class ADinkMatch* M);
 	void Soon(ADinkMatch* M);
 	void Results(ADinkMatch* M);
