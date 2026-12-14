@@ -33,13 +33,13 @@ class FDinkCrowd;
 enum class EDinkPhase : uint8 { Title, Playing, Over };
 
 // the lobby's screens (index.html: sHome = the lobby, sPlay, sQuick, the gear = Settings, the other top-bar tabs)
-enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats, Multi, Ranked };
+enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats, Multi, Ranked, Local };
 
 // the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
 // MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, Replay = 897,
+	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, Replay = 897, LocalOpen = 898, LocalGo = 899, LocalFmt = 860,
 		Tut = 700, TutFeed = 710, TutQuiz = 720, TutSkip = 730, TutExit = 731, TutPlay = 732, TutAgain = 733, CustCat = 900, CustSet = 1000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
@@ -62,14 +62,14 @@ public:
 	bool bAuto = false;             // -dinkauto: the computer plays both sides (tests)
 	bool bBot = false;              // -dinkbot: a test bot presses YOUR keys (checks the human controls end to end)
 	static const TCHAR* DiffName(int32 I);
-	bool Charging() const { return Charge.bOn; }
-	bool ChargeServe() const { return Charge.bServe; }
-	float ChargeLevel() const;
+	bool Charging(int32 Slot = 0) const { return (Slot ? Charge2 : Charge).bOn; }
+	bool ChargeServe(int32 Slot = 0) const { return (Slot ? Charge2 : Charge).bServe; }
+	float ChargeLevel(int32 Slot = 0) const;
 
 private:
-	struct FCharge { bool bOn = false, bPower = false, bServe = false; double T0 = 0; FKey Key; };
-	FCharge Charge;
-	TSet<FKey> BotKeys, BotPrev; double BotHold = -1; int32 HumanHits = 0;
+	struct FCharge { bool bOn = false, bPower = false, bServe = false; double T0 = 0; FKey Key; class APlayerController* Src = nullptr; };
+	FCharge Charge, Charge2;   // local slot 0 (you / P1) and slot 1 (P2 in local 2 players)
+	TSet<FKey> BotKeys, BotPrev; double BotHold = -1, BotHold2 = -1; int32 HumanHits = 0;
 	void BotStep();
 	double Acc = 0;
 	double BallScale = 1;
@@ -88,11 +88,15 @@ private:
 	TSharedPtr<FDinkCrowd> Crowd;                 // the fans in the stands (DinkCrowd.h)
 	TSharedPtr<FDinkFX> FX;                       // effects + sound (DinkFX.h)
 	TSharedPtr<struct FDinkCam> CamDir;           // the browser's camera director state (PickleGame camera.h)
+	TSharedPtr<struct FDinkCam> CamDir2;          // local 2 players, split screen: P2's half
+	UPROPERTY() TObjectPtr<class ACameraActor> Cam2;
+	void AimCamera(UCameraComponent* C, FDinkCam& D, int32 Side, const std::vector<int>& Idxs, bool bSplitView, float Dt);
 	double Shake = 0;
 	TArray<TSharedPtr<FDinkAthlete>> Athletes;   // the real athletes (DinkAthlete.h); the capsules stay as a fallback
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BallMesh;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shadow;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> AimMark;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> AimMark2;   // P2's aim (local 2 players)
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
 	TArray<UStaticMeshComponent*> GreyCourt;   // the grey-box court: hidden once a real map level is loaded
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
@@ -171,7 +175,17 @@ public:
 	int32 MySide() const { return MyIdx % 2; }
 	bool IsOnline() const { return ModeId == TEXT("online"); }
 	// modes that pick the format themselves (your singles / doubles choice comes back afterwards)
-	bool ModeSetsFormat() const { return ModeId == TEXT("career") || ModeId == TEXT("online") || ModeId == TEXT("koc") || ModeId == TEXT("ranked") || ModeId == TEXT("tutorial"); }
+	// local 2 players on one machine (main.js Game.mode 'local', index.html #sLocal): singles = P1 vs P2 on a split screen
+	// (P2 = a second local player: its own half, camera, HUD and gamepad), doubles = P1 + P2 against two computers on one
+	// shared camera. Keys: P1 WASD / Space / Left Shift / Q E / F, P2 arrows / Enter / Right Shift / , . / '; pad k = slot k.
+	bool bLocalDoubles = false, bSplit = false;
+	bool IsLocal() const { return ModeId == TEXT("local"); }
+	int32 SlotIdx(int32 Slot) const { return Slot == 0 ? 0 : bDoubles ? 2 : 1; }
+	FDinkLook P2Look = FDinkLook::Player2();
+	class APlayerController* SecondPC() const;
+	void LocalView(bool bOn);   // the second local player (+ the split) on / off
+	void BotStep2();
+	bool ModeSetsFormat() const { return ModeId == TEXT("local") || ModeId == TEXT("career") || ModeId == TEXT("online") || ModeId == TEXT("koc") || ModeId == TEXT("ranked") || ModeId == TEXT("tutorial"); }
 	// the tutorial, free practice with the ball machine and Target Practice (src/ui/tutorial.js + modes.js, PickleGame
 	// tutorial): ModeId 'tutorial', TutKind 0 lessons / 1 free practice / 2 Target Practice. Drawn: the machine, the
 	// green box, the step ring and the targets (TutMarks: flat pieces on the court), the panel by DinkHUD.

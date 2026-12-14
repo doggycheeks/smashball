@@ -1,6 +1,21 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 - Unreal: local 2 players (no version bump, Unreal only)
+- Multiplayer has a third card, Local 2 players (index.html #sLocal): format (singles P1 vs P2 / doubles P1 + P2 vs the
+  computer), the computer team's level, both players' keys, Start. ModeId 'local' (main.js Game.mode 'local').
+- Singles = split screen left / right: a second Unreal local player (UGameplayStatics::CreatePlayer) with its own camera
+  (a CameraActor + a second camera director state), its own HUD half (DinkHUD `ViewSlot`) and the second gamepad;
+  Config/DefaultEngine.ini `TwoPlayerSplitscreenLayout=Vertical`. The results card and replays go back to one full view.
+  Doubles = one camera framing P1 + P2 (the second local player is still there for pad 2, split disabled).
+- Controls = main.js KEY_DEF p1 / p2 + keyAim (PickleGame input.h): P1 WASD / Space / Left Shift / Q E / F, P2 arrows /
+  Enter / Right Shift / , . / '. Per-slot charges (`Charge2`), P2's aim ring (pink), both signature meters / charge bars.
+- Camera fov fix: Unreal keeps the vertical fov (BaseEngine.ini MaintainYFOV) worked out from the camera's own 16:9 aspect,
+  so the conversion now uses the camera's aspect, not the window's (a half-width view zoomed in).
+- Local matches give no XP / coins (profileMatchEnd skips local). P2's look = settings.js P2_DEF (`FDinkLook::Player2`).
+- Files: unreal/DinkUE/Source/DinkUE/{Public,Private}/DinkMatch.*, DinkHUD.*, DinkLook.h, DinkAthlete.cpp,
+  Config/DefaultEngine.ini, README, ROADMAP.
+
 ## 2026-12-14 - Render: no deploy for Unreal-only pushes (no version bump, website unchanged)
 - Owner: Unreal-only updates shouldn't redeploy the website / match server (an Unreal merge set off a server deploy that
   hung and showed as failed). render.yaml: `buildFilter.ignoredPaths` unreal/**, changes/**, CLAUDE.md on both services.

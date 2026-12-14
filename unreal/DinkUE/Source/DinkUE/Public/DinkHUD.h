@@ -34,6 +34,8 @@ private:
 	void PracticeScreen(class ADinkMatch* M);
 	void StatsScreen(class ADinkMatch* M);
 	void MultiScreen(class ADinkMatch* M);
+	void LocalScreen(class ADinkMatch* M);   // index.html #sLocal: local 2 players
+	int32 ViewSlot = 0;   // whose half this HUD draws (0 = you / P1, 1 = P2 in split-screen local 2 players)
 	void RankedScreen(class ADinkMatch* M);
 	void Stage(class ADinkMatch* M);
 	void Soon(ADinkMatch* M);

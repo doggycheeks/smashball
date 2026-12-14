@@ -100,7 +100,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [x] Game modes: King of the Court, Survival, Mini, rally scoring, Target Practice, free / rally practice (Dec 13 2026: Survival + rally scoring; Dec 14 2026: King of the Court, Mini, Target Practice, free practice with the ball machine)
 - [x] Weather that changes the ball (wind, rain) and the looks that go with it (Dec 13 2026: rolled per match, the ball physics, light / fog moods, HUD badge with a wind arrow; Dec 14 2026: rain streaks that lean with the wind, rain hiss, four floodlights + a dark sky at night)
 - [x] Tutorial (Dec 14 2026: the 10 lessons + the score-call quiz on PickleGame's tutorial, the ball machine model, the panel)
-- [ ] Local 2-player (split screen or shared camera), gamepads (Dec 14 2026: gamepads done; local 2-player to do)
+- [x] Local 2-player (split screen or shared camera), gamepads (Dec 14 2026: gamepads; local 2 players: split-screen singles with a second local player, doubles on one camera)
 
 ### Graphics (the reason to use Unreal)
 - [x] The real athlete: skeleton + clothes + shoes + hair from the glTF (Dec 9 2026; still to do: body-type morphs,
