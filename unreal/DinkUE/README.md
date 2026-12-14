@@ -105,6 +105,11 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   show-only list holds the effect components): the aura always; on Customize -> Effects, or trying an effect on in the
   Shop, a ball circling the athlete with the trail, the point-win effect every 3 s and the walkout effect at the feet.
   `M_Stage` composites the capture premultiplied, so glowing (additive) effects show over the lobby backdrop.
+- Walkout intros (main.js introStart / introShow / introEnd, `ADinkMatch::IntroStart / IntroShow / IntroStep / IntroEnd`):
+  before every match but the tutorial / practice, each player in turn for 1.9 s (doubles 0, 2, 1, 3): the camera.h
+  intro close-up, the celebration, the walkout effect at the feet and the card (PickleGame `MatchFlow::introCard`, drawn
+  by `ADinkHUD::IntroCard`). The match waits; Space / Enter / Esc / a click skips. An online guest sends 'ready' when its
+  intro ends (the host waits for it, as before). Test runs (-dinkauto / -dinkbot) skip it unless `-dinkintro`.
 - `DinkCrowd.cpp`: the stadium / Wimbledon fans (maps.js buildCrowd): crowd.glb's four fan styles as instanced
   meshes on the map's seats, each coloured from its seat number with the browser's hash (`M_Crowd` reads the colours
   from per-instance custom data). They don't stand up to cheer yet.

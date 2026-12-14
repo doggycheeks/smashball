@@ -493,6 +493,60 @@ void ADinkMatch::StartMatch()
 		UE_LOG(LogTemp, Display, TEXT("DINK tutorial start kind=%d"), TutKind);
 	}
 	HandleEvents();   // the first serveSetup
+	IntroStart();
+}
+
+// ---- walkout intros
+void ADinkMatch::IntroStart()
+{
+	IntroI = -1; IntroList.Reset();
+	// main.js: none in the tutorial / practice / spectating (test runs only with -dinkintro: their timings expect none)
+	if (IsTut() || Sim.cfg.practice || Sim.players.size() < 2 || ((bAuto || bBot) && !FParse::Param(FCommandLine::Get(), TEXT("dinkintro")))) return;
+	IntroList = Sim.players.size() > 2 ? TArray<int32>{0, 2, 1, 3} : TArray<int32>{0, 1};
+	IntroI = 0; IntroT = 0;
+	IntroShow();
+}
+
+void ADinkMatch::IntroShow()
+{
+	const int32 Idx = IntroIdx();
+	if (Idx < 0 || Idx >= (int32)Sim.players.size()) return;
+	MatchFlow F;
+	F.g.mode = IsOnline() ? (MyIdx == 0 ? "host" : "guest") : IsLocal() ? "local" : "single";
+	F.g.local = IsLocal() ? std::vector<int>{0, SlotIdx(1)} : std::vector<int>{MyIdx};
+	F.g.ctrl = Sim.ctrl;
+	if (IsOnline() && MyIdx != 0) { F.g.ctrl.assign(Sim.players.size(), "remote"); F.g.ctrl[MyIdx] = "human"; }
+	for (int32 I = 0; I < (int32)Sim.players.size(); I++)
+	{
+		F.g.pnames.push_back(Names.IsValidIndex(I) ? std::string(TCHAR_TO_UTF8(*Names[I])) : std::string());
+		F.g.looks.push_back(Looks.IsValidIndex(I) ? LookToJson(Looks[I]) : Json::object());
+	}
+	bool bOk = false; Json P = Json::parse(TCHAR_TO_UTF8(*RankedJson), &bOk); if (!bOk || !P.isObj()) P = Json::object();
+	P.set("xp", Xp);
+	Json S = Json::obj({{"prof", P}, {"career", Json::object()}});
+	const IntroCard C = F.introCard(Idx, S);
+	IntroKick = UTF8_TO_TCHAR(C.kick.c_str()); IntroName = UTF8_TO_TCHAR(C.name.c_str()); IntroTitle = UTF8_TO_TCHAR(C.title.c_str());
+	IntroMeta = UTF8_TO_TCHAR(C.meta.c_str()); IntroPhrase = UTF8_TO_TCHAR(C.phrase.c_str()); bIntroDev = C.dev;
+	IntroShownAt = RealT;
+	if (Athletes.IsValidIndex(Idx)) Athletes[Idx]->React(UTF8_TO_TCHAR(C.clip.c_str()));
+	UE_LOG(LogTemp, Display, TEXT("DINK intro %d: %s / %s / %s"), Idx, *IntroKick, *IntroName, *IntroMeta);
+}
+
+void ADinkMatch::IntroStep(float Dt)
+{
+	if (!IntroOn()) return;
+	IntroT += Dt;
+	if (IntroT >= 1.9) { IntroI++; IntroT = 0; if (!IntroList.IsValidIndex(IntroI)) { IntroEnd(); return; } IntroShow(); }
+}
+
+void ADinkMatch::IntroEnd()
+{
+	const bool bWas = IntroOn();
+	IntroI = -1; IntroList.Reset();
+	if (FX) FX->Cos.Clear();   // (the walkout effects stop with the intro)
+	if (bWas && !Msg.Title.IsEmpty() && Phase == EDinkPhase::Playing) Msg.Until = RealT + 2.2;   // the serve callout, held back meanwhile
+	// main.js introEnd -> guestReady: an online guest tells the host it can start once its intro is over
+	if (IsOnline() && MyIdx != 0 && Phase == EDinkPhase::Playing && (bWas || !bGuestReadySent)) { bGuestReadySent = true; NetSend(Json::obj({{"k", "ready"}})); }
 }
 
 FString ADinkMatch::TeamName(int Side) const
@@ -1000,6 +1054,13 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 		}
 		return;
 	}
+	if (IntroOn())
+	{   // main.js: Space / Enter / Esc / a click skips the intro; nothing else works meanwhile (pad: A / B)
+		if (!bBot && (Hit(EKeys::SpaceBar) || Hit(EKeys::Enter) || Hit(EKeys::Escape) || Hit(EKeys::LeftMouseButton) || Hit(EKeys::Gamepad_FaceButton_Bottom)
+			|| Hit(EKeys::Gamepad_FaceButton_Right))) IntroEnd();   // (the test bot watches it through)
+		Charge = FCharge(); Charge2 = FCharge();
+		return;
+	}
 	if (Hit(EKeys::Escape)) { TitleAction(DinkAct::Lobby); return; }
 	if (Hit(EKeys::T) && RepCan()) { TitleAction(DinkAct::Replay); return; }   // T between points: the last rally again
 	if (bAuto) return;
@@ -1289,6 +1350,11 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	}
 
 	if (FX) FX->Update(Dt, Bp, Phase == EDinkPhase::Playing);
+	if (FX && IntroOn() && Looks.IsValidIndex(IntroIdx()) && IntroIdx() < (int32)Sim.players.size())
+	{   // fx.js cosWalkUpdate: the featured player's walkout effect round their feet
+		const FDinkLook& L = Looks[IntroIdx()];
+		if (!L.WalkFx.IsEmpty()) FX->Cos.Walk(Dt, L.WalkFx, Sim.players[IntroIdx()].pos.x, Sim.players[IntroIdx()].pos.z, FLinearColor::FromSRGBColor(FColor::FromHex(L.Shirt)));
+	}
 
 	// the browser's camera director (fx.js directCamera via PickleGame): follows your side, livelier in long rallies,
 	// shakes on hard hits, orbits the winner at the end. Local 2 players: a camera per half (split screen singles), or
@@ -1317,6 +1383,7 @@ void ADinkMatch::AimCamera(UCameraComponent* C, FDinkCam& D, int32 Side, const s
 	In.splitScreen = bSplitView;
 	In.finale = Phase == EDinkPhase::Over && Winner >= 0 && !RepOn(); In.finaleWinner = FMath::Max(0, Winner);
 	In.replay = RepOn(); In.replayT = RepT; In.ball = Sim.ball.p;
+	In.intro = IntroOn(); In.introIdx = FMath::Max(0, IntroIdx()); In.introT = IntroT;
 	In.rally = Match.state == MState::Rally; In.shots = Match.shots;
 	In.shake = Shake;
 	const CamShot Sh = directCamera(D.St, In, Dt, [] { return double(FMath::FRand()); });
@@ -1423,6 +1490,8 @@ void ADinkMatch::Tick(float Dt)
 	if (TestPick >= 0 && RealT > 3) { TitleAction(TestPick); TestPick = -1; }
 	if (TestPicks.Num() > 0 && RealT > 3 + TestPickN) { const int32 A = TestPicks[0]; TestPicks.RemoveAt(0); TestPickN++; TitleAction(A); }
 	UpdateStage(Dt);
+	if (Phase != EDinkPhase::Playing && IntroOn()) IntroEnd();
+	IntroStep(Dt);
 	ReadInput(GetWorld()->GetFirstPlayerController());
 
 	double Alpha = 1;
@@ -1433,6 +1502,7 @@ void ADinkMatch::Tick(float Dt)
 		const bool bHostNet = IsOnline() && MyIdx == 0 && Net;
 		if (bHostNet && !bPeerReady && RealT < PeerReadyBy) Acc = 0;   // main.js peersWaiting: the match waits for your friend to load
 		if (IsOnline() && MyIdx != 0) Acc = 0;   // the guest doesn't run the match: guestFrame below
+		if (IntroOn()) Acc = 0;   // main.js: the match waits for the walkout intro
 		while (Acc >= TICK && N < 15)
 		{
 			simTick(); Acc -= TICK; N++;
@@ -1860,8 +1930,10 @@ void ADinkMatch::GuestStart(const Json& M)
 	GAcc = 0; GTicks = 0; bGuestDrawn = false;
 	Acc = 0; Winner = -1; Charge = FCharge(); Msg = FDinkMsg();
 	Phase = EDinkPhase::Playing;
-	NetSend(Json::obj({{"k", "ready"}}));   // (no 'g': the website host compares it with its own match counter, which we can't know)
+	bGuestReadySent = false;
 	HandleEvents();
+	IntroStart();   // its 'ready' goes when the intro ends (no 'g': the website host compares it with its own match counter, which we can't know)
+	if (!IntroOn()) IntroEnd();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

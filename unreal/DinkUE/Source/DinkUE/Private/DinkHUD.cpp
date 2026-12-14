@@ -1056,7 +1056,7 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 	}
 
 	// callout on a skewed band
-	if (M->RealT < M->Msg.Until)
+	if (M->RealT < M->Msg.Until && !M->IntroOn())   // (held back during the walkout intro: it sat over the player's face)
 	{
 		const float CY = SH * 0.13f, TW = Measure(M->Msg.Title.ToUpper(), EF::HeadBlack, 58 * K, 1 * K).X + 80 * K;
 		Skew(Canvas, SW / 2 - TW / 2, CY, TW, 74 * K, 12, Hex(0x160f5a, 0.82f), Hex(0x160f5a, 0.82f), 10 * K);
@@ -1087,6 +1087,7 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 			Text(Canvas, Who + (L >= 1 ? TEXT("FULL POWER") : TEXT("CHARGE")), CX, Y - 30 * K, EF::HeadX, 20 * K, White, 1, 1 * K, 2 * K);
 		}
 	}
+	if (M->IntroOn()) { IntroCard(M); return; }   // (the controls hint sits where the card is: hidden meanwhile)
 	if (M->RepCan()) Text(Canvas, TEXT("T \u00b7 WATCH THAT RALLY AGAIN"), SW / 2, SH - 62 * K, EF::HeadX, 16 * K, Accent, 1, 1 * K, 2 * K);
 	if (M->IsLocal())
 	{   // each player's keys (the split view's own; both in doubles)
@@ -1097,6 +1098,34 @@ void ADinkHUD::InMatch(ADinkMatch* M)
 	}
 	else Text(Canvas, TEXT("WASD move \u00b7 mouse aim \u00b7 hold / release click or Space to hit \u00b7 right-click power \u00b7 Q / E curve \u00b7 F signature \u00b7 Esc lobby"),
 		SW / 2, SH - 34 * K, EF::BodySemi, 15 * K, WithA(White, 0.8f), 1, 0, 1.5f * K);
+}
+
+// index.html #intro (main.js introShow): bottom left, slides in for each player - who (lime), the name, the title pill,
+// level / rank, the catchphrase, the skip hint
+void ADinkHUD::IntroCard(ADinkMatch* M)
+{
+	const float Age = float(M->RealT - M->IntroShownAt);
+	const float A = FMath::Clamp(Age / 0.25f, 0.f, 1.f), E = 1.f - FMath::Square(1.f - FMath::Clamp(Age / 0.35f, 0.f, 1.f));
+	const float X = FMath::Clamp(SW * 0.06f, 20 * K, 90 * K) - 30 * K * (1 - E);
+	float Y = SH - FMath::Clamp(SH * 0.14f, 60 * K, 150 * K);   // the card's bottom edge
+	const FLinearColor Sh = Hex(0x000000, 0.55f * A);
+	// bottom up: skip hint, catchphrase, meta, title, name, kick
+	Y -= 16 * K; Text(Canvas, TEXT("SPACE / CLICK TO SKIP"), X, Y, EF::BodySemi, 12 * K, WithA(Dim, A), 0, 1 * K);
+	if (!M->IntroPhrase.IsEmpty()) { Y -= 34 * K; Text(Canvas, M->IntroPhrase, X, Y, EF::BodySemi, 21 * K, WithA(White, A), 0, 0, 2 * K, Sh); }
+	if (!M->IntroMeta.IsEmpty()) { Y -= 30 * K; Text(Canvas, M->IntroMeta, X, Y, EF::BodySemi, 17 * K, Hex(0xdbe6f7, A), 0, 0, 2 * K, Sh); }
+	{
+		const FString T = Up(M->IntroTitle);
+		const float TW = Measure(T, EF::HeadX, 16 * K, 2 * K).X + 24 * K, TH = 28 * K;
+		Y -= TH + 10 * K;
+		Round(Canvas, X, Y, TW, TH, 8 * K, M->bIntroDev ? Hex(0xff3d8b, A) : WithA(Accent, A));
+		Text(Canvas, T, X + 12 * K, Y + 5 * K, EF::HeadX, 16 * K, M->bIntroDev ? WithA(White, A) : Hex(0x16130a, A), 0, 2 * K);
+	}
+	{
+		const float Px = FMath::Clamp(SH * 0.09f, 46 * K, 88 * K);
+		Y -= Px * 1.02f;
+		Text(Canvas, Up(M->IntroName), X, Y, EF::HeadBlack, Px, WithA(White, A), 0, 0.5f * K, 4 * K, Sh);
+	}
+	Y -= 24 * K; Text(Canvas, Up(M->IntroKick), X, Y, EF::HeadX, 15 * K, WithA(Accent, A), 0, 3 * K);
 }
 
 void ADinkHUD::DrawHUD()
