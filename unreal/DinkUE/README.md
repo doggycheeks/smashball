@@ -46,8 +46,9 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   gamepad plays P1, the second P2 (Unreal's second local player). Local matches give no XP or coins.
 - Title and result screens (a panel on the left; click a button or press its key): 1-4 the computer (Rookie, Amateur,
   Pro, Legend), M the map (Random = a new map each match, like the browser game), C the court colours, F singles /
-  doubles, B one game / best of 3, G graphics (High = every pixel of the window, Medium / Low draw fewer and TSR
-  upscales), V sound (on / quiet / off); Play or Enter starts. The choices are kept between launches
+  doubles, B one game / best of 3, G graphics (High / Medium / Low: Unreal's scalability levels
+  plus the pixel count; on every level a controller lowers the resolution, down to 70%, when the frame rate drops under
+  60 and raises it again after 3 s of headroom; Settings -> Show FPS shows the frame rate), V sound (on / quiet / off); Play or Enter starts. The choices are kept between launches
   (`Saved/DinkSettings.txt`; test runs with -dinkauto / -dinkbot neither read nor write it).
 
 ## How it's put together
@@ -60,7 +61,8 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   light, fog, fixed exposure) and the broadcast camera. `ADinkHUD` draws the scoreboard, callouts, the charge / serve
   bar and the title / result screens with the Canvas (no UI assets): text through Slate's font cache with the engine's
   Roboto at the real pixel size (scaling the old bitmap fonts was blurry). `DefaultEngine.ini` turns on
-  `bAllowHighDPIInGameMode` (without it a Retina Mac drew the game at half resolution and stretched it) and TSR;
+  `bAllowHighDPIInGameMode` (without it a Retina Mac drew the game at half resolution and stretched it) and TAA
+  (`r.AntiAliasingMethod=2` + upsampling: TSR cost ~25 ms a frame on the M5's GPU at 2560x1600, High ran at ~22 FPS);
   `ApplyGraphics` sets the screen percentage itself (the engine's default lowered it on big screens).
   The packaged app also needs `NSHighResolutionCapable` in its Info.plist (the engine's template says false: the whole
   app was drawn at half resolution, very pixelated): `package.sh` sets it in `Build/Mac/Resources/Info.Template.plist`.
@@ -121,13 +123,31 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   browser game's MAPS table (sun, sky light, fog, exposure, photo sky on a dome) + the court's colours (THEMES).
   Roofs (`*Ceiling*` meshes) cast no shadow, like the browser game.
 
+## Graphics (v0.9.0)
+- `ApplyQuality` (DinkMatch.cpp) sets Unreal's scalability (High 3 / Medium 2 / Low 1) and the cvars: no Lumen
+  (`r.DynamicGlobalIlluminationMethod 0`, also written into the post-process overrides, which win over the cvar: Lumen's
+  screen probes cost ~21 ms a frame on the M5 and High dropped to ~22 FPS, the browser game dropped Ultra for the same
+  reason), screen-space reflections except on Low, virtual shadow maps on High, vsync. `FDinkDynres` = the 60 FPS
+  resolution controller (judges the frame rate: Metal's GPU timer counts idle time, so GPU ms are useless on a Mac).
+- Baked AO: `Tools/import_lightmaps.py` (run by import_assets.py) imports the browser game's `lm_<map>` lightmaps and
+  plugs them into the glTF material instances used only on meshes with a 2nd UV (`bHasOcclusionTexture`, texcoord 1; a
+  static switch, so it is set at import, not at runtime). Map meshes are Nanite (trees too); translucent ones
+  (Wimbledon's lawn stripes / wear, glass) are drawn without Nanite and lifted a hair above the lawn (`StyleMap`).
+- Version: `ProjectVersion` (DefaultGame.ini) = `VersionInfo` (DefaultEngine.ini, the Mac app's version); package.sh
+  stops if they differ. Each new version gets an entry at the top of `DinkNews()` (`Private/DinkWhatsNew.h`): the
+  What's new card opens once per version, the version label bottom left reopens it.
+- A new map level must be added to `+MapsToCook` in Config/DefaultGame.ini (DirectoriesToAlwaysCook skips levels: the
+  packaged app drew the grey-box court instead of every map until Dec 14 2026).
+- App icon: `Icon/AppIcon-1024.png`, drawn from `Icon/app_icon.html` by `Icon/make_icon.sh` (headless Chrome);
+  package.sh turns it into the Mac icon set and names the app "DINK! Pickleball".
+
 ## Test switches (command line)
 `-dinkauto` (the computer plays both sides), `-dinkbot` (a test bot presses your keys: serves with a ~0.75 s hold,
 swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..3`, `-dinkshot=<png>`,
 `-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player), `-dinkdoubles`, `-dinkbo3`, `-dinkhost=<CODE>` / `-dinkjoin=<CODE>` (host / join a friend code at once),
 `-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. `-dinkwx=rain|night|wind|...` forces the weather, `-dinkreplayat=<s>` opens the replay of the last rally at that many seconds. `-dinkpick=899` starts local 2 players (with `-dinkbot` the bot plays both P1 and P2; `-dinkdoubles` for doubles), `-dinkscreen=local` opens its screen. `-dinklook=glasses:star+chain:pearls+hair:afro` dresses your athlete (look keys; a
 run with `-dinklook` or `-dinkpick` saves nothing), `-dinkcat=5` opens Customize -> Accessories. `-dinkscreen=shop` opens the Shop; `-dinkpicks=4029+3950+3950` makes several clicks a second
-apart (ShopItem + the item's index in packItems(), then Buy, Confirm); `-dinkcoins=<n>` sets the coins for a test run (not saved); `-dinkscroll=<px>` opens Customize / the Shop scrolled down; `-dinkcat=7` opens Customize -> Effects
+apart (ShopItem + the item's index in packItems(), then Buy, Confirm); `-dinkcoins=<n>` sets the coins for a test run (not saved); `-dinkscroll=<px>` opens Customize / the Shop scrolled down; `-dinkgfx=0|1|2` graphics High / Medium / Low, `-dinkfps` the FPS meter, `-dinkperf` a `DINK perf` log line a second (`-dinkprofile`: one ProfileGPU 15 s in), `-dinknodynres` fixed resolution, `-dinkcv=r.Name=1+r.Other=0` cvar overrides, `-dinknews` opens What's new; `-dinkcat=7` opens Customize -> Effects
 (`-dinklook=aura:ember+ballTrail:fire+winFx:fireworks+walkFx:flames` shows them on the stage). The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```

@@ -36,10 +36,10 @@ enum class EDinkPhase : uint8 { Title, Playing, Over };
 enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats, Multi, Ranked, Local, Shop };
 
 // the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
-// MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Sound + i, Go + EDinkScreen, Tab + i (the tabs
+// MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Fps + 0 / 1 (Show FPS off / on), Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, Replay = 897, LocalOpen = 898, LocalGo = 899, LocalFmt = 860,
+	Fps = 53, Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, News = 96, NewsClose = 97, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, Replay = 897, LocalOpen = 898, LocalGo = 899, LocalFmt = 860,
 		Tut = 700, TutFeed = 710, TutQuiz = 720, TutSkip = 730, TutExit = 731, TutPlay = 732, TutAgain = 733, CustCat = 900, CustSet = 1000, ShopCat = 3900, ShopBuy = 3950, ShopItem = 4000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value, ShopItem + packItems() index
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
@@ -242,6 +242,23 @@ public:
 	FIntPoint GfxFor = FIntPoint(0, 0); int32 GfxLevelFor = -1;
 	double NextWinFit = 0;   // (Mac full screen: when to check the window against the visible area next)
 	void ApplyGraphics();    // the render resolution for this window + setting (every frame; only acts on a change)
+	// frame timing (the browser's perf.js): FPS / CPU / GPU averaged over a second, logged with -dinkperf, drawn by the
+	// FPS meter (Settings -> Show FPS); the automatic resolution (FDinkDynres: dynres.js's steps against a 60 FPS target)
+	// lowers the render resolution in a match when the frame rate drops and raises it again when there is headroom
+	bool bShowFps = false, bPerfLog = false, bNoDynres = false;
+	static constexpr bool bGpuTimer = !PLATFORM_MAC;   // (Apple GPUs: the RHI's GPU frame time includes idle time, see PerfStep)
+	double PerfT = 0, PerfSum = 0, PerfGpu = 0, PerfGame = 0, PerfRend = 0, PerfWorst = 0; int32 PerfN = 0;
+	float FpsShown = 0, GpuShown = 0, CpuShown = 0, WorstShown = 0;
+	double DynScale = 1; TSharedPtr<struct FDinkDynres> Dyn;
+	void PerfStep(float Dt);
+	void ApplyQuality();     // the Low / Medium / High render features (scalability groups, Lumen, shadows)
+	int32 QualityFor = -1;
+	// the Unreal app's version (Config/DefaultGame.ini ProjectVersion) and its What's new (DinkWhatsNew.h): shown once
+	// per new version, reopened from the lobby's version label / What's new card
+	static FString Version();
+	FString SeenVersion, NewsSeenBefore;   // (NewsSeenBefore: the version seen before this opening - its newer entries get NEW)
+	bool bNewsOpen = false, bNewsChecked = false;
+	void NewsOpen();
 	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> StageCap;
 	TSharedPtr<FDinkAthlete> Preview;   // the lobby's athlete (posed in the 'menu' idle, far above the court)
 	bool bPreviewShown = true;

@@ -57,6 +57,11 @@ struct FDinkCam { pickle::CamState St; };
 #include "Misc/ScopeExit.h"
 #include "UObject/ConstructorHelpers.h"
 #include "UnrealClient.h"
+#include "RenderTimer.h"
+#include "DynamicRHI.h"
+#include "Scalability.h"
+#include "GeneralProjectSettings.h"
+#include "DinkWhatsNew.h"
 
 #include "pickle/sim.h"
 
@@ -356,8 +361,11 @@ void ADinkMatch::BeginPlay()
 	FParse::Value(Cmd, TEXT("dinkshot="), ShotPath);
 	FParse::Value(Cmd, TEXT("dinkshotat="), ShotAt);
 	FParse::Value(Cmd, TEXT("dinkquit="), QuitAt);
+	bPerfLog = FParse::Param(Cmd, TEXT("dinkperf")); bNoDynres = FParse::Param(Cmd, TEXT("dinknodynres"));
+	{ int32 G = -1; if (FParse::Value(Cmd, TEXT("dinkgfx="), G)) Graphics = FMath::Clamp(G, 0, 2); }
 	FParse::Value(Cmd, TEXT("dinkclose="), CloseCam);
 	if (!bAuto && !bBot) LoadSettings();
+	if (FParse::Param(Cmd, TEXT("dinkfps"))) bShowFps = true;   // (tests: the FPS meter)
 	{   // test switch: -dinkscreen=customize|play|quick|settings [-dinkcat=N] opens that lobby screen
 		FString Scr; int32 Cat = 0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("dinkscreen="), Scr))
@@ -655,6 +663,9 @@ void ADinkMatch::TitleAction(int32 A)
 		SaveSettings(); StartMatch(); return;
 	}
 	else if (A == DinkAct::PracGo) { ModeId = TEXT("practice"); SaveSettings(); StartMatch(); return; }
+	else if (A == DinkAct::Fps || A == DinkAct::Fps + 1) bShowFps = A == DinkAct::Fps + 1;
+	else if (A == DinkAct::News) { NewsOpen(); return; }
+	else if (A == DinkAct::NewsClose) { bNewsOpen = false; return; }
 	else if (A == DinkAct::Daily)
 	{
 		if (CoinDay == Today()) { Toast(TEXT("Already claimed today - come back tomorrow")); return; }
@@ -737,6 +748,121 @@ void ADinkMatch::TitleAction(int32 A)
 	SaveSettings();
 }
 
+// ---- frame timing + the automatic resolution (perf.js / dynres.js)
+// The browser's controller (src/core/dynres.js, ported as PickleGame dynres) needs a GPU timer or frames locked to the
+// screen's refresh to tell a slow frame. On Apple GPUs neither holds: the RHI's GPU frame time counts the idle time to
+// the next frame too (it read 16.7 ms in the lobby, which draws almost nothing), the render thread's time includes its
+// waits on the GPU, and a GPU-bound frame doesn't wait a whole extra refresh (High ran a steady ~55 FPS, mixing 17 and
+// 33 ms frames, and dynres saw the 17 ms ones as headroom). So the app judges the frame rate itself against a 60 FPS
+// target, with dynres.js's steps and holds: 0.5 s under ~57 FPS -> one step down (0.1, floor 0.7); 3 s at 59+ FPS -> one
+// step up; a drop right after a raise doubles the wait before the next raise (up to 24 s), so it can't flicker.
+struct FDinkDynres
+{
+	double Scale = 1, Win = 0, Sum = 0, OverT = 0, UnderT = 0, Hold = 3, LastUp = -1, T = 0, LastAvg = Target; int32 N = 0;
+	static constexpr double Target = 1.0 / 60, Min = 0.7, Step = 0.1, OverHold = 0.5, UnderHold = 3, HoldMax = 24, Window = 0.25, Hitch = 0.09;
+	bool Update(double Dt)   // true when Scale changed
+	{
+		if (!(Dt > 0) || Dt >= Hitch) return false;   // (loading, a hidden window)
+		T += Dt; Win += Dt; Sum += Dt; N++;
+		if (Win < Window) return false;
+		const double Avg = Sum / N; Win = Sum = 0; N = 0; LastAvg = Avg;
+		if (Avg > Target * 1.05)
+		{
+			UnderT = 0; OverT += Window;
+			if (OverT < OverHold || Scale <= Min) return false;
+			OverT = 0;
+			if (LastUp >= 0 && T - LastUp < 2 * Hold) { Hold = FMath::Min(HoldMax, Hold * 2); LastUp = -1; }
+			Scale = FMath::Max(Min, FMath::RoundToDouble((Scale - Step) * 100) / 100); return true;
+		}
+		if (Avg < Target * 1.02)
+		{
+			OverT = 0; UnderT += Window;
+			if (UnderT < Hold || Scale >= 1) return false;
+			UnderT = 0; LastUp = T;
+			Scale = FMath::Min(1.0, FMath::RoundToDouble((Scale + Step) * 100) / 100); return true;
+		}
+		return false;
+	}
+};
+
+void ADinkMatch::PerfStep(float Dt)
+{
+	const double GpuMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0));
+	const double GameMs = FPlatformTime::ToMilliseconds(GGameThreadTime), RendMs = FPlatformTime::ToMilliseconds(GRenderThreadTime);
+	PerfN++; PerfSum += Dt; PerfGpu += GpuMs; PerfGame += GameMs; PerfRend += RendMs; PerfWorst = FMath::Max(PerfWorst, double(Dt));
+	// the automatic resolution: in a match only (the lobby draws no world)
+	if (!Dyn) Dyn = MakeShared<FDinkDynres>();
+	if (!bNoDynres && Phase == EDinkPhase::Playing)
+	{
+		if (Dyn->Update(Dt))
+		{
+			DynScale = Dyn->Scale; GfxFor = FIntPoint(0, 0);   // ApplyGraphics re-applies the screen percentage
+			UE_LOG(LogTemp, Display, TEXT("DINK dynres scale %.2f (%.1f FPS over the last %.2f s, next raise after %.0f s)"), DynScale, 1.0 / Dyn->LastAvg, FDinkDynres::Window, Dyn->Hold);
+		}
+	}
+	else if (DynScale != 1 || Dyn->T > 0) { *Dyn = FDinkDynres(); DynScale = 1; GfxFor = FIntPoint(0, 0); }   // (each match starts at full size)
+	static bool bProfiled = false;   // tests: -dinkperf -dinkprofile dumps one frame's GPU timings to the log 15 s in
+	if (bPerfLog && !bProfiled && RealT > 15 && FParse::Param(FCommandLine::Get(), TEXT("dinkprofile")) && GEngine)
+	{ bProfiled = true; GEngine->Exec(GetWorld(), TEXT("ProfileGPU")); }
+	if (RealT < PerfT + 1) return;
+	FpsShown = float(PerfN / FMath::Max(1e-6, PerfSum)); GpuShown = float(PerfGpu / PerfN); CpuShown = float(FMath::Max(PerfGame, PerfRend) / PerfN);
+	WorstShown = float(PerfWorst * 1000);
+	if (bPerfLog)
+		UE_LOG(LogTemp, Display, TEXT("DINK perf %s %s: %.1f fps, worst %.1f ms, gpu %.1f ms, game %.1f ms, render %.1f ms, res %.2f"),
+			GraphicsName(Graphics), Phase == EDinkPhase::Playing ? *MapId : TEXT("lobby"), FpsShown, WorstShown, GpuShown, PerfGame / PerfN, PerfRend / PerfN, DynScale);
+	PerfT = RealT; PerfN = 0; PerfSum = PerfGpu = PerfGame = PerfRend = PerfWorst = 0;
+}
+
+// The Low / Medium / High render features. High: Unreal's Epic scalability + virtual shadow maps (sharp, stable
+// shadows); Medium: High scalability, cascaded shadows; Low: Medium scalability, no screen-space reflections, fewer
+// particles (FX low quality). All three: the sky light + the maps' baked AO for the ambient light, screen-space
+// reflections (High / Medium), TAA. No Lumen: on this Mac (Apple M5, 2560x1600) its screen probe gather alone took
+// ~21 ms a frame - High fell from ~55 to ~22 FPS (the browser game dropped Ultra for the same reason, v2.23.1).
+void ADinkMatch::ApplyQuality()
+{
+	if (QualityFor == Graphics) return;
+	QualityFor = Graphics;
+	Scalability::FQualityLevels Q = Scalability::GetQualityLevels();
+	Q.SetFromSingleQualityLevel(Graphics == 0 ? 3 : Graphics == 1 ? 2 : 1);
+	Q.ResolutionQuality = 100;   // the resolution is ApplyGraphics' (window cap x automatic resolution)
+	Scalability::SetQualityLevels(Q, true);
+	auto Cv = [](const TCHAR* N, int32 V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(N)) C->Set(V, ECVF_SetByCode); };
+	Cv(TEXT("r.DynamicGlobalIlluminationMethod"), 0);
+	Cv(TEXT("r.ReflectionMethod"), Graphics == 2 ? 0 : 2);
+	Cv(TEXT("r.AntiAliasingMethod"), 2);
+	Cv(TEXT("r.VSync"), 1);   // frames paced to the screen (no tearing); the automatic resolution learns its refresh rate
+	Cv(TEXT("r.Shadow.Virtual.Enable"), Graphics == 0 ? 1 : 0);
+	// (the view's GI / reflection method comes from the post-process settings, which only read the console variables
+	// once: set them there too)
+	auto Method = [](const TCHAR* N) { IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(N); return C ? C->GetInt() : 0; };
+	auto SetMethods = [&]()
+	{
+		if (!PostFX) return;
+		FPostProcessSettings& S = PostFX->Settings;
+		S.bOverride_DynamicGlobalIlluminationMethod = true; S.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::Type(Method(TEXT("r.DynamicGlobalIlluminationMethod")));
+		S.bOverride_ReflectionMethod = true; S.ReflectionMethod = EReflectionMethod::Type(Method(TEXT("r.ReflectionMethod")));
+	};
+	// tests: -dinkcv=name=value+name=value (after the level's own values)
+	FString Extra; if (FParse::Value(FCommandLine::Get(), TEXT("dinkcv="), Extra, false))
+	{
+		TArray<FString> Parts; Extra.ParseIntoArray(Parts, TEXT("+"));
+		for (const FString& P : Parts) { FString K, V; if (P.Split(TEXT("="), &K, &V)) if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*K)) C->Set(*V, ECVF_SetByCode); }
+	}
+	SetMethods();
+	if (FX) FX->SetLowQuality(Graphics == 2);
+	UE_LOG(LogTemp, Display, TEXT("DINK quality %s: scalability %d, GI %d, reflections %d, VSM %d"), GraphicsName(Graphics), Q.ShadowQuality,
+		IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicGlobalIlluminationMethod"))->GetInt(), IConsoleManager::Get().FindConsoleVariable(TEXT("r.ReflectionMethod"))->GetInt(),
+		IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.Enable"))->GetInt());
+}
+
+FString ADinkMatch::Version() { return GetDefault<UGeneralProjectSettings>()->ProjectVersion; }
+
+void ADinkMatch::NewsOpen()
+{
+	NewsSeenBefore = SeenVersion; bNewsOpen = true;
+	if (SeenVersion != Version() && !FString(FCommandLine::Get()).Contains(TEXT("-dink"))) { SeenVersion = Version(); SaveSettings(); }   // (test runs save nothing)
+}
+
 static FString SettingsPath() { return FPaths::ProjectSavedDir() / TEXT("DinkSettings.txt"); }
 
 void ADinkMatch::SaveSettings() const
@@ -748,6 +874,7 @@ void ADinkMatch::SaveSettings() const
 	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\nprog.kocBest=%d\nprog.targetBest=%d\nprog.ranked=%s\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest, KocBest, TargetBest, *RankedJson);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	Txt += FString::Printf(TEXT("localDoubles=%d\n"), bLocalDoubles ? 1 : 0);
+	Txt += FString::Printf(TEXT("showFps=%d\nseenVersion=%s\n"), bShowFps ? 1 : 0, *SeenVersion);
 	Txt += TEXT("prog.items=") + FString::Join(Items.Array(), TEXT(",")) + TEXT("\n");
 	Txt += FString::Printf(TEXT("prog.dealsDay=%s\nprog.dealIds=%s\nprog.bought=%d\n"), *DealsDay, *FString::Join(DealIds, TEXT(",")), Bought);
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
@@ -780,6 +907,8 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("prog.kocBest")) KocBest = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.ranked")) RankedJson = V;
 		else if (K == TEXT("localDoubles")) bLocalDoubles = FCString::Atoi(*V) != 0;
+		else if (K == TEXT("showFps")) bShowFps = FCString::Atoi(*V) != 0;
+		else if (K == TEXT("seenVersion")) SeenVersion = V;
 		else if (K == TEXT("prog.items")) { TArray<FString> A; V.ParseIntoArray(A, TEXT(",")); Items = TSet<FString>(A); }
 		else if (K == TEXT("prog.dealsDay")) DealsDay = V;
 		else if (K == TEXT("prog.dealIds")) V.ParseIntoArray(DealIds, TEXT(","));
@@ -792,7 +921,7 @@ void ADinkMatch::LoadSettings()
 
 // The render resolution. High draws every pixel of the window (Retina included: bAllowHighDPIInGameMode in
 // DefaultEngine.ini - without it the Mac drew the game at half resolution and stretched it, which looked blurry);
-// Medium / Low cap the pixels drawn and let TSR upscale them.
+// Medium / Low cap the pixels drawn and let TAA upsample them.
 void ADinkMatch::ApplyGraphics()
 {
 	UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
@@ -824,7 +953,7 @@ void ADinkMatch::ApplyGraphics()
 	if (Sz.X <= 0 || (Sz == GfxFor && Graphics == GfxLevelFor)) return;
 	GfxFor = Sz; GfxLevelFor = Graphics;
 	const double Px = double(Sz.X) * Sz.Y, Cap = Graphics == 0 ? 1e12 : Graphics == 1 ? 2.2e6 : 1.1e6;
-	const float Pct = float(FMath::Clamp(100.0 * FMath::Sqrt(Cap / Px), 50.0, 100.0));
+	const float Pct = float(FMath::Clamp(100.0 * FMath::Sqrt(Cap / Px), 50.0, 100.0) * DynScale);
 	// the engine's default picks the percentage from the display's resolution (r.ScreenPercentage.Default.Desktop.Mode 1:
 	// lower on big / Retina screens); the game sets it itself
 	auto Cv = [](const TCHAR* N, float V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(N)) C->Set(V, ECVF_SetByCode); };
@@ -929,7 +1058,7 @@ void ADinkMatch::UpdateStage(float Dt)
 	const float W = FMath::Min(Sz.X * 0.42f, Sz.Y * 0.72f);
 	const float CX = Screen == EDinkScreen::Customize || Screen == EDinkScreen::Shop ? Sz.X * 0.78f : Sz.X / 2.f;
 	StageRect = FBox2D(FVector2D(CX - W / 2, 0), FVector2D(CX + W / 2, Sz.Y));
-	// 1.25x the drawn size (the capture has no TSR history: a little supersampling smooths its edges), never below
+	// 1.25x the drawn size (the capture has no TAA history: a little supersampling smooths its edges), never below
 	// the drawn size (a Retina window is ~1850 px tall: a cap of 1600 rows stretched the athlete, slightly soft)
 	const float SS = FMath::Clamp(2000.f / Sz.Y, 1.f, 1.25f);
 	const int32 RW = FMath::Max(64, FMath::RoundToInt(W * SS)), RH = FMath::Max(64, FMath::RoundToInt(Sz.Y * SS));
@@ -1038,6 +1167,8 @@ void ADinkMatch::ReadInput(APlayerController* PC)
 			float X = 0, Y = 0;
 			if (ADinkHUD* H = Cast<ADinkHUD>(PC->GetHUD())) if (PC->GetMousePosition(X, Y)) TitleAction(H->ButtonAt(FVector2D(X, Y)));
 		}
+		if (bNewsOpen && (Hit(EKeys::Enter) || Hit(EKeys::Escape) || Hit(EKeys::Gamepad_FaceButton_Bottom) || Hit(EKeys::Gamepad_FaceButton_Right)))
+			{ TitleAction(DinkAct::NewsClose); return; }
 		// Enter goes forward (lobby -> Play -> Quick match -> start; results -> rematch), Esc back
 		if (Hit(EKeys::Enter) || Hit(EKeys::Gamepad_FaceButton_Bottom))   // (a pad's A / B work like Enter / Esc)
 		{
@@ -1484,11 +1615,22 @@ void ADinkMatch::Tick(float Dt)
 		if (bWant != bSplit) { bSplit = bWant; if (UGameViewportClient* VC = GetWorld()->GetGameViewport()) VC->SetForceDisableSplitscreen(!bSplit); }
 		if (P2 && Cam2 && P2->GetViewTarget() != Cam2) P2->SetViewTarget(Cam2);
 	}
+	ApplyQuality();
 	ApplyGraphics();
+	PerfStep(Dt);
 	// the lobby draws no 3D world (the HUD covers the screen with the backdrop; the stage capture films the athlete)
 	if (UGameViewportClient* VC = GetWorld()->GetGameViewport()) VC->bDisableWorldRendering = Phase == EDinkPhase::Title && !bAuto && !bBot;
 	if (TestPick >= 0 && RealT > 3) { TitleAction(TestPick); TestPick = -1; }
 	if (TestPicks.Num() > 0 && RealT > 3 + TestPickN) { const int32 A = TestPicks[0]; TestPicks.RemoveAt(0); TestPickN++; TitleAction(A); }
+	// What's new: once per new version, on the lobby's home screen (main.js whatsNewMaybe, 0.6 s after it shows); never in
+	// test runs (they open screens / start matches themselves)
+	if (!bNewsChecked && Phase == EDinkPhase::Title && Screen == EDinkScreen::Home && RealT > 0.6)
+	{
+		bNewsChecked = true;
+		const bool bTest = FString(FCommandLine::Get()).Contains(TEXT("-dink"));
+		if ((SeenVersion != Version() && !bTest) || FParse::Param(FCommandLine::Get(), TEXT("dinknews"))) NewsOpen();   // (-dinknews: tests)
+	}
+	if (Phase != EDinkPhase::Title) bNewsOpen = false;
 	UpdateStage(Dt);
 	if (Phase != EDinkPhase::Playing && IntroOn()) IntroEnd();
 	IntroStep(Dt);

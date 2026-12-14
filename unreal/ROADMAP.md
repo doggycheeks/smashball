@@ -111,11 +111,12 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       designs / patterns / finishes / skins / the extra bottoms and shoes to do): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
       (the code-generated hair styles / hats / crown / glasses / jewellery are rigged Blender meshes since v2.24:
       assets/models/cosmetics.glb, built by blender/build_cosmetics.py)
-- [ ] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon (Wimbledon is built in Blender since v2.24.3:
-      blender/build_wimbledon.py -> assets/models/map_wimbledon.glb + its lightmap, like the others. In Unreal: the
-      canopy 'WimCeilingGlass' shouldn't block the sun and is unlit, the lawn overlays WimGrassStripes / WimGrassWear
-      are blended decals over the court),
-      Poly Haven props / trees / skies, Lumen lighting, real shadows, Nanite foliage
+- [x] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon, with their Poly Haven props / trees / skies (Dec 9 2026).
+      Dec 14 2026: the browser's baked AO lightmaps on every map (DinkUE Tools/import_lightmaps.py), Wimbledon's lawn
+      stripes / wear overlays drawn (translucent meshes without Nanite), the canopy casts no shadow, real shadows
+      (virtual shadow maps on High, cascaded on Medium / Low), map meshes and trees are Nanite. Lumen was tried and left
+      off: on an M5 at 2560x1600 its screen probes cost ~21 ms a frame (High fell from ~55 to ~22 FPS); revisit on
+      faster GPUs (DinkMatch ApplyQuality)
 - [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd (done:
       hit sparks; Dec 14 2026: every ball trail, point-win effect and walkout effect of the browser game on a particle
       engine of instanced camera-facing quads (DinkUE DinkParticles / DinkCosFX, the website's atlas exported by
@@ -148,7 +149,10 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       mesh), shape key `cheer` = stand up + arms up (a static mesh drops morphs: bake the delta into a UV channel and play
       it with World Position Offset, like the browser's shader). Tutorial ball machine: assets/models/ballmachine.glb.
 - [x] Cameras: rally camera, finale / cinematic (done Dec 9 2026, PickleGame directCamera), replays (Dec 14 2026: T between points + Watch replay on the results card, PickleGame replay.h)
-- [ ] Graphics settings (Low / Medium / High) and a frame-rate target of 60+
+- [x] Graphics settings (Low / Medium / High) and a frame-rate target of 60+ (Dec 14 2026: Unreal scalability per level,
+      TAA instead of TSR (TSR alone cost ~25 ms a frame on the M5), a 60 FPS resolution controller, Settings -> Show FPS;
+      measured on High at 2560x1600 on an M5: Wimbledon 59.9, Gym 59.9, Park 59.7, Stadium 59.8 FPS at 70-90%
+      resolution; before, 47-58 FPS; Medium and Low hold 60)
 
 ### Menus and progress
 - [ ] Menus (drawn on the HUD canvas, not UMG): home lobby, Play, Quick match, Settings, Customize, Game modes, Career, Practice (rally practice), Career stats, Multiplayer (friend codes) done (Dec 13 2026), Ranked, the tutorial / practice panel, Shop (Dec 14 2026)
@@ -176,7 +180,9 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [ ] Quick match, 2-4 player lobbies, ranked queues, spectating, tournaments
 
 ### Shipping
-- [ ] Packaged Mac app (+ Windows .exe), app icon, version number, "what's new"
+- [x] Packaged Mac app, app icon, version number, "what's new" (Dec 14 2026: "DINK! Pickleball", v0.9.0, icon from
+      DinkUE/Icon, What's new card + version label; DinkUE/package.sh)
+- [ ] Windows .exe (not needed yet, owner Dec 14 2026; needs a Windows PC or a cross-compile toolchain)
 - [ ] Sharing the Mac app without warnings needs an Apple Developer account ($99/year, the owner's call)
 - [ ] In a browser: only if Unreal's web export becomes stable (experimental in 5.9 Preview); until then the three.js
       version is the browser game
