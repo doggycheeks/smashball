@@ -143,7 +143,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       Electric: ring #7fb4ff a0.36; an arc every 0.35-0.6 s round the legs (blue #6fa8ff, 0.45 s) + 10/s sparks 0.06-0.09,
       life 0.18-0.32. Rainbow: hue-cycling ring (0.25 turns of hue a second) + 10/s glow motes 0.12-0.18.
       Ember: ring #ff7a2a a0.4; 30/s embers 0.07-0.11, life 0.6-1.0, rising 0.7-1.6 x H m/s.
-- [ ] (Dec 14 2026: the trails, point-win and walkout effects done; paddle / ball designs to do) New effects (v2.25, src/render/fx.js): trails Smoke (grey ribbon x1.3 width, smoke puffs 0.1-0.14 -> 0.32),
+- [x] (Dec 14 2026: the trails, point-win and walkout effects, the paddle patterns Topo / Aurora and the ball designs
+      Checker / Lava, all done) New effects (v2.25, src/render/fx.js): trails Smoke (grey ribbon x1.3 width, smoke puffs 0.1-0.14 -> 0.32),
       Hearts (pink ribbon, heart sprites 0.13-0.19, 45% of frames), Comet (white-blue ribbon x2.6 width, slower fade,
       a glow 0.38 at the ball + 2 sparks a frame); point-win Bubbles (150/s bubbles 0.1-0.24 for 0.8 s, rising, popping
       rings at 0.7-1.6 s), Coin rain (gold flash 1.8 m, 160/s spinning coins for 0.9 s from 3 m, bouncing), Shockwave
