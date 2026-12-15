@@ -1,6 +1,22 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-14 · Unreal only (no version bump) · paddle patterns, rank finishes, edge colour, ball colour + designs
+- **What:** Customize -> Paddle has the website's 24 patterns (level-locked ones at levels 4 / 5 / 7 / 9, pack ones from
+  the Shop / packs), the pattern colour, the 5 rank finishes (unlocked by peak rank, like rankPaddleOpen) and the edge
+  guard colour; a new Ball tab has the ball colour and the 8 ball designs. The Shop sells paddle / ball items
+  (new "Paddle & ball" category). Patterns travel online in the look (paddlePattern / paddlePatColor / paddleFinish /
+  edgeColor), so website players see them and vice versa. The lobby stage shows a face-on paddle on the Paddle tab /
+  a paddle try-on, and the ball on the Ball tab / a ball try-on.
+- **How:** `unreal/tools/make_paddle_textures.py` runs models.js's own painters (paintPaddlePattern + the twill,
+  paintPaddleFinish) in headless Chrome; each pattern is baked as fixed part + colour weights, and `M_PaddleFace`
+  rebuilds it in any two colours (checked against the website painting all 24 directly: within 3/255). `M_BallSkin` =
+  applyBallSkin's GLSL in HLSL. Customize action ids now start at 10000 (the new fields ran into the Shop's 3900+ ids).
+- **Files:** unreal/tools/make_paddle_textures.py (new), export_assets.py, DinkUE/Tools/import_paddle_ball.py (new),
+  import_assets.py, DinkUE/Source/DinkUE (DinkLook.h, DinkAthlete.h/.cpp, DinkMatch.h/.cpp, DinkHUD.cpp), README / ROADMAP.
+- **Browser game untouched**, no schema change, nothing to do in Supabase.
+- **Don't undo:** the three-layer bake (one texture per colour pair isn't possible: colours are free); `CustSet = 10000`.
+
 ## 2026-12-14 · Unreal only (no version bump) · graphics levels, 60 FPS, baked AO, app icon, version 0.9.0, What's new
 - **What (graphics):** Graphics High / Medium / Low now set Unreal's scalability levels (plus the pixel count) and a few
   cvars: screen-space reflections except on Low, virtual shadow maps on High, vsync. A resolution controller keeps

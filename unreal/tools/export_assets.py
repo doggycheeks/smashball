@@ -262,6 +262,9 @@ def main():
     # the effect textures (make_fx_textures.py: the browser game's canvas painters run in headless Chrome)
     import make_fx_textures
     make_fx_textures.main()
+    # the paddle face patterns / rank finishes (make_paddle_textures.py: models.js's painters, same way)
+    import make_paddle_textures
+    make_paddle_textures.main()
     man['fx'] = ['fx/pfx_atlas.png', 'fx/fx_ring.png', 'fx/aura_ring.png']
 
     man['core'] = [out_name(r) for r in maps['core']]
