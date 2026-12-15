@@ -1,6 +1,21 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-15 · Unreal only (no version bump) · rank smoke + sparkles, Pickle King crown
+- **What:** rank-finish paddles (gold / platinum / diamond / ruby / champion) smoke and sparkle like on the website: thin
+  smoke wisps from points sliding round the rim (left behind as a trail when you swing), puffs, sparkles and glints in
+  the finish's colours. The Pickle King crown can be worn (Customize -> Headwear; locked until the save says wasKing,
+  try-on works) and has its own wisps / sparkles / glints from its points. In matches (every player) and on the lobby
+  stage. Settings -> Rank effects (on / off); never on Low, like rankfx.js rankFxOn.
+- **How:** `DinkRankFX.cpp` ports rankfx.js (SmokeWisp, RankParticles, Glints) onto the particle engine: wisps are drawn
+  as one-frame camera-facing quads (core + 3.4x halo), the puffs / sparkles are normal particles, glints are star quads.
+  `FDinkAthlete` keeps the drawn paddle frame and turns the crown's tips through the head bone; the crown fit per hair
+  comes from Content/DinkRaw/crown.txt (Tools/import_designs.py, from the CosCrown node's extras in cosmetics.glb).
+- **Files:** DinkUE/Source/DinkUE (DinkRankFX.cpp new, DinkCosFX.h/.cpp, DinkAthlete.h/.cpp, DinkMatch.h/.cpp,
+  DinkHUD.cpp), DinkUE/Tools/import_designs.py, DinkUE/README.md, unreal/ROADMAP.md.
+- **Browser game untouched**, no schema change, nothing to do in Supabase.
+- **Don't undo:** the smoke stays skinny (owner's rule for the website's rank smoke: it must not cover the screen).
+
 ## 2026-12-15 · Unreal only (no version bump) · extra bottoms, shoe models, shoe colours + finishes
 - **What:** Customize -> Outfit has the five extra bottoms (bike shorts, board shorts, capris, leggings, track pants);
   Customize -> Shoes has all 10 shoe models (court / runner / hi-top / skate free; pro court, slip-on, chunky, retro, knit,

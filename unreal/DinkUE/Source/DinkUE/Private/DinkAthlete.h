@@ -37,6 +37,11 @@ public:
 	void SetShown(bool bShow);
 	// the lobby stage's showcase paddle: shown at P (game metres) facing the camera (-z) turned by Yaw, or hidden
 	void ShowPaddle(bool bOn, const FVector3d& P, double Yaw);
+	// the drawn paddle after the last Pose (game metres): centre, across / tip / face-normal axes (rankfx.js update's vis)
+	bool PaddleFrame(FVector3d& P, FVector3d& Xa, FVector3d& Tip, FVector3d& N) const;
+	// the Pickle King crown (headwear 'crown') after the last Pose: its centre, point tips and radius (game metres; the
+	// models.js crown anchor that rankfx.js smokes from); false without a crown
+	bool CrownPoints(FVector3d& C, TArray<FVector3d>& Tips, double& R);
 
 private:
 	TUniquePtr<rig::AthleteRig> Rig;
@@ -51,4 +56,7 @@ private:
 	TArray<FMatrix> RefCS;         // the Unreal reference pose, component space
 	TArray<FTransform> CS;         // scratch
 	double Height = 1;
+	FVector3d VisP, VisXa, VisTip, VisN; bool bVis = false;
+	// the crown's fit for this hair (Content/DinkRaw/crown.txt: glTF metres at the bind pose), on the head bone
+	int32 HeadNode = -1; FVector3d CrownC; TArray<FVector3d> CrownTip; double CrownR = 0.08;
 };

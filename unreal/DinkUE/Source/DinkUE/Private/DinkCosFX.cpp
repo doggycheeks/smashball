@@ -74,7 +74,7 @@ void FDinkCosFX::Clear()
 {
 	Gen++; Laters.Reset(); Bolts.Reset(); Trail.Reset(); P.Clear();
 	for (FRing& R : Rings) { R.Life = 0; if (R.C) R.C->SetVisibility(false); }
-	for (int32 I = 0; I < 5; I++) AuraHide(I);
+	for (int32 I = 0; I < 5; I++) { AuraHide(I); RankHide(I); }
 }
 
 // ---------------------------------------------------------------- shared pieces

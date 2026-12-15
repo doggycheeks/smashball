@@ -280,6 +280,32 @@ pickle::Look FDinkLook::Sim() const
 	return L;
 }
 
+// cosmetics.js cosApply: the crown's centre, radius and point tips for a hair style ('short' if it has none), from
+// Content/DinkRaw/crown.txt (Tools/import_designs.py: the CosCrown node's extras in cosmetics.glb)
+static void CrownFit(const FString& Hair, FVector3d& C, TArray<FVector3d>& Tips, double& R)
+{
+	static TMap<FString, TArray<double>> Map; static bool bRead = false;
+	if (!bRead)
+	{
+		bRead = true;
+		TArray<FString> Lines;
+		if (FFileHelper::LoadFileToStringArray(Lines, *(FPaths::ProjectContentDir() / TEXT("DinkRaw/crown.txt"))))
+			for (const FString& L : Lines)
+			{
+				TArray<FString> W; L.ParseIntoArrayWS(W);
+				if (W.Num() < 8 || (W.Num() - 5) % 3) continue;
+				TArray<double>& V = Map.Add(W[0]);
+				for (int32 I = 1; I < W.Num(); I++) V.Add(FCString::Atod(*W[I]));
+			}
+		if (!Map.Num()) UE_LOG(LogTemp, Warning, TEXT("DINK athlete: no DinkRaw/crown.txt (Tools/import_designs.py)"));
+	}
+	const TArray<double>* V = Map.Find(Hair); if (!V) V = Map.Find(TEXT("short"));
+	Tips.Reset();
+	if (!V) return;
+	C = FVector3d((*V)[0], (*V)[1], (*V)[2]); R = (*V)[3];
+	for (int32 I = 4; I + 2 < V->Num(); I += 3) Tips.Add(FVector3d((*V)[I], (*V)[I + 1], (*V)[I + 2]));
+}
+
 bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook& Look)
 {
 	std::shared_ptr<rig::RigData> Data = RigData();
@@ -458,6 +484,7 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 	TArray<FCos> Cos;
 	if (ProcHair.Contains(Look.Hair) && !HatLike.Contains(Look.Headwear)) Cos.Add({TEXT("CosHair_") + Look.Hair});
 	if (ProcHead.Contains(Look.Headwear)) Cos.Add({TEXT("CosHead_") + Look.Headwear, ProcHair.Contains(Look.Hair) ? TEXT("hair_") + Look.Hair : FString()});
+	if (Look.Headwear == TEXT("crown")) Cos.Add({TEXT("CosCrown"), Look.Hair == TEXT("short") ? FString() : TEXT("hair_") + Look.Hair});   // (the base mesh = short hair)
 	if (Look.Glasses != TEXT("off") && Look.Glasses != TEXT("on") && !Look.Glasses.IsEmpty()) Cos.Add({TEXT("CosGlasses_") + Look.Glasses, FString(), false});
 	if (Look.Chain != TEXT("off") && !Look.Chain.IsEmpty())
 	{
@@ -472,6 +499,7 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 	CosCol.Add(TEXT("Cos_HeadColor"), Lin(Look.HeadColor));
 	CosCol.Add(TEXT("Cos_Shell"), Lin(Look.HeadColor));
 	CosCol.Add(TEXT("Cos_Party"), Lin(Look.HeadColor));
+	CosCol.Add(TEXT("Cos_Crown"), Lin(TEXT("#f4c542")));   // (cosmetics.js COS_MATS: gold, metal, roughness 0.24)
 	for (const FCos& P : Cos)
 	{
 		USkeletalMesh* M = nullptr;
@@ -491,6 +519,7 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 			if (!MI) continue;
 			MI->SetVectorParameterValue(TEXT("BaseColorFactor"), Silver ? Lin(TEXT("#dfe3e8")) : *Col);
 			if (Silver) MI->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.22f);
+			if (Slot == TEXT("Cos_Crown")) { MI->SetScalarParameterValue(TEXT("MetallicFactor"), 1.f); MI->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.24f); }
 			C->SetMaterial(I, MI);
 		}
 	}
@@ -498,6 +527,8 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 	// the paddle (models.js makePaddleModel: no decal, accent only on the collar), and a second one for the lobby stage's
 	// showcase (ShowPaddle: face-on to the camera on Customize -> Paddle / a paddle tried on in the Shop)
 	Paddle = MakePaddle(Owner, Parent, Look);
+	HeadNode = -1; CrownTip.Reset();
+	if (Look.Headwear == TEXT("crown")) { CrownFit(Look.Hair, CrownC, CrownTip, CrownR); if (CrownTip.Num()) HeadNode = Rig->find("head"); }
 	Show = MakePaddle(Owner, Parent, Look);
 	if (Show) Show->SetVisibility(false, true);
 	return true;
@@ -594,9 +625,30 @@ void FDinkAthlete::Pose(const pickle::Athlete& A, double T, const pickle::V3& Ba
 	Body->MarkRefreshTransformDirty();
 
 	// world.js applyPose: paddle frame (+X across, +Y tip, +Z face normal) at P, scaled to the athlete
+	VisP = FVector3d(Vis.P.x, Vis.P.y, Vis.P.z); VisXa = FVector3d(Vis.xa.x, Vis.xa.y, Vis.xa.z);
+	VisTip = FVector3d(Vis.tip.x, Vis.tip.y, Vis.tip.z); VisN = FVector3d(Vis.n.x, Vis.n.y, Vis.n.z); bVis = true;
 	const rig::Q Qp = rig::fromBasis(rig::V(Vis.xa.x, Vis.xa.y, Vis.xa.z), rig::V(Vis.tip.x, Vis.tip.y, Vis.tip.z), rig::V(Vis.n.x, Vis.n.y, Vis.n.z));
 	const rig::M4 Pm = rig::compose(rig::V(Vis.P.x, Vis.P.y, Vis.P.z), Qp, rig::V(Height, Height, Height));
 	Paddle->SetWorldTransform(FTransform(GStaticInv * ToF(Pm) * G));
+}
+
+bool FDinkAthlete::PaddleFrame(FVector3d& P, FVector3d& Xa, FVector3d& Tip, FVector3d& N) const
+{
+	if (!bVis) return false;
+	P = VisP; Xa = VisXa; Tip = VisTip; N = VisN; return true;
+}
+
+bool FDinkAthlete::CrownPoints(FVector3d& C, TArray<FVector3d>& Tips, double& R)
+{
+	if (!IsValid() || HeadNode < 0 || !CrownTip.Num() || !bVis) return false;
+	// the bind-pose point through the head bone's skinning (world.js: head world x head rest inverse)
+	const rig::M4 W = Rig->world(HeadNode), Rest = Rig->restWorld(HeadNode);
+	auto At = [&](const FVector3d& G) { const rig::V Q = rig::applyM(W, rig::worldToLocal(Rest, rig::V(G.X, G.Y, G.Z))); return FVector3d(Q.x, Q.y, Q.z); };
+	C = At(CrownC);
+	Tips.Reset();
+	for (const FVector3d& T : CrownTip) Tips.Add(At(T));   // (the tips are bind-pose points too)
+	R = CrownR * Height * 0.92;   // (rig.crownR x the root's scale: height x the style's 0.92)
+	return true;
 }
 
 // ---------------------------------------------------------------- Customize
@@ -648,9 +700,9 @@ static const TArray<FDef>& Defs()
 			{TEXT("Short"), TEXT("Buzz"), TEXT("Ponytail"), TEXT("Bun"), TEXT("Long"), TEXT("Bald"), TEXT("Afro"), TEXT("Curls"), TEXT("Mohawk"), TEXT("Spiky")}},
 		{TEXT("Hair colour"), TEXT("hairColor"), {TEXT("#1a1410"), TEXT("#3b2a1d"), TEXT("#6b4423"), TEXT("#b5651d"), TEXT("#e0c068"), TEXT("#d9d9d9"), TEXT("#c0392b"), TEXT("#6c5ce7")}, {}},
 		{TEXT("Headwear"), TEXT("headwear"), {TEXT("none"), TEXT("hat"), TEXT("backcap"), TEXT("visor"), TEXT("headband"), TEXT("beanie"), TEXT("bucket"),
-			TEXT("partyhat"), TEXT("headphones"), TEXT("catears"), TEXT("horns"), TEXT("viking"), TEXT("halo")},
+			TEXT("partyhat"), TEXT("headphones"), TEXT("catears"), TEXT("horns"), TEXT("viking"), TEXT("halo"), TEXT("crown")},
 			{TEXT("None"), TEXT("Cap"), TEXT("Backwards cap"), TEXT("Visor"), TEXT("Headband"), TEXT("Beanie"), TEXT("Bucket hat"),
-			TEXT("Party hat"), TEXT("Headphones"), TEXT("Cat ears"), TEXT("Devil horns"), TEXT("Viking helmet"), TEXT("Halo")}},
+			TEXT("Party hat"), TEXT("Headphones"), TEXT("Cat ears"), TEXT("Devil horns"), TEXT("Viking helmet"), TEXT("Halo"), TEXT("Pickle King crown")}},
 		{TEXT("Headwear colour"), TEXT("headColor"), CLOTH, {}},
 		{TEXT("Top"), TEXT("top"), {TEXT("tee"), TEXT("polo"), TEXT("tank"), TEXT("long"), TEXT("hoodie"), TEXT("sweater"), TEXT("jersey"), TEXT("dress")},
 			{TEXT("Tee"), TEXT("Polo"), TEXT("Tank"), TEXT("Long sleeve"), TEXT("Hoodie"), TEXT("Sweater"), TEXT("Jersey"), TEXT("Dress")}},
@@ -773,6 +825,7 @@ bool Shown(const FDinkLook& L, int32 F)
 	if (F == TopDesign2) return !L.TopDesign.IsEmpty() && L.TopDesign != TEXT("gold");
 	if (F == BottomDesign2) return !L.BottomDesign.IsEmpty() && L.BottomDesign != TEXT("goldpipe");
 	if (F == SockDesign2) return !L.SockDesign.IsEmpty() && L.SockDesign != TEXT("goldpipe");
+	if (F == HeadColor) return L.Headwear != TEXT("crown");   // (the crown is always gold)
 	return true;
 }
 FString ItemId(int32 F, const FString& V)

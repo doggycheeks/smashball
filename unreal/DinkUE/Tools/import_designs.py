@@ -6,6 +6,9 @@
 #     position (PreSkinnedPosition through a vertex interpolator, turned back into the glTF metres / Y-up frame) like the browser's aRest.
 #   - Content/DinkRaw/garment_y.txt: "<mesh> <ymin> <ymax>" for every bottom / socks mesh, the bounds of its Shorts* /
 #     Socks_knit part (cosmetics.js applyGarmentDesign: the geometry's bounding box), from athlete.glb + bottoms.glb.
+#   - Content/DinkRaw/crown.txt: the Pickle King crown's centre, radius and point tips per hair style (the CosCrown node's
+#     extras 'pb' in cosmetics.glb, which cosmetics.js cosApply reads for the rank smoke / sparkles: rankfx.js), one line
+#     "<hair> cx cy cz r x y z x y z ..." in glTF metres (Y up) at the bind pose.
 # Run headless from unreal/DinkUE (import_assets.py runs it too):
 #   "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd" "$PWD/DinkUE.uproject" \
 #     -run=pythonscript -script="$PWD/Tools/import_designs.py" -unattended -nosplash -nullrhi -nosound
@@ -17,6 +20,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.normpath(os.path.join(HERE, '..', '..', 'assets', 'ue', 'models'))
 RAW = os.path.normpath(os.path.join(HERE, '..', 'Content', 'DinkRaw', 'garment_y.txt'))
+CROWN = os.path.normpath(os.path.join(HERE, '..', 'Content', 'DinkRaw', 'crown.txt'))
 LOGF = os.environ.get('DINK_LOG')
 
 
@@ -54,6 +58,27 @@ def garment_ranges():
     with open(RAW, 'w') as f:
         f.write('\n'.join(rows) + '\n')
     log('designs: %d garment ranges -> Content/DinkRaw/garment_y.txt' % len(rows))
+
+
+def crown_tips():
+    path = os.path.join(MODELS, 'cosmetics.glb')
+    d = open(path, 'rb').read()
+    jl = struct.unpack('<I', d[12:16])[0]
+    g = json.loads(d[20:20 + jl])
+    meta = None
+    for n in g['nodes']:
+        if n.get('name') == 'CosCrown' and 'pb' in (n.get('extras') or {}):
+            meta = json.loads(n['extras']['pb'])
+    if not meta:
+        log('designs: no CosCrown extras in ' + path)
+        return
+    rows = []
+    for hair, h in meta['hair'].items():
+        vals = list(h['c']) + [h['r']] + [x for t in h['tips'] for x in t]
+        rows.append(hair + ' ' + ' '.join('%.5f' % v for v in vals))
+    with open(CROWN, 'w') as f:
+        f.write('\n'.join(rows) + '\n')
+    log('designs: %d crown fits -> Content/DinkRaw/crown.txt' % len(rows))
 
 
 # models.js TOP_DESIGN_GLSL (helpers: HLSL can't declare functions in a Custom node, so they live in a struct) and
@@ -225,7 +250,7 @@ def material():
 
 
 def run():
-    for f in (garment_ranges, material):
+    for f in (garment_ranges, crown_tips, material):
         try:
             f()
         except Exception:

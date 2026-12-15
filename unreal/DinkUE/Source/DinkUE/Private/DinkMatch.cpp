@@ -689,6 +689,7 @@ void ADinkMatch::TitleAction(int32 A)
 	}
 	else if (A == DinkAct::PracGo) { ModeId = TEXT("practice"); SaveSettings(); StartMatch(); return; }
 	else if (A == DinkAct::Fps || A == DinkAct::Fps + 1) bShowFps = A == DinkAct::Fps + 1;
+	else if (A == DinkAct::RankFx || A == DinkAct::RankFx + 1) bRankFx = A == DinkAct::RankFx;
 	else if (A == DinkAct::News) { NewsOpen(); return; }
 	else if (A == DinkAct::NewsClose) { bNewsOpen = false; return; }
 	else if (A == DinkAct::Daily)
@@ -899,7 +900,7 @@ void ADinkMatch::SaveSettings() const
 	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\nprog.kocBest=%d\nprog.targetBest=%d\nprog.ranked=%s\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest, KocBest, TargetBest, *RankedJson);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	Txt += FString::Printf(TEXT("localDoubles=%d\n"), bLocalDoubles ? 1 : 0);
-	Txt += FString::Printf(TEXT("showFps=%d\nseenVersion=%s\n"), bShowFps ? 1 : 0, *SeenVersion);
+	Txt += FString::Printf(TEXT("showFps=%d\nseenVersion=%s\nrankFx=%d\n"), bShowFps ? 1 : 0, *SeenVersion, bRankFx ? 1 : 0);
 	Txt += TEXT("prog.items=") + FString::Join(Items.Array(), TEXT(",")) + TEXT("\n");
 	Txt += FString::Printf(TEXT("prog.dealsDay=%s\nprog.dealIds=%s\nprog.bought=%d\n"), *DealsDay, *FString::Join(DealIds, TEXT(",")), Bought);
 	FFileHelper::SaveStringToFile(Txt, *SettingsPath());
@@ -933,6 +934,7 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("prog.ranked")) RankedJson = V;
 		else if (K == TEXT("localDoubles")) bLocalDoubles = FCString::Atoi(*V) != 0;
 		else if (K == TEXT("showFps")) bShowFps = FCString::Atoi(*V) != 0;
+		else if (K == TEXT("rankFx")) bRankFx = FCString::Atoi(*V) != 0;
 		else if (K == TEXT("seenVersion")) SeenVersion = V;
 		else if (K == TEXT("prog.items")) { TArray<FString> A; V.ParseIntoArray(A, TEXT(",")); Items = TSet<FString>(A); }
 		else if (K == TEXT("prog.dealsDay")) DealsDay = V;
@@ -1063,6 +1065,18 @@ void ADinkMatch::StageShowOnly()
 	for (UPrimitiveComponent* P : Parts) StageCap->ShowOnlyComponent(P);
 }
 
+// rankfx.js PlayerRankFX.update for one athlete: its drawn paddle (dims x 0.97) and crown, DY metres lower (the stage
+// athlete stands STAGE_Y above the court; the effects there are relative to its feet)
+static void RankFxOf(FDinkCosFX& C, int32 Slot, FDinkAthlete& At, const FDinkLook& L, const pickle::PaddleDims& D, double Dt, double DY)
+{
+	FDinkCosFX::FRankPad Pad; FDinkCosFX::FRankCrown Cr;
+	const bool bPad = At.PaddleFrame(Pad.P, Pad.Xa, Pad.Tip, Pad.N);
+	Pad.A = D.a * 0.97; Pad.B = D.b * 0.97; Pad.P.Y -= DY;
+	const bool bCr = L.Headwear == TEXT("crown") && At.CrownPoints(Cr.C, Cr.Tips, Cr.R);
+	if (bCr) { Cr.C.Y -= DY; for (FVector3d& T : Cr.Tips) T.Y -= DY; }
+	C.RankAt(Slot, L.PaddleFinish, bPad ? &Pad : nullptr, bCr ? &Cr : nullptr, Dt);
+}
+
 void ADinkMatch::UpdateStage(float Dt)
 {
 	const bool Show = Phase == EDinkPhase::Title && (Screen == EDinkScreen::Home || Screen == EDinkScreen::Customize || Screen == EDinkScreen::Shop) && Preview.IsValid() && StageCap;
@@ -1108,6 +1122,7 @@ void ADinkMatch::UpdateStage(float Dt)
 		FDinkCosFX& C = FX->Cos;
 		C.SetOffset(U({0, STAGE_Y, 0}));
 		if (FDinkCosFX::HasAura(L.Aura)) C.AuraAt(4, L.Aura, 0, 0, AURA_HIGH, Dt, Graphics == 2); else C.AuraHide(4);
+		if (RankFxOn() && FDinkCosFX::HasRankFx(L.PaddleFinish, L.Headwear)) RankFxOf(C, 4, *Preview, L, PA.dims, Dt, STAGE_Y); else C.RankHide(4);
 		const bool bTryFx = bTrying && (TryF == DinkCust::BallTrail || TryF == DinkCust::WinFx || TryF == DinkCust::WalkFx);
 		const bool bShowcase = (Screen == EDinkScreen::Customize && CustCategory == DinkCust::FxCategory()) || (Screen == EDinkScreen::Shop && bTryFx);
 		int32 Kind = -1;   // 0 trail, 1 point win, 2 walkout
@@ -1480,6 +1495,12 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 		rig::Ctx Ctx; Ctx.state = stateName(Match.state); Ctx.live = Match.state == MState::Rally; Ctx.server = Match.serverIdx;
 		if (RepOn()) { Ctx.state = "rally"; Ctx.live = true; }
 		for (int I = 0; I < Athletes.Num() && I < (int)Sim.players.size(); I++) Athletes[I]->Pose(Sim.players[I], Tr, Bp, Dt, Ctx);
+		if (FX) for (int I = 0; I < 4; I++)   // world.js poseAthlete: Visual.fx[i].update (rank smoke / sparkles)
+		{
+			if (RankFxOn() && I < Athletes.Num() && I < (int)Sim.players.size() && Looks.IsValidIndex(I) && FDinkCosFX::HasRankFx(Looks[I].PaddleFinish, Looks[I].Headwear))
+				RankFxOf(FX->Cos, I, *Athletes[I], Looks[I], Sim.players[I].dims, Dt, 0);
+			else FX->Cos.RankHide(I);
+		}
 	}
 	else
 	for (int I = 0; I < Sim.players.size() && I < PlayerVis.Num(); I++)
@@ -1742,6 +1763,7 @@ void ADinkMatch::ApplyBallLook()
 bool ADinkMatch::Owns(int32 F, const FString& V) const
 {
 	if (F == DinkCust::PaddleFinish) return DinkCust::FinishRank(V) <= PeakRank();       // ranking.js rankPaddleOpen
+	if (F == DinkCust::Headwear && V == TEXT("crown")) return WasKing();                 // menu.js: S.prof.wasKing
 	if (F == DinkCust::PaddlePattern && DinkCust::PatternLevel(V) > 0) return levelOf(Xp).level >= DinkCust::PatternLevel(V);   // menu.js: lv >= need
 	const FString Id = DinkCust::ItemId(F, V); return DinkCust::IsFree(Id) || Items.Contains(Id);
 }
@@ -1751,7 +1773,14 @@ FString ADinkMatch::LockReason(int32 F, const FString& V) const
 	static const TCHAR* Rank[] = {TEXT("Bronze"), TEXT("Silver"), TEXT("Gold"), TEXT("Platinum"), TEXT("Diamond"), TEXT("Ruby"), TEXT("Champion")};
 	if (F == DinkCust::PaddleFinish) return FString::Printf(TEXT("reach %s in ranked to unlock it"), Rank[FMath::Clamp(DinkCust::FinishRank(V), 0, 6)]);
 	if (F == DinkCust::PaddlePattern && DinkCust::PatternLevel(V) > 0) return FString::Printf(TEXT("reach level %d to unlock it"), DinkCust::PatternLevel(V));
+	if (F == DinkCust::Headwear && V == TEXT("crown")) return TEXT("become the Pickle King in ranked to unlock it");
 	return TEXT("get it from the Shop or ranked packs");
+}
+
+bool ADinkMatch::WasKing() const
+{
+	bool bOk = false; const Json P = Json::parse(TCHAR_TO_UTF8(*RankedJson), &bOk);
+	return bOk && P.isObj() && P["wasKing"].truthy();
 }
 
 int32 ADinkMatch::PeakRank() const

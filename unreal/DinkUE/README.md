@@ -98,6 +98,13 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   each map's ambience loop), hit sparks and the landing marker (main.js: the next bounce of the ball in flight), and
   the players' cosmetic effects through `DinkCosFX.cpp`: the last hitter's ball trail, the winners' point-win effects
   (like the website, a player without one plays nothing), auras (the height limit from PickleGame aura.h).
+- `DinkRankFX.cpp` (part of `FDinkCosFX`): src/render/rankfx.js - smoke wisps (chains of smoke points drawn as skinny
+  camera-facing ribbons with the particle engine's one-frame quads), puffs, sparkles and glints for a paddle with a rank
+  finish and the Pickle King crown (headwear 'crown': CosCrown from cosmetics.glb, its centre / point tips per hair style
+  from `Content/DinkRaw/crown.txt`, written by `Tools/import_designs.py` from the node's extras). `FDinkAthlete` keeps
+  the drawn paddle frame (`PaddleFrame`) and turns the crown points through the head bone (`CrownPoints`); DinkMatch
+  feeds them per player and for the lobby stage (slot 4). Settings -> Rank effects (`rankFx` in DinkSettings.txt);
+  never on Low. Test: `"-dinklook=paddleFinish:gold+headwear:crown"`.
 - `DinkParticles.cpp` = src/render/particles.js: camera-facing quads on two instanced meshes (`M_Particle` additive,
   `M_ParticleAlpha` normal; per-instance custom data = atlas cell + colour + alpha), billboarded on the CPU each frame
   for the camera that films them (the match camera; split screen: P1's). `DinkCosFX.cpp` = fx.js's trails / point-win /
