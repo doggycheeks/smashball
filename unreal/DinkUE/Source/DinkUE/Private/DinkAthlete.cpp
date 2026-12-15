@@ -17,6 +17,8 @@ namespace
 {
 using namespace DinkColor;
 const TCHAR* const ATH = TEXT("/Game/Dink/Chars/Athlete/athlete/SkeletalMeshes/");
+const TCHAR* const BOTTOMS = TEXT("/Game/Dink/Chars/Bottoms/bottoms/SkeletalMeshes/");
+const TCHAR* const SHOES = TEXT("/Game/Dink/Chars/Shoes/shoes/SkeletalMeshes/");
 const TCHAR* const COS = TEXT("/Game/Dink/Chars/Cosmetics/cosmetics/SkeletalMeshes/");
 const TCHAR* const COSFIT = TEXT("/Game/Dink/Chars/CosmeticsFit/cosmetics_fit/SkeletalMeshes/");
 const TCHAR* const PAD = TEXT("/Game/Dink/Props/Paddles/paddles/StaticMeshes/");
@@ -70,6 +72,37 @@ void Tint(UMeshComponent* C, const TMap<FString, FLinearColor>& Colors, const TA
 		C->SetMaterial(I, MI);
 	}
 }
+}
+
+// models.js setLook's shoe pass: every part matte (roughness 1, no metal) unless the finish makes the upper / accent
+// metallic (0.85 / 0.3) or patent (gloss 0.13); laces in the lace colour; the runner's heel panel (Shirt_stripe) takes the
+// accent; Glow lights the accent / laces / heel panel in their own colour (x 0.75)
+static void ShoeFinish(USkeletalMeshComponent* C, const FDinkLook& Look, const FLinearColor& Accent, bool bRunner, UObject* Outer)
+{
+	USkeletalMesh* M = Cast<USkeletalMesh>(C->GetSkinnedAsset());
+	if (!M) return;
+	const FString& Fin = Look.ShoeFinish;
+	const TArray<FSkeletalMaterial>& Mats = M->GetMaterials();
+	for (int32 I = 0; I < Mats.Num(); I++)
+	{
+		const FString N = Mats[I].MaterialSlotName.ToString();
+		const bool Stripe = bRunner && N == TEXT("Shirt_stripe"), Body = N.StartsWith(TEXT("Shoes")) || N.StartsWith(TEXT("ShoeAccent")) || Stripe;
+		const bool Lace = N.StartsWith(TEXT("Strings")), Glow = Fin == TEXT("glow") && (N.StartsWith(TEXT("ShoeAccent")) || Lace || Stripe);
+		UMaterialInstanceDynamic* MI = Cast<UMaterialInstanceDynamic>(C->GetMaterial(I));
+		if (!MI) MI = UMaterialInstanceDynamic::Create(C->GetMaterial(I), Outer);
+		if (!MI) continue;
+		MI->SetScalarParameterValue(TEXT("MetallicFactor"), Body && Fin == TEXT("metal") ? 0.85f : 0.f);
+		MI->SetScalarParameterValue(TEXT("RoughnessFactor"), Body && Fin == TEXT("metal") ? 0.3f : Body && Fin == TEXT("patent") ? 0.13f : 1.f);
+		if (Stripe) MI->SetVectorParameterValue(TEXT("BaseColorFactor"), Accent);
+		if (Lace) MI->SetVectorParameterValue(TEXT("BaseColorFactor"), Lin(Look.ShoeLaces.IsEmpty() ? FString(TEXT("#f4f4f4")) : Look.ShoeLaces));
+		if (Glow)
+		{
+			FLinearColor Col = Accent;
+			MI->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColorFactor")), Col);
+			MI->SetVectorParameterValue(TEXT("EmissiveFactor"), Col * 0.75f);
+		}
+		C->SetMaterial(I, MI);
+	}
 }
 
 // cosmetics.js applyGarmentDesign: a bottom's / the socks' lowest and highest bind-pose height (glTF metres), from
@@ -220,6 +253,7 @@ FDinkLook FDinkLook::FromJson(const FDinkJsonRef& R)
 	Str("paddlePattern", L.PaddlePattern); Str("paddlePatColor", L.PatColor); Str("paddleFinish", L.PaddleFinish); Str("edgeColor", L.EdgeColor);
 	Str("topDesign", L.TopDesign); Str("topDesign2", L.TopDesign2); Str("bottomDesign", L.BottomDesign); Str("bottomDesign2", L.BottomDesign2);
 	Str("sockDesign", L.SockDesign); Str("sockDesign2", L.SockDesign2);
+	Str("shoes", L.ShoeModel); Str("shoeAccent", L.ShoeAccent); Str("shoeSole", L.ShoeSole); Str("shoeLaces", L.ShoeLaces); Str("shoeFinish", L.ShoeFinish);
 	return L;
 }
 
@@ -313,8 +347,10 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 	Colors.Add(TEXT("Headwear"), Lin(Look.HeadColor));
 	Colors.Add(TEXT("Wristband"), Lin(Look.HeadColor));
 	Colors.Add(TEXT("Socks"), Lin(TEXT("#f4f4f4")));
-	Colors.Add(TEXT("ShoeSole"), Lin(TEXT("#fafafa")));
-	Colors.Add(TEXT("ShoeAccent"), Lin(Look.Shirt));
+	Colors.Add(TEXT("ShoeSole"), Lin(Look.ShoeSole.IsEmpty() ? FString(TEXT("#fafafa")) : Look.ShoeSole));
+	const FLinearColor Accent = Lin(Look.ShoeAccent.IsEmpty() ? Look.Shirt : Look.ShoeAccent);
+	Colors.Add(TEXT("ShoeAccent"), Accent);
+	Colors.Add(TEXT("ShoeLining"), Lin(Look.ShoeColor) * 0.3f);
 	Colors.Add(TEXT("TrimTop"), TrimColor(Look.Shirt));
 	Colors.Add(TEXT("TrimBottom"), TrimColor(Look.Shorts));
 	Colors.Add(TEXT("Lips"), LerpC(Skin, Lin(TEXT("#9e3f3a")), 0.38f) * 0.92f);
@@ -338,14 +374,23 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 		{ if (const FString* S = Map.Find(V)) if (!S->IsEmpty()) { Parts.Add(*S); if (Out) *Out = *S; } };
 	Pick(Look.Top, {{TEXT("tee"), TEXT("Shirt_tee")}, {TEXT("polo"), TEXT("Polo")}, {TEXT("tank"), TEXT("Shirt_tank")}, {TEXT("dress"), TEXT("Dress")},
 		{TEXT("long"), TEXT("Shirt_long")}, {TEXT("hoodie"), TEXT("Hoodie")}, {TEXT("sweater"), TEXT("Sweater")}, {TEXT("jersey"), TEXT("Jersey")}}, &TopName);
-	Pick(Look.Bottom, {{TEXT("shorts"), TEXT("Shorts")}, {TEXT("skort"), TEXT("Skort")}, {TEXT("bball"), TEXT("Shorts_bball")},
-		{TEXT("sweats"), TEXT("Sweatpants")}, {TEXT("joggers"), TEXT("Joggers")}}, &BottomName);
+	// (models.js setLook: under a dress the skort is drawn as the tight shorts; v2.11 bottoms.glb's bike / board / capris /
+	// leggings / track pants)
+	Pick(Look.Bottom == TEXT("skort") && Look.Top == TEXT("dress") ? FString(TEXT("shorts")) : Look.Bottom,
+		{{TEXT("shorts"), TEXT("Shorts")}, {TEXT("skort"), TEXT("Skort")}, {TEXT("bball"), TEXT("Shorts_bball")},
+		{TEXT("sweats"), TEXT("Sweatpants")}, {TEXT("joggers"), TEXT("Joggers")}, {TEXT("bike"), TEXT("Shorts_bike")}, {TEXT("board"), TEXT("Shorts_board")},
+		{TEXT("capris"), TEXT("Capris")}, {TEXT("leggings"), TEXT("Leggings")}, {TEXT("track"), TEXT("Trackpants")}}, &BottomName);
 	Pick(Look.Hair, {{TEXT("short"), TEXT("Hair_short")}, {TEXT("buzz"), TEXT("Hair_buzz")}, {TEXT("ponytail"), TEXT("Hair_ponytail")},
 		{TEXT("bun"), TEXT("Hair_bun")}, {TEXT("long"), TEXT("Hair_long")},
 		{TEXT("afro"), TEXT("Hair_buzz")}, {TEXT("curls"), TEXT("Hair_buzz")}, {TEXT("mohawk"), TEXT("Hair_buzz")}, {TEXT("spiky"), TEXT("Hair_short")}});
 	Pick(Look.Headwear, {{TEXT("hat"), TEXT("Hat")}, {TEXT("headband"), TEXT("Headband")}, {TEXT("visor"), TEXT("Visor")},
 		{TEXT("beanie"), TEXT("Beanie")}, {TEXT("bucket"), TEXT("Bucket")}, {TEXT("skimask"), TEXT("SkiMask")}, {TEXT("backcap"), TEXT("Hat")}});
-	Parts.Add(TEXT("Shoes"));
+	// shoes (models.js OUTFIT_MESHES.shoes: court / runner in athlete.glb, the rest from shoes.glb)
+	FString ShoeName = TEXT("Shoes");
+	Pick(Look.ShoeModel, {{TEXT("court"), TEXT("Shoes")}, {TEXT("runner"), TEXT("Shoes_runner")}, {TEXT("hightop"), TEXT("Shoes_hightop")},
+		{TEXT("skate"), TEXT("Shoes_skate")}, {TEXT("procourt"), TEXT("Shoes_procourt")}, {TEXT("slipon"), TEXT("Shoes_slipon")}, {TEXT("chunky"), TEXT("Shoes_chunky")},
+		{TEXT("retro"), TEXT("Shoes_retro")}, {TEXT("knit"), TEXT("Shoes_knit")}, {TEXT("strap"), TEXT("Shoes_strap")}}, &ShoeName);
+	if (!Parts.Contains(ShoeName)) Parts.Add(ShoeName);
 	// athlete.glb extras (models.js OUTFIT_MESHES glasses / wristbands / sleeve / knees)
 	if (Look.Glasses == TEXT("on")) Parts.Add(TEXT("Sunglasses"));
 	if (Look.Wristbands == TEXT("on")) Parts.Add(TEXT("Wristbands"));
@@ -366,12 +411,23 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 		Wear.Add(C);
 		return C;
 	};
-	for (const FString& Name : Parts)
+	auto LoadPart = [](const FString& Name) -> USkeletalMesh*
+	{   // athlete.glb, then bottoms.glb / shoes.glb (models.js attachBottom / attachShoe)
+		for (const TCHAR* Dir : {ATH, BOTTOMS, SHOES})
+			if (USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, *(FString(Dir) + Name + TEXT(".") + Name), nullptr, LOAD_Quiet | LOAD_NoWarn)) return M;
+		return nullptr;
+	};
+	for (int32 Pn = 0; Pn < Parts.Num(); Pn++)
 	{
-		USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, *(FString(ATH) + Name + TEXT(".") + Name));
+		FString Name = Parts[Pn];
+		USkeletalMesh* M = LoadPart(Name);
+		// (if shoes.glb / bottoms.glb are missing, wear the court shoes / shorts: the body has nothing under them)
+		if (!M && Name == ShoeName && Name != TEXT("Shoes")) { Name = ShoeName = TEXT("Shoes"); M = LoadPart(Name); }
+		if (!M && Name == BottomName && Name != TEXT("Shorts")) { Name = BottomName = TEXT("Shorts"); M = LoadPart(Name); }
 		if (!M) { UE_LOG(LogTemp, Warning, TEXT("DINK athlete: no mesh %s"), *Name); continue; }
 		USkeletalMeshComponent* C = AddPart(M);
 		if (Name == TEXT("Sunglasses")) C->SetCastShadow(false);
+		if (Name == ShoeName) ShoeFinish(C, Look, Accent, Name == TEXT("Shoes_runner"), Owner);
 		// designs (models.js setLook: topDesign on the top's Shirt_* parts, bottomDesign on the bottom's Shorts* part,
 		// sockDesign on Socks_knit; the colour '' = the design's own or a contrast of the garment colour)
 		FString Def;
@@ -599,10 +655,12 @@ static const TArray<FDef>& Defs()
 		{TEXT("Top"), TEXT("top"), {TEXT("tee"), TEXT("polo"), TEXT("tank"), TEXT("long"), TEXT("hoodie"), TEXT("sweater"), TEXT("jersey"), TEXT("dress")},
 			{TEXT("Tee"), TEXT("Polo"), TEXT("Tank"), TEXT("Long sleeve"), TEXT("Hoodie"), TEXT("Sweater"), TEXT("Jersey"), TEXT("Dress")}},
 		{TEXT("Top colour"), TEXT("shirt"), CLOTH, {}},
-		{TEXT("Bottom"), TEXT("bottom"), {TEXT("shorts"), TEXT("skort"), TEXT("bball"), TEXT("sweats"), TEXT("joggers")},
-			{TEXT("Shorts"), TEXT("Skort"), TEXT("Basketball"), TEXT("Sweatpants"), TEXT("Joggers")}},
+		{TEXT("Bottom"), TEXT("bottom"), {TEXT("shorts"), TEXT("skort"), TEXT("bball"), TEXT("sweats"), TEXT("joggers"), TEXT("bike"), TEXT("board"),
+			TEXT("capris"), TEXT("leggings"), TEXT("track")},
+			{TEXT("Shorts"), TEXT("Skort"), TEXT("Basketball"), TEXT("Sweatpants"), TEXT("Joggers"), TEXT("Bike shorts"), TEXT("Board shorts"),
+			TEXT("Capris"), TEXT("Leggings"), TEXT("Track pants")}},
 		{TEXT("Bottom colour"), TEXT("shorts"), CLOTH, {}},
-		{TEXT("Shoe colour"), TEXT("shoeColor"), CLOTH, {}},
+		{TEXT("Upper colour"), TEXT("shoeColor"), CLOTH, {}},
 		{TEXT("Paddle shape"), TEXT("paddleShape"), {TEXT("round"), TEXT("elongated"), TEXT("wide")}, {TEXT("Standard"), TEXT("Elongated"), TEXT("Wide body")}},
 		{TEXT("Paddle colour"), TEXT("paddleColor"), CLOTH, {}},
 		{TEXT("Grip colour"), TEXT("gripColor"), CLOTH, {}},
@@ -653,7 +711,16 @@ static const TArray<FDef>& Defs()
 		{TEXT("Bottom design"), TEXT("bottomDesign"), BottomDesignIds(), BottomDesignNames()},
 		{TEXT("Bottom design colour"), TEXT("bottomDesign2"), CLOTH, {}},
 		{TEXT("Socks design"), TEXT("sockDesign"), BottomDesignIds(), BottomDesignNames()},
-		{TEXT("Socks design colour"), TEXT("sockDesign2"), CLOTH, {}}};
+		{TEXT("Socks design colour"), TEXT("sockDesign2"), CLOTH, {}},
+		// shoes (models.js SHOE_MODELS / SHOE_FINISHES, menu.js Shoes)
+		{TEXT("Shoes"), TEXT("shoes"), {TEXT("court"), TEXT("runner"), TEXT("hightop"), TEXT("skate"), TEXT("procourt"), TEXT("slipon"), TEXT("chunky"),
+			TEXT("retro"), TEXT("knit"), TEXT("strap")},
+			{TEXT("Court"), TEXT("Runner"), TEXT("Hi-Top"), TEXT("Skate"), TEXT("Pro Court"), TEXT("Slip-On"), TEXT("Chunky Trainer"), TEXT("Retro Runner"),
+			TEXT("Knit"), TEXT("Strap Court")}},
+		{TEXT("Accent"), TEXT("shoeAccent"), CLOTH, {}},
+		{TEXT("Sole"), TEXT("shoeSole"), CLOTH, {}},
+		{TEXT("Laces"), TEXT("shoeLaces"), CLOTH, {}},
+		{TEXT("Shoe finish"), TEXT("shoeFinish"), {TEXT(""), TEXT("patent"), TEXT("metal"), TEXT("glow")}, {TEXT("Standard"), TEXT("Patent"), TEXT("Metallic"), TEXT("Glow")}}};
 	return D;
 }
 const TArray<FString>& Categories()
@@ -670,7 +737,7 @@ TArray<int32> FieldsOf(int32 C)
 	case 1: return {Hair, HairColor};
 	case 2: return {Headwear, HeadColor};
 	case 3: return {Top, Shirt, TopDesign, TopDesign2, Bottom, Shorts, BottomDesign, BottomDesign2, SockDesign, SockDesign2};
-	case 4: return {Shoes};
+	case 4: return {ShoeModel, Shoes, ShoeAccent, ShoeSole, ShoeLaces, ShoeFinish};
 	case 5: return {Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees};
 	case 6: return {PaddleShape, PaddleColor, PaddleFinish, PaddlePattern, PatColor, Grip, EdgeColor};   // (menu.js Paddle's order)
 	case 7: return {BallColor, BallSkin};
@@ -699,7 +766,8 @@ int32 FinishRank(const FString& V)
 {
 	return V == TEXT("gold") ? 2 : V == TEXT("platinum") ? 3 : V == TEXT("diamond") ? 4 : V == TEXT("ruby") ? 5 : V == TEXT("champion") ? 6 : 0;
 }
-bool AutoColor(int32 F) { return F == PatColor || F == EdgeColor || F == TopDesign2 || F == BottomDesign2 || F == SockDesign2; }
+bool AutoColor(int32 F) { return F == PatColor || F == EdgeColor || F == TopDesign2 || F == BottomDesign2 || F == SockDesign2
+	|| F == ShoeAccent || F == ShoeSole || F == ShoeLaces; }
 bool Shown(const FDinkLook& L, int32 F)
 {
 	if (F == TopDesign2) return !L.TopDesign.IsEmpty() && L.TopDesign != TEXT("gold");
@@ -727,6 +795,8 @@ FString ItemId(int32 F, const FString& V)
 	case BallSkin: return TEXT("ball:") + V;
 	case TopDesign: return TEXT("design:") + V;
 	case BottomDesign: case SockDesign: return TEXT("bdesign:") + V;
+	case ShoeModel: return TEXT("shoes:") + V;
+	case ShoeFinish: return TEXT("finish:") + V;
 	default: return FString();
 	}
 }
@@ -739,7 +809,8 @@ bool IsFree(const FString& Id)
 		TEXT("paddle:marble"), TEXT("paddle:pixelp"), TEXT("ball:"), TEXT("ball:twotone"), TEXT("ball:stripe"),
 		TEXT("design:"), TEXT("design:hoops"), TEXT("design:pinstripes"), TEXT("design:sash"), TEXT("design:split"), TEXT("design:sleeves"),
 		TEXT("design:panels"), TEXT("design:chevron"), TEXT("design:gradient"),
-		TEXT("bdesign:"), TEXT("bdesign:stripe"), TEXT("bdesign:triple"), TEXT("bdesign:piping"), TEXT("bdesign:block"), TEXT("bdesign:twotone"), TEXT("bdesign:cuffs")};
+		TEXT("bdesign:"), TEXT("bdesign:stripe"), TEXT("bdesign:triple"), TEXT("bdesign:piping"), TEXT("bdesign:block"), TEXT("bdesign:twotone"), TEXT("bdesign:cuffs"),
+		TEXT("shoes:court"), TEXT("shoes:runner"), TEXT("shoes:hightop"), TEXT("shoes:skate"), TEXT("finish:")};
 	return Id.IsEmpty() || Free.Contains(Id);
 }
 FString SigName(const FString& Id) { const int32 I = Values(Signature).IndexOfByKey(Id); return Label(Signature, FMath::Max(0, I)); }
@@ -766,7 +837,9 @@ static FString* Field(FDinkLook& L, int32 F)
 	case PaddlePattern: return &L.PaddlePattern; case PatColor: return &L.PatColor; case PaddleFinish: return &L.PaddleFinish;
 	case EdgeColor: return &L.EdgeColor; case BallColor: return &L.BallColor; case BallSkin: return &L.BallSkin;
 	case TopDesign: return &L.TopDesign; case TopDesign2: return &L.TopDesign2; case BottomDesign: return &L.BottomDesign;
-	case BottomDesign2: return &L.BottomDesign2; case SockDesign: return &L.SockDesign; case SockDesign2: return &L.SockDesign2; default: return nullptr;
+	case BottomDesign2: return &L.BottomDesign2; case SockDesign: return &L.SockDesign; case SockDesign2: return &L.SockDesign2;
+	case ShoeModel: return &L.ShoeModel; case ShoeAccent: return &L.ShoeAccent; case ShoeSole: return &L.ShoeSole; case ShoeLaces: return &L.ShoeLaces;
+	case ShoeFinish: return &L.ShoeFinish; default: return nullptr;
 	}
 }
 FString Get(const FDinkLook& L, int32 F)
