@@ -7,6 +7,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
+#include "Engine/Texture.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -71,6 +72,54 @@ void Tint(UMeshComponent* C, const TMap<FString, FLinearColor>& Colors, const TA
 }
 }
 
+// models.js PADDLE_FINISH: the rank reward faces (their pictures: unreal/tools/make_paddle_textures.py fin_<id>)
+struct FDinkFinish { FString Edge; float Metal, Rough; };
+static const FDinkFinish* DinkFinish(const FString& Id)
+{
+	static const TMap<FString, FDinkFinish> F = {
+		{TEXT("gold"), {TEXT("#7a5a10"), 0.95f, 0.26f}}, {TEXT("platinum"), {TEXT("#9aa3ad"), 1.0f, 0.2f}},
+		{TEXT("diamond"), {TEXT("#cfe9ff"), 0.35f, 0.06f}}, {TEXT("ruby"), {TEXT("#f4c542"), 0.3f, 0.08f}},
+		{TEXT("champion"), {TEXT("#f4c542"), 0.55f, 0.22f}}};
+	return F.Find(Id);
+}
+
+// makePaddleModel's face: a rank finish (its own picture, metal / gloss) or the pattern painted in the paddle colour and
+// the pattern colour (paddlePatternTex). M_PaddleFace rebuilds the pattern from three baked layers: sRGB = F + W.r x base +
+// W.g x acc + W.b x c2 (make_paddle_textures.py), so the colours go in as sRGB numbers.
+static UMaterialInstanceDynamic* PaddleFace(const FDinkLook& Look, UObject* Outer)
+{
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_PaddleFace.M_PaddleFace"));
+	if (!Base) return nullptr;
+	auto Tex = [](const FString& N) { return LoadObject<UTexture>(nullptr, *(TEXT("/Game/Dink/Paddle/") + N + TEXT(".") + N)); };
+	auto Srgb = [](const FLinearColor& L) { const FColor C = L.ToFColorSRGB(); return FLinearColor(C.R / 255.f, C.G / 255.f, C.B / 255.f); };
+	UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(Base, Outer);
+	if (const FDinkFinish* Fin = DinkFinish(Look.PaddleFinish))
+	{
+		UTexture* F = Tex(TEXT("fin_") + Look.PaddleFinish);
+		UTexture* Black = LoadObject<UTexture>(nullptr, TEXT("/Engine/EngineResources/Black.Black"));
+		if (F && Black)
+		{
+			MI->SetTextureParameterValue(TEXT("TexF"), F); MI->SetTextureParameterValue(TEXT("TexW"), Black);
+			MI->SetScalarParameterValue(TEXT("Metallic"), Fin->Metal); MI->SetScalarParameterValue(TEXT("Roughness"), Fin->Rough);
+			return MI;
+		}
+	}
+	const FString Pat = Look.PaddlePattern.IsEmpty() ? FString(TEXT("carbon")) : Look.PaddlePattern;
+	UTexture* F = Tex(TEXT("pat_") + Pat + TEXT("_f")); UTexture* W = Tex(TEXT("pat_") + Pat + TEXT("_w"));
+	if (!F || !W) { F = Tex(TEXT("pat_carbon_f")); W = Tex(TEXT("pat_carbon_w")); }
+	if (F && W) { MI->SetTextureParameterValue(TEXT("TexF"), F); MI->SetTextureParameterValue(TEXT("TexW"), W); }
+	const FLinearColor BaseL = Lin(Look.PaddleColor);
+	FLinearColor AccL = Look.PatColor.IsEmpty() ? TrimColor(Look.PaddleColor) : Lin(Look.PatColor);
+	if (Pat == TEXT("circuit") && Srgb(AccL).Equals(Srgb(BaseL), 0.5f / 255)) AccL = Lin(TEXT("#3dffa8"));   // (acc === base: its own green)
+	MI->SetVectorParameterValue(TEXT("Base"), Srgb(BaseL));
+	// topo blends THREE.Color(acc).r etc. (linear numbers) into the canvas as if they were sRGB
+	MI->SetVectorParameterValue(TEXT("Acc"), Pat == TEXT("topo") ? FLinearColor(AccL.R, AccL.G, AccL.B) : Srgb(AccL));
+	// camo's third colour: new THREE.Color(base).lerp(acc, 0.5).multiplyScalar(0.7), as a hex string
+	MI->SetVectorParameterValue(TEXT("C2"), Srgb(LerpC(BaseL, AccL, 0.5f) * 0.7f));
+	MI->SetScalarParameterValue(TEXT("Metallic"), 0.f); MI->SetScalarParameterValue(TEXT("Roughness"), 0.5f);
+	return MI;
+}
+
 FDinkLook FDinkLook::Player()
 {
 	FDinkLook L;
@@ -111,6 +160,7 @@ FDinkLook FDinkLook::FromJson(const FDinkJsonRef& R)
 	Str("glasses", L.Glasses); Str("chain", L.Chain); Str("ears", L.Ears); Str("watch", L.Watch);
 	Str("ballTrail", L.BallTrail); Str("winFx", L.WinFx); Str("walkFx", L.WalkFx); Str("aura", L.Aura);
 	Str("wristbands", L.Wristbands); Str("sleeve", L.Sleeve); Str("knees", L.Knees);
+	Str("paddlePattern", L.PaddlePattern); Str("paddlePatColor", L.PatColor); Str("paddleFinish", L.PaddleFinish); Str("edgeColor", L.EdgeColor);
 	return L;
 }
 
@@ -128,6 +178,7 @@ void FDinkAthlete::Parts(TArray<UPrimitiveComponent*>& Out) const
 void FDinkAthlete::SetShown(bool bShow)
 {
 	for (UActorComponent* C : Made) if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C)) P->SetVisibility(bShow);
+	if (Show && (!bShow || !bShowOn)) Show->SetVisibility(false, true);   // (the showcase paddle only while ShowPaddle wants it)
 }
 
 pickle::Look FDinkLook::Sim() const
@@ -310,14 +361,23 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 		}
 	}
 
-	// the paddle (models.js makePaddleModel: no decal, accent only on the collar)
-	Paddle = NewObject<USceneComponent>(Owner);
+	// the paddle (models.js makePaddleModel: no decal, accent only on the collar), and a second one for the lobby stage's
+	// showcase (ShowPaddle: face-on to the camera on Customize -> Paddle / a paddle tried on in the Shop)
+	Paddle = MakePaddle(Owner, Parent, Look);
+	Show = MakePaddle(Owner, Parent, Look);
+	if (Show) Show->SetVisibility(false, true);
+	return true;
+}
+
+USceneComponent* FDinkAthlete::MakePaddle(AActor* Owner, USceneComponent* Parent, const FDinkLook& Look)
+{
+	USceneComponent* Paddle = NewObject<USceneComponent>(Owner);
 	Paddle->SetMobility(EComponentMobility::Movable);
 	Paddle->RegisterComponent();
 	Paddle->AttachToComponent(Parent, FAttachmentTransformRules::KeepWorldTransform);
 	Owner->AddInstanceComponent(Paddle); Made.Add(Paddle);
+	const FDinkFinish* Fin = DinkFinish(Look.PaddleFinish);
 	TMap<FString, FLinearColor> PadCol;
-	PadCol.Add(TEXT("PaddleFace"), Lin(Look.PaddleColor));
 	PadCol.Add(TEXT("PaddleGrip"), Lin(Look.GripColor));
 	PadCol.Add(TEXT("PaddleAccent"), TrimColor(Look.PaddleColor));
 	for (const TCHAR* Part : {TEXT("face"), TEXT("guard"), TEXT("throat"), TEXT("grip"), TEXT("collar"), TEXT("cap")})
@@ -335,14 +395,38 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 		TArray<FName> Slots; for (const FStaticMaterial& S : M->GetStaticMaterials()) Slots.Add(S.MaterialSlotName);
 		// (Tint keys on the part before '_': the paddle's material names have none, so map them whole)
 		for (int32 I = 0; I < Slots.Num(); I++)
-			if (const FLinearColor* Col = PadCol.Find(Slots[I].ToString()))
-				if (UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(C->GetMaterial(I), Owner))
+		{
+			const FString Slot = Slots[I].ToString();
+			if (Slot == TEXT("PaddleFace")) { if (UMaterialInstanceDynamic* MI = PaddleFace(Look, Owner)) { C->SetMaterial(I, MI); continue; } }
+			const bool Edge = Slot == TEXT("PaddleGuard") || Slot == TEXT("PaddleCap");
+			const FLinearColor* Col = PadCol.Find(Slot);
+			if (!Col && !(Edge && (Fin || !Look.EdgeColor.IsEmpty()))) continue;
+			if (UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(C->GetMaterial(I), Owner))
+			{
+				if (Edge && Fin)   // a rank finish's edge: its colour, metallic (makePaddleModel)
 				{
-					MI->SetVectorParameterValue(TEXT("BaseColorFactor"), *Col);
-					C->SetMaterial(I, MI);
+					MI->SetVectorParameterValue(TEXT("BaseColorFactor"), Lin(Fin->Edge));
+					MI->SetScalarParameterValue(TEXT("MetallicFactor"), 0.85f); MI->SetScalarParameterValue(TEXT("RoughnessFactor"), 0.3f);
 				}
+				else if (Edge) MI->SetVectorParameterValue(TEXT("BaseColorFactor"), Lin(Look.EdgeColor));   // v2.10 edge guard colour
+				else MI->SetVectorParameterValue(TEXT("BaseColorFactor"), *Col);
+				C->SetMaterial(I, MI);
+			}
+		}
 	}
-	return true;
+	return Paddle;
+}
+
+void FDinkAthlete::ShowPaddle(bool bOn, const FVector3d& P, double Yaw)
+{
+	if (!Show) return;
+	if (bShowOn != bOn) { bShowOn = bOn; Show->SetVisibility(bOn, true); }
+	if (!bOn) return;
+	// the paddle frame (world.js applyPose: +X across, +Y tip, +Z face normal) turned by Yaw from facing -z (the stage camera)
+	const double C = FMath::Cos(Yaw), S = FMath::Sin(Yaw);
+	const rig::V N(-S, 0, -C), Up(0, 1, 0), X(-C, 0, S);   // X x Up = N: a proper rotation
+	const rig::M4 Pm = rig::compose(rig::V(P.X, P.Y, P.Z), rig::fromBasis(X, Up, N), rig::V(Height, Height, Height));
+	Show->SetWorldTransform(FTransform(GStaticInv * ToF(Pm) * GameToWorld()));
 }
 
 void FDinkAthlete::Pose(const pickle::Athlete& A, double T, const pickle::V3& Ball, double Dt, const rig::Ctx& Ctx)
@@ -432,12 +516,31 @@ static const TArray<FDef>& Defs()
 		{TEXT("Walkout effect"), TEXT("walkFx"), {TEXT(""), TEXT("smoke"), TEXT("sparkles"), TEXT("flames"), TEXT("aura"), TEXT("storm"), TEXT("petals"), TEXT("ice"), TEXT("pixel")},
 			{TEXT("None"), TEXT("Smoke"), TEXT("Sparkles"), TEXT("Flames"), TEXT("Aura"), TEXT("Storm"), TEXT("Petals"), TEXT("Ice"), TEXT("Pixel")}},
 		{TEXT("Aura"), TEXT("aura"), {TEXT(""), TEXT("golddust"), TEXT("frost"), TEXT("shadow"), TEXT("electric"), TEXT("rainbow"), TEXT("ember")},
-			{TEXT("None"), TEXT("Gold Dust"), TEXT("Frost"), TEXT("Shadow"), TEXT("Electric"), TEXT("Rainbow"), TEXT("Ember")}}};
+			{TEXT("None"), TEXT("Gold Dust"), TEXT("Frost"), TEXT("Shadow"), TEXT("Electric"), TEXT("Rainbow"), TEXT("Ember")}},
+		// the paddle face (models.js PADDLE_PATTERNS / PADDLE_FINISH, menu.js Paddle) and the ball (settings.js PALETTE.ball, BALL_SKINS)
+		{TEXT("Pattern"), TEXT("paddlePattern"), {TEXT("carbon"), TEXT("stripes"), TEXT("split"), TEXT("dots"), TEXT("checker"), TEXT("chevron"),
+			TEXT("waves"), TEXT("gradient"), TEXT("stars"), TEXT("hex"), TEXT("flames"), TEXT("lightning"), TEXT("camo"), TEXT("galaxy"),
+			TEXT("marble"), TEXT("pixelp"), TEXT("sunset"), TEXT("neon"), TEXT("tigerp"), TEXT("graffiti"), TEXT("circuit"), TEXT("holo"),
+			TEXT("topo"), TEXT("aurora")},
+			{TEXT("Carbon"), TEXT("Stripes"), TEXT("Two-tone"), TEXT("Polka dots"), TEXT("Checker"), TEXT("Chevron"), TEXT("Waves"), TEXT("Fade"),
+			TEXT("Stars"), TEXT("Honeycomb"), TEXT("Flames"), TEXT("Lightning"), TEXT("Camo"), TEXT("Galaxy"), TEXT("Marble"), TEXT("Pixel"),
+			TEXT("Sunset"), TEXT("Neon Grid"), TEXT("Tiger"), TEXT("Graffiti"), TEXT("Circuit"), TEXT("Hologram"), TEXT("Topo"), TEXT("Aurora")}},
+		{TEXT("Pattern colour"), TEXT("paddlePatColor"), {TEXT("#111111"), TEXT("#e63946"), TEXT("#1d4ed8"), TEXT("#111827"), TEXT("#f59e0b"),
+			TEXT("#22c55e"), TEXT("#7c3aed"), TEXT("#ec4899"), TEXT("#0ea5e9"), TEXT("#ffffff"), TEXT("#64748b"), TEXT("#14b8a6"), TEXT("#facc15")}, {}},
+		{TEXT("Rank finish"), TEXT("paddleFinish"), {TEXT(""), TEXT("gold"), TEXT("platinum"), TEXT("diamond"), TEXT("ruby"), TEXT("champion")},
+			{TEXT("None"), TEXT("Gold"), TEXT("Platinum"), TEXT("Diamond"), TEXT("Ruby"), TEXT("Champion")}},
+		{TEXT("Edge guard colour"), TEXT("edgeColor"), CLOTH, {}},
+		{TEXT("Ball colour"), TEXT("ballColor"), {TEXT("#f4d35e"), TEXT("#a3e635"), TEXT("#f97316"), TEXT("#ffffff"), TEXT("#ec4899"),
+			TEXT("#22d3ee"), TEXT("#ef4444"), TEXT("#facc15")}, {}},
+		{TEXT("Ball design (only you see it)"), TEXT("ballSkin"), {TEXT(""), TEXT("twotone"), TEXT("stripe"), TEXT("swirl"), TEXT("rainbow"),
+			TEXT("glow"), TEXT("galaxy"), TEXT("checker"), TEXT("lava")},
+			{TEXT("Classic"), TEXT("Two-tone"), TEXT("Racing stripe"), TEXT("Swirl"), TEXT("Rainbow"), TEXT("Glow"), TEXT("Galaxy"), TEXT("Checker"), TEXT("Lava")}}};
 	return D;
 }
 const TArray<FString>& Categories()
 {
-	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Accessories"), TEXT("Paddle"), TEXT("Effects"), TEXT("Signature")};
+	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Accessories"), TEXT("Paddle"),
+		TEXT("Ball"), TEXT("Effects"), TEXT("Signature")};
 	return C;
 }
 TArray<int32> FieldsOf(int32 C)
@@ -450,8 +553,9 @@ TArray<int32> FieldsOf(int32 C)
 	case 3: return {Top, Shirt, Bottom, Shorts};
 	case 4: return {Shoes};
 	case 5: return {Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees};
-	case 6: return {PaddleShape, PaddleColor, Grip};
-	case 7: return {BallTrail, WinFx, WalkFx, Aura};
+	case 6: return {PaddleShape, PaddleColor, PaddleFinish, PaddlePattern, PatColor, Grip, EdgeColor};   // (menu.js Paddle's order)
+	case 7: return {BallColor, BallSkin};
+	case 8: return {BallTrail, WinFx, WalkFx, Aura};
 	default: return {Signature};
 	}
 }
@@ -461,7 +565,22 @@ const TArray<FString>& Values(int32 F) { return Defs()[F].Vals; }
 FString Label(int32 F, int32 I) { return Defs()[F].Labels.IsValidIndex(I) ? Defs()[F].Labels[I] : Defs()[F].Vals[I]; }
 const TCHAR* Key(int32 F) { return Defs()[F].Key; }
 int32 SigCategory() { return Categories().Num() - 1; }
-int32 FxCategory() { return 7; }
+int32 FxCategory() { return 8; }
+static const TSet<FString>& PackPatterns()   // PADDLE_PATTERNS with need 'pack' (+ marble / pixelp, free pack items)
+{
+	static const TSet<FString> P = {TEXT("marble"), TEXT("pixelp"), TEXT("sunset"), TEXT("neon"), TEXT("tigerp"), TEXT("graffiti"), TEXT("circuit"),
+		TEXT("holo"), TEXT("topo"), TEXT("aurora")};
+	return P;
+}
+int32 PatternLevel(const FString& V)
+{
+	return V == TEXT("flames") ? 4 : V == TEXT("lightning") ? 5 : V == TEXT("camo") ? 7 : V == TEXT("galaxy") ? 9 : 0;
+}
+int32 FinishRank(const FString& V)
+{
+	return V == TEXT("gold") ? 2 : V == TEXT("platinum") ? 3 : V == TEXT("diamond") ? 4 : V == TEXT("ruby") ? 5 : V == TEXT("champion") ? 6 : 0;
+}
+bool AutoColor(int32 F) { return F == PatColor || F == EdgeColor; }
 FString ItemId(int32 F, const FString& V)
 {
 	static const TSet<FString> FunHair = {TEXT("afro"), TEXT("curls"), TEXT("mohawk"), TEXT("spiky")};
@@ -478,6 +597,8 @@ FString ItemId(int32 F, const FString& V)
 	case WinFx: return TEXT("winfx:") + V;
 	case WalkFx: return TEXT("walkfx:") + V;
 	case Aura: return TEXT("aura:") + V;
+	case PaddlePattern: return PatternLevel(V) == 0 && !PackPatterns().Contains(V) ? FString() : TEXT("paddle:") + V;   // (level ones: ADinkMatch::Owns)
+	case BallSkin: return TEXT("ball:") + V;
 	default: return FString();
 	}
 }
@@ -486,7 +607,8 @@ bool IsFree(const FString& Id)
 	static const TSet<FString> Free = {TEXT("hair:curls"), TEXT("hair:spiky"), TEXT("head:partyhat"), TEXT("head:headphones"), TEXT("glasses:off"),
 		TEXT("glasses:on"), TEXT("glasses:round"), TEXT("neck:off"), TEXT("neck:on"), TEXT("neck:silver"), TEXT("ears:"), TEXT("ears:studs"),
 		TEXT("watch:"), TEXT("watch:sport"), TEXT("trail:"), TEXT("trail:ice"), TEXT("winfx:"), TEXT("winfx:confetti"), TEXT("winfx:sparks"),
-		TEXT("walkfx:"), TEXT("walkfx:smoke"), TEXT("aura:")};
+		TEXT("walkfx:"), TEXT("walkfx:smoke"), TEXT("aura:"),
+		TEXT("paddle:marble"), TEXT("paddle:pixelp"), TEXT("ball:"), TEXT("ball:twotone"), TEXT("ball:stripe")};
 	return Id.IsEmpty() || Free.Contains(Id);
 }
 FString SigName(const FString& Id) { const int32 I = Values(Signature).IndexOfByKey(Id); return Label(Signature, FMath::Max(0, I)); }
@@ -509,7 +631,9 @@ static FString* Field(FDinkLook& L, int32 F)
 	case Grip: return &L.GripColor; case Signature: return &L.Sig;
 	case Glasses: return &L.Glasses; case Chain: return &L.Chain; case Ears: return &L.Ears; case Watch: return &L.Watch;
 	case Wristbands: return &L.Wristbands; case Sleeve: return &L.Sleeve; case Knees: return &L.Knees;
-	case BallTrail: return &L.BallTrail; case WinFx: return &L.WinFx; case WalkFx: return &L.WalkFx; case Aura: return &L.Aura; default: return nullptr;
+	case BallTrail: return &L.BallTrail; case WinFx: return &L.WinFx; case WalkFx: return &L.WalkFx; case Aura: return &L.Aura;
+	case PaddlePattern: return &L.PaddlePattern; case PatColor: return &L.PatColor; case PaddleFinish: return &L.PaddleFinish;
+	case EdgeColor: return &L.EdgeColor; case BallColor: return &L.BallColor; case BallSkin: return &L.BallSkin; default: return nullptr;
 	}
 }
 FString Get(const FDinkLook& L, int32 F)
@@ -521,7 +645,7 @@ void Set(FDinkLook& L, int32 F, const FString& V)
 {
 	if (F < 0 || F >= NumFields) return;
 	if (!IsColor(F) && !Values(F).Contains(V)) return;        // only known styles (old / hand-edited settings)
-	if (IsColor(F) && !(V.Len() == 7 && V[0] == '#')) return;
+	if (IsColor(F) && !(V.Len() == 7 && V[0] == '#') && !(AutoColor(F) && V.IsEmpty())) return;
 	if (F == Height) { L.Height = FCString::Atod(*V); return; }
 	if (FString* P = Field(L, F)) *P = V;
 }

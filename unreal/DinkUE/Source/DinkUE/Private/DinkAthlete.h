@@ -35,6 +35,8 @@ public:
 	void Destroy();   // removes every component it made
 	void Parts(TArray<class UPrimitiveComponent*>& Out) const;   // its drawn components (the lobby's stage capture)
 	void SetShown(bool bShow);
+	// the lobby stage's showcase paddle: shown at P (game metres) facing the camera (-z) turned by Yaw, or hidden
+	void ShowPaddle(bool bOn, const FVector3d& P, double Yaw);
 
 private:
 	TUniquePtr<rig::AthleteRig> Rig;
@@ -42,6 +44,9 @@ private:
 	TArray<USkeletalMeshComponent*> Wear;
 	TArray<UActorComponent*> Made;   // everything Build created (Destroy)
 	USceneComponent* Paddle = nullptr;
+	USceneComponent* Show = nullptr;   // the showcase paddle (hidden unless ShowPaddle)
+	bool bShowOn = false;
+	USceneComponent* MakePaddle(AActor* Owner, USceneComponent* Parent, const FDinkLook& Look);
 	TArray<int32> RigOf;           // per Unreal bone: the rig node, or -1
 	TArray<FMatrix> RefCS;         // the Unreal reference pose, component space
 	TArray<FTransform> CS;         // scratch

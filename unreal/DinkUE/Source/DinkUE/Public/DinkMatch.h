@@ -40,7 +40,7 @@ enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, M
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
 	Fps = 53, Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, News = 96, NewsClose = 97, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, Replay = 897, LocalOpen = 898, LocalGo = 899, LocalFmt = 860,
-		Tut = 700, TutFeed = 710, TutQuiz = 720, TutSkip = 730, TutExit = 731, TutPlay = 732, TutAgain = 733, CustCat = 900, CustSet = 1000, ShopCat = 3900, ShopBuy = 3950, ShopItem = 4000, None = -1 }; }   // CustCat + category, CustSet + field x 100 + value, ShopItem + packItems() index
+		Tut = 700, TutFeed = 710, TutQuiz = 720, TutSkip = 730, TutExit = 731, TutPlay = 732, TutAgain = 733, CustCat = 900, ShopCat = 3900, ShopBuy = 3950, ShopItem = 4000, CustSet = 10000, None = -1 }; }   // CustCat + category, ShopItem + packItems() index (< CustSet), CustSet + field x 100 + value (fields 0..)
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
 
@@ -132,7 +132,10 @@ public:
 	int32 CustCategory = 0;
 	float PageScroll = 0, PageScrollMax = 0;   // Customize / Shop scrolled down by (1600 x 900 layout px; DinkHUD ScrollPage)
 	TSet<FString> Items;                       // S.prof.items: shop / pack items you own (packs.js ids)
-	bool Owns(int32 F, const FString& V) const { const FString Id = DinkCust::ItemId(F, V); return DinkCust::IsFree(Id) || Items.Contains(Id); }
+	bool Owns(int32 F, const FString& V) const;   // free, bought / pulled, or (patterns / rank finishes) reached the level / rank
+	FString LockReason(int32 F, const FString& V) const;   // what opens it ("Reach level 7", "Reach Diamond", "Shop or ranked packs")
+	int32 PeakRank() const;                        // S.prof.peakRank (the best rank in any season: rank finishes)
+	void ApplyBallLook();                          // the ball's colour / design (settings.js ballColor / ballSkin) from MyLook
 	// try-on (menu.js tryOn): a locked item is shown on the stage athlete only; nothing is saved
 	bool bTrying = false; int32 TryF = -1; FString TryV;
 	bool bTestNoSave = false;
@@ -275,6 +278,7 @@ public:
 	void StageShowOnly();    // the capture's show-only list: the stage athlete + the effects + the showcase ball
 	void FxLooks();          // the players' trail / point-win / aura cosmetics -> FDinkFX
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> StageBall;   // the showcase ball circling the stage athlete (trails)
+	FString StageBallLook;   // the ball colour | design its material was made for
 	bool bCosStage = false; double ShowT = 0, ShowWin = 0; int32 ShowKind = -1;
 	void LoadSettings();     // the title screen's choices, kept between launches (Saved/DinkSettings.txt)
 	void SaveSettings() const;

@@ -48,6 +48,7 @@ struct FDinkCam { pickle::CamState St; };
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/StaticMesh.h"
+#include "DinkColor.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -78,7 +79,29 @@ Json LookToJson(const FDinkLook& L)
 		{"shorts", S(L.Shorts)}, {"shoeColor", S(L.ShoeColor)}, {"paddleShape", S(L.PaddleShape)}, {"paddleColor", S(L.PaddleColor)},
 		{"gripColor", S(L.GripColor)}, {"sig", S(L.Sig)}, {"glasses", S(L.Glasses)}, {"chain", S(L.Chain)}, {"ears", S(L.Ears)},
 		{"watch", S(L.Watch)}, {"wristbands", S(L.Wristbands)}, {"sleeve", S(L.Sleeve)}, {"knees", S(L.Knees)},
-		{"ballTrail", S(L.BallTrail)}, {"winFx", S(L.WinFx)}, {"walkFx", S(L.WalkFx)}, {"aura", S(L.Aura)}});
+		{"ballTrail", S(L.BallTrail)}, {"winFx", S(L.WinFx)}, {"walkFx", S(L.WalkFx)}, {"aura", S(L.Aura)},
+		{"paddlePattern", S(L.PaddlePattern)}, {"paddlePatColor", S(L.PatColor)}, {"paddleFinish", S(L.PaddleFinish)}, {"edgeColor", S(L.EdgeColor)}});
+}
+
+// the ball's material (models.js makeBall + applyBallSkin): the glTF material in the ball colour, or M_BallSkin with the design
+// (BALL_SKINS index) and its second colour: c2 = the colour turned half way round the hue and darker if it is light, else white
+UMaterialInstanceDynamic* BallMaterial(UObject* Outer, UStaticMesh* BM, const FString& Color, const FString& Skin)
+{
+	const FLinearColor C = DinkColor::Lin(Color);
+	const int32 Id = DinkCust::Values(DinkCust::BallSkin).IndexOfByKey(Skin);
+	UMaterialInterface* SkinM = Id > 0 ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_BallSkin.M_BallSkin")) : nullptr;
+	if (!SkinM)
+	{
+		UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(BM->GetMaterial(0), Outer);
+		MI->SetVectorParameterValue(TEXT("BaseColorFactor"), C);
+		return MI;
+	}
+	float H, S, L; DinkColor::ToHSL(C, H, S, L);
+	const FLinearColor C2 = L > 0.6f ? DinkColor::FromHSL(H + 0.5f, S, L - 0.25f) : FLinearColor::White;
+	UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(SkinM, Outer);
+	MI->SetVectorParameterValue(TEXT("Color"), C); MI->SetVectorParameterValue(TEXT("C2"), C2);
+	MI->SetScalarParameterValue(TEXT("Skin"), float(Id));
+	return MI;
 }
 
 double FRnd() { return double(FMath::FRand()); }
@@ -267,14 +290,12 @@ void ADinkMatch::BuildPlayers()
 	}
 	BallMesh = Piece(MSphere, COL_BALL, true);
 	BallScale = BALL_R * 2 * 1.4;   // the grey-box ball: the 1 m basic sphere drawn 1.4x so it reads from the broadcast camera
-	// the game's ball model (radius BALL_R) in the default ball colour (settings.js ballColor)
+	// the game's ball model (radius BALL_R) in your ball colour / design (settings.js ballColor / ballSkin: ApplyBallLook)
 	if (UStaticMesh* BM = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dink/Props/Ball/ball/StaticMeshes/ball.ball")))
 	{
 		BallMesh->SetStaticMesh(BM);
-		UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(BM->GetMaterial(0), this);
-		MI->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#f4d35e"))));
-		BallMesh->SetMaterial(0, MI);
 		BallScale = 1;   // the model is already ball-sized, like the browser's
+		ApplyBallLook();
 	}
 	Shadow = Piece(MCyl, COL_SHADOW, false);
 	AimMark = Piece(MCyl, COL_AIM, false);
@@ -422,6 +443,7 @@ void ADinkMatch::BeginPlay()
 
 void ADinkMatch::StartMatch()
 {
+	ApplyBallLook();   // (Customize may have changed the ball since the last match)
 	if (MapChoice == TEXT("random") && Phase != EDinkPhase::Title) LoadMap(MapChoice);
 	TutEnd();
 	rng().seed(uint32(FPlatformTime::Cycles64() & 0xffffffffu) | 1u);
@@ -671,14 +693,14 @@ void ADinkMatch::TitleAction(int32 A)
 		if (CoinDay == Today()) { Toast(TEXT("Already claimed today - come back tomorrow")); return; }
 		CoinDay = Today(); Coins += 50; Toast(TEXT("+50 coins")); SaveSettings(); return;
 	}
-	else if (A >= DinkAct::ShopItem)
+	else if (A >= DinkAct::ShopItem && A < DinkAct::CustSet)
 	{
 		const int32 I = A - DinkAct::ShopItem;
 		if (I < int32(packItems().size())) { const FString Id = UTF8_TO_TCHAR(packItems()[I].id); ShopSelect(ShopSel == Id ? FString() : Id); }
 		return;
 	}
 	else if (A == DinkAct::ShopBuy) { ShopBuyPress(); return; }
-	else if (A >= DinkAct::ShopCat && A < DinkAct::ShopCat + 3) { ShopCat = A - DinkAct::ShopCat; return; }
+	else if (A >= DinkAct::ShopCat && A < DinkAct::ShopCat + 4) { ShopCat = A - DinkAct::ShopCat; return; }
 	else if (A >= DinkAct::CustSet)
 	{
 		const int32 F = (A - DinkAct::CustSet) / 100, I = (A - DinkAct::CustSet) % 100;
@@ -689,7 +711,7 @@ void ADinkMatch::TitleAction(int32 A)
 			{
 				// locked: try it on (the stage athlete wears it; your saved look doesn't change)
 				bTrying = true; TryF = F; TryV = V; RebuildPreview();
-				Toast(TEXT("Preview only: get it from the Shop or ranked packs"));
+				Toast(TEXT("Preview only: ") + LockReason(F, V));
 				return;
 			}
 			bTrying = false; DinkCust::Set(MyLook, F, V); RebuildPreview();
@@ -992,9 +1014,7 @@ void ADinkMatch::BuildStage()
 	if (UStaticMesh* BM = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dink/Props/Ball/ball/StaticMeshes/ball.ball")))
 	{
 		StageBall->SetStaticMesh(BM);
-		UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(BM->GetMaterial(0), this);
-		MI->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#f4d35e"))));
-		StageBall->SetMaterial(0, MI);
+		StageBallLook.Empty();   // (StageStep puts the ball colour / design on it)
 	}
 	else StageBall->SetWorldScale3D(FVector(BALL_R * 2));
 	StageBall->SetVisibility(false);
@@ -1071,6 +1091,11 @@ void ADinkMatch::UpdateStage(float Dt)
 	rig::Ctx Ctx; Ctx.state = "menu";
 	Preview->Pose(PA, RealT, V3{0, STAGE_Y - 40, 0}, Dt, Ctx);
 	StageCap->SetWorldLocationAndRotation(U({0, STAGE_Y + STAGE_EYE, -STAGE_D}), FRotator(0, 180, 0));
+	{   // Customize -> Paddle, or a paddle pattern tried on in the Shop: a second paddle beside the athlete, face-on to the
+		// camera and swaying a little, so the face can be seen (the one in the hand hangs edge-on)
+		const bool bPad = (Screen == EDinkScreen::Customize && CustCategory == 6) || (bTrying && TryF == DinkCust::PaddlePattern);
+		Preview->ShowPaddle(bPad, FVector3d(-0.62, STAGE_Y + 1.2, -0.25), 0.3 * FMath::Sin(RealT * 0.9));
+	}
 	if (FX)
 	{   // the effects on the stage (the browser's Effects showcase, on the lobby stage): the aura always; on the
 		// Customize Effects tab, or trying an effect on in the Shop, the trail on a ball circling the athlete, the
@@ -1097,7 +1122,23 @@ void ADinkMatch::UpdateStage(float Dt)
 		}
 		else ShowT = 0;
 		if (Kind != ShowKind) { C.Clear(); ShowKind = Kind; ShowWin = 0.4; }   // a fresh scene per effect (the aura stays: it is re-emitted every frame)
-		if (StageBall) StageBall->SetVisibility(Kind == 0);
+		// the Ball tab, or a ball design tried on in the Shop: the ball turning slowly beside the athlete, drawn big enough to see
+		const bool bBallShow = (Screen == EDinkScreen::Customize && CustCategory == DinkCust::FxCategory() - 1) || (bTrying && TryF == DinkCust::BallSkin);
+		if (bBallShow && Kind < 0) Kind = 3;
+		if (StageBall)
+		{
+			StageBall->SetVisibility(Kind == 0 || Kind == 3);
+			const FString BL = L.BallColor + TEXT("|") + L.BallSkin;
+			if (BL != StageBallLook && StageBall->GetStaticMesh() && StageBall->GetStaticMesh()->GetName() == TEXT("ball"))
+			{ StageBallLook = BL; StageBall->SetMaterial(0, BallMaterial(this, StageBall->GetStaticMesh(), L.BallColor, L.BallSkin)); }
+			if (Kind == 3)
+			{
+				StageBall->SetWorldScale3D(FVector(3.2));
+				StageBall->SetWorldLocation(U({0.55, STAGE_Y + 1.25 + 0.04 * FMath::Sin(RealT * 1.6), 0.35}));
+				StageBall->SetWorldRotation(FRotator(18, RealT * 40.0, 0));
+			}
+			else if (StageBall->GetStaticMesh() && StageBall->GetStaticMesh()->GetName() == TEXT("ball")) StageBall->SetWorldScale3D(FVector(1));
+		}
 		if (Kind == 0)
 		{   // a ball circling the athlete at hitting speed, rising and falling a little
 			const double A = RealT * 8.0, R = 0.62;   // (the stage is filmed ~1.8 m wide)
@@ -1687,6 +1728,33 @@ void ADinkMatch::Tick(float Dt)
 }
 
 // ---- Shop (src/ui/shop.js): the app sells what it can draw so far; prices, deals and buying are PickleGame's shop.h
+void ADinkMatch::ApplyBallLook()
+{
+	UStaticMesh* BM = BallMesh ? BallMesh->GetStaticMesh() : nullptr;
+	if (BM && BM->GetName() == TEXT("ball")) BallMesh->SetMaterial(0, BallMaterial(this, BM, MyLook.BallColor, MyLook.BallSkin));
+}
+
+bool ADinkMatch::Owns(int32 F, const FString& V) const
+{
+	if (F == DinkCust::PaddleFinish) return DinkCust::FinishRank(V) <= PeakRank();       // ranking.js rankPaddleOpen
+	if (F == DinkCust::PaddlePattern && DinkCust::PatternLevel(V) > 0) return levelOf(Xp).level >= DinkCust::PatternLevel(V);   // menu.js: lv >= need
+	const FString Id = DinkCust::ItemId(F, V); return DinkCust::IsFree(Id) || Items.Contains(Id);
+}
+
+FString ADinkMatch::LockReason(int32 F, const FString& V) const
+{
+	static const TCHAR* Rank[] = {TEXT("Bronze"), TEXT("Silver"), TEXT("Gold"), TEXT("Platinum"), TEXT("Diamond"), TEXT("Ruby"), TEXT("Champion")};
+	if (F == DinkCust::PaddleFinish) return FString::Printf(TEXT("reach %s in ranked to unlock it"), Rank[FMath::Clamp(DinkCust::FinishRank(V), 0, 6)]);
+	if (F == DinkCust::PaddlePattern && DinkCust::PatternLevel(V) > 0) return FString::Printf(TEXT("reach level %d to unlock it"), DinkCust::PatternLevel(V));
+	return TEXT("get it from the Shop or ranked packs");
+}
+
+int32 ADinkMatch::PeakRank() const
+{
+	bool bOk = false; const Json P = Json::parse(TCHAR_TO_UTF8(*RankedJson), &bOk);
+	return bOk && P.isObj() ? P["peakRank"].toInt32() : 0;
+}
+
 bool ADinkMatch::ShopShows(const FString& Id)
 {
 	int32 F; FString V; return ItemField(Id, F, V);
@@ -1699,7 +1767,7 @@ bool ADinkMatch::ItemField(const FString& Id, int32& F, FString& V)
 	F = Kind == TEXT("hair") ? DinkCust::Hair : Kind == TEXT("head") ? DinkCust::Headwear : Kind == TEXT("glasses") ? DinkCust::Glasses
 		: Kind == TEXT("neck") ? DinkCust::Chain : Kind == TEXT("ears") ? DinkCust::Ears : Kind == TEXT("watch") ? DinkCust::Watch
 		: Kind == TEXT("trail") ? DinkCust::BallTrail : Kind == TEXT("winfx") ? DinkCust::WinFx : Kind == TEXT("walkfx") ? DinkCust::WalkFx
-		: Kind == TEXT("aura") ? DinkCust::Aura : -1;
+		: Kind == TEXT("aura") ? DinkCust::Aura : Kind == TEXT("paddle") ? DinkCust::PaddlePattern : Kind == TEXT("ball") ? DinkCust::BallSkin : -1;
 	return F >= 0 && DinkCust::Values(F).Contains(V);
 }
 

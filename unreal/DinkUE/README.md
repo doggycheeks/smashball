@@ -138,6 +138,14 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   What's new card opens once per version, the version label bottom left reopens it.
 - A new map level must be added to `+MapsToCook` in Config/DefaultGame.ini (DirectoriesToAlwaysCook skips levels: the
   packaged app drew the grey-box court instead of every map until Dec 14 2026).
+- Paddle patterns / rank finishes / ball designs (Dec 14 2026): `unreal/tools/make_paddle_textures.py` (run by
+  export_assets.py) runs models.js's own painters in headless Chrome. A pattern only blends the paddle colour and the
+  pattern colour, so it is baked three times into `pat_<id>_f` (fixed part) and `pat_<id>_w` (weights of the paddle
+  colour / pattern colour / camo's mixed colour) and `M_PaddleFace` rebuilds any colours (`PaddleFace` in DinkAthlete.cpp;
+  topo and circuit have special cases noted there). `M_BallSkin` = applyBallSkin's shader in HLSL. Both are made by
+  `Tools/import_paddle_ball.py` (run by import_assets.py). Customize shows a second, face-on paddle on the stage
+  (`FDinkAthlete::ShowPaddle`) and the ball on the Ball tab. Menu action ids: `DinkAct::CustSet` starts at 10000 (field
+  x 100 + value), so new Customize fields can't run into the Shop's ids.
 - App icon: `Icon/AppIcon-1024.png`, drawn from `Icon/app_icon.html` by `Icon/make_icon.sh` (headless Chrome);
   package.sh turns it into the Mac icon set and names the app "DINK! Pickleball".
 
@@ -147,7 +155,7 @@ swings at balls in reach - checks the human controls end to end), `-dinkdiff=0..
 `-dinkshotat=<s>`, `-dinkquit=<s>`, `-dinkmap=<id|random|grey>`, `-dinkclose=<0|1>` (a close-up side camera on that player), `-dinkdoubles`, `-dinkbo3`, `-dinkhost=<CODE>` / `-dinkjoin=<CODE>` (host / join a friend code at once),
 `-dinkserver=ws://127.0.0.1:8787` (a local match server: `PORT=8787 python server/relay.py` from the repo root). `-dinkprog` (a test run still works out the results card's progress lines, ranked ELO included, without saving), `-dinktarget=<n>` (shorter games). `-dinkpick=895` plays ranked vs the computer, `852` King of the Court, `853` Mini, `700` the tutorial (`-dinktutstep=<n>` starts at lesson n, 0-based), `701` free practice, `702` Target Practice. `-dinkwx=rain|night|wind|...` forces the weather, `-dinkreplayat=<s>` opens the replay of the last rally at that many seconds. `-dinkpick=899` starts local 2 players (with `-dinkbot` the bot plays both P1 and P2; `-dinkdoubles` for doubles), `-dinkscreen=local` opens its screen. `-dinklook=glasses:star+chain:pearls+hair:afro` dresses your athlete (look keys; a
 run with `-dinklook` or `-dinkpick` saves nothing), `-dinkcat=5` opens Customize -> Accessories. `-dinkscreen=shop` opens the Shop; `-dinkpicks=4029+3950+3950` makes several clicks a second
-apart (ShopItem + the item's index in packItems(), then Buy, Confirm); `-dinkcoins=<n>` sets the coins for a test run (not saved); `-dinkscroll=<px>` opens Customize / the Shop scrolled down; `-dinkgfx=0|1|2` graphics High / Medium / Low, `-dinkfps` the FPS meter, `-dinkperf` a `DINK perf` log line a second (`-dinkprofile`: one ProfileGPU 15 s in), `-dinknodynres` fixed resolution, `-dinkcv=r.Name=1+r.Other=0` cvar overrides, `-dinknews` opens What's new; `-dinkcat=7` opens Customize -> Effects
+apart (ShopItem + the item's index in packItems(), then Buy, Confirm); `-dinkcoins=<n>` sets the coins for a test run (not saved); `-dinkscroll=<px>` opens Customize / the Shop scrolled down; `-dinkgfx=0|1|2` graphics High / Medium / Low, `-dinkfps` the FPS meter, `-dinkperf` a `DINK perf` log line a second (`-dinkprofile`: one ProfileGPU 15 s in), `-dinknodynres` fixed resolution, `-dinkcv=r.Name=1+r.Other=0` cvar overrides, `-dinknews` opens What's new; `-dinkcat=6` Customize -> Paddle (`-dinklook=paddlePattern:galaxy+paddleColor:#7c3aed+paddleFinish:gold+ballSkin:lava`), `-dinkcat=7` -> Ball, `-dinkcat=8` -> Effects
 (`-dinklook=aura:ember+ballTrail:fire+winFx:fireworks+walkFx:flames` shows them on the stage). The log (`~/Library/Logs/DinkUE/DinkUE.log`) gets a `DINK ...` line per point and
 per hit. Example:
 ```

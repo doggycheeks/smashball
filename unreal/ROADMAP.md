@@ -108,7 +108,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [x] Animations: the existing clips + the browser's own IK, ported (hand on the paddle, reach, lunge, dive)
 - [ ] Customize (Dec 13 2026: body, hair, headwear, outfit, shoes, paddle shape / colours, signature; Dec 14 2026: accessories
       (glasses, necklaces, earrings, watches, wristbands, sleeves), the fun hair styles and headwear, locked items with try-on;
-      designs / patterns / finishes / skins / the extra bottoms and shoes to do): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
+      Dec 14 2026: paddle patterns (all 24) + pattern colour, rank finishes, edge guard colour, ball colour + designs (all 8),
+      in the Shop too; top / bottom / sock designs, the extra bottoms and shoes, shoe colours / finishes to do): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
       (the code-generated hair styles / hats / crown / glasses / jewellery are rigged Blender meshes since v2.24:
       assets/models/cosmetics.glb, built by blender/build_cosmetics.py)
 - [x] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon, with their Poly Haven props / trees / skies (Dec 9 2026).

@@ -14,6 +14,10 @@ struct FDinkLook
 	FString Glasses = TEXT("off"), Chain = TEXT("off"), Ears, Watch, Wristbands = TEXT("off"), Sleeve = TEXT("off"), Knees = TEXT("off");
 	// effects (LOOK_DEF ballTrail / winFx / walkFx / aura, all '' = none / the standard trail; DinkCosFX.cpp draws them)
 	FString BallTrail, WinFx, WalkFx, Aura;
+	// the paddle face (LOOK_DEF paddlePattern 'carbon', paddlePatColor '' = the trim colour, paddleFinish '' = none: a rank
+	// reward that overrides the pattern, edgeColor '' = black) and the ball (settings.js ballColor / ballSkin: local, only
+	// you see them; kept here so Customize and the save file treat them like the rest)
+	FString PaddlePattern = TEXT("carbon"), PatColor, PaddleFinish, EdgeColor, BallColor = TEXT("#f4d35e"), BallSkin;
 	double Height = 1;
 	static FDinkLook Player();     // LOOK_DEF
 	static FDinkLook Computer();   // AI_LOOK
@@ -26,8 +30,9 @@ struct FDinkLook
 namespace DinkCust
 {
 	enum EField : int32 { Skin, Height, Hair, HairColor, Headwear, HeadColor, Top, Shirt, Bottom, Shorts, Shoes, PaddleShape, PaddleColor, Grip, Signature,
-		Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees, BallTrail, WinFx, WalkFx, Aura, NumFields };
-	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Accessories, Paddle, Effects, Signature
+		Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees, BallTrail, WinFx, WalkFx, Aura,
+		PaddlePattern, PatColor, PaddleFinish, EdgeColor, BallColor, BallSkin, NumFields };
+	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Accessories, Paddle, Ball, Effects, Signature
 	DINKUE_API int32 FxCategory();                                  // the Effects tab's index
 	DINKUE_API TArray<int32> FieldsOf(int32 Category);
 	DINKUE_API FString FieldName(int32 F);
@@ -42,5 +47,8 @@ namespace DinkCust
 	DINKUE_API int32 SigCategory();                                 // the Signature tab's index
 	// shop / pack items (packs.js ids, e.g. "glasses:star"); "" = a value everyone has (the original styles)
 	DINKUE_API FString ItemId(int32 F, const FString& V);
-	DINKUE_API bool IsFree(const FString& Id);                      // packs.js FREE_ITEMS                           // its key in DinkSettings.txt
+	DINKUE_API bool IsFree(const FString& Id);                      // packs.js FREE_ITEMS
+	DINKUE_API int32 PatternLevel(const FString& V);                // models.js PADDLE_PATTERNS: the level a pattern needs (0 = none / a pack item)
+	DINKUE_API int32 FinishRank(const FString& V);                  // ranking.js RANK_PADDLES: the peak rank a finish needs (0 = none)
+	DINKUE_API bool AutoColor(int32 F);                             // a colour that may be '' (= worked out from another one)
 }
