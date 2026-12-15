@@ -56,6 +56,7 @@ private:
 	TArray<FString> Queue;                      // job keys, oldest first
 	FString Pending;                            // set up a few frames ago: captured once its materials are ready
 	int32 Wait = 0;                             // frames waited for it (at least 2, at most WAIT_MAX)
+	int32 Settled = 0;                          // frames in a row it has been Ready
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> Shown;   // what the capture films (Ready checks their materials)
 	bool Ready() const;
 	FString BallLook;

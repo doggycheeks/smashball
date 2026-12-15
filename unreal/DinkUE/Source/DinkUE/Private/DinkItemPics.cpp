@@ -257,9 +257,13 @@ bool FDinkItemPics::Setup(const FJob& J)
 
 // every material on what the capture films has its shaders: until then the renderer draws the engine's grey grid
 // material instead (a fresh garment / shoe material in the editor), and that picture would stay in the cache. (In a
-// packaged game the shaders are cooked, so this is true at once.)
+// packaged game the shaders are cooked, so that check is editor-only.) Everywhere: a new part isn't drawn at all until its
+// pipeline states are precached (UE5 PSO precaching; the first picture of a session came out empty in the packaged app).
 bool FDinkItemPics::Ready() const
 {
+	for (const TWeakObjectPtr<UPrimitiveComponent>& W : Shown)
+		if (UPrimitiveComponent* P = W.Get(); P && P->CheckPSOPrecachingAndBoostPriority()) return false;
+#if WITH_EDITOR
 	for (const TWeakObjectPtr<UPrimitiveComponent>& W : Shown)
 		if (const UPrimitiveComponent* P = W.Get())
 			for (int32 I = 0; I < P->GetNumMaterials(); I++)
@@ -269,6 +273,7 @@ bool FDinkItemPics::Ready() const
 					if (R && !R->IsCompilationFinished()) return false;
 					if (UMaterial* B = M->GetMaterial(); B && B->IsCompilingOrHadCompileError(GMaxRHIShaderPlatform)) return false;
 				}
+#endif
 	return true;
 }
 
@@ -285,7 +290,11 @@ void FDinkItemPics::Pump(double Now)
 {
 	if (!bBuilt) return;
 	// 1) the job set up a few frames ago: film it into its own target once its materials are ready
-	if (!Pending.IsEmpty() && (++Wait < WAIT_MIN || (!Ready() && Wait < WAIT_MAX))) return;
+	if (!Pending.IsEmpty())
+	{   // (more than WAIT_MIN frames in a row ready: the draw data is only made after precaching ends)
+		Settled = Ready() ? Settled + 1 : 0;
+		if (Settled <= WAIT_MIN && ++Wait < WAIT_MAX) return;
+	}
 	if (!Pending.IsEmpty())
 	{
 		const FString Pk = Pending; Pending.Empty();
@@ -322,7 +331,7 @@ void FDinkItemPics::Pump(double Now)
 		FJob* J = Jobs.Find(Pk);
 		if (!J) continue;
 		if (Now - J->Asked > 0.5 || Cache.Contains(Pk)) { Jobs.Remove(Pk); continue; }   // (its tile left the screen: asked again if it comes back)
-		if (Setup(*J)) { Pending = Pk; Wait = 0; return; }
+		if (Setup(*J)) { Pending = Pk; Wait = 0; Settled = 0; return; }
 		Jobs.Remove(Pk);
 	}
 }

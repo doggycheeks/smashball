@@ -13,6 +13,9 @@ Files: unreal/DinkUE/Source/DinkUE/Private/DinkItemPics.h/.cpp (new), DinkAthlet
 HeightOf), DinkMatch.cpp / Public/DinkMatch.h (Pics, DinkBallMaterial), DinkHUD.cpp (Shop cards / tiles),
 unreal/DinkUE/README.md, unreal/ROADMAP.md.
 Browser game untouched, no version bump, no schema change.
+Packaged app (follow-up commit): the shader check is editor-only (the engine has no such call in a shipping build), and
+every build also waits while a shown part's pipeline states are precaching (UE5 doesn't draw a new mesh until then: the
+first picture of a session was empty in the packaged app), then a few settled frames.
 Don't undo: the Ready() wait before filming (without it the first pictures of a session show grey grid shirts / black
 shoes and stay cached); the studio lights are ~2x the website's numbers on purpose (they match the stage athlete's light).
 
