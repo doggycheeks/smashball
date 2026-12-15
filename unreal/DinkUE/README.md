@@ -96,6 +96,11 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   through M_Stage; LRU cache of 120 (the evicted target is reused). A picture waits until every material it films has
   its shaders (`Ready`): in the editor a fresh garment / shoe material is drawn with the engine's grey grid while it
   compiles, and that picture would stay in the cache.
+- Titles and reward colours (profile.js TITLES / COLOR_PACKS, career.js tour rewards): Customize -> Personality picks a
+  title (`look.title`, shown under your name in the walkout intro only once `titleOpen` says it's earned); locked titles
+  show a padlock and say what earns them. The Top / Paddle colour rows add the career tours' reward colours (shown once
+  that tour's trophy is won) and the Neon / Pastel / Metallic packs (locked with a padlock until level 3 / 6 / 10).
+  The counters the titles need (prog.perf / dives / sigs / dblWins / legendWins) are counted like main.js.
 - `Source/DinkUE/Private/Game/PickleGame_*.cpp` compile `unreal/PickleGame` (the rest of the browser game's logic in
   C++) into the module the same way. Used so far: the sound cues (audio.js: which sound, gain, pitch, where), footsteps,
   music / ambience choice, and the camera director (fx.js directCamera: follow camera, long-rally camera, screen
