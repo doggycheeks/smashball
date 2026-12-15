@@ -1,6 +1,19 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-15 · Unreal only · titles and reward colours
+What: the Unreal Customize screen gets a Personality tab with the titles (profile.js TITLES, not the DEV one): earned ones
+can be picked, locked ones show a padlock and say what earns them ("Locked: ..."); the walkout intro shows your title
+under your name (only if earned, like introCard). The Top colour and Paddle colour rows now include the career tours'
+reward colours (hidden until that tour's trophy is won) and the Neon / Pastel / Metallic colour packs (padlocked until
+level 3 / 6 / 10, try-on still works). The game now counts the title counters like main.js (sweet-spot hits, dives,
+signature moves, doubles wins, Legend wins) and saves them as prog.perf / dives / sigs / dblWins / legendWins.
+Files: unreal/DinkUE/Source/DinkUE/Public/DinkLook.h, Private/DinkAthlete.cpp (Title field, reward colours, Personality
+category), Public/DinkMatch.h + Private/DinkMatch.cpp (Owns / LockReason / CustHidden, counters, intro prof / career),
+Private/DinkHUD.cpp (padlocked swatches), unreal/DinkUE/README.md, unreal/ROADMAP.md.
+Browser game untouched, no version bump, no schema change.
+Don't undo: the intro checks titleOpen (a fresh profile with look.title set still shows Rookie, like the website).
+
 ## 2026-12-15 · Unreal only · Shop item pictures
 What: the Unreal Shop shows a picture of every item, like the website (src/ui/itempics.js): the item put on an athlete
 in your look and filmed close up (hair / headwear / glasses / earrings / necklace / watch / top / bottom / shoes, camera

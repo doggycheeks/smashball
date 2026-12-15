@@ -490,20 +490,29 @@ void ADinkHUD::Customize(ADinkMatch* M)
 			Y += Seg(X, Y, L, On, DinkAct::CustSet + F * 100, MaxW, Any ? &Lk : nullptr, Try, Compact) + (Compact ? 8 : 18) * K;
 			continue;
 		}
-		// colour swatches in a well
+		// colour swatches in a well (menu.js swatches: career reward colours only once won, locked pack colours last
+		// with a padlock - a click tries them on)
 		const float R = 17 * K, Step = 44 * K, Pad = 9 * K;
+		TArray<int32> Vis;
+		for (int32 I = 0; I < V.Num(); I++) if (!M->CustHidden(F, V[I]) && M->Owns(F, V[I])) Vis.Add(I);
+		for (int32 I = 0; I < V.Num(); I++) if (!M->CustHidden(F, V[I]) && !M->Owns(F, V[I])) Vis.Add(I);
 		const int32 PerRow = FMath::Max(1, int32((MaxW - 2 * Pad) / Step));
-		const int32 Rows = (V.Num() + PerRow - 1) / PerRow;
-		Round(Canvas, X, Y, FMath::Min(V.Num(), PerRow) * Step + 2 * Pad, Rows * Step + 2 * Pad - 4 * K, 14 * K, Well);
-		for (int32 I = 0; I < V.Num(); I++)
+		const int32 Rows = (Vis.Num() + PerRow - 1) / PerRow;
+		const int32 Try = M->bTrying && M->TryF == F ? V.IndexOfByKey(M->TryV) : -1;
+		Round(Canvas, X, Y, FMath::Min(Vis.Num(), PerRow) * Step + 2 * Pad, Rows * Step + 2 * Pad - 4 * K, 14 * K, Well);
+		for (int32 N = 0; N < Vis.Num(); N++)
 		{
-			const float CX = X + Pad + (I % PerRow) * Step + Step / 2, CY = Y + Pad + (I / PerRow) * Step + Step / 2 - 2 * K;
+			const int32 I = Vis[N];
+			const float CX = X + Pad + (N % PerRow) * Step + Step / 2, CY = Y + Pad + (N / PerRow) * Step + Step / 2 - 2 * K;
 			const bool Hv = Button(CX - Step / 2, CY - Step / 2, Step, Step, DinkAct::CustSet + F * 100 + I);
+			const bool Lk = !M->Owns(F, V[I]);
 			const FLinearColor C = FLinearColor(FColor::FromHex(V[I]));
 			if (I == On) Ring(Canvas, CX, CY, R + 4 * K, R + 4 * K, 3 * K, Accent);
+			else if (I == Try) Ring(Canvas, CX, CY, R + 4 * K, R + 4 * K, 3 * K, Pop);
 			else if (Hv) Ring(Canvas, CX, CY, R + 3 * K, R + 3 * K, 2 * K, WithA(White, 0.6f));
-			Circle(Canvas, CX, CY, R, C, C);
+			Circle(Canvas, CX, CY, R, Lk ? WithA(C, 0.65f) : C, Lk ? WithA(C, 0.65f) : C);
 			Ring(Canvas, CX, CY, R, R, 1.5f * K, Hex(0x0a0432, 0.35f));
+			if (Lk) Padlock(Canvas, CX, CY + 1 * K, 15 * K, White);
 		}
 		Y += Rows * Step + 2 * Pad + 14 * K;
 	}
@@ -511,6 +520,8 @@ void ADinkHUD::Customize(ADinkMatch* M)
 	if (M->bTrying) { Text(Canvas, TEXT("Trying on: locked items come from the Shop or ranked packs. Pick one you own to go back."), X, Y, EF::BodySemi, 15 * K, Pop); Y += 26 * K; }
 	if (M->CustCategory == DinkCust::SigCategory()) { Text(Canvas, DinkCust::SigAbout(M->MyLook.Sig), X, Y, EF::BodySemi, 16 * K, White); Y += 26 * K;
 		Text(Canvas, TEXT("Good hits and won points fill the meter; press F when it's full."), X, Y, EF::Body, 15 * K, Dim); Y += 30 * K; }
+	if (M->CustCategory == DinkCust::SigCategory() + 1)
+		{ Text(Canvas, TEXT("Your title shows under your name in the walkout intro. Locked ones are earned from your record."), X, Y, EF::Body, 15 * K, Dim); Y += 30 * K; }
 	Text(Canvas, TEXT("Saved as you pick: your athlete wears it in every match."), X, Y + 4 * K, EF::Body, 15 * K, Dim);
 	ScrollEnd(M, Y + 26 * K, X, MaxW);
 }

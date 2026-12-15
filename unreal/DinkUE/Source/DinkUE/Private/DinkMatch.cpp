@@ -84,7 +84,8 @@ Json LookToJson(const FDinkLook& L)
 		{"paddlePattern", S(L.PaddlePattern)}, {"paddlePatColor", S(L.PatColor)}, {"paddleFinish", S(L.PaddleFinish)}, {"edgeColor", S(L.EdgeColor)},
 		{"topDesign", S(L.TopDesign)}, {"topDesign2", S(L.TopDesign2)}, {"bottomDesign", S(L.BottomDesign)}, {"bottomDesign2", S(L.BottomDesign2)},
 		{"sockDesign", S(L.SockDesign)}, {"sockDesign2", S(L.SockDesign2)}, {"shoes", S(L.ShoeModel)}, {"shoeAccent", S(L.ShoeAccent)},
-		{"shoeSole", S(L.ShoeSole)}, {"shoeLaces", S(L.ShoeLaces)}, {"shoeFinish", S(L.ShoeFinish)}});
+		{"shoeSole", S(L.ShoeSole)}, {"shoeLaces", S(L.ShoeLaces)}, {"shoeFinish", S(L.ShoeFinish)},
+		{"title", S(L.Title)}});
 }
 
 // the ball's material (models.js makeBall + applyBallSkin): the glTF material in the ball colour, or M_BallSkin with the design
@@ -555,9 +556,7 @@ void ADinkMatch::IntroShow()
 		F.g.pnames.push_back(Names.IsValidIndex(I) ? std::string(TCHAR_TO_UTF8(*Names[I])) : std::string());
 		F.g.looks.push_back(Looks.IsValidIndex(I) ? LookToJson(Looks[I]) : Json::object());
 	}
-	bool bOk = false; Json P = Json::parse(TCHAR_TO_UTF8(*RankedJson), &bOk); if (!bOk || !P.isObj()) P = Json::object();
-	P.set("xp", Xp);
-	Json S = Json::obj({{"prof", P}, {"career", Json::object()}});
+	Json S = Json::obj({{"prof", Json::parse(TCHAR_TO_UTF8(*ProfJsonText()))}, {"career", Json::parse(TCHAR_TO_UTF8(*CareerJsonText()))}});
 	const IntroCard C = F.introCard(Idx, S);
 	IntroKick = UTF8_TO_TCHAR(C.kick.c_str()); IntroName = UTF8_TO_TCHAR(C.name.c_str()); IntroTitle = UTF8_TO_TCHAR(C.title.c_str());
 	IntroMeta = UTF8_TO_TCHAR(C.meta.c_str()); IntroPhrase = UTF8_TO_TCHAR(C.phrase.c_str()); bIntroDev = C.dev;
@@ -712,6 +711,7 @@ void ADinkMatch::TitleAction(int32 A)
 		if (F < DinkCust::NumFields && DinkCust::Values(F).IsValidIndex(I))
 		{
 			const FString V = DinkCust::Values(F)[I];
+			if (!Owns(F, V) && F == DinkCust::Title) { Toast(TEXT("Locked: ") + LockReason(F, V)); return; }   // (menu.js: a locked title does nothing)
 			if (!Owns(F, V))
 			{
 				// locked: try it on (the stage athlete wears it; your saved look doesn't change)
@@ -899,6 +899,7 @@ void ADinkMatch::SaveSettings() const
 		DiffIndex, *MapChoice, *CourtTheme, (ModeSetsFormat() ? bPrevDoubles : bDoubles) ? 1 : 0, BestOf, Graphics, SoundLevel);
 	Txt += TEXT("career.done=") + FString::Join(CareerDone, TEXT(",")) + TEXT("\ncareer.trophies=") + FString::Join(Trophies, TEXT(",")) + TEXT("\n");
 	Txt += FString::Printf(TEXT("prog.xp=%.0f\nprog.coins=%d\nprog.played=%d\nprog.won=%d\nprog.coinDay=%s\nprog.survBest=%d\nprog.kocBest=%d\nprog.targetBest=%d\nprog.ranked=%s\n"), Xp, Coins, Played, Won, *CoinDay, SurvBest, KocBest, TargetBest, *RankedJson);
+	Txt += FString::Printf(TEXT("prog.perf=%d\nprog.dives=%d\nprog.sigs=%d\nprog.dblWins=%d\nprog.legendWins=%d\n"), Perf, Dives, Sigs, DblWins, LegendWins);
 	for (int32 F = 0; F < DinkCust::NumFields; F++) Txt += FString::Printf(TEXT("look.%s=%s\n"), DinkCust::Key(F), *DinkCust::Get(MyLook, F));
 	Txt += FString::Printf(TEXT("localDoubles=%d\n"), bLocalDoubles ? 1 : 0);
 	Txt += FString::Printf(TEXT("showFps=%d\nseenVersion=%s\nrankFx=%d\n"), bShowFps ? 1 : 0, *SeenVersion, bRankFx ? 1 : 0);
@@ -927,6 +928,11 @@ void ADinkMatch::LoadSettings()
 		else if (K == TEXT("prog.coins")) Coins = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.played")) Played = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.won")) Won = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.perf")) Perf = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.dives")) Dives = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.sigs")) Sigs = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.dblWins")) DblWins = FMath::Max(0, FCString::Atoi(*V));
+		else if (K == TEXT("prog.legendWins")) LegendWins = FMath::Max(0, FCString::Atoi(*V));
 		else if (K == TEXT("prog.coinDay")) CoinDay = V;
 		else if (K == TEXT("career.done")) V.ParseIntoArray(CareerDone, TEXT(","));
 		else if (K == TEXT("career.trophies")) V.ParseIntoArray(Trophies, TEXT(","));
@@ -1433,6 +1439,17 @@ void ADinkMatch::HandleEvents()
 			UE_LOG(LogTemp, Display, TEXT("DINK rallyEnd winner=%d reason=%s score %d-%d"), W, *Reason, Match.score[0], Match.score[1]);
 		}
 		else if (E.type == "hit" && E.num("idx", E.num("side")) == MyIdx && !bAuto) { HumanHits++; UE_LOG(LogTemp, Display, TEXT("DINK human hit %d"), HumanHits); }
+		// main.js (v2.2): the counters behind the titles, for your own hits / moves (not two players on one machine)
+		if (!IsLocal() && E.num("idx", E.num("side")) == MyIdx)
+		{
+			if (E.type == "hit" && Sim.lastContact)
+			{
+				const ShotResult& Sh = Sim.lastContact->shot;
+				if (!Sh.edge && Sh.sweet >= 0.85 && Sh.qT >= 0.9) Perf++;   // v2.3: sweet-spot hits
+				if (Sh.dive) Dives++;
+			}
+			else if (E.type == "sig") Sigs++;
+		}
 		if (E.type == "hit" && IsOnline()) UE_LOG(LogTemp, Display, TEXT("DINK online hit idx=%d"), E.num("idx", E.num("side")));
 		if (E.type == "netcord") Say(TEXT("NET CORD"), TEXT("still in play"), FLinearColor::White, 1.2);
 		else if (E.type == "gameOver")
@@ -1447,6 +1464,8 @@ void ADinkMatch::HandleEvents()
 				const int Before = levelOf(Xp).level;
 				LastXp = 60 + 5 * FMath::Min(30, Match.score[MySide()]) + (bWon ? 80 : 0) + Bonus;
 				Xp += LastXp; Played++; if (bWon) Won++;
+				if (bWon && Sim.players.size() > 2) DblWins++;                                  // main.js gameOver
+				if (bWon && !IsOnline() && ModeId.IsEmpty() && D == "legend") LegendWins++;      // (Game.mode 'single', a normal match)
 				if (ModeId == TEXT("koc")) KocBest = FMath::Max(KocBest, KocBeaten + (bWon ? 1 : 0));
 				if (ModeId == TEXT("ranked"))
 				{   // ranked.js rankedMatchEnd: ELO / placement / shields / first win of the day, the results card's lines
@@ -1766,6 +1785,14 @@ void ADinkMatch::ApplyBallLook()
 
 bool ADinkMatch::Owns(int32 F, const FString& V) const
 {
+	if (F == DinkCust::Title)   // profile.js titleOpen (the DEV title isn't in the app's list)
+		return titleOpen(TCHAR_TO_UTF8(*V), Json::parse(TCHAR_TO_UTF8(*ProfJsonText())), Json::parse(TCHAR_TO_UTF8(*CareerJsonText())), false);
+	{   // menu.js Top / Face colour: a career reward once its trophy is won; a pack colour from its level
+		const FString Tour = DinkCust::RewardTour(F, V); const int32 Lv = DinkCust::PackLevel(F, V);
+		if (!Tour.IsEmpty() && Trophies.Contains(Tour)) return true;
+		if (Lv > 0) return levelOf(Xp).level >= Lv;
+		if (!Tour.IsEmpty()) return false;
+	}
 	if (F == DinkCust::PaddleFinish) return DinkCust::FinishRank(V) <= PeakRank();       // ranking.js rankPaddleOpen
 	if (F == DinkCust::Headwear && V == TEXT("crown")) return WasKing();                 // menu.js: S.prof.wasKing
 	if (F == DinkCust::PaddlePattern && DinkCust::PatternLevel(V) > 0) return levelOf(Xp).level >= DinkCust::PatternLevel(V);   // menu.js: lv >= need
@@ -1778,7 +1805,34 @@ FString ADinkMatch::LockReason(int32 F, const FString& V) const
 	if (F == DinkCust::PaddleFinish) return FString::Printf(TEXT("reach %s in ranked to unlock it"), Rank[FMath::Clamp(DinkCust::FinishRank(V), 0, 6)]);
 	if (F == DinkCust::PaddlePattern && DinkCust::PatternLevel(V) > 0) return FString::Printf(TEXT("reach level %d to unlock it"), DinkCust::PatternLevel(V));
 	if (F == DinkCust::Headwear && V == TEXT("crown")) return TEXT("become the Pickle King in ranked to unlock it");
+	if (F == DinkCust::Title)
+		for (const pickle::Title& T : TITLES) if (V == UTF8_TO_TCHAR(T.id)) return FString(UTF8_TO_TCHAR(T.need)).ToLower() + TEXT(" to earn it");
+	if (const int32 Lv = DinkCust::PackLevel(F, V))
+		for (const ColorPack& P : COLOR_PACKS) if (P.level == Lv) return FString::Printf(TEXT("%s pack: reach level %d to unlock it"), UTF8_TO_TCHAR(P.name), Lv);
+	if (!DinkCust::RewardTour(F, V).IsEmpty()) return TEXT("win its career tour to unlock it");
 	return TEXT("get it from the Shop or ranked packs");
+}
+
+bool ADinkMatch::CustHidden(int32 F, const FString& V) const
+{
+	const FString Tour = DinkCust::RewardTour(F, V);
+	return !Tour.IsEmpty() && DinkCust::PackLevel(F, V) == 0 && !Trophies.Contains(Tour);
+}
+
+FString ADinkMatch::ProfJsonText() const
+{
+	bool bOk = false; Json P = Json::parse(TCHAR_TO_UTF8(*RankedJson), &bOk); if (!bOk || !P.isObj()) P = Json::object();
+	P.set("xp", Xp); P.set("played", Played); P.set("won", Won);
+	P.set("perf", Perf); P.set("dives", Dives); P.set("sigs", Sigs); P.set("dblWins", DblWins); P.set("legendWins", LegendWins);
+	return UTF8_TO_TCHAR(P.dump().c_str());
+}
+
+FString ADinkMatch::CareerJsonText() const
+{
+	Json Done = Json::array(), Tr = Json::array();
+	for (const FString& D : CareerDone) Done.push(Json(std::string(TCHAR_TO_UTF8(*D))));
+	for (const FString& T : Trophies) Tr.push(Json(std::string(TCHAR_TO_UTF8(*T))));
+	return UTF8_TO_TCHAR(Json::obj({{"done", Done}, {"trophies", Tr}}).dump().c_str());
 }
 
 bool ADinkMatch::WasKing() const

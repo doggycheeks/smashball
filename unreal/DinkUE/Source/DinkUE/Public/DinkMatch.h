@@ -137,6 +137,9 @@ public:
 	FString LockReason(int32 F, const FString& V) const;   // what opens it ("Reach level 7", "Reach Diamond", "Shop or ranked packs")
 	bool WasKing() const;                          // S.prof.wasKing (the Pickle King crown)
 	int32 PeakRank() const;                        // S.prof.peakRank (the best rank in any season: rank finishes)
+	bool CustHidden(int32 F, const FString& V) const;   // a career reward colour whose trophy you haven't won (menu.js careerColors)
+	FString ProfJsonText() const;                  // S.prof as JSON (xp, won, the title counters + the ranked record): titleOpen
+	FString CareerJsonText() const;                // S.career as JSON (done, trophies)
 	void ApplyBallLook();                          // the ball's colour / design (settings.js ballColor / ballSkin) from MyLook
 	// try-on (menu.js tryOn): a locked item is shown on the stage athlete only; nothing is saved
 	bool bTrying = false; int32 TryF = -1; FString TryV;
@@ -183,6 +186,8 @@ public:
 	std::vector<std::string> RepNames() const;
 	// progress (S.prof: xp, coins, played, won; the daily coin claim)
 	double Xp = 0; int32 Coins = 250, Played = 0, Won = 0, LastXp = 0, LastCoins = 0, LevelUp = 0; FString CoinDay;
+	// the counters behind the titles (main.js: S.prof.perf sweet-spot hits, dives, sigs, dblWins, legendWins)
+	int32 Perf = 0, Dives = 0, Sigs = 0, DblWins = 0, LegendWins = 0;
 	static FString Today();
 	// career (src/ui/career.js; PickleGame career): progress = the won 'tour:match' keys + the trophies (tour ids)
 	TArray<FString> CareerDone, Trophies;

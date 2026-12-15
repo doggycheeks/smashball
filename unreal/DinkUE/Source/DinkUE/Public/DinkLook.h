@@ -24,6 +24,8 @@ struct FDinkLook
 	// shoes (LOOK_DEF shoes 'court'; models.js SHOE_MODELS, the extra ones from shoes.glb) and their colours ('' = the top
 	// colour for the accent, white sole / laces) and finish (SHOE_FINISHES: '' / patent / metal / glow)
 	FString ShoeModel = TEXT("court"), ShoeAccent, ShoeSole, ShoeLaces, ShoeFinish;
+	// the title under your name in the walkout intro (profile.js TITLES, earned from your record; LOOK_DEF title 'rookie')
+	FString Title = TEXT("rookie");
 	double Height = 1;
 	static FDinkLook Player();     // LOOK_DEF
 	static FDinkLook Computer();   // AI_LOOK
@@ -39,8 +41,8 @@ namespace DinkCust
 		Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees, BallTrail, WinFx, WalkFx, Aura,
 		PaddlePattern, PatColor, PaddleFinish, EdgeColor, BallColor, BallSkin,
 		TopDesign, TopDesign2, BottomDesign, BottomDesign2, SockDesign, SockDesign2,
-		ShoeModel, ShoeAccent, ShoeSole, ShoeLaces, ShoeFinish, NumFields };
-	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Accessories, Paddle, Ball, Effects, Signature
+		ShoeModel, ShoeAccent, ShoeSole, ShoeLaces, ShoeFinish, Title, NumFields };
+	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Accessories, Paddle, Ball, Effects, Signature, Personality
 	DINKUE_API int32 FxCategory();                                  // the Effects tab's index
 	DINKUE_API TArray<int32> FieldsOf(int32 Category);
 	DINKUE_API FString FieldName(int32 F);
@@ -61,4 +63,8 @@ namespace DinkCust
 	DINKUE_API bool AutoColor(int32 F);                             // a colour that may be '' (= worked out from another one)
 	DINKUE_API int32 DesignIndex(bool bTop, const FString& Id, FString* DefCol = nullptr);   // TOP_DESIGNS / BOTTOM_DESIGNS index (+ its own colour)
 	DINKUE_API bool Shown(const FDinkLook& L, int32 F);             // false = hidden for this look (menu.js: no design colour for a plain / gold design)
+	// the extra Top colour / Paddle colour swatches (menu.js): career tour rewards (careerColors, shown once the tour's
+	// trophy is won) and the level colour packs (profile.js COLOR_PACKS, locked below their level). 0 = an ordinary swatch.
+	DINKUE_API FString RewardTour(int32 F, const FString& V);       // the tour id whose trophy gives this colour ('' = none)
+	DINKUE_API int32 PackLevel(int32 F, const FString& V);          // the level a pack colour needs (0 = not a pack colour)
 }

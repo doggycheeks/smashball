@@ -170,7 +170,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       Sells hair / headwear / accessories and (Dec 14 2026) effects: trails, point-win / walkout effects, auras, paddle /
       ball designs, (Dec 15 2026) clothing designs, shoes and shoe finishes: every category; (Dec 15 2026) item
       pictures (src/ui/itempics.js: the item rendered on its own athlete / paddle / ball / effect, cached). Customize and the Shop scroll (wheel / trackpad / Page Up-Down) when taller than the window
-- [ ] Career (5 tours), XP / levels, titles, career stats (Dec 13 2026: the 5 tours with their rivals / venues / doubles partner, trophies, XP / levels, coins, a Career stats page; titles and the reward colours to do)
+- [ ] Career (5 tours), XP / levels, titles, career stats (Dec 13 2026: the 5 tours with their rivals / venues / doubles partner, trophies, XP / levels, coins, a Career stats page; Dec 15 2026: titles (Customize -> Personality, shown in the walkout intro) and the career / colour-pack reward colours)
 - [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (Dec 14 2026: Ranked screen + ranked vs the computer with ELO / placement / shields / seasons results; packs, rank rewards, online ranked to do)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions
 - [x] Audio: the existing music and sounds, crowd / ambience per map (Dec 9 2026: DinkFX + PickleGame audio cues;

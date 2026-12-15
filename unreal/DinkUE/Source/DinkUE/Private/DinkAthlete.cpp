@@ -12,6 +12,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "DinkColor.h"
+#include "pickle/game/career.h"
+#include "pickle/game/profile.h"
 
 namespace
 {
@@ -288,6 +290,7 @@ FDinkLook FDinkLook::FromJson(const FDinkJsonRef& R)
 	Str("topDesign", L.TopDesign); Str("topDesign2", L.TopDesign2); Str("bottomDesign", L.BottomDesign); Str("bottomDesign2", L.BottomDesign2);
 	Str("sockDesign", L.SockDesign); Str("sockDesign2", L.SockDesign2);
 	Str("shoes", L.ShoeModel); Str("shoeAccent", L.ShoeAccent); Str("shoeSole", L.ShoeSole); Str("shoeLaces", L.ShoeLaces); Str("shoeFinish", L.ShoeFinish);
+	Str("title", L.Title);
 	return L;
 }
 
@@ -753,6 +756,20 @@ int32 DesignIndex(bool bTop, const FString& Id, FString* DefCol)
 	return 0;
 }
 struct FDef { const TCHAR* Name; const TCHAR* Key; TArray<FString> Vals; TArray<FString> Labels; };
+// menu.js Top colour / Face colour: PALETTE + careerColors(key) + the colour packs (open ones first, then the locked
+// ones). Here every reward / pack colour is in the list once; the Customize screen hides a career colour until its
+// trophy is won and locks a pack colour below its level (RewardTour / PackLevel).
+static TArray<FString> WithRewards(const char* Key)
+{
+	TArray<FString> V = CLOTH;
+	for (const pickle::Tour& T : pickle::TOURS)
+		if (!strcmp(T.reward.key, Key) || !strcmp(T.reward.key, "both")) V.AddUnique(FString(UTF8_TO_TCHAR(T.reward.color)).ToLower());
+	for (const pickle::ColorPack& P : pickle::COLOR_PACKS) for (const std::string& C : P.cols) V.AddUnique(FString(UTF8_TO_TCHAR(C.c_str())).ToLower());
+	return V;
+}
+// profile.js TITLES (the DEV title is left out: it needs a developer's account, which the app doesn't have yet)
+static TArray<FString> TitleIds() { TArray<FString> R; for (const pickle::Title& T : pickle::TITLES) if (strcmp(T.id, "dev")) R.Add(UTF8_TO_TCHAR(T.id)); return R; }
+static TArray<FString> TitleNames() { TArray<FString> R; for (const pickle::Title& T : pickle::TITLES) if (strcmp(T.id, "dev")) R.Add(UTF8_TO_TCHAR(T.name)); return R; }
 static const TArray<FDef>& Defs()
 {
 	static const TArray<FDef> D = {
@@ -768,7 +785,7 @@ static const TArray<FDef>& Defs()
 		{TEXT("Headwear colour"), TEXT("headColor"), CLOTH, {}},
 		{TEXT("Top"), TEXT("top"), {TEXT("tee"), TEXT("polo"), TEXT("tank"), TEXT("long"), TEXT("hoodie"), TEXT("sweater"), TEXT("jersey"), TEXT("dress")},
 			{TEXT("Tee"), TEXT("Polo"), TEXT("Tank"), TEXT("Long sleeve"), TEXT("Hoodie"), TEXT("Sweater"), TEXT("Jersey"), TEXT("Dress")}},
-		{TEXT("Top colour"), TEXT("shirt"), CLOTH, {}},
+		{TEXT("Top colour"), TEXT("shirt"), WithRewards("cloth"), {}},
 		{TEXT("Bottom"), TEXT("bottom"), {TEXT("shorts"), TEXT("skort"), TEXT("bball"), TEXT("sweats"), TEXT("joggers"), TEXT("bike"), TEXT("board"),
 			TEXT("capris"), TEXT("leggings"), TEXT("track")},
 			{TEXT("Shorts"), TEXT("Skort"), TEXT("Basketball"), TEXT("Sweatpants"), TEXT("Joggers"), TEXT("Bike shorts"), TEXT("Board shorts"),
@@ -776,7 +793,7 @@ static const TArray<FDef>& Defs()
 		{TEXT("Bottom colour"), TEXT("shorts"), CLOTH, {}},
 		{TEXT("Upper colour"), TEXT("shoeColor"), CLOTH, {}},
 		{TEXT("Paddle shape"), TEXT("paddleShape"), {TEXT("round"), TEXT("elongated"), TEXT("wide")}, {TEXT("Standard"), TEXT("Elongated"), TEXT("Wide body")}},
-		{TEXT("Paddle colour"), TEXT("paddleColor"), CLOTH, {}},
+		{TEXT("Paddle colour"), TEXT("paddleColor"), WithRewards("paddle"), {}},
 		{TEXT("Grip colour"), TEXT("gripColor"), CLOTH, {}},
 		{TEXT("Signature move"), TEXT("sig"), {TEXT("super"), TEXT("freeze"), TEXT("feather"), TEXT("thunder"), TEXT("moon"), TEXT("banana")},
 			{TEXT("Super Strike"), TEXT("Freeze"), TEXT("Feather Drop"), TEXT("Thunder Smash"), TEXT("Moonball"), TEXT("Banana Drive")}},
@@ -834,13 +851,15 @@ static const TArray<FDef>& Defs()
 		{TEXT("Accent"), TEXT("shoeAccent"), CLOTH, {}},
 		{TEXT("Sole"), TEXT("shoeSole"), CLOTH, {}},
 		{TEXT("Laces"), TEXT("shoeLaces"), CLOTH, {}},
-		{TEXT("Shoe finish"), TEXT("shoeFinish"), {TEXT(""), TEXT("patent"), TEXT("metal"), TEXT("glow")}, {TEXT("Standard"), TEXT("Patent"), TEXT("Metallic"), TEXT("Glow")}}};
+		{TEXT("Shoe finish"), TEXT("shoeFinish"), {TEXT(""), TEXT("patent"), TEXT("metal"), TEXT("glow")}, {TEXT("Standard"), TEXT("Patent"), TEXT("Metallic"), TEXT("Glow")}},
+		// Personality (menu.js): the title shown in your walkout intro
+		{TEXT("Title"), TEXT("title"), TitleIds(), TitleNames()}};
 	return D;
 }
 const TArray<FString>& Categories()
 {
 	static const TArray<FString> C = {TEXT("Body"), TEXT("Hair"), TEXT("Headwear"), TEXT("Outfit"), TEXT("Shoes"), TEXT("Accessories"), TEXT("Paddle"),
-		TEXT("Ball"), TEXT("Effects"), TEXT("Signature")};
+		TEXT("Ball"), TEXT("Effects"), TEXT("Signature"), TEXT("Personality")};
 	return C;
 }
 TArray<int32> FieldsOf(int32 C)
@@ -856,7 +875,8 @@ TArray<int32> FieldsOf(int32 C)
 	case 6: return {PaddleShape, PaddleColor, PaddleFinish, PaddlePattern, PatColor, Grip, EdgeColor};   // (menu.js Paddle's order)
 	case 7: return {BallColor, BallSkin};
 	case 8: return {BallTrail, WinFx, WalkFx, Aura};
-	default: return {Signature};
+	case 9: return {Signature};
+	default: return {Title};
 	}
 }
 FString FieldName(int32 F) { return Defs()[F].Name; }
@@ -864,7 +884,22 @@ bool IsColor(int32 F) { return Defs()[F].Labels.Num() == 0; }
 const TArray<FString>& Values(int32 F) { return Defs()[F].Vals; }
 FString Label(int32 F, int32 I) { return Defs()[F].Labels.IsValidIndex(I) ? Defs()[F].Labels[I] : Defs()[F].Vals[I]; }
 const TCHAR* Key(int32 F) { return Defs()[F].Key; }
-int32 SigCategory() { return Categories().Num() - 1; }
+int32 SigCategory() { return 9; }
+FString RewardTour(int32 F, const FString& V)
+{
+	if (F != Shirt && F != PaddleColor) return FString();
+	const char* Key = F == Shirt ? "cloth" : "paddle";
+	for (const pickle::Tour& T : pickle::TOURS)
+		if ((!strcmp(T.reward.key, Key) || !strcmp(T.reward.key, "both")) && V.Equals(UTF8_TO_TCHAR(T.reward.color), ESearchCase::IgnoreCase)) return UTF8_TO_TCHAR(T.id);
+	return FString();
+}
+int32 PackLevel(int32 F, const FString& V)
+{
+	if (F != Shirt && F != PaddleColor) return 0;
+	for (const pickle::ColorPack& P : pickle::COLOR_PACKS)
+		for (const std::string& C : P.cols) if (V.Equals(UTF8_TO_TCHAR(C.c_str()), ESearchCase::IgnoreCase)) return P.level;
+	return 0;
+}
 int32 FxCategory() { return 8; }
 static const TSet<FString>& PackPatterns()   // PADDLE_PATTERNS with need 'pack' (+ marble / pixelp, free pack items)
 {
@@ -954,7 +989,7 @@ static FString* Field(FDinkLook& L, int32 F)
 	case TopDesign: return &L.TopDesign; case TopDesign2: return &L.TopDesign2; case BottomDesign: return &L.BottomDesign;
 	case BottomDesign2: return &L.BottomDesign2; case SockDesign: return &L.SockDesign; case SockDesign2: return &L.SockDesign2;
 	case ShoeModel: return &L.ShoeModel; case ShoeAccent: return &L.ShoeAccent; case ShoeSole: return &L.ShoeSole; case ShoeLaces: return &L.ShoeLaces;
-	case ShoeFinish: return &L.ShoeFinish; default: return nullptr;
+	case ShoeFinish: return &L.ShoeFinish; case Title: return &L.Title; default: return nullptr;
 	}
 }
 FString Get(const FDinkLook& L, int32 F)
