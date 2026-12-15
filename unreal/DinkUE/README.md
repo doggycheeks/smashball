@@ -90,6 +90,12 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   shop.h rules (prices by rarity, 25% off deals, buyItem). It sells only items the app can draw (`ShopShows`: hair,
   headwear, glasses, necklaces, earrings, watches, ball trails, point-win / walkout effects, auras); its daily deals are dailyDeals() over those (the others count as
   owned), so they differ from the website's. Deals / purchases are saved as prog.dealsDay / dealIds / bought.
+- Shop item pictures (`FDinkItemPics`, src/ui/itempics.js): a second scene capture in a studio 40 m beside the lobby
+  stage films each item on its own athlete in your look (bone-aimed close-ups per kind, the paddle face, the ball, a
+  frozen frame of the effect) into a 256 px target, one picture every few frames and only for tiles on screen, drawn
+  through M_Stage; LRU cache of 120 (the evicted target is reused). A picture waits until every material it films has
+  its shaders (`Ready`): in the editor a fresh garment / shoe material is drawn with the engine's grey grid while it
+  compiles, and that picture would stay in the cache.
 - `Source/DinkUE/Private/Game/PickleGame_*.cpp` compile `unreal/PickleGame` (the rest of the browser game's logic in
   C++) into the module the same way. Used so far: the sound cues (audio.js: which sound, gain, pitch, where), footsteps,
   music / ambience choice, and the camera director (fx.js directCamera: follow camera, long-rally camera, screen

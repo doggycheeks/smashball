@@ -694,6 +694,25 @@ bool FDinkAthlete::CrownPoints(FVector3d& C, TArray<FVector3d>& Tips, double& R)
 	return true;
 }
 
+bool FDinkAthlete::BonePos(const char* Name, FVector3d& Out) const
+{
+	if (!IsValid()) return false;
+	const int32 I = Rig->find(Name);
+	if (I < 0) return false;
+	const rig::V P = rig::mpos(Rig->world(I));
+	Out = FVector3d(P.x, P.y, P.z);
+	return true;
+}
+
+void FDinkAthlete::ShowPaddleParts(TArray<UPrimitiveComponent*>& Out) const
+{
+	if (!Show) return;
+	TArray<USceneComponent*> Kids;
+	Show->GetChildrenComponents(true, Kids);
+	for (USceneComponent* C : Kids) if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C)) Out.Add(P);
+	if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Show)) Out.Add(P);
+}
+
 // ---------------------------------------------------------------- Customize
 namespace DinkCust
 {

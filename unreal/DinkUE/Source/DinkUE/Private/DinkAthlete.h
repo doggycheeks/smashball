@@ -42,6 +42,11 @@ public:
 	// the Pickle King crown (headwear 'crown') after the last Pose: its centre, point tips and radius (game metres; the
 	// models.js crown anchor that rankfx.js smokes from); false without a crown
 	bool CrownPoints(FVector3d& C, TArray<FVector3d>& Tips, double& R);
+	// a rig node's position after the last Pose (game metres; itempics.js picBone: 'head', 'hand.L', 'foot.R', ...)
+	bool BonePos(const char* Name, FVector3d& Out) const;
+	// the showcase paddle's drawn parts (the item pictures film it alone)
+	void ShowPaddleParts(TArray<class UPrimitiveComponent*>& Out) const;
+	double HeightOf() const { return Height; }
 
 private:
 	TUniquePtr<rig::AthleteRig> Rig;
