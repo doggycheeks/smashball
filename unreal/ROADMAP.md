@@ -121,14 +121,15 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       (virtual shadow maps on High, cascaded on Medium / Low), map meshes and trees are Nanite. Lumen was tried and left
       off: on an M5 at 2560x1600 its screen probes cost ~21 ms a frame (High fell from ~55 to ~22 FPS); revisit on
       faster GPUs (DinkMatch ApplyQuality)
-- [ ] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd (done:
+- [x] Effects: hit / bounce effects, trails, point-win and walkout effects, rank smoke and sparkles, crowd (done:
       hit sparks; Dec 14 2026: every ball trail, point-win effect and walkout effect of the browser game on a particle
       engine of instanced camera-facing quads (DinkUE DinkParticles / DinkCosFX, the website's atlas exported by
       unreal/tools/make_fx_textures.py), shown on the lobby stage's showcase; Dec 14 2026: the walkout intro before every
       match (each player's close-up, card, celebration and walkout effect; Space / click skips); Dec 15 2026: rank
       smoke and sparkles (rankfx.js: wisps, puffs, sparkles, glints) on rank-finish paddles and the Pickle King crown,
       which is wearable now (locked until wasKing, try-on works), in matches and on the lobby stage, Settings -> Rank
-      effects, off on Low (DinkUE DinkRankFX.cpp); to do: bounce effects)
+      effects, off on Low (DinkUE DinkRankFX.cpp); Dec 15 2026: bounce effects (fx.js fxBounce: the ball squashes for up to
+      75 ms and 2-8 map-tinted dust puffs spread from the spot, DinkFX::Bounce))
       (particle atlas: src/render/particles.js, 4 x 3 cells since v2.25: glow, spark, star, confetti, smoke, flame, ring,
       ember, heart, coin, bubble, petal; sizes below are sprite sizes in metres, rates per second, lifetimes in seconds)
 - [x] (Dec 14 2026: all six, in matches and on the lobby stage) Auras (v2.25, look field `aura`, src/render/aura.js; the height rule is ported: PickleGame `aura`): one flat ground

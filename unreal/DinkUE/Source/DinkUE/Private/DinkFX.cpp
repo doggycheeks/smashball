@@ -133,6 +133,8 @@ void FDinkFX::OnEvent(const Event& E)
 		const int Idx = E.num("idx", E.num("side", 0));
 		TrailStyle = TrailOf.IsValidIndex(Idx) ? TrailOf[Idx] : FString();
 	}
+	if (E.type == "ball" && E.num("kind") == 0 && E.n.count("x") && E.n.count("z"))   // (main.js: a bounce -> fxBounce)
+		Bounce(E.n.at("x"), E.n.at("z"), E.n.count("impact") ? E.n.at("impact") : 3.0);
 	if (E.type == "hit" && Sim.lastContact)
 	{
 		const double Pw = Sim.lastContact->shot.power;
@@ -161,9 +163,29 @@ void FDinkFX::Burst(const FVector& At, int N, double Speed, const FLinearColor& 
 	}
 }
 
+// fx.js fxBounce + fxPuffStep: the ball flattens for up to 75 ms (harder bounces longer, full at 6 m/s), and 2-8 soft dust
+// puffs (round(impact x 1.2)) spread out from the spot, drift up a little and fade over 0.625 s, tinted by the map's
+// ground (sand on the beach, wood dust in the gym), at alpha 0.35 -> 0. The browser's points are 0.22 at fov 50 =
+// ~0.1 m wide; its per-frame damping (x0.92 sideways, x0.9 up at 60 FPS) is ~exp(-5 / s).
+void FDinkFX::Bounce(double X, double Z, double Impact)
+{
+	Squash = 0.075 * FMath::Min(1.0, Impact / 6);
+	const FLinearColor Dust = Map == TEXT("beach") ? Lin(0.95, 0.86, 0.7, 0.35) : Map == TEXT("gym") ? Lin(0.85, 0.82, 0.76, 0.35) : Lin(0.92, 0.9, 0.85, 0.35);
+	const int N = FMath::RoundToInt(FMath::Clamp(Impact * 1.2, 2.0, 8.0));
+	for (int K = 0; K < N; K++)
+	{
+		const double A = Rnd() * UE_DOUBLE_PI * 2, Sp = 0.3 + Rnd() * 0.5;
+		FPSpawn O; O.At(X, 0.03, Z).Vel(FMath::Cos(A) * Sp, 0.25 + Rnd() * 0.3, FMath::Sin(A) * Sp);
+		O.Tex = PT::Smoke; O.bAlpha = true; O.Life = 0.625; O.Size = 0.1; O.Size1 = 0.13; O.Drag = 5.0;
+		O.Cols(Dust, FLinearColor(Dust.R, Dust.G, Dust.B, 0.f));
+		Cos.P.Spawn(O);
+	}
+}
+
 void FDinkFX::Update(float Dt, const V3& BallG, bool bInGame)
 {
 	if (!Owner) return;
+	if (Squash > 0) Squash -= Dt;
 	// music: the menu track on the title screen, the match track in a match (musicWanted 'auto'), crossfaded
 	{
 		const FString Want = UTF8_TO_TCHAR(musicWanted("auto", bInGame).c_str());

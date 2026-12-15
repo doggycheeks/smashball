@@ -6,7 +6,8 @@
 //   (owner: they sounded like creepy not-quite-talking): the stadium bed is amb_crowd (unreal/tools/make_ue_audio.py)
 //   and cheers / aww are the applause;
 // - the players' cosmetic effects (DinkCosFX.h: the last hitter's ball trail, point-win effects for the winning team's
-//   players who wear one - like the browser, nobody else gets confetti -, auras), hit sparks and the landing marker
+//   players who wear one - like the browser, nobody else gets confetti -, auras), hit sparks, bounce dust + the ball's
+//   squash (fx.js fxBounce) and the landing marker
 //   (main.js: the next bounce of the ball in flight). No Niagara assets: sparks are pooled spheres (M_Glow), the
 //   cosmetic particles instanced quads (DinkParticles.h).
 #pragma once
@@ -41,6 +42,8 @@ public:
 	// after the camera moved: particles face it (the match camera, or the lobby stage's capture)
 	void DrawFX(const FVector& CamPos, const FRotator& CamRot) { Cos.Draw(CamPos, CamRot); }
 	double TakeShake() { const double S = Cos.Shake; Cos.Shake = 0; return S; }
+	// fx.js fxBounce: the ball's squash when it hits the court (its scale, x the ball's own scale; UE Z = up)
+	FVector BallSquash() const { const double K = FMath::Max(0.0, Squash) / 0.075; return FVector(1 + 0.2 * K, 1 + 0.2 * K, 1 - 0.3 * K); }
 	FDinkCosFX Cos;                                    // the cosmetic effects (DinkCosFX.h)
 
 private:
@@ -63,6 +66,8 @@ private:
 	// sparks (additive)
 	TArray<FPart> Sparks; int NextSpark = 0;
 	bool bGame = false;   // (point-win effects only in a match: the stage shares the effects)
+	double Squash = 0;   // fx.js FX.squash: seconds of squash left (0.075 at most)
+	void Bounce(double X, double Z, double Impact);   // fx.js fxBounce: squash + dust puffs
 	// landing marker
 	UStaticMeshComponent* Land = nullptr; UMaterialInstanceDynamic* LandM = nullptr; double LandT = 0; int LandFrame = 0;
 

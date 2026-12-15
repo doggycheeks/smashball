@@ -1,6 +1,17 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-15 · Unreal only · bounce effects (dust puffs + ball squash)
+What: every bounce of the ball on the court now does what the website's fx.js fxBounce does: the ball flattens for up to
+75 ms (full at 6 m/s impact) and 2-8 small dust puffs (round(impact x 1.2)) spread from the spot, rise a little and fade
+over 0.625 s, tinted by the map (sand on the beach, wood dust in the gym, light grey elsewhere). Drawn on the existing
+particle engine (alpha pool, smoke sprite, ~0.1 m like the browser's points). Works in matches, the tutorial and for an
+online guest (the host's bounce events). Hit sparks unchanged. ROADMAP's Effects line is now done.
+Files: unreal/DinkUE/Source/DinkUE/Private/DinkFX.h/.cpp (Bounce, BallSquash), DinkMatch.cpp (ball scale x squash),
+unreal/ROADMAP.md.
+Browser game untouched, no version bump, no schema change.
+Don't undo: the puffs stay small and faint like the website's (they're meant to be a subtle touch, not a cloud).
+
 ## 2026-12-15 · Unreal only (no version bump) · rank smoke + sparkles, Pickle King crown
 - **What:** rank-finish paddles (gold / platinum / diamond / ruby / champion) smoke and sparkle like on the website: thin
   smoke wisps from points sliding round the rim (left behind as a trail when you swing), puffs, sparkles and glints in
