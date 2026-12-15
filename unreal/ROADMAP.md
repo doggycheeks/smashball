@@ -125,8 +125,10 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
       hit sparks; Dec 14 2026: every ball trail, point-win effect and walkout effect of the browser game on a particle
       engine of instanced camera-facing quads (DinkUE DinkParticles / DinkCosFX, the website's atlas exported by
       unreal/tools/make_fx_textures.py), shown on the lobby stage's showcase; Dec 14 2026: the walkout intro before every
-      match (each player's close-up, card, celebration and walkout effect; Space / click skips); to do: rank
-      smoke and sparkles, bounce effects)
+      match (each player's close-up, card, celebration and walkout effect; Space / click skips); Dec 15 2026: rank
+      smoke and sparkles (rankfx.js: wisps, puffs, sparkles, glints) on rank-finish paddles and the Pickle King crown,
+      which is wearable now (locked until wasKing, try-on works), in matches and on the lobby stage, Settings -> Rank
+      effects, off on Low (DinkUE DinkRankFX.cpp); to do: bounce effects)
       (particle atlas: src/render/particles.js, 4 x 3 cells since v2.25: glow, spark, star, confetti, smoke, flame, ring,
       ember, heart, coin, bubble, petal; sizes below are sprite sizes in metres, rates per second, lifetimes in seconds)
 - [x] (Dec 14 2026: all six, in matches and on the lobby stage) Auras (v2.25, look field `aura`, src/render/aura.js; the height rule is ported: PickleGame `aura`): one flat ground

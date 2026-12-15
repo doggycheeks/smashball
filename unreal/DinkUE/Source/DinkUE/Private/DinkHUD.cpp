@@ -440,6 +440,10 @@ void ADinkHUD::Settings(ADinkMatch* M)
 	Y += Seg(X, Y, {TEXT("Off"), TEXT("On")}, M->bShowFps ? 1 : 0, DinkAct::Fps) + 8 * K;
 	Text(Canvas, TEXT("Frame rate, time per frame and the slowest frame of the last second."), X, Y, EF::Body, 15 * K, Dim);
 	Y += 36 * K;
+	Section(TEXT("Rank effects"), X, Y); Y += 24 * K;
+	Y += Seg(X, Y, {TEXT("On"), TEXT("Off")}, M->bRankFx ? 0 : 1, DinkAct::RankFx) + 8 * K;
+	Text(Canvas, TEXT("Smoke wisps and glints on rank reward paddles and the Pickle King crown (off on Low quality)."), X, Y, EF::Body, 15 * K, Dim);
+	Y += 36 * K;
 	Section(TEXT("Sound"), X, Y); Y += 24 * K;
 	Y += Seg(X, Y, {TEXT("On"), TEXT("Quiet"), TEXT("Off")}, M->SoundLevel, DinkAct::Sound) + 20 * K;
 	Section(TEXT("Court colours"), X, Y); Y += 24 * K;

@@ -36,10 +36,10 @@ enum class EDinkPhase : uint8 { Title, Playing, Over };
 enum class EDinkScreen : uint8 { Home, Play, Quick, Settings, Soon, Customize, Modes, Career, Practice, Stats, Multi, Ranked, Local, Shop };
 
 // the menus' actions (a click on a button DinkHUD drew, or a key). Families take a value: Map + i (0 = random, then
-// MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Fps + 0 / 1 (Show FPS off / on), Sound + i, Go + EDinkScreen, Tab + i (the tabs
+// MapIds()), Court + i, Format + 0 / 1, Length + 0 / 1, Graphics + i, Fps + 0 / 1 (Show FPS off / on), RankFx + 0 / 1 (Rank effects on / off), Sound + i, Go + EDinkScreen, Tab + i (the tabs
 // not built yet: 0 Multiplayer, 1 Practice, 2 Customize, 3 Shop, 4 Career stats), Soon + i (a card / mode not built yet)
 namespace DinkAct { enum : int32 { Diff0 = 0, Diff3 = 3, Map = 10, Court = 30, Format = 40, Length = 45, Graphics = 50, Sound = 60, Go = 70,
-	Fps = 53, Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, News = 96, NewsClose = 97, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, Replay = 897, LocalOpen = 898, LocalGo = 899, LocalFmt = 860,
+	Fps = 53, RankFx = 55, Tab = 80, Start = 90, Quit = 91, Back = 92, Rematch = 93, Lobby = 94, Daily = 95, News = 96, NewsClose = 97, Soon = 100, ModeGo = 850, CareerGo = 870, PracGo = 880, NetHostA = 890, NetJoinA = 891, NetCancel = 892, RankedGo = 895, RankedOpen = 896, Replay = 897, LocalOpen = 898, LocalGo = 899, LocalFmt = 860,
 		Tut = 700, TutFeed = 710, TutQuiz = 720, TutSkip = 730, TutExit = 731, TutPlay = 732, TutAgain = 733, CustCat = 900, ShopCat = 3900, ShopBuy = 3950, ShopItem = 4000, CustSet = 10000, None = -1 }; }   // CustCat + category, ShopItem + packItems() index (< CustSet), CustSet + field x 100 + value (fields 0..)
 
 struct FDinkMsg { FString Title, Sub; FLinearColor Color = FLinearColor::White; double Until = 0; };
@@ -134,6 +134,7 @@ public:
 	TSet<FString> Items;                       // S.prof.items: shop / pack items you own (packs.js ids)
 	bool Owns(int32 F, const FString& V) const;   // free, bought / pulled, or (patterns / rank finishes) reached the level / rank
 	FString LockReason(int32 F, const FString& V) const;   // what opens it ("Reach level 7", "Reach Diamond", "Shop or ranked packs")
+	bool WasKing() const;                          // S.prof.wasKing (the Pickle King crown)
 	int32 PeakRank() const;                        // S.prof.peakRank (the best rank in any season: rank finishes)
 	void ApplyBallLook();                          // the ball's colour / design (settings.js ballColor / ballSkin) from MyLook
 	// try-on (menu.js tryOn): a locked item is shown on the stage athlete only; nothing is saved
@@ -249,6 +250,8 @@ public:
 	// FPS meter (Settings -> Show FPS); the automatic resolution (FDinkDynres: dynres.js's steps against a 60 FPS target)
 	// lowers the render resolution in a match when the frame rate drops and raises it again when there is headroom
 	bool bShowFps = false, bPerfLog = false, bNoDynres = false;
+	bool bRankFx = true;     // Settings -> Rank effects (S.rankFx); never on Low quality (rankfx.js rankFxOn)
+	bool RankFxOn() const { return bRankFx && Graphics != 2; }
 	static constexpr bool bGpuTimer = !PLATFORM_MAC;   // (Apple GPUs: the RHI's GPU frame time includes idle time, see PerfStep)
 	double PerfT = 0, PerfSum = 0, PerfGpu = 0, PerfGame = 0, PerfRend = 0, PerfWorst = 0; int32 PerfN = 0;
 	float FpsShown = 0, GpuShown = 0, CpuShown = 0, WorstShown = 0;
