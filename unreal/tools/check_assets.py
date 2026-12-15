@@ -40,10 +40,34 @@ def view_bytes(j, binc, i):
     return binc[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
 
 
+def check_hide_uv(j, binc):
+    """athlete.glb's BodyMx: every primitive with hide masks has TEXCOORD_1.u = legs + 2 arms + 4 top, read back."""
+    seen = 0
+    for m in j['meshes']:
+        if m.get('name') != E.HIDE_MESH: continue
+        for p in m['primitives']:
+            at = p['attributes']
+            if '_HIDE_LEGS' not in at: continue
+            if 'TEXCOORD_1' not in at: return False
+            a = j['accessors'][at['TEXCOORD_1']]; v = j['bufferViews'][a['bufferView']]
+            uv = struct.unpack_from('<%df' % (a['count'] * 2), binc, v.get('byteOffset', 0) + a.get('byteOffset', 0))
+            legs = E.accessor_scalars(j, binc, at['_HIDE_LEGS'])
+            arms = E.accessor_scalars(j, binc, at['_HIDE_ARMS']) if '_HIDE_ARMS' in at else [0.0] * len(legs)
+            top = E.accessor_scalars(j, binc, at['_HIDE_TOP']) if '_HIDE_TOP' in at else [0.0] * len(legs)
+            for k in range(len(legs)):
+                u = int(uv[2 * k])
+                if (u & 1, (u >> 1) & 1, u >> 2) != (round(legs[k]), round(arms[k]), round(top[k])) or uv[2 * k + 1] != 0: return False
+            seen += 1
+    return seen > 0
+
+
 def check_model(src, dst):
     name = os.path.basename(dst)
     a, ab = E.read_glb(src)
     b, bb = E.read_glb(dst)
+    if name == 'athlete.glb':   # (the export adds the skin-hiding masks as TEXCOORD_1: compare with them added to the source)
+        a, ab, _ = E.add_hide_uv(a, ab)
+        ok(check_hide_uv(b, bb), name + ': TEXCOORD_1 does not match _HIDE_LEGS / _HIDE_ARMS / _HIDE_TOP')
     for k in ('meshes', 'nodes', 'skins', 'animations', 'materials', 'textures', 'images', 'accessors', 'bufferViews', 'samplers', 'scenes'):
         ok(len(a.get(k, [])) == len(b.get(k, [])), '%s: %s count %d -> %d' % (name, k, len(a.get(k, [])), len(b.get(k, []))))
     ok('EXT_texture_webp' not in json.dumps(b), name + ': EXT_texture_webp left')

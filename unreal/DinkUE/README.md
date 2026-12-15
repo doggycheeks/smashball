@@ -164,8 +164,12 @@ game's sounds -> `Content/Dink/Audio`, the effect materials `M_Glow` (also used 
   eight extra shoe models from shoes.glb (`/Game/Dink/Chars/Bottoms`, `/Game/Dink/Chars/Shoes`, imported by
   import_athlete.py); they follow the body by bone name like everything else (`SetLeaderPoseComponent`). Shoe colours
   (upper / accent / sole / laces) and finishes (patent, metallic, glow) are set per material slot (`ShoeFinish` in
-  DinkAthlete.cpp, models.js setLook's shoe pass). Skin under long bottoms / tops isn't hidden yet (the website's
-  _hide_legs / _hide_arms / _hide_top masks aren't imported). `-dinkclosefeet` (with `-dinkclose=0`) aims the test
+  DinkAthlete.cpp, models.js setLook's shoe pass).
+- Skin under clothes (Dec 15 2026, models.js setLook): Unreal's glTF import drops BodyMx's _HIDE_LEGS / _HIDE_ARMS /
+  _HIDE_TOP, so unreal/tools/export_assets.py (add_hide_uv) packs them into a 2nd UV (u = legs + 2 arms + 4 top bits) and
+  the body's Skin slot gets M_Skin (Tools/import_designs.py: the glTF material's numbers, masked; the mask is worked
+  out per vertex from HideLegs / HideArms / HideTop and cut at 0.5 like the browser's varying). DinkAthlete.cpp SkinHide:
+  legs under sweats / joggers / leggings / track pants, arms under long / hoodie / sweater, and the chosen top's bit. `-dinkclosefeet` (with `-dinkclose=0`) aims the test
   close-up at the shoes.
 - App icon: `Icon/AppIcon-1024.png`, drawn from `Icon/app_icon.html` by `Icon/make_icon.sh` (headless Chrome);
   package.sh turns it into the Mac icon set and names the app "DINK! Pickleball".

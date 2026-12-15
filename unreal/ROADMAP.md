@@ -104,15 +104,16 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 
 ### Graphics (the reason to use Unreal)
 - [x] The real athlete: skeleton + clothes + shoes + hair from the glTF (Dec 9 2026; still to do: body-type morphs,
-      hats flattening hair, skin hidden under clothes (bottoms.glb / shoes.glb done Dec 15 2026, cosmetics.glb Dec 14 2026),
-      Unreal skin / fabric materials)
+      hats flattening hair, Unreal skin / fabric materials; skin hidden under clothes done Dec 15 2026; bottoms.glb /
+      shoes.glb done Dec 15 2026, cosmetics.glb Dec 14 2026))
 - [x] Animations: the existing clips + the browser's own IK, ported (hand on the paddle, reach, lunge, dive)
 - [ ] Customize (Dec 13 2026: body, hair, headwear, outfit, shoes, paddle shape / colours, signature; Dec 14 2026: accessories
       (glasses, necklaces, earrings, watches, wristbands, sleeves), the fun hair styles and headwear, locked items with try-on;
       Dec 14 2026: paddle patterns (all 24) + pattern colour, rank finishes, edge guard colour, ball colour + designs (all 8),
       in the Shop too; Dec 15 2026: top / bottom / sock designs (all 22 + 15) + their colours, in the Shop's Clothes tab;
       the extra bottoms (bike / board / capris / leggings / track) and the 10 shoe models, shoe colours (upper / accent /
-      sole / laces) and finishes (patent / metallic / glow) done too; skin under long clothes not hidden yet): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
+      sole / laces) and finishes (patent / metallic / glow) done too; Dec 15 2026: skin under long clothes hidden (the
+      website's _HIDE_LEGS / _HIDE_ARMS / _HIDE_TOP masks as a 2nd UV, masked M_Skin)): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
       (the code-generated hair styles / hats / crown / glasses / jewellery are rigged Blender meshes since v2.24:
       assets/models/cosmetics.glb, built by blender/build_cosmetics.py)
 - [x] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon, with their Poly Haven props / trees / skies (Dec 9 2026).

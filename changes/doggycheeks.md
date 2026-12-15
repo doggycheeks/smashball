@@ -1,6 +1,21 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-15 · Unreal only · skin hidden under long clothes
+What: like the website (models.js setLook), the Unreal athlete no longer draws skin that the chosen clothes cover: legs
+under sweats / joggers / leggings / track pants, arms under long sleeve / hoodie / sweater, and the skin under the chosen
+top (its bit in _HIDE_TOP), so knees, elbows and the chest no longer poke through when bending. Unreal's glTF import drops
+custom attributes, so export_assets.py packs the three masks into a 2nd UV on BodyMx (u = legs + 2 arms + 4 top bits;
+check_assets.py checks it), and the body's Skin slot gets a new masked material M_Skin (import_designs.py) that copies
+the imported skin material's numbers.
+Files: unreal/tools/export_assets.py, unreal/tools/check_assets.py, unreal/DinkUE/Tools/import_designs.py,
+unreal/DinkUE/Source/DinkUE/Private/DinkAthlete.cpp (SkinHide), unreal/DinkUE/README.md, unreal/ROADMAP.md.
+After pulling: re-run export_assets.py, then import_athlete.py (DINK_ONLY=athlete,bottoms,shoes,cosmetics,cosmetics_fit)
+and import_designs.py (or the whole import_assets.py). Without M_Skin the skin is simply drawn whole, as before.
+Browser game untouched, no version bump, no schema change.
+Don't undo: the masks go in a UV, not a vertex colour (vertex colours can be sRGB-converted on import, which would
+scramble the top bits).
+
 ## 2026-12-15 · Unreal only · bounce effects (dust puffs + ball squash)
 What: every bounce of the ball on the court now does what the website's fx.js fxBounce does: the ball flattens for up to
 75 ms (full at 6 m/s impact) and 2-8 small dust puffs (round(impact x 1.2)) spread from the spot, rise a little and fade
