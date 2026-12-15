@@ -1525,7 +1525,7 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	Clock.tickStart = Sim.t;
 
 	BallMesh->SetWorldLocation(U(Bp));
-	BallMesh->SetWorldScale3D(FVector(BallScale));
+	BallMesh->SetWorldScale3D(FVector(BallScale) * (FX ? FX->BallSquash() : FVector(1)));   // (fx.js: squashed on a bounce)
 	const double Sr = BALL_R * 2.6 / (1 + FMath::Max(0.0, Bp.y) * 0.5);
 	Shadow->SetWorldLocation(U({Bp.x, 0.0062, Bp.z}));
 	Shadow->SetWorldScale3D(FVector(Sr, Sr, 0.001));
