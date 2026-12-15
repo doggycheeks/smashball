@@ -82,7 +82,8 @@ Json LookToJson(const FDinkLook& L)
 		{"ballTrail", S(L.BallTrail)}, {"winFx", S(L.WinFx)}, {"walkFx", S(L.WalkFx)}, {"aura", S(L.Aura)},
 		{"paddlePattern", S(L.PaddlePattern)}, {"paddlePatColor", S(L.PatColor)}, {"paddleFinish", S(L.PaddleFinish)}, {"edgeColor", S(L.EdgeColor)},
 		{"topDesign", S(L.TopDesign)}, {"topDesign2", S(L.TopDesign2)}, {"bottomDesign", S(L.BottomDesign)}, {"bottomDesign2", S(L.BottomDesign2)},
-		{"sockDesign", S(L.SockDesign)}, {"sockDesign2", S(L.SockDesign2)}});
+		{"sockDesign", S(L.SockDesign)}, {"sockDesign2", S(L.SockDesign2)}, {"shoes", S(L.ShoeModel)}, {"shoeAccent", S(L.ShoeAccent)},
+		{"shoeSole", S(L.ShoeSole)}, {"shoeLaces", S(L.ShoeLaces)}, {"shoeFinish", S(L.ShoeFinish)}});
 }
 
 // the ball's material (models.js makeBall + applyBallSkin): the glTF material in the ball colour, or M_BallSkin with the design
@@ -1540,7 +1541,9 @@ void ADinkMatch::Draw(double Alpha, float Dt)
 	if (CloseCam >= 0 && CloseCam < (int)Sim.players.size())   // -dinkclose=<player>: a test close-up from the side
 	{
 		const V3 P = bodyAt(Sim.players[CloseCam], Tr);
-		const V3 E2{P.x + 2.2, 1.3, P.z + (Sim.players[CloseCam].side == 0 ? -1.6 : 1.6)}, T2{P.x, 1.0, P.z};
+		static const bool bFeet = FParse::Param(FCommandLine::Get(), TEXT("dinkclosefeet"));   // (-dinkclosefeet: the shoes)
+		const double Kd = bFeet ? 0.45 : 1.0;
+		const V3 E2{P.x + 2.2 * Kd, bFeet ? 0.45 : 1.3, P.z + (Sim.players[CloseCam].side == 0 ? -1.6 : 1.6) * Kd}, T2{P.x, bFeet ? 0.12 : 1.0, P.z};
 		Cam->SetWorldLocation(U(E2));
 		Cam->SetWorldRotation((U(T2) - U(E2)).Rotation());
 	}
@@ -1770,7 +1773,8 @@ bool ADinkMatch::ItemField(const FString& Id, int32& F, FString& V)
 		: Kind == TEXT("neck") ? DinkCust::Chain : Kind == TEXT("ears") ? DinkCust::Ears : Kind == TEXT("watch") ? DinkCust::Watch
 		: Kind == TEXT("trail") ? DinkCust::BallTrail : Kind == TEXT("winfx") ? DinkCust::WinFx : Kind == TEXT("walkfx") ? DinkCust::WalkFx
 		: Kind == TEXT("aura") ? DinkCust::Aura : Kind == TEXT("paddle") ? DinkCust::PaddlePattern : Kind == TEXT("ball") ? DinkCust::BallSkin
-		: Kind == TEXT("design") ? DinkCust::TopDesign : Kind == TEXT("bdesign") ? DinkCust::BottomDesign : -1;
+		: Kind == TEXT("design") ? DinkCust::TopDesign : Kind == TEXT("bdesign") ? DinkCust::BottomDesign
+		: Kind == TEXT("shoes") ? DinkCust::ShoeModel : Kind == TEXT("finish") ? DinkCust::ShoeFinish : -1;
 	return F >= 0 && DinkCust::Values(F).Contains(V);
 }
 

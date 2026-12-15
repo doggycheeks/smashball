@@ -1,6 +1,20 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-15 · Unreal only (no version bump) · extra bottoms, shoe models, shoe colours + finishes
+- **What:** Customize -> Outfit has the five extra bottoms (bike shorts, board shorts, capris, leggings, track pants);
+  Customize -> Shoes has all 10 shoe models (court / runner / hi-top / skate free; pro court, slip-on, chunky, retro, knit,
+  strap from the Shop / packs), accent / sole / laces colours ('' = top colour / white / white) and the three finishes
+  (patent, metallic, glow; Shop / packs). The Shop's tab is now "Clothes & shoes" and sells shoes and finishes too, so it
+  has every category the website has. Look fields shoes / shoeAccent / shoeSole / shoeLaces / shoeFinish travel online.
+- **How:** bottoms.glb / shoes.glb were already imported; DinkAthlete.cpp loads them by name (fallback: shorts / court
+  shoes like models.js) and `ShoeFinish` does models.js setLook's shoe pass (matte unless patent / metal; laces; the
+  runner's heel panel takes the accent; glow = emissive x 0.75). A skort under a dress is drawn as the shorts (as on the
+  website). Test switch `-dinkclosefeet`.
+- **Files:** DinkUE/Source/DinkUE (DinkLook.h, DinkAthlete.cpp, DinkMatch.cpp, DinkHUD.cpp), DinkUE/README.md, unreal/ROADMAP.md.
+- **Browser game untouched**, no schema change, nothing to do in Supabase.
+- **Don't undo:** the shoe pass's roughness 1 on every shoe part (matches the website; the glTF values are glossier).
+
 ## 2026-12-15 · Unreal only (no version bump) · clothing designs (top / bottom / socks)
 - **What:** Customize -> Outfit has the website's 22 top designs, 15 bottom designs and the same 15 on socks, each with
   its colour ('' = the design's own colour or a contrast of the garment, like the website; the colour row is hidden for a

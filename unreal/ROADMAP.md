@@ -104,13 +104,15 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 
 ### Graphics (the reason to use Unreal)
 - [x] The real athlete: skeleton + clothes + shoes + hair from the glTF (Dec 9 2026; still to do: body-type morphs,
-      hats flattening hair, bottoms.glb / shoes.glb pieces (cosmetics.glb done Dec 14 2026), Unreal skin / fabric materials)
+      hats flattening hair, skin hidden under clothes (bottoms.glb / shoes.glb done Dec 15 2026, cosmetics.glb Dec 14 2026),
+      Unreal skin / fabric materials)
 - [x] Animations: the existing clips + the browser's own IK, ported (hand on the paddle, reach, lunge, dive)
 - [ ] Customize (Dec 13 2026: body, hair, headwear, outfit, shoes, paddle shape / colours, signature; Dec 14 2026: accessories
       (glasses, necklaces, earrings, watches, wristbands, sleeves), the fun hair styles and headwear, locked items with try-on;
       Dec 14 2026: paddle patterns (all 24) + pattern colour, rank finishes, edge guard colour, ball colour + designs (all 8),
       in the Shop too; Dec 15 2026: top / bottom / sock designs (all 22 + 15) + their colours, in the Shop's Clothes tab;
-      the extra bottoms and shoes, shoe colours / finishes to do): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
+      the extra bottoms (bike / board / capris / leggings / track) and the 10 shoe models, shoe colours (upper / accent /
+      sole / laces) and finishes (patent / metallic / glow) done too; skin under long clothes not hidden yet): outfits, colours, designs, hair, headwear, accessories, paddle patterns and finishes, ball skins
       (the code-generated hair styles / hats / crown / glasses / jewellery are rigged Blender meshes since v2.24:
       assets/models/cosmetics.glb, built by blender/build_cosmetics.py)
 - [x] The maps: Park, Beach, Rooftop, Gym, Stadium, Wimbledon, with their Poly Haven props / trees / skies (Dec 9 2026).
@@ -161,7 +163,7 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [x] Shop (Dec 14 2026): coins pill, daily coin claim on the home screen, 4 daily deals (25% off, from the items the app
       can draw) + every item by category, try-on on the stage athlete, Buy -> Confirm -> Equip (PickleGame `shop` rules).
       Sells hair / headwear / accessories and (Dec 14 2026) effects: trails, point-win / walkout effects, auras, paddle /
-      ball designs, (Dec 15 2026) clothing designs; still to do: shoes and shoe finishes as the app learns to draw them, and item
+      ball designs, (Dec 15 2026) clothing designs, shoes and shoe finishes: every category; still to do: item
       pictures (src/ui/itempics.js). Customize and the Shop scroll (wheel / trackpad / Page Up-Down) when taller than the window
 - [ ] Career (5 tours), XP / levels, titles, career stats (Dec 13 2026: the 5 tours with their rivals / venues / doubles partner, trophies, XP / levels, coins, a Career stats page; titles and the reward colours to do)
 - [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (Dec 14 2026: Ranked screen + ranked vs the computer with ELO / placement / shields / seasons results; packs, rank rewards, online ranked to do)
