@@ -18,6 +18,9 @@ struct FDinkLook
 	// reward that overrides the pattern, edgeColor '' = black) and the ball (settings.js ballColor / ballSkin: local, only
 	// you see them; kept here so Customize and the save file treat them like the rest)
 	FString PaddlePattern = TEXT("carbon"), PatColor, PaddleFinish, EdgeColor, BallColor = TEXT("#f4d35e"), BallSkin;
+	// clothing designs (LOOK_DEF topDesign / bottomDesign / sockDesign '' = plain; their colours '' = the design's own or a
+	// contrast of the garment: models.js TOP_DESIGNS / BOTTOM_DESIGNS, drawn by M_Garment)
+	FString TopDesign, TopDesign2, BottomDesign, BottomDesign2, SockDesign, SockDesign2;
 	double Height = 1;
 	static FDinkLook Player();     // LOOK_DEF
 	static FDinkLook Computer();   // AI_LOOK
@@ -31,7 +34,8 @@ namespace DinkCust
 {
 	enum EField : int32 { Skin, Height, Hair, HairColor, Headwear, HeadColor, Top, Shirt, Bottom, Shorts, Shoes, PaddleShape, PaddleColor, Grip, Signature,
 		Glasses, Chain, Ears, Watch, Wristbands, Sleeve, Knees, BallTrail, WinFx, WalkFx, Aura,
-		PaddlePattern, PatColor, PaddleFinish, EdgeColor, BallColor, BallSkin, NumFields };
+		PaddlePattern, PatColor, PaddleFinish, EdgeColor, BallColor, BallSkin,
+		TopDesign, TopDesign2, BottomDesign, BottomDesign2, SockDesign, SockDesign2, NumFields };
 	DINKUE_API const TArray<FString>& Categories();                  // Body, Hair, Headwear, Outfit, Shoes, Accessories, Paddle, Ball, Effects, Signature
 	DINKUE_API int32 FxCategory();                                  // the Effects tab's index
 	DINKUE_API TArray<int32> FieldsOf(int32 Category);
@@ -51,4 +55,6 @@ namespace DinkCust
 	DINKUE_API int32 PatternLevel(const FString& V);                // models.js PADDLE_PATTERNS: the level a pattern needs (0 = none / a pack item)
 	DINKUE_API int32 FinishRank(const FString& V);                  // ranking.js RANK_PADDLES: the peak rank a finish needs (0 = none)
 	DINKUE_API bool AutoColor(int32 F);                             // a colour that may be '' (= worked out from another one)
+	DINKUE_API int32 DesignIndex(bool bTop, const FString& Id, FString* DefCol = nullptr);   // TOP_DESIGNS / BOTTOM_DESIGNS index (+ its own colour)
+	DINKUE_API bool Shown(const FDinkLook& L, int32 F);             // false = hidden for this look (menu.js: no design colour for a plain / gold design)
 }
