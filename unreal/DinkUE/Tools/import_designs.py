@@ -4,6 +4,10 @@
 #     (TOP_DESIGNS index, or 100 + BOTTOM_DESIGNS index on bottoms / socks), D2 = the design colour (linear), YR = uYR
 #     (x unused, y / z = the garment's lowest / highest bind-pose height). The pattern is worked out from the bind-pose
 #     position (PreSkinnedPosition through a vertex interpolator, turned back into the glTF metres / Y-up frame) like the browser's aRest.
+#   - M_Skin: the body's skin (the glTF material's base colour texture x factor, normal map x NormalScale, metallic /
+#     roughness), masked: models.js setLook's skin hiding. The 2nd UV's u = legs + 2 arms + 4 top bits per vertex
+#     (unreal/tools/export_assets.py add_hide_uv); HideLegs / HideArms (0 / 1) and HideTop (the chosen top's bit, -1 = none)
+#     work out per vertex whether it's covered (vHide), interpolated like the browser's varying, cut at 0.5.
 #   - Content/DinkRaw/garment_y.txt: "<mesh> <ymin> <ymax>" for every bottom / socks mesh, the bounds of its Shorts* /
 #     Socks_knit part (cosmetics.js applyGarmentDesign: the geometry's bounding box), from athlete.glb + bottoms.glb.
 #   - Content/DinkRaw/crown.txt: the Pickle King crown's centre, radius and point tips per hair style (the CosCrown node's
@@ -249,8 +253,94 @@ def material():
     log('M_Garment (white %s, flat normal %s)' % ('ok' if white else 'MISSING', 'ok' if flat else 'MISSING'))
 
 
+HIDE = '''float u = floor(UV.x + 0.5), b = floor(u / 4.0);
+float h = fmod(u, 2.0) * L + fmod(floor(u / 2.0), 2.0) * A;
+if (T >= 0.0 && fmod(floor(b / exp2(T)), 2.0) > 0.5) h = 1.0;
+return h;'''
+
+
+def skin_material():
+    import unreal
+    EAL = unreal.EditorAssetLibrary
+    MEL = unreal.MaterialEditingLibrary
+    path = '/Game/Dink/Materials/M_Skin'
+    if EAL.does_asset_exist(path):
+        EAL.delete_asset(path)
+    m = unreal.AssetToolsHelpers.get_asset_tools().create_asset('M_Skin', '/Game/Dink/Materials', unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property('opacity_mask_clip_value', 0.5)
+    m.set_editor_property('used_with_skeletal_mesh', True)
+    m.set_editor_property('used_with_morph_targets', True)
+
+    def node(cls, x, y, **props):
+        n = MEL.create_material_expression(m, cls, x, y)
+        for k, v in props.items():
+            n.set_editor_property(k, v)
+        return n
+
+    def custom(x, y, code, names):
+        c = node(unreal.MaterialExpressionCustom, x, y)
+        c.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        c.set_editor_property('code', code)
+        ins = []
+        for n in names:
+            ci = unreal.CustomInput()
+            ci.set_editor_property('input_name', n)
+            ins.append(ci)
+        c.set_editor_property('inputs', ins)
+        return c
+
+    white = unreal.load_asset('/Engine/EngineResources/WhiteSquareTexture')
+    flat = unreal.load_asset('/Engine/EngineMaterials/FlatNormal')
+    tex = node(unreal.MaterialExpressionTextureSampleParameter2D, -1100, -300, parameter_name='BaseColorTexture')
+    if white:
+        tex.set_editor_property('texture', white)
+    fac = node(unreal.MaterialExpressionVectorParameter, -1100, -40, parameter_name='BaseColorFactor', default_value=unreal.LinearColor(1, 1, 1, 1))
+    c1 = node(unreal.MaterialExpressionMultiply, -700, -200)
+    MEL.connect_material_expressions(tex, 'RGB', c1, 'A')
+    MEL.connect_material_expressions(fac, '', c1, 'B')
+    MEL.connect_material_property(c1, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    met = node(unreal.MaterialExpressionScalarParameter, -700, 0, parameter_name='MetallicFactor', default_value=0.0)
+    rgh = node(unreal.MaterialExpressionScalarParameter, -700, 100, parameter_name='RoughnessFactor', default_value=0.55)
+    MEL.connect_material_property(met, '', unreal.MaterialProperty.MP_METALLIC)
+    MEL.connect_material_property(rgh, '', unreal.MaterialProperty.MP_ROUGHNESS)
+    nt = node(unreal.MaterialExpressionTextureSampleParameter2D, -1100, 250, parameter_name='NormalTexture')
+    if flat:
+        nt.set_editor_property('texture', flat)
+    nt.set_editor_property('sampler_type', unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    ns = node(unreal.MaterialExpressionScalarParameter, -1100, 500, parameter_name='NormalScale', default_value=1.0)
+    nc = node(unreal.MaterialExpressionCustom, -700, 250)
+    nc.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    nc.set_editor_property('code', 'return normalize(float3(T.xy * S, T.z));')
+    ins = []
+    for n in ('T', 'S'):
+        ci = unreal.CustomInput()
+        ci.set_editor_property('input_name', n)
+        ins.append(ci)
+    nc.set_editor_property('inputs', ins)
+    MEL.connect_material_expressions(nt, 'RGB', nc, 'T')
+    MEL.connect_material_expressions(ns, '', nc, 'S')
+    MEL.connect_material_property(nc, '', unreal.MaterialProperty.MP_NORMAL)
+    # the mask: worked out per vertex (vertex shader), interpolated, 1 - vHide into the opacity mask
+    uv = node(unreal.MaterialExpressionTextureCoordinate, -1400, 650, coordinate_index=1)
+    hl = node(unreal.MaterialExpressionScalarParameter, -1400, 750, parameter_name='HideLegs', default_value=0.0)
+    ha = node(unreal.MaterialExpressionScalarParameter, -1400, 850, parameter_name='HideArms', default_value=0.0)
+    ht = node(unreal.MaterialExpressionScalarParameter, -1400, 950, parameter_name='HideTop', default_value=-1.0)
+    hc = custom(-1100, 750, HIDE, ('UV', 'L', 'A', 'T'))
+    for src, n in ((uv, 'UV'), (hl, 'L'), (ha, 'A'), (ht, 'T')):
+        MEL.connect_material_expressions(src, '', hc, n)
+    vi = node(unreal.MaterialExpressionVertexInterpolator, -800, 750)
+    MEL.connect_material_expressions(hc, '', vi, '')
+    om = node(unreal.MaterialExpressionOneMinus, -500, 750)
+    MEL.connect_material_expressions(vi, '', om, '')
+    MEL.connect_material_property(om, '', unreal.MaterialProperty.MP_OPACITY_MASK)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m)
+    log('M_Skin (white %s, flat normal %s)' % ('ok' if white else 'MISSING', 'ok' if flat else 'MISSING'))
+
+
 def run():
-    for f in (garment_ranges, crown_tips, material):
+    for f in (garment_ranges, crown_tips, material, skin_material):
         try:
             f()
         except Exception:

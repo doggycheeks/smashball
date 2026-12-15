@@ -162,6 +162,40 @@ static void GarmentDesign(USkeletalMeshComponent* C, const TFunctionRef<bool(con
 	}
 }
 
+// models.js setLook: skin the chosen long garments cover isn't drawn (knees / elbows poked through on bends; v2.5.1 the
+// chest through tight tops). The body's "Skin" slot gets M_Skin (the glTF material's textures and numbers copied over,
+// masked): its 2nd UV is legs + 2 arms + 4 top bits per vertex (unreal/tools/export_assets.py add_hide_uv, from BodyMx's
+// _HIDE_LEGS / _HIDE_ARMS / _HIDE_TOP), and HideLegs / HideArms / HideTop (the top's bit, -1 none) pick what to drop.
+// Without M_Skin (an older import) the skin is drawn whole, as before.
+static void SkinHide(UMeshComponent* C, const TArray<FName>& Slots, bool bLegs, bool bArms, int32 TopBit, UObject* Outer)
+{
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_Skin.M_Skin"), nullptr, LOAD_Quiet | LOAD_NoWarn);
+	if (!Base) return;
+	for (int32 I = 0; I < Slots.Num(); I++)
+	{
+		if (Slots[I] != FName(TEXT("Skin"))) continue;
+		UMaterialInterface* Old = C->GetMaterial(I);
+		UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(Base, Outer);
+		if (!MI || !Old) continue;
+		for (const TCHAR* T : {TEXT("BaseColorTexture"), TEXT("NormalTexture")})
+		{
+			UTexture* Tex = nullptr;
+			if (Old->GetTextureParameterValue(FHashedMaterialParameterInfo(T), Tex) && Tex) MI->SetTextureParameterValue(T, Tex);
+		}
+		for (const TCHAR* S : {TEXT("NormalScale"), TEXT("MetallicFactor"), TEXT("RoughnessFactor")})
+		{
+			float V = 0;
+			if (Old->GetScalarParameterValue(FHashedMaterialParameterInfo(S), V)) MI->SetScalarParameterValue(S, V);
+		}
+		FLinearColor Col;
+		if (Old->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColorFactor")), Col)) MI->SetVectorParameterValue(TEXT("BaseColorFactor"), Col);
+		MI->SetScalarParameterValue(TEXT("HideLegs"), bLegs ? 1.f : 0.f);
+		MI->SetScalarParameterValue(TEXT("HideArms"), bArms ? 1.f : 0.f);
+		MI->SetScalarParameterValue(TEXT("HideTop"), float(TopBit));
+		C->SetMaterial(I, MI);
+	}
+}
+
 // models.js PADDLE_FINISH: the rank reward faces (their pictures: unreal/tools/make_paddle_textures.py fin_<id>)
 struct FDinkFinish { FString Edge; float Metal, Rough; };
 static const FDinkFinish* DinkFinish(const FString& Id)
@@ -471,6 +505,15 @@ bool FDinkAthlete::Build(AActor* Owner, USceneComponent* Parent, const FDinkLook
 			const FLinearColor D2 = !Pick2.IsEmpty() ? Lin(Pick2) : !Def.IsEmpty() ? Lin(Def) : TrimColor(bSock ? FString(TEXT("#f4f4f4")) : Look.Shorts);
 			GarmentDesign(C, [bSock](const FString& S) { return bSock ? S == TEXT("Socks_knit") : S.StartsWith(TEXT("Shorts")); }, D, D2, GarmentY(M, Name), true, Owner);
 		}
+	}
+
+	// skin under long garments (models.js setLook: FULL_LEG bottoms, LONG_SLEEVES tops, the chosen top's bit)
+	{
+		static const TArray<FString> TopOrder = {TEXT("tee"), TEXT("polo"), TEXT("tank"), TEXT("dress"), TEXT("long"), TEXT("hoodie"), TEXT("sweater"), TEXT("jersey")};
+		static const TSet<FString> FullLeg = {TEXT("Sweatpants"), TEXT("Joggers"), TEXT("Leggings"), TEXT("Trackpants")};
+		const bool bLegs = FullLeg.Contains(BottomName);   // (the mesh actually worn: a missing bottoms.glb falls back to shorts)
+		const bool bArms = Look.Top == TEXT("hoodie") || Look.Top == TEXT("sweater") || Look.Top == TEXT("long");
+		SkinHide(Body, SlotsOf(BodyMesh), bLegs, bArms, FMath::Max(0, TopOrder.IndexOfByKey(Look.Top)), Owner);
 	}
 
 	// cosmetics.glb (cosmetics.js cosApply): fun hair / headwear, glasses, necklaces (one mesh per top), earrings, watches.
