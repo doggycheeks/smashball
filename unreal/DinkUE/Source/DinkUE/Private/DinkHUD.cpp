@@ -464,6 +464,7 @@ void ADinkHUD::Customize(ADinkMatch* M)
 	float ToggleX = 0, ToggleH = 0;   // compact tabs put the on / off fields side by side
 	for (const int32 F : DinkCust::FieldsOf(M->CustCategory))
 	{
+		if (!DinkCust::Shown(M->MyLook, F)) continue;
 		if (Compact && DinkCust::Values(F).Num() == 2)
 		{
 			TArray<FString> L = {DinkCust::Label(F, 0), DinkCust::Label(F, 1)};
@@ -526,7 +527,9 @@ FString ShopKind(const FString& Id)   // shop.js SHOP_KIND
 	return K == TEXT("hair") ? TEXT("Hair") : K == TEXT("head") ? TEXT("Headwear") : K == TEXT("glasses") ? TEXT("Glasses")
 		: K == TEXT("neck") ? TEXT("Necklace") : K == TEXT("ears") ? TEXT("Earrings") : K == TEXT("watch") ? TEXT("Watch")
 		: K == TEXT("trail") ? TEXT("Ball trail") : K == TEXT("winfx") ? TEXT("Point-win effect") : K == TEXT("walkfx") ? TEXT("Walkout effect")
-		: K == TEXT("aura") ? TEXT("Aura") : K;
+		: K == TEXT("aura") ? TEXT("Aura") : K == TEXT("design") ? TEXT("Top design") : K == TEXT("bdesign") ? TEXT("Bottom design")
+		: K == TEXT("paddle") ? TEXT("Paddle pattern") : K == TEXT("ball") ? TEXT("Ball design") : K == TEXT("shoes") ? TEXT("Shoes")
+		: K == TEXT("finish") ? TEXT("Shoe finish") : K;
 }
 int32 ItemIndex(const FString& Id)
 {
@@ -597,9 +600,9 @@ void ADinkHUD::ShopScreen(ADinkMatch* M)
 	if (Deals.Num() == 0) Text(Canvas, TEXT("You own everything on sale here. New items come to the app soon."), X, Y + 10 * K, EF::Body, 15 * K, Dim);
 	Y += CH + 26 * K;
 
-	// every item for sale, by category (shop.js SHOP_CATS the app can draw: hair & headwear, accessories, paddle & ball, effects)
+	// every item for sale, by category (shop.js SHOP_CATS the app can draw: hair & headwear, clothes, accessories, paddle & ball, effects)
 	Section(TEXT("All items"), X, Y); Y += 24 * K;
-	Y += Seg(X, Y, {TEXT("Hair & headwear"), TEXT("Accessories"), TEXT("Paddle & ball"), TEXT("Effects")}, M->ShopCat, DinkAct::ShopCat, MaxW, nullptr, -1, true) + 14 * K;
+	Y += Seg(X, Y, {TEXT("Hair & headwear"), TEXT("Clothes"), TEXT("Accessories"), TEXT("Paddle & ball"), TEXT("Effects")}, M->ShopCat, DinkAct::ShopCat, MaxW, nullptr, -1, true) + 14 * K;
 	TArray<const pickle::PackItem*> List;
 	for (const pickle::PackItem& It : pickle::packItems())
 	{
@@ -608,13 +611,14 @@ void ADinkHUD::ShopScreen(ADinkMatch* M)
 		const bool Hair = Id.StartsWith(TEXT("hair:")) || Id.StartsWith(TEXT("head:"));
 		const bool Fx = Id.StartsWith(TEXT("trail:")) || Id.StartsWith(TEXT("winfx:")) || Id.StartsWith(TEXT("walkfx:")) || Id.StartsWith(TEXT("aura:"));
 		const bool Gear = Id.StartsWith(TEXT("paddle:")) || Id.StartsWith(TEXT("ball:"));
-		if ((Hair ? 0 : Gear ? 2 : Fx ? 3 : 1) == M->ShopCat) List.Add(&It);
+		const bool Clothes = Id.StartsWith(TEXT("design:")) || Id.StartsWith(TEXT("bdesign:"));
+		if ((Hair ? 0 : Clothes ? 1 : Gear ? 3 : Fx ? 4 : 2) == M->ShopCat) List.Add(&It);
 	}
 	List.StableSort([](const pickle::PackItem& A, const pickle::PackItem& B) { return RarIdx(A.rarity) < RarIdx(B.rarity); });
 	const float TW = (MaxW - 3 * G) / 4, TH = 60 * K;
 	for (int32 I = 0; I < List.Num(); I++) Item(UTF8_TO_TCHAR(List[I]->id), X + (I % 4) * (TW + G), Y + (I / 4) * (TH + G), TW, TH, false);
 	Y += ((List.Num() + 3) / 4) * (TH + G) + 6 * K;
-	for (const FString& Ln : WrapText(TEXT("Coins come from won matches (more against harder computers) and the daily claim in the Lobby. Clothes designs and shoes come to the app later."), EF::Body, 14 * K, MaxW))
+	for (const FString& Ln : WrapText(TEXT("Coins come from won matches (more against harder computers) and the daily claim in the Lobby. The new shoes come to the app later."), EF::Body, 14 * K, MaxW))
 		{ Text(Canvas, Ln, X, Y, EF::Body, 14 * K, Dim); Y += 20 * K; }
 	ScrollEnd(M, Y, X, MaxW);
 

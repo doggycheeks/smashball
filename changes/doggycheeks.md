@@ -1,6 +1,22 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-15 · Unreal only (no version bump) · clothing designs (top / bottom / socks)
+- **What:** Customize -> Outfit has the website's 22 top designs, 15 bottom designs and the same 15 on socks, each with
+  its colour ('' = the design's own colour or a contrast of the garment, like the website; the colour row is hidden for a
+  plain / gold design). Locked ones (pack items) are tried on; the Shop has a new "Clothes" tab selling them. The six
+  look fields (topDesign / topDesign2 / bottomDesign / bottomDesign2 / sockDesign / sockDesign2) travel online, so website
+  players see them and vice versa; computer players wear the ones aiLookFor gives them.
+- **How:** `M_Garment` (Tools/import_designs.py) = the glTF garment material + models.js's design shader ported to HLSL,
+  fed the bind-pose position like the website's aRest. Only parts with a design get it; plain clothes keep the imported
+  glTF material. Bottom / sock heights for the leg designs come from Content/DinkRaw/garment_y.txt (written by the same
+  script from athlete.glb / bottoms.glb, not committed).
+- **Files:** DinkUE/Tools/import_designs.py (new), import_assets.py, DinkUE/Source/DinkUE (DinkLook.h, DinkAthlete.cpp,
+  DinkMatch.cpp, DinkHUD.cpp), DinkUE/README.md, unreal/ROADMAP.md.
+- **Browser game untouched**, no schema change, nothing to do in Supabase.
+- **Don't undo:** M_Garment's used_with_skeletal_mesh / used_with_morph_targets flags (without them the clothes draw the
+  default grey checker); the PreSkinnedPosition -> vertex interpolator (the node is vertex-shader only).
+
 ## 2026-12-14 · Unreal only (no version bump) · paddle patterns, rank finishes, edge colour, ball colour + designs
 - **What:** Customize -> Paddle has the website's 24 patterns (level-locked ones at levels 4 / 5 / 7 / 9, pack ones from
   the Shop / packs), the pattern colour, the 5 rank finishes (unlocked by peak rank, like rankPaddleOpen) and the edge

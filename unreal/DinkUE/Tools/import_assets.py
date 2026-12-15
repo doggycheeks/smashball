@@ -64,7 +64,7 @@ for m in MAPS:
 unreal.EditorAssetLibrary.save_directory('/Game/Dink')
 import sys
 sys.path.insert(0, HERE)
-import export_rig, export_crowd, import_athlete, import_audio_fx, import_ui, import_lightmaps, import_paddle_ball   # athlete / paddles / ball, rig + crowd seat text, sounds + fx materials, lobby fonts + backdrop, the maps' baked AO, paddle / ball designs
+import export_rig, export_crowd, import_athlete, import_audio_fx, import_ui, import_lightmaps, import_paddle_ball, import_designs   # athlete / paddles / ball, rig + crowd seat text, sounds + fx materials, lobby fonts + backdrop, the maps' baked AO, paddle / ball designs, clothing designs (M_Garment + garment_y.txt)
 log('rig: ' + export_rig.run())
 log('crowd: ' + export_crowd.run())
 if not ONLY:
@@ -73,6 +73,7 @@ if not ONLY:
 import_ui.run()
 import_lightmaps.run()
 import_paddle_ball.run()
+import_designs.run()
 import make_materials   # the game's own materials (court shader, sky dome, tint)
 make_materials.run()
 log('done')

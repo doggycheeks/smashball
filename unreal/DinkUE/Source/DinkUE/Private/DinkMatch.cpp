@@ -80,7 +80,9 @@ Json LookToJson(const FDinkLook& L)
 		{"gripColor", S(L.GripColor)}, {"sig", S(L.Sig)}, {"glasses", S(L.Glasses)}, {"chain", S(L.Chain)}, {"ears", S(L.Ears)},
 		{"watch", S(L.Watch)}, {"wristbands", S(L.Wristbands)}, {"sleeve", S(L.Sleeve)}, {"knees", S(L.Knees)},
 		{"ballTrail", S(L.BallTrail)}, {"winFx", S(L.WinFx)}, {"walkFx", S(L.WalkFx)}, {"aura", S(L.Aura)},
-		{"paddlePattern", S(L.PaddlePattern)}, {"paddlePatColor", S(L.PatColor)}, {"paddleFinish", S(L.PaddleFinish)}, {"edgeColor", S(L.EdgeColor)}});
+		{"paddlePattern", S(L.PaddlePattern)}, {"paddlePatColor", S(L.PatColor)}, {"paddleFinish", S(L.PaddleFinish)}, {"edgeColor", S(L.EdgeColor)},
+		{"topDesign", S(L.TopDesign)}, {"topDesign2", S(L.TopDesign2)}, {"bottomDesign", S(L.BottomDesign)}, {"bottomDesign2", S(L.BottomDesign2)},
+		{"sockDesign", S(L.SockDesign)}, {"sockDesign2", S(L.SockDesign2)}});
 }
 
 // the ball's material (models.js makeBall + applyBallSkin): the glTF material in the ball colour, or M_BallSkin with the design
@@ -700,7 +702,7 @@ void ADinkMatch::TitleAction(int32 A)
 		return;
 	}
 	else if (A == DinkAct::ShopBuy) { ShopBuyPress(); return; }
-	else if (A >= DinkAct::ShopCat && A < DinkAct::ShopCat + 4) { ShopCat = A - DinkAct::ShopCat; return; }
+	else if (A >= DinkAct::ShopCat && A < DinkAct::ShopCat + 5) { ShopCat = A - DinkAct::ShopCat; return; }
 	else if (A >= DinkAct::CustSet)
 	{
 		const int32 F = (A - DinkAct::CustSet) / 100, I = (A - DinkAct::CustSet) % 100;
@@ -1767,7 +1769,8 @@ bool ADinkMatch::ItemField(const FString& Id, int32& F, FString& V)
 	F = Kind == TEXT("hair") ? DinkCust::Hair : Kind == TEXT("head") ? DinkCust::Headwear : Kind == TEXT("glasses") ? DinkCust::Glasses
 		: Kind == TEXT("neck") ? DinkCust::Chain : Kind == TEXT("ears") ? DinkCust::Ears : Kind == TEXT("watch") ? DinkCust::Watch
 		: Kind == TEXT("trail") ? DinkCust::BallTrail : Kind == TEXT("winfx") ? DinkCust::WinFx : Kind == TEXT("walkfx") ? DinkCust::WalkFx
-		: Kind == TEXT("aura") ? DinkCust::Aura : Kind == TEXT("paddle") ? DinkCust::PaddlePattern : Kind == TEXT("ball") ? DinkCust::BallSkin : -1;
+		: Kind == TEXT("aura") ? DinkCust::Aura : Kind == TEXT("paddle") ? DinkCust::PaddlePattern : Kind == TEXT("ball") ? DinkCust::BallSkin
+		: Kind == TEXT("design") ? DinkCust::TopDesign : Kind == TEXT("bdesign") ? DinkCust::BottomDesign : -1;
 	return F >= 0 && DinkCust::Values(F).Contains(V);
 }
 
