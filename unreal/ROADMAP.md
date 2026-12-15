@@ -168,8 +168,8 @@ this `unreal/` folder, on Unreal Engine 5.8 (Mac, Apple silicon). Nothing here c
 - [x] Shop (Dec 14 2026): coins pill, daily coin claim on the home screen, 4 daily deals (25% off, from the items the app
       can draw) + every item by category, try-on on the stage athlete, Buy -> Confirm -> Equip (PickleGame `shop` rules).
       Sells hair / headwear / accessories and (Dec 14 2026) effects: trails, point-win / walkout effects, auras, paddle /
-      ball designs, (Dec 15 2026) clothing designs, shoes and shoe finishes: every category; still to do: item
-      pictures (src/ui/itempics.js). Customize and the Shop scroll (wheel / trackpad / Page Up-Down) when taller than the window
+      ball designs, (Dec 15 2026) clothing designs, shoes and shoe finishes: every category; (Dec 15 2026) item
+      pictures (src/ui/itempics.js: the item rendered on its own athlete / paddle / ball / effect, cached). Customize and the Shop scroll (wheel / trackpad / Page Up-Down) when taller than the window
 - [ ] Career (5 tours), XP / levels, titles, career stats (Dec 13 2026: the 5 tours with their rivals / venues / doubles partner, trophies, XP / levels, coins, a Career stats page; titles and the reward colours to do)
 - [ ] Ranked (ELO, ranks, seasons, placement, packs, rank rewards) (Dec 14 2026: Ranked screen + ranked vs the computer with ELO / placement / shields / seasons results; packs, rank rewards, online ranked to do)
 - [ ] Players' progress: read the same account data (Supabase) so a player keeps their level / rank in both versions

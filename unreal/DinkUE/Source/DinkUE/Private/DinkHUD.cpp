@@ -3,6 +3,7 @@
 #include "DinkMatch.h"
 #include "DinkUI.h"
 #include "DinkWhatsNew.h"
+#include "DinkItemPics.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -553,7 +554,8 @@ void ADinkHUD::ShopScreen(ADinkMatch* M)
 	const TArray<FString>& Deals = M->ShopDeals();
 	pickle::Json DealJ = pickle::Json::array(); for (const FString& D : Deals) DealJ.push(pickle::Json(std::string(TCHAR_TO_UTF8(*D))));
 
-	// one item: a card (the deals) or a tile (the catalogue)
+	// one item: a card (the deals) or a tile (the catalogue), each with the item's picture on top (shop.js .shopArt:
+	// itempics.js itemPic on your own look; a rarity-tinted disc until it's made)
 	auto Item = [&](const FString& Id, float IX, float IY, float W, float H, bool bCard)
 	{
 		const pickle::PackItem* It = pickle::packItem(TCHAR_TO_UTF8(*Id));
@@ -561,27 +563,47 @@ void ADinkHUD::ShopScreen(ADinkMatch* M)
 		if (!It || Idx < 0) return;
 		const FLinearColor RC = RarCol(It->rarity);
 		const bool Sel = M->ShopSel == Id, Hv = Button(IX, IY, W, H, DinkAct::ShopItem + Idx), Own = M->OwnsItem(Id);
-		if (Sel) Round(Canvas, IX - 3 * K, IY - 3 * K, W + 6 * K, H + 6 * K, 15 * K, Accent);
-		Round(Canvas, IX, IY + 4 * K, W, H, 13 * K, Shade);
+		const float Lift = Hv ? -2 * K : 0;   // (.shopIt:hover: up 2 px)
+		IY += Lift;
+		if (Sel) Round(Canvas, IX - 3 * K, IY - 3 * K, W + 6 * K, H + 6 * K, 15 * K, White);
+		Round(Canvas, IX, IY + 5 * K, W, H, 13 * K, Shade);
+		if (bCard) Round(Canvas, IX - 2 * K, IY - 2 * K, W + 4 * K, H + 4 * K, 15 * K, RC);   // (.shopDeal: a 2 px border in the rarity colour)
 		Round(Canvas, IX, IY, W, H, 13 * K, Hex(0x241a6e, Hv || Sel ? 1.f : 0.92f), Hex(0x241a6e, Hv || Sel ? 1.f : 0.92f), Hex(0x170f4a), Hex(0x170f4a));
-		Round(Canvas, IX, IY, bCard ? W : 6 * K, bCard ? 6 * K : H, 3 * K, RC);
-		const pickle::Json Pr = pickle::shopPrice(TCHAR_TO_UTF8(*Id), DealJ);
-		const float PX = bCard ? IX + 14 * K : IX + 18 * K;
-		const FString Name = UTF8_TO_TCHAR(It->name);
+		if (!bCard) Round(Canvas, IX, IY + H - 4 * K, W, 4 * K, 2 * K, RC);   // (.shopIt: a 3 px bottom edge in the rarity colour)
+		// the picture
+		const float Pad = bCard ? 12 * K : 9 * K, AX = IX + Pad, AY = IY + Pad, AW = W - 2 * Pad, AH = bCard ? FMath::Clamp(AW * 0.72f, 104 * K, 150 * K) : 88 * K;
 		if (bCard)
 		{
-			Text(Canvas, Up(FString(UTF8_TO_TCHAR(pickle::rarity(It->rarity).name)) + TEXT(" \u00b7 ") + ShopKind(Id)), PX, IY + 18 * K, EF::HeadX, 13 * K, RC, 0, 0.6f * K);
-			Text(Canvas, Name, PX, IY + 38 * K, EF::BodyBold, 18 * K, White);
-			Round(Canvas, IX + W - 58 * K, IY + H - 36 * K, 46 * K, 22 * K, 6 * K, Pop);
-			Text(Canvas, TEXT("-25%"), IX + W - 35 * K, IY + H - 34 * K, EF::HeadBlack, 15 * K, White, 1);
+			Round(Canvas, AX, AY, AW, AH, 10 * K, Hex(0x000000, 0.25f));
+			Circle(Canvas, AX + AW / 2, AY + AH * 0.62f, FMath::Min(AW, AH) * 0.62f, WithA(RC, 0.42f), WithA(RC, 0.f));
 		}
-		else Text(Canvas, Name, PX, IY + 10 * K, EF::BodyBold, 16 * K, White);
-		const float LY = bCard ? IY + H - 34 * K : IY + 34 * K;
-		if (Own) Text(Canvas, M->ItemEquipped(Id) ? TEXT("EQUIPPED") : TEXT("OWNED"), PX, LY, EF::HeadX, 15 * K, Good, 0, 0.6f * K);
+		else Round(Canvas, AX, AY, AW, AH, 10 * K, Hex(0x000000, 0.18f));
+		const float PS = FMath::Min(AW, AH), PX0 = AX + (AW - PS) / 2, PY0 = AY + (AH - PS) / 2;
+		UMaterialInterface* Pic = M->Pics && IY + H > 0 && IY < SH ? M->Pics->Get(Id, M->MyLook, M->RealT) : nullptr;
+		if (Pic) { FCanvasTileItem T(FVector2D(PX0, PY0), Pic->GetRenderProxy(), FVector2D(PS, PS)); Canvas->DrawItem(T); }
+		else Circle(Canvas, AX + AW / 2, AY + AH / 2, PS * 0.42f, WithA(RC, 0.33f), WithA(RC, 0.f));   // (itempics.js picPlaceholder)
+		if (bCard)
+		{   // (.shopOff: the deal badge on the picture's top-left)
+			Round(Canvas, AX + 8 * K, AY + 8 * K, 46 * K, 22 * K, 5 * K, Pop);
+			Text(Canvas, TEXT("-25%"), AX + 31 * K, AY + 10 * K, EF::HeadBlack, 15 * K, White, 1);
+		}
+		const pickle::Json Pr = pickle::shopPrice(TCHAR_TO_UTF8(*Id), DealJ);
+		const float PX = IX + Pad;
+		const FString Name = UTF8_TO_TCHAR(It->name);
+		float TY = AY + AH + (bCard ? 9 : 6) * K;
+		if (bCard)
+		{
+			Text(Canvas, Up(FString(UTF8_TO_TCHAR(pickle::rarity(It->rarity).name)) + TEXT(" \u00b7 ") + ShopKind(Id)), PX, TY, EF::HeadX, 12 * K, RC, 0, 0.6f * K);
+			TY += 18 * K;
+			Text(Canvas, Name, PX, TY, EF::BodyBold, 19 * K, White); TY += 26 * K;
+		}
+		else { Text(Canvas, Name, PX, TY, EF::BodyBold, 15 * K, White); TY += 21 * K; }
+		const float LY = TY;
+		if (Own) Text(Canvas, M->ItemEquipped(Id) ? TEXT("EQUIPPED") : TEXT("OWNED"), PX, LY, EF::HeadX, 14 * K, Good, 0, 0.6f * K);
 		else if (!Pr.isNull())
 		{
 			Circle(Canvas, PX + 8 * K, LY + 9 * K, 8 * K, Hex(0xfff6b8), Hex(0xc98a10));
-			float TX = PX + 22 * K + Text(Canvas, Coins(int32(Pr["price"].d())), PX + 22 * K, LY, EF::BodyBold, 16 * K, White);
+			float TX = PX + 22 * K + Text(Canvas, Coins(int32(Pr["price"].d())), PX + 22 * K, LY, EF::BodyBold, (bCard ? 17 : 15) * K, White);
 			if (Pr["deal"].truthy())
 			{
 				const FString B = Coins(int32(Pr["base"].d()));
@@ -599,7 +621,7 @@ void ADinkHUD::ShopScreen(ADinkMatch* M)
 		Text(Canvas, FString::Printf(TEXT("New deals in %d h %d min"), int32(Left.GetTotalHours()), Left.GetMinutes()), X + MaxW, Y, EF::BodySemi, 14 * K, Dim, 2);
 	}
 	Y += 26 * K;
-	const float CW = (MaxW - 3 * G) / 4, CH = 112 * K;
+	const float CW = (MaxW - 3 * G) / 4, CH = FMath::Clamp(CW * 0.72f, 104 * K, 150 * K) + 24 * K + 80 * K;
 	for (int32 I = 0; I < Deals.Num(); I++) Item(Deals[I], X + I * (CW + G), Y, CW, CH, true);
 	if (Deals.Num() == 0) Text(Canvas, TEXT("You own everything on sale here. New items come to the app soon."), X, Y + 10 * K, EF::Body, 15 * K, Dim);
 	Y += CH + 26 * K;
@@ -619,7 +641,7 @@ void ADinkHUD::ShopScreen(ADinkMatch* M)
 		if ((Hair ? 0 : Clothes ? 1 : Gear ? 3 : Fx ? 4 : 2) == M->ShopCat) List.Add(&It);
 	}
 	List.StableSort([](const pickle::PackItem& A, const pickle::PackItem& B) { return RarIdx(A.rarity) < RarIdx(B.rarity); });
-	const float TW = (MaxW - 3 * G) / 4, TH = 60 * K;
+	const float TW = (MaxW - 3 * G) / 4, TH = 9 * K + 88 * K + 6 * K + 21 * K + 22 * K + 8 * K;
 	for (int32 I = 0; I < List.Num(); I++) Item(UTF8_TO_TCHAR(List[I]->id), X + (I % 4) * (TW + G), Y + (I / 4) * (TH + G), TW, TH, false);
 	Y += ((List.Num() + 3) / 4) * (TH + G) + 6 * K;
 	for (const FString& Ln : WrapText(TEXT("Coins come from won matches (more against harder computers) and the daily claim in the Lobby."), EF::Body, 14 * K, MaxW))

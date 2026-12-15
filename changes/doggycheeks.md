@@ -1,6 +1,21 @@
 # Change log: doggycheeks
 Last read: kurschel30-debug.md up to 2026-12-04 · v2.18.1 (spectators on foot)
 
+## 2026-12-15 · Unreal only · Shop item pictures
+What: the Unreal Shop shows a picture of every item, like the website (src/ui/itempics.js): the item put on an athlete
+in your look and filmed close up (hair / headwear / glasses / earrings / necklace / watch / top / bottom / shoes, camera
+aimed at the bone like picSetup), the paddle face, the ball, a trail behind a flying ball, or a frozen frame of a
+point-win / walkout effect / aura. A second scene capture in a studio 40 m beside the lobby stage makes one picture every
+few frames, only for tiles on screen, into a 256 px target (LRU cache of 120). Deal cards and item tiles were redrawn
+around the picture (rarity glow behind it, "-25%" badge on it). A picture waits until every material it films has its
+shaders: in the editor a fresh garment / shoe material is drawn with the engine's grey grid while it compiles.
+Files: unreal/DinkUE/Source/DinkUE/Private/DinkItemPics.h/.cpp (new), DinkAthlete.h/.cpp (BonePos, ShowPaddleParts,
+HeightOf), DinkMatch.cpp / Public/DinkMatch.h (Pics, DinkBallMaterial), DinkHUD.cpp (Shop cards / tiles),
+unreal/DinkUE/README.md, unreal/ROADMAP.md.
+Browser game untouched, no version bump, no schema change.
+Don't undo: the Ready() wait before filming (without it the first pictures of a session show grey grid shirts / black
+shoes and stay cached); the studio lights are ~2x the website's numbers on purpose (they match the stage athlete's light).
+
 ## 2026-12-15 · Unreal only · skin hidden under long clothes
 What: like the website (models.js setLook), the Unreal athlete no longer draws skin that the chosen clothes cover: legs
 under sweats / joggers / leggings / track pants, arms under long sleeve / hoodie / sweater, and the skin under the chosen

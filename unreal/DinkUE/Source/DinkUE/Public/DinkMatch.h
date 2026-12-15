@@ -27,6 +27,7 @@ class UExponentialHeightFogComponent;
 class UPostProcessComponent;
 class ULevelStreamingDynamic;
 class FDinkAthlete;
+class FDinkItemPics;
 class FDinkFX;
 class FDinkCrowd;
 
@@ -266,6 +267,7 @@ public:
 	bool bNewsOpen = false, bNewsChecked = false;
 	void NewsOpen();
 	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> StageCap;
+	TSharedPtr<FDinkItemPics> Pics;      // the Shop's item pictures (DinkItemPics.h: a picture studio beside the stage)
 	TSharedPtr<FDinkAthlete> Preview;   // the lobby's athlete (posed in the 'menu' idle, far above the court)
 	bool bPreviewShown = true;
 	// walkout intros (main.js introStart / introShow / introUpdate / introEnd): each player in turn for 1.9 s (doubles

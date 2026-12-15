@@ -29,6 +29,7 @@
 #include "pickle/game/replay.h"
 #include "pickle/game/input.h"
 #include "DinkNet.h"
+#include "DinkItemPics.h"
 
 struct FDinkCam { pickle::CamState St; };
 
@@ -1039,6 +1040,8 @@ void ADinkMatch::BuildStage()
 	StageCap->TextureTarget = StageRT;
 	if (UMaterialInterface* SM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dink/Materials/M_Stage.M_Stage")))
 		{ StageMat = UMaterialInstanceDynamic::Create(SM, this); StageMat->SetTextureParameterValue(TEXT("Tex"), StageRT); }
+	Pics = MakeShared<FDinkItemPics>();
+	Pics->Build(this, Root);
 }
 
 // Customize: rebuild the stage athlete in the new look (the capture's show-only list follows its new parts)
@@ -1699,6 +1702,7 @@ void ADinkMatch::Tick(float Dt)
 	}
 	if (Phase != EDinkPhase::Title) bNewsOpen = false;
 	UpdateStage(Dt);
+	if (Pics && Phase == EDinkPhase::Title) Pics->Pump(RealT);   // (one item picture a frame, only what the Shop asks for)
 	if (Phase != EDinkPhase::Playing && IntroOn()) IntroEnd();
 	IntroStep(Dt);
 	ReadInput(GetWorld()->GetFirstPlayerController());
@@ -2399,3 +2403,6 @@ bool ADinkMatch::RepOn() const { return Rep.IsValid() && Rep->on.has_value(); }
 bool ADinkMatch::RepCan() const { return Rep.IsValid() && !IsOnline() && !IsTut() && Rep->canNow("single", Phase == EDinkPhase::Playing); }
 bool ADinkMatch::RepHas() const { return Rep.IsValid() && !IsOnline() && !IsTut() && !Rep->on && (Rep->last.has_value() || Rep->cur.size() > 10); }
 std::vector<std::string> ADinkMatch::RepNames() const { std::vector<std::string> N; for (const FString& S : Names) N.push_back(TCHAR_TO_UTF8(*S)); return N; }
+
+// the ball material for the item pictures (DinkItemPics.cpp: a picture of a ball design / trail)
+UMaterialInstanceDynamic* DinkBallMaterial(UObject* Outer, UStaticMesh* BM, const FString& Color, const FString& Skin) { return BallMaterial(Outer, BM, Color, Skin); }
